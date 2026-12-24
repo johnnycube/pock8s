@@ -48,6 +48,17 @@ class HomeScreenshotTest {
         }
     }
 
+    /** Emulator walk F4: a phone held sideways keeps the phone's Home, over the dock. */
+    @Test
+    fun `home on a phone held sideways`() {
+        val shell = HomeSamples.shell()
+        ScreenshotMatrix.captureSideways("home-mixed") {
+            ShellScreen(shell, onIntent = {}, routeContent = { route ->
+                if (route == Route.Home) HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.mixed)
+            })
+        }
+    }
+
     @Test fun loading() = home("loading", HomeSamples.loading)
 
     @Test fun `no cluster answers`() = home("unreachable", HomeSamples.allUnreachable)

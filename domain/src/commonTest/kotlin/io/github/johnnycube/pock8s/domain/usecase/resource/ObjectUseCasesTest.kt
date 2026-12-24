@@ -40,7 +40,7 @@ class ObserveObjectTest {
         resources.obj(secret.ref).value = ObjectState.Ready(secret)
         observe(cluster, secret.ref).test {
             val shown = assertIs<ObjectState.Ready>(awaitItem()).detail
-            assertEquals(FieldNode.Masked(12), shown.content.at("data", "password"))
+            assertEquals(FieldNode.Masked("hunter2".length), shown.content.at("data", "password"))
             assertEquals(SecretMasking.mask(secret), shown)
         }
     }

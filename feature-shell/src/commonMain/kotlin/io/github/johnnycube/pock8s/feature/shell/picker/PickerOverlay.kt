@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,10 +25,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -97,6 +103,7 @@ import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -152,7 +159,16 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
         val sections = filter(content, query)
         // A typed name narrows the restricted kinds too, so the counter never claims a match the query does not have.
         val restricted = content.restricted.filter { matches(it, query.trim()) }
+        // Beside the list and not in it: with four clusters it was the row above what the sheet shows (emulator walk F9).
+        val window = content.writeWindow?.takeIf { query.isEmpty() && !content.loading }
+        if (window != null && placement.growsUpward) WindowRow(window, onIntent)
+        val list = rememberLazyListState()
+        if (content.slot == ContextSlot.CLUSTER) {
+            val skeletons = if (content.loading) List(PICKER_SKELETON_ROWS, ::skeletonKey) else emptyList()
+            OpenAtSelected(list, skeletons + listOfNotNull(MANUAL_KEY.takeIf { manual != null }), sections, placement.growsUpward)
+        }
         LazyColumn(
+            state = list,
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth().testTag(PickerTags.LIST),
             reverseLayout = placement.growsUpward,
             contentPadding = PaddingValues(vertical = 4.dp),
@@ -160,10 +176,10 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             // Placeholder rows hold the sheet's height from the start of the load and show after the activity delay, so
             // the sheet neither jumps when they appear nor when the names replace them.
             if (content.loading) {
-                items(PICKER_SKELETON_ROWS, key = { "skeleton-$it" }) { PickerSkeletonRow(it, visible = loadingShown) }
+                items(PICKER_SKELETON_ROWS, key = ::skeletonKey) { PickerSkeletonRow(it, visible = loadingShown) }
             }
             if (manual != null) {
-                item(key = "manual") {
+                item(key = MANUAL_KEY) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -193,17 +209,6 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             if (content.slot == ContextSlot.CLUSTER && query.isEmpty() && !content.loading) {
                 item(key = "add-cluster") { AddClusterRow { onIntent(ShellIntent.Navigate(Route.ImportCluster)) } }
             }
-            val window = content.writeWindow
-            if (window != null && query.isEmpty() && !content.loading) {
-                item(key = "write-window") {
-                    // Opening it is the decision a covered screen must not take; closing it is always safe.
-                    if (window.left == null) {
-                        ObscuredTouchGuard { WriteWindowItem(window) { onIntent(ShellIntent.OpenWriteWindow(window.cluster)) } }
-                    } else {
-                        WriteWindowItem(window) { onIntent(ShellIntent.CloseWriteWindow(window.cluster)) }
-                    }
-                }
-            }
             val accessNamespace = content.accessNamespace
             if (accessNamespace != null && query.isEmpty() && !content.loading) {
                 item(key = "my-access") { MyAccessRow(accessNamespace) { onIntent(ShellIntent.OpenAccess) } }
@@ -227,9 +232,64 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
                 }
             }
         }
+        if (window != null && !placement.growsUpward) WindowRow(window, onIntent)
         if (placement.growsUpward) search()
     }
 }
+
+/** Opening the window is the decision a covered screen must not take; closing it is always safe. */
+@Composable
+private fun WindowRow(window: WriteWindowRow, onIntent: (ShellIntent) -> Unit) {
+    if (window.left == null) {
+        ObscuredTouchGuard { WriteWindowItem(window) { onIntent(ShellIntent.OpenWriteWindow(window.cluster)) } }
+    } else {
+        WriteWindowItem(window) { onIntent(ShellIntent.CloseWriteWindow(window.cluster)) }
+    }
+}
+
+/**
+ * Scrolls once, when the picker first has the current value's row, to that row if it is not on the screen. [before] are the
+ * keys of the items above [sections] in the list, in its order.
+ */
+@Composable
+private fun OpenAtSelected(list: LazyListState, before: List<String>, sections: List<PickerSection>, growsUpward: Boolean) {
+    val key = sections.firstNotNullOfOrNull { section ->
+        section.rows.firstOrNull { it.selected }?.let { rowKey(section.kind, it) }
+    }
+    // The items as the list has them, so that a place in here is a place in there: a header stands after its rows where the
+    // list grows upward.
+    val keys = before + sections.flatMap { section ->
+        val rows = shownRows(section, growsUpward).map { rowKey(section.kind, it) }
+        val header = listOfNotNull(headerKey(section.kind).takeIf { section.kind != SectionKind.SCOPE })
+        if (growsUpward) rows + header else header + rows
+    }
+    val latest by rememberUpdatedState(keys)
+    // The names may still be loading when the picker opens, and typing hides the row and brings it back.
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(key in keys) {
+        if (key !in keys || opened) return@LaunchedEffect
+        opened = true
+        // The layout may still be that of the items before.
+        val layout = snapshotFlow { list.layoutInfo }.first { now ->
+            now.visibleItemsInfo.isNotEmpty() && now.visibleItemsInfo.all { it.index >= latest.size || latest[it.index] == it.key }
+        }
+        val shown = layout.visibleItemsInfo.any { it.key == key && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset }
+        val index = latest.indexOf(key)
+        if (!shown && index >= 0) list.scrollToItem(index)
+    }
+}
+
+private fun skeletonKey(index: Int): String = "skeleton-$index"
+
+private const val MANUAL_KEY = "manual"
+
+private fun rowKey(section: SectionKind, row: PickerRow): String = "${section.name}-${row.value.historyValue.ifEmpty { "all" }}"
+
+private fun headerKey(section: SectionKind): String = "header-${section.name}"
+
+/** Upward lists put the nearest value next to the thumb; the full list still reads top to bottom. */
+private fun shownRows(section: PickerSection, growsUpward: Boolean): List<PickerRow> =
+    if (growsUpward && section.kind == SectionKind.ALL) section.rows.reversed() else section.rows
 
 @Composable
 private fun loadingDescription(slot: ContextSlot): String? = when (slot) {
@@ -418,14 +478,12 @@ private fun LazyListScope.section(
 ) {
     val header = section.kind
     val first = section.rows.firstOrNull()?.value
-    // Upward lists put the nearest value next to the thumb; the full list still reads top to bottom.
-    val rows = if (growsUpward && section.kind == SectionKind.ALL) section.rows.reversed() else section.rows
     val headerItem: LazyListScope.() -> Unit = {
-        if (header != SectionKind.SCOPE) item(key = "header-${header.name}") { SectionHeader(header, first) }
+        if (header != SectionKind.SCOPE) item(key = headerKey(header)) { SectionHeader(header, first) }
     }
     if (!growsUpward) headerItem()
-    rows.forEach { row ->
-        item(key = "${header.name}-${row.value.historyValue.ifEmpty { "all" }}") {
+    shownRows(section, growsUpward).forEach { row ->
+        item(key = rowKey(header, row)) {
             PickerRowItem(row, header, onSelect = { select(row.value) }, onFavourite = { favourite ->
                 val slot = when (row.value) {
                     is PickerValue.Namespace -> ContextSlot.NAMESPACE

@@ -17,8 +17,10 @@ large text, Add cluster moves to its own line; the other two stay where they are
 
 Home does not connect to every cluster when the app starts.
 
-- **Opening Home** asks the pinned clusters and the ones you are working in, all at the same time. A cluster that
-  was asked less than a minute ago is not asked again.
+- **Opening Home** asks the pinned clusters and the ones pock8s has an open connection to, all at the same time. A
+  cluster that was asked less than a minute ago is not asked again. After a start of the app no connection is open yet,
+  so Home then asks the pinned clusters only; the cluster marked **Active** shows its last answer and its age until you
+  open a list on it, refresh, or check it.
 - **Pull down** or tap **Refresh** next to "Needs attention" to ask every cluster.
 - The **refresh button** of a cluster row asks that one cluster.
 

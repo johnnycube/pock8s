@@ -116,12 +116,15 @@ object ForwardNotificationText {
         return text.visibleText + if (text.omitted > 0) "…" else ""
     }
 
-    /** `LAB shop/api-1 8080 → 127.0.0.1:41000`, the local port once it listens; without a code, no cluster in front. */
+    /**
+     * `8080 → 127.0.0.1:41000 · LAB shop/api-1`, the local port once it listens; without a code, no cluster before the
+     * pod. The ports come first: Android cuts a line at its end, and a pod's name alone can fill it.
+     */
     fun line(entry: PortForwardEntry, clusterCode: String?): String {
         val pod = entry.target.pod
         val local = (entry.state as? PortForwardState.Active)?.localPort?.toString() ?: "…"
         val cluster = clusterCode?.let { "${safe(it)} " }.orEmpty()
-        return "$cluster${safe(pod.namespace.orEmpty())}/${safe(pod.name)} " +
-            "${entry.target.podPort} → ${PortForwardEntry.LOOPBACK}:$local"
+        return "${entry.target.podPort} → ${PortForwardEntry.LOOPBACK}:$local · " +
+            "$cluster${safe(pod.namespace.orEmpty())}/${safe(pod.name)}"
     }
 }

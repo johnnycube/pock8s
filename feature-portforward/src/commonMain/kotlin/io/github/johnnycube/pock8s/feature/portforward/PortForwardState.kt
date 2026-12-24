@@ -30,6 +30,8 @@ data class PortForwardScreenState(
     val localPort: String = "",
     val access: AccessState = AccessState.Checking,
     val step: StartStep = StartStep.Editing,
+    /** The last change of a port field that this state knows of (`rememberFieldText`). */
+    val typed: Int = 0,
 ) {
     private val ready: ChoicesState.Ready? get() = choices as? ChoicesState.Ready
 
@@ -128,9 +130,10 @@ sealed interface StartFailure {
 sealed interface PortForwardIntent {
     data class SelectPort(val index: Int?) : PortForwardIntent
 
-    data class CustomPort(val text: String) : PortForwardIntent
+    /** [edit] is the field's number of the change, here and in [LocalPort]. */
+    data class CustomPort(val text: String, val edit: Int = 0) : PortForwardIntent
 
-    data class LocalPort(val text: String) : PortForwardIntent
+    data class LocalPort(val text: String, val edit: Int = 0) : PortForwardIntent
 
     data object Start : PortForwardIntent
 

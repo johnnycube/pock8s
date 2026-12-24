@@ -62,6 +62,7 @@ import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.guard.WritePlace
 import io.github.johnnycube.pock8s.ui.guard.WriteResultSnackbar
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -120,6 +121,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_done_annotations
 import io.github.johnnycube.pock8s.ui.resources.std_done_cordon
 import io.github.johnnycube.pock8s.ui.resources.std_done_delete
 import io.github.johnnycube.pock8s.ui.resources.std_done_delete_pending
+import io.github.johnnycube.pock8s.ui.resources.std_done_delete_running
 import io.github.johnnycube.pock8s.ui.resources.std_done_labels
 import io.github.johnnycube.pock8s.ui.resources.std_done_pause
 import io.github.johnnycube.pock8s.ui.resources.std_done_restart
@@ -251,8 +253,9 @@ fun ActionFlowHost(
                 onDismiss = { onEvent(ActionEvent.Cancel) },
                 modifier = Modifier.testTag(ACTION_STEP_TAG),
                 heightFraction = 0.9f,
+                keyboard = keyboard,
             ) {
-                Column(Modifier.verticalScroll(rememberScrollState())) { StepContent(step, onEvent) }
+                Column(Modifier.verticalScroll(rememberScrollState())) { StepContent(step, state.typed, onEvent) }
             }
         }
         // Under an open sheet they stay where they are: the sheet's fields are what stands above the keyboard.
@@ -324,7 +327,7 @@ internal fun timeToCancel(): Duration {
 }
 
 @Composable
-private fun StepContent(step: ActionStep, onEvent: (ActionEvent) -> Unit) {
+private fun StepContent(step: ActionStep, typed: Int, onEvent: (ActionEvent) -> Unit) {
     when (step) {
         is ActionStep.Working -> Row(
             Modifier.fillMaxWidth().padding(20.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
@@ -345,9 +348,12 @@ private fun StepContent(step: ActionStep, onEvent: (ActionEvent) -> Unit) {
             )
         }
         is ActionStep.ScaleInput -> InputFrame(step, onEvent, nextEnabled = step.count.isNotBlank()) {
+            val count = rememberFieldText(step.count, typed, clean = ::cleanCount) { text, edit ->
+                onEvent(ActionEvent.CountChanged(text, edit))
+            }
             OutlinedTextField(
-                value = step.count,
-                onValueChange = { onEvent(ActionEvent.CountChanged(it.filter(Char::isDigit).take(MAX_COUNT_DIGITS))) },
+                value = count.value,
+                onValueChange = count::change,
                 label = { Text(stringResource(Res.string.std_scale_label)) },
                 singleLine = true,
                 isError = step.invalid,
@@ -372,10 +378,11 @@ private fun StepContent(step: ActionStep, onEvent: (ActionEvent) -> Unit) {
             }
             // Labels and annotations are technical text, an annotation's value can hold a host or a token: the keyboard is
             // asked not to suggest or learn from it, as in the other text fields of the app (PrivateKeyboard).
+            val lines = rememberFieldText(step.text, typed) { text, edit -> onEvent(ActionEvent.LinesChanged(text, edit)) }
             PrivateKeyboard {
                 OutlinedTextField(
-                    value = step.text,
-                    onValueChange = { onEvent(ActionEvent.LinesChanged(it)) },
+                    value = lines.value,
+                    onValueChange = lines::change,
                     label = { Text(stringResource(Res.string.std_metadata_label)) },
                     supportingText = {
                         val problem = step.problem
@@ -529,10 +536,11 @@ private fun NoticeContent(
                 delay(shown)
                 onEvent(ActionEvent.NoticeExpired)
             }
-            val message = if (notice.pending && notice.action == StandardAction.DELETE) {
-                stringResource(Res.string.std_done_delete_pending, name)
-            } else {
-                doneLike(notice.action, name, notice.facts)
+            val message = when {
+                !notice.pending || notice.action != StandardAction.DELETE -> doneLike(notice.action, name, notice.facts)
+                // A pod without finalizers takes its grace period; only finalizers are something to wait for and look into.
+                notice.facts.hasFinalizers -> stringResource(Res.string.std_done_delete_pending, name)
+                else -> stringResource(Res.string.std_done_delete_running, name)
             }
             if (notice.undo != null) {
                 UndoSnackbar(message, onUndo = { onEvent(ActionEvent.Undo(notice)) }, modifier = modifier, place = place)
@@ -708,6 +716,5 @@ private val PROPAGATIONS: List<Triple<Propagation, StringResource, StringResourc
 
 /** `RequestWriteWindow` opens ten minutes (spec, "Production guard rails"). */
 private const val WINDOW_MINUTES = 10
-private const val MAX_COUNT_DIGITS = 6
 private const val SHOWN_ENTRIES = 20
 private const val SHOWN_VALUE = 80

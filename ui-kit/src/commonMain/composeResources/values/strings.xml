@@ -101,6 +101,7 @@
     <string name="failure_consent">This login needs your consent for this server.</string>
     <string name="failure_credential_unsupported">This credential type is not supported yet.</string>
     <string name="failure_server">The server answered %1$d: %2$s</string>
+    <string name="failure_server_no_words">The server answered %1$d.</string>
     <string name="failure_not_allowed_watch">The server does not allow watching %1$s.</string>
     <string name="failure_not_allowed_list">The server does not allow listing %1$s.</string>
     <string name="failure_not_allowed_get">The server does not allow reading %1$s.</string>
@@ -317,6 +318,7 @@
     <string name="std_done_labels">Labels of %1$s changed.</string>
     <string name="std_done_annotations">Annotations of %1$s changed.</string>
     <string name="std_done_delete">%1$s deleted.</string>
+    <string name="std_done_delete_running">%1$s is being deleted.</string>
     <string name="std_done_delete_pending">%1$s is being deleted and waits for its finalizers.</string>
     <string name="std_failed">Nothing was changed. %1$s of %2$s failed: %3$s</string>
     <string name="std_failed_said">%1$s of %2$s failed: %3$s</string>
@@ -501,6 +503,7 @@
     <string name="usage_against_allocatable">%1$s of %2$s allocatable</string>
     <string name="usage_no_limit">no limit</string>
     <string name="usage_pods">Sum of %1$s pods</string>
+    <string name="usage_sparkline_one">%1$s, one read: %2$s</string>
     <string name="usage_sparkline">%1$s, last %2$s reads: lowest %3$s, highest %4$s, now %5$s</string>
     <string name="usage_cell_short">%1$s CPU · %2$s</string>
     <string name="usage_cell">CPU %1$s, memory %2$s</string>

@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -48,8 +49,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -1255,4 +1258,98 @@ class ActionFlowTest {
             listOfNotNull(replicas?.let { Field("spec", FieldNode.Fields(listOf(Field("replicas", FieldNode.Numeric(it))))) }),
         ),
     )
+
+    /**
+     * Emulator walk F3: a countdown that was cancelled stayed on the screen, frozen at "Goes out in 4 s". Whenever Cancel
+     * comes, between two ticks or on one, no tick puts the card back. The ticks end with the write since the walk; they ran
+     * in the screen's scope and asked nothing.
+     */
+    @Test
+    fun aCancelledCountdownNeverComesBack() {
+        listOf(0, 1, 99, 100, 101, 250, 999, 1000, 1001, 4950).forEach { after ->
+            runTest(timeout = 30.seconds) {
+                val steps = fakeSteps()
+                val flow = flowOf(steps)
+                confirmDelete(flow, steps, CompletableDeferred())
+                advanceTimeBy(after.milliseconds)
+                assertIs<ActionStep.Counting>(flow.state.value.step)
+                flow.onEvent(ActionEvent.Cancel)
+                val seen = mutableListOf<ActionStep?>()
+                backgroundScope.launch { flow.state.collect { seen += it.step } }
+                advanceTimeBy(10.seconds)
+                runCurrent()
+                assertEquals<List<ActionStep?>>(listOf(null), seen.distinct(), "cancelled after $after ms")
+            }
+        }
+    }
+
+    /**
+     * The same where the write takes its time to end: the gate writes the cancelled row to the phone's storage before it
+     * lets go. In the walk the ticks went on until then, and one put the card back.
+     */
+    @Test
+    fun aCountdownWhoseWriteEndsSlowlyDoesNotComeBack() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        confirmDelete(flow, steps, CompletableDeferred())
+        flow.onEvent(ActionEvent.Cancel)
+        steps.progress = { _ ->
+            flow {
+                emit(WriteProgress.Confirmed(RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds))
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { delay(700.milliseconds) }
+                }
+            }
+        }
+        steps.plans += plan(delete, Friction.ConfirmSheet(holdToConfirm = false), RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds)
+        flow.start(web, StandardAction.DELETE)
+        runCurrent()
+        flow.onEvent(ActionEvent.Next)
+        runCurrent()
+        flow.onEvent(ActionEvent.Confirmed(Confirmation.Sheet(held = false)))
+        advanceTimeBy(950.milliseconds)
+        assertIs<ActionStep.Counting>(flow.state.value.step)
+
+        flow.onEvent(ActionEvent.Cancel)
+        val seen = mutableListOf<ActionStep?>()
+        backgroundScope.launch { flow.state.collect { seen += it.step } }
+        advanceTimeBy(5.seconds)
+        runCurrent()
+        assertEquals<List<ActionStep?>>(listOf(null), seen.distinct())
+    }
+
+    /** Between the tap that confirms and the gate's first word the sheet still stands: its Cancel stops the write too. */
+    @Test
+    fun cancelBeforeTheGateAnsweredStopsTheWrite() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        var sent = false
+        steps.preparation = { action, _ -> ready(delete, action) }
+        steps.plans += plan(delete, Friction.ConfirmSheet(holdToConfirm = false), RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds)
+        steps.progress = { _ ->
+            flow {
+                delay(1.seconds)
+                emit(WriteProgress.Confirmed(RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds))
+                delay(5.seconds)
+                emit(WriteProgress.Sending)
+                sent = true
+            }
+        }
+        flow.start(web, StandardAction.DELETE)
+        runCurrent()
+        flow.onEvent(ActionEvent.Next)
+        runCurrent()
+        flow.onEvent(ActionEvent.Confirmed(Confirmation.Sheet(held = false)))
+        advanceTimeBy(500.milliseconds)
+        assertIs<ActionStep.Confirm>(flow.state.value.step)
+        flow.onEvent(ActionEvent.Cancel)
+        val seen = mutableListOf<ActionStep?>()
+        backgroundScope.launch { flow.state.collect { seen += it.step } }
+        advanceTimeBy(20.seconds)
+        runCurrent()
+        assertFalse(sent)
+        assertEquals<List<ActionStep?>>(listOf(null), seen.distinct())
+    }
 }

@@ -138,6 +138,7 @@
     <string name="error_key_missing">Enter the private key.</string>
     <string name="error_issuer_not_https">The issuer must be an https:// URL.</string>
     <string name="error_client_id_missing">Enter the client ID.</string>
+    <string name="error_secret_too_large">Longer than 64 KB, so nothing of it was kept.</string>
     <string name="error_homelab_ack">Confirm the homelab warning, or verify TLS.</string>
 
     <!-- Add: review -->

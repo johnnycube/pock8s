@@ -84,6 +84,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** What a list route carries, plus the cluster's short code for the action sheet header. */
@@ -123,7 +124,8 @@ data class ResourceListArgs(
  * filter is the one filter that goes to the server. It is part of the route: a selector typed in the filter field
  * becomes the route's label filter through the [Navigator], as a tapped label does, so the list with it is a new list
  * that Back leaves first; the text filter and the quick filters stay per kind in the list prefs.
- * Ages are joined last from [ages], so a ticking "since" label never rebuilds rows. [scope] is the usual
+ * Ages are joined last from [ages], so a ticking "since" label never rebuilds rows; the ages in the rows follow [now],
+ * which is no part of [state], so a second never composes the list. [scope] is the usual
  * `viewModelScope`; screen tests pass one that does not need the UI thread their test body blocks.
  *
  * A failure only the user can resolve opens the login or the server trust once ([FailurePrompt]); the list itself
@@ -148,9 +150,13 @@ class ResourceListViewModel(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /** Node and pod usage from metrics-server (M7-3); null where none is wired, and then rows show none. */
     usageFeed: UsageFeed? = null,
+    /** The clock the ages in the rows run by. */
+    seconds: Flow<Instant> = ageTicker(clock, period = 1.seconds),
 ) : ViewModel(scope) {
     private data class Ui(
         val draft: String? = null,
+        /** The last change of the filter field that [draft] knows of. */
+        val typed: Int = 0,
         val sheet: ActionSheetModel? = null,
         val message: ListMessage? = null,
         val problem: SelectorProblem? = null,
@@ -253,9 +259,12 @@ class ResourceListViewModel(
             sheet = ui.sheet,
             action = action,
             message = ui.message ?: notice(core, ui),
-            filter = core.filter.copy(draft = ui.draft ?: core.filter.draft, selectorProblem = ui.problem),
+            filter = core.filter.copy(draft = ui.draft ?: core.filter.draft, typed = ui.typed, selectorProblem = ui.problem),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
+
+    /** One clock for all ages of the list, a second at a time. It runs only while the screen collects it. */
+    val now: StateFlow<Instant> = seconds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), clock.now())
 
     private fun usageTargetOf(args: ResourceListArgs): UsageTarget? = when (args.kind) {
         GroupKind.NODE -> UsageTarget.Nodes
@@ -265,7 +274,7 @@ class ResourceListViewModel(
 
     fun onIntent(intent: ListIntent) {
         when (intent) {
-            is ListIntent.FilterChanged -> filterChanged(intent.text)
+            is ListIntent.FilterChanged -> filterChanged(intent.text, intent.edit)
             ListIntent.FilterSubmitted -> submitFilter()
             ListIntent.RemoveTextFilter -> {
                 routeText.value = null
@@ -458,8 +467,8 @@ class ResourceListViewModel(
     private fun draftOf(text: ListFilter.Text?): String = text?.let { if (it.inverse) "!${it.pattern}" else it.pattern }.orEmpty()
 
     /** Text filters as it is typed; a line with `-l` waits for Enter, because half a selector is not one. */
-    private fun filterChanged(text: String) {
-        ui.update { it.copy(draft = text, problem = null) }
+    private fun filterChanged(text: String, edit: Int) {
+        ui.update { it.copy(draft = text, typed = maxOf(it.typed, edit), problem = null) }
         if (FilterLine.hasSelector(text)) return
         applyText(text)
     }

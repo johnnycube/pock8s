@@ -76,7 +76,11 @@ class AddClusterViewModel(
         val imported: List<ClusterId> = emptyList(),
         val rejected: Map<String, ImportRejection> = emptyMap(),
         val dropped: Int = 0,
-    )
+        /** The last change of a text field that this model has heard. Never goes back, or the fields would wait for it. */
+        val typed: Int = 0,
+    ) {
+        fun heard(edit: Int): Model = copy(typed = maxOf(typed, edit))
+    }
 
     private val model = MutableStateFlow(restore())
 
@@ -101,8 +105,13 @@ class AddClusterViewModel(
             review = model.review?.let { ReviewRows.build(it, model.choices, names(clusters)) },
             result = resultRows(model, clusters),
             dropped = model.dropped,
+            typed = model.typed,
         )
-    }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), AddClusterState(step = model.value.step))
+    }.stateIn(
+        scope,
+        SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        AddClusterState(step = model.value.step, typed = model.value.typed),
+    )
 
     init {
         // Leaving the flow by any way (the dock, Home, system Back) drops what it holds.
@@ -126,19 +135,18 @@ class AddClusterViewModel(
             is AddClusterIntent.Choose -> choose(intent.source)
             is AddClusterIntent.Picked -> picked(intent.source, intent.result)
             is AddClusterIntent.Paste -> {
-                val tooLarge = intent.text.length > KubeconfigLimits.MAX_CHARS
-                val text = SecretText(intent.text.take(KubeconfigLimits.MAX_CHARS))
+                val paste = PasteState.of(intent.text)
                 // Choices belong to the text they were made for: another kubeconfig starts from the suggestions again.
-                if (text.value != model.value.paste.text.value) clearChoices()
-                update { it.copy(paste = PasteState(text, tooLarge), notice = null) }
+                if (paste.text != model.value.paste.text) clearChoices()
+                update { it.copy(paste = paste, notice = null).heard(intent.edit) }
             }
             AddClusterIntent.SubmitPaste -> {
                 val paste = model.value.paste
                 if (paste.tooLarge) update { it.copy(notice = AddNotice.TooLarge) } else preview(paste.text.toSecret(), SourceKind.PASTE)
             }
-            is AddClusterIntent.EditManual -> editManual { it.with(intent.field, intent.value) }
-            is AddClusterIntent.EditSecret -> editManual { form ->
-                form.copy(secrets = form.secrets.with(intent.field, SecretText(intent.value.take(MAX_SECRET))))
+            is AddClusterIntent.EditManual -> editManual(intent.edit) { it.with(intent.field, intent.value) }
+            is AddClusterIntent.EditSecret -> editManual(intent.edit) { form ->
+                form.copy(secrets = form.secrets.typed(intent.field, intent.value))
             }
             is AddClusterIntent.ManualEnvironment -> editManual { it.copy(environment = intent.environment).normalised() }
             is AddClusterIntent.ManualTlsChoice -> editManual { form ->
@@ -151,10 +159,8 @@ class AddClusterViewModel(
             }
             AddClusterIntent.SubmitManual -> submitManual()
             is AddClusterIntent.Select -> choice(intent.contextName) { it.copy(selected = intent.selected) }
-            is AddClusterIntent.Rename -> choice(intent.contextName) { it.copy(name = intent.name.take(ManualField.NAME.maxLength)) }
-            is AddClusterIntent.Recode -> choice(intent.contextName) { choice ->
-                choice.copy(code = intent.code.uppercase().take(ManualField.CODE.maxLength))
-            }
+            is AddClusterIntent.Rename -> choice(intent.contextName, intent.edit) { it.copy(name = ManualField.NAME.clean(intent.name)) }
+            is AddClusterIntent.Recode -> choice(intent.contextName, intent.edit) { it.copy(code = ManualField.CODE.clean(intent.code)) }
             is AddClusterIntent.SetEnvironment -> choice(intent.contextName) { choice ->
                 val row = row(intent.contextName)
                 choice.copy(
@@ -266,11 +272,10 @@ class AddClusterViewModel(
             ReviewRows.build(review, model.value.choices, emptySet()).rows.firstOrNull { it.contextName == contextName }
         }
 
-    private fun choice(contextName: String, change: (ContextChoice) -> ContextChoice) {
-        val current = model.value.choices[contextName] ?: return
-        val updated = change(current)
-        savedState[choiceKey(contextName)] = updated.toSaved()
-        update { it.copy(choices = it.choices + (contextName to updated)) }
+    private fun choice(contextName: String, edit: Int = 0, change: (ContextChoice) -> ContextChoice) {
+        val updated = model.value.choices[contextName]?.let(change)
+        if (updated != null) savedState[choiceKey(contextName)] = updated.toSaved()
+        update { now -> (if (updated == null) now else now.copy(choices = now.choices + (contextName to updated))).heard(edit) }
     }
 
     private fun import() {
@@ -357,7 +362,7 @@ class AddClusterViewModel(
     /** Back to the first step with nothing kept, in memory or in the saved state. */
     private fun reset() {
         savedState.keys().filter { it.startsWith(PREFIX) }.forEach { savedState.remove<Any>(it) }
-        model.value = Model(step = AddStep.CHOOSE, source = null, manual = ManualForm())
+        model.value = Model(step = AddStep.CHOOSE, source = null, manual = ManualForm(), typed = model.value.typed)
     }
 
     private fun dropSecrets() {
@@ -388,8 +393,8 @@ class AddClusterViewModel(
         savedState.keys().filter { it.startsWith(CHOICE_PREFIX) }.forEach { savedState.remove<Any>(it) }
     }
 
-    private fun editManual(change: (ManualForm) -> ManualForm) {
-        update { it.copy(manual = change(it.manual), notice = null) }
+    private fun editManual(edit: Int = 0, change: (ManualForm) -> ManualForm) {
+        update { it.copy(manual = change(it.manual), notice = null).heard(edit) }
         save(model.value.manual)
     }
 
@@ -457,7 +462,6 @@ class AddClusterViewModel(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         val CAMERA_REFUSED: Set<AddNotice> = setOf(AddNotice.CameraDenied, AddNotice.CameraSettings)
-        const val MAX_SECRET = 64 * 1024
         const val PREFIX = "add."
         const val CHOICE_PREFIX = "add.choice."
         const val KEY_STEP = "add.step"

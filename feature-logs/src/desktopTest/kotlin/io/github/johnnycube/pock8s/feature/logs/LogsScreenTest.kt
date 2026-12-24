@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.width
 import io.github.johnnycube.pock8s.domain.model.LogLine
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
@@ -300,6 +301,21 @@ class LogsScreenTest {
                 onNode(hasTestTag(LOG_FILTER_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)))
                     .assertExists()
                 assertTrue(privacy.wrapped >= 1, variant.toString())
+            }
+        }
+    }
+
+    /** Emulator walk F2: with a line open, Back left the log. */
+    @Test
+    fun systemBackClosesTheLineAndTheSources() {
+        listOf(LogsFixtures.lineSheet() to LogsIntent.CloseLine, LogsFixtures.sourcesSheet() to null).forEach { (state, closes) ->
+            uiTest(compactLight) {
+                val back = BackTester()
+                val sent = mutableListOf<LogsIntent>()
+                setContent { Themed(compactLight) { back.Provide { LogsScreen(state, onIntent = { sent += it }) } } }
+                assertTrue(back.press(), "a sheet is open")
+                assertEquals(1, sent.size)
+                closes?.let { assertEquals(it, sent.single()) }
             }
         }
     }

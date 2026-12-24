@@ -105,12 +105,21 @@ class ClustersHarness(
 
     /** While true, every new read of the clusters fails, as of a database that does not open. */
     var clustersUnreadable = false
+
+    /** Runs before a cluster is stored: a phone whose storage takes its time. */
+    var beforeSave: suspend () -> Unit = {}
+    private val storedClusters = object : ClusterRepository by clusters {
+        override suspend fun save(config: ClusterConfig) {
+            beforeSave()
+            clusters.save(config)
+        }
+    }
     private val readClusters = object : ClusterRepository by clusters {
         override fun observeAll(): Flow<List<ClusterConfig>> =
             flow { if (clustersUnreadable) error("cannot open") else emitAll(clusters.observeAll()) }
     }
 
-    private val store = ClusterStore(clusters, identities, consent, vault)
+    private val store = ClusterStore(storedClusters, identities, consent, vault)
     private val import = ImportKubeconfig(readClusters, identities, vault, store, SequentialIds("c"), time, log)
     private val authorize = AuthorizeSecuritySettings(verifier, audit)
 
@@ -128,7 +137,7 @@ class ClustersHarness(
         observeClusterIdentity = ObserveClusterIdentity(clusters, identities, consent, oidc),
         grantServerConsent = GrantServerConsent(clusters, consent, time, log, sessions),
         loginIdentity = LoginIdentity(identities, clusters, vault, oidc, sessions, PendingLogins(), CheckLocalNetwork(localNetwork)),
-        renameCluster = RenameCluster(clusters),
+        renameCluster = RenameCluster(storedClusters),
         changeClusterSafety = ChangeClusterSafety(clusters, authorize, FakeSha256, sessions),
         reauthenticate = Reauthenticate(prompt),
         removeCluster = RemoveCluster(clusters, store, sessions, navigation, oidc, time, log, idlePortForwards()),

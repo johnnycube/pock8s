@@ -27,6 +27,7 @@ import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.clusters.add.LabelledCheckbox
+import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.common.AuthKind
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterPage
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
@@ -142,19 +143,23 @@ private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettings
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FormField(
                             state.nameDraft,
-                            { onIntent(ClusterSettingsIntent.EditName(it)) },
+                            state.typed,
+                            { text, edit -> onIntent(ClusterSettingsIntent.EditName(text, edit)) },
                             stringResource(Res.string.settings_name),
                             SettingsTags.NAME,
                             modifier = Modifier.weight(1f),
                             error = state.nameErrors.firstOrNull { it != ClusterViolation.INVALID_CODE }?.let { violationText(it) },
+                            clean = ManualField.NAME::clean,
                         )
                         FormField(
                             state.codeDraft,
-                            { onIntent(ClusterSettingsIntent.EditCode(it)) },
+                            state.typed,
+                            { text, edit -> onIntent(ClusterSettingsIntent.EditCode(text, edit)) },
                             stringResource(Res.string.settings_code),
                             SettingsTags.CODE,
                             modifier = Modifier.width(110.dp),
                             error = ClusterViolation.INVALID_CODE.takeIf { it in state.nameErrors }?.let { violationText(it) },
+                            clean = ManualField.CODE::clean,
                             mono = true,
                             capitalization = KeyboardCapitalization.Characters,
                         )

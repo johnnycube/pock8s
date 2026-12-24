@@ -22,16 +22,18 @@ copies a line for the admin that checks your access (see
 
 ## Sources
 
-Each container that feeds the view is a source, shown as a chip with a colour and a two-character tag, for example
-`A1`. Every line starts with the tag of its source. **Sources** opens the list: hide or show a source there.
+Each container that feeds the view is a source. With more than one, each is shown as a chip with a colour and a
+two-character tag, for example `A1`, and every line starts with the tag of its source. The log of a single container
+has neither chips nor tags. **Sources** opens the list: hide or show a source there.
 
 pock8s follows at most 12 sources at once. A larger workload shows how many it follows, and you choose which ones.
 Pods that join or leave a workload are added or removed while you watch, with a marker line.
 
 ## Follow and pause
 
-The view follows new lines. Scroll up to pause: a pill counts the new lines that arrived, and **Follow** jumps back to
-the newest line. The buffer keeps the last 5,000 lines, fewer when the lines are very long.
+The view follows new lines. Scroll up to pause: a pill at the bottom says **Follow**, or how many lines have arrived
+since, such as **12 new lines**. Tap it to jump back to the newest line and follow again. The buffer keeps the last
+5,000 lines, fewer when the lines are very long.
 
 If a stream breaks, pock8s reconnects by itself and marks the gap in the log. Meanwhile the chip of that source says
 **Reconnecting**. A connection that dies without notice is usually found within about a minute. If a container writes

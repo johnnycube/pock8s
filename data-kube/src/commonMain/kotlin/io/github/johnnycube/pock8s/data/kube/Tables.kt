@@ -37,14 +37,14 @@ import io.github.johnnycube.kubekmp.core.TableColumn as KubeTableColumn
 
 /** Server-side Tables as the domain's [ResourceTable]: columns and typed cells from the server, rows enriched from the object. */
 internal object Tables {
-    fun table(type: ResourceType, snapshot: InformerSnapshot<TableRow>): ResourceTable = Builder(type, emptySet()).table(snapshot)
+    fun table(type: ResourceType, snapshot: InformerSnapshot<ReadRow>): ResourceTable = Builder(type, emptySet()).table(snapshot)
 
     /**
      * The list's states. Each collection holds its own memo of rows by their Table row: an informer snapshot hands the same
      * row object for an object that did not change, so only changed rows are built again (0.5 design, section 3: the
      * gateway rebuilt every row on every snapshot). [keep] is what a descriptor reads; a Secret keeps nothing.
      */
-    fun states(phases: Flow<Phase<TableRow>>, type: ResourceType, keep: Set<ObjectPath> = emptySet()): Flow<ListState> = flow {
+    fun states(phases: Flow<Phase<ReadRow>>, type: ResourceType, keep: Set<ObjectPath> = emptySet()): Flow<ListState> = flow {
         val builder = Builder(type, keep)
         phases.collect { phase ->
             emit(
@@ -71,15 +71,15 @@ internal object Tables {
         private val keep: Set<ObjectPath> = if (type.groupKind == GroupKind.SECRET) emptySet() else keep
         private var columns: List<KubeTableColumn>? = null
         private var tableColumns: List<TableColumn> = emptyList()
-        private var built: Map<TableRow, ResourceRow?> = emptyMap()
+        private var built: Map<ReadRow, ResourceRow?> = emptyMap()
 
-        fun table(snapshot: InformerSnapshot<TableRow>): ResourceTable {
+        fun table(snapshot: InformerSnapshot<ReadRow>): ResourceTable {
             if (snapshot.columns != columns) {
                 columns = snapshot.columns
                 tableColumns = snapshot.columns.map(::column)
                 built = emptyMap()
             }
-            val next = HashMap<TableRow, ResourceRow?>(snapshot.items.size * 2)
+            val next = HashMap<ReadRow, ResourceRow?>(snapshot.items.size * 2)
             val rows = snapshot.items.mapNotNull { item ->
                 val row = if (built.containsKey(item)) built[item] else row(type, snapshot.columns, item, keep)
                 next[item] = row
@@ -97,7 +97,8 @@ internal object Tables {
      * A row needs its object for a stable key; rows without one (a server that ignored `includeObject`) are dropped,
      * because a row that cannot be matched to watch events would never update.
      */
-    private fun row(type: ResourceType, columns: List<KubeTableColumn>, row: TableRow, keep: Set<ObjectPath>): ResourceRow? {
+    private fun row(type: ResourceType, columns: List<KubeTableColumn>, read: ReadRow, keep: Set<ObjectPath>): ResourceRow? {
+        val row = read.row
         val obj = row.obj ?: return null
         val name = obj.name ?: return null
         val kind: GroupKind = type.groupKind
@@ -119,6 +120,7 @@ internal object Tables {
             resourceVersion = obj.resourceVersion,
             kept = kept,
             keptTooLarge = tooLarge,
+            since = CellAges.ages(kind, columns, read).mapValues { (_, age) -> read.at.mark - age },
         )
     }
 

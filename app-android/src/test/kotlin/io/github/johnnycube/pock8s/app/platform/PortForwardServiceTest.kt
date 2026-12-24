@@ -113,8 +113,10 @@ class PortForwardServiceTest {
         val lines = lines(notification)
         assertEquals(2, lines.size)
         assertTrue(lines.toString(), lines.any { "api‹U+202E›-1‹U+000A›fake" in it && "8080 → 127.0.0.1:41000" in it })
+        // Emulator walk F13: Android cuts a line at its end, so both ports come before the names.
+        assertTrue(lines.toString(), lines.any { it.startsWith("8080 → 127.0.0.1:41000 · ") })
         // M5-4 review L4: the first notification already names the cluster by its code.
-        assertTrue(lines.toString(), lines.all { it.startsWith("LAB shop/") })
+        assertTrue(lines.toString(), lines.all { " · LAB shop/" in it })
         assertEquals("Stop all", notification.actions.single().title.toString())
         val channel = application.getSystemService(NotificationManager::class.java).getNotificationChannel(ForwardNotifications.CHANNEL)
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
@@ -138,7 +140,7 @@ class PortForwardServiceTest {
         ForwardRig(forwards).forward()
         val service = Robolectric.buildService(PortForwardService::class.java).create().startCommand(0, 1).get()
         val line = lines(shadowOf(service).lastForegroundNotification).single()
-        assertTrue(line, line.startsWith("shop/api-1 8080"))
+        assertTrue(line, line.startsWith("8080 → ") && line.endsWith(" · shop/api-1"))
     }
 
     /** On the lock screen only the count shows: no cluster, namespace, pod or port. */

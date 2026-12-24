@@ -53,6 +53,7 @@ import io.github.johnnycube.pock8s.ui.resources.usage_note_unavailable
 import io.github.johnnycube.pock8s.ui.resources.usage_pods
 import io.github.johnnycube.pock8s.ui.resources.usage_skipped
 import io.github.johnnycube.pock8s.ui.resources.usage_sparkline
+import io.github.johnnycube.pock8s.ui.resources.usage_sparkline_one
 import io.github.johnnycube.pock8s.ui.resources.usage_stale
 import io.github.johnnycube.pock8s.ui.resources.usage_unavailable_discovery
 import io.github.johnnycube.pock8s.ui.resources.usage_unavailable_not_allowed
@@ -73,7 +74,8 @@ import kotlin.time.Instant
 
 /**
  * Usage as `kubectl top` writes it, so the two can be compared at a glance: CPU in whole millicores rounded up (`250m`),
- * memory in whole MiB rounded down (`980Mi`), a share as a whole percent rounded down.
+ * memory in whole MiB rounded down (`980Mi`), a share as a whole percent rounded down, a CPU's of the millicores shown: `2m` of `10m` is
+ * 20%, as `kubectl top node` counts it, and not the 11% of the 1.1 behind the 2.
  */
 object UsageFormat {
     private const val NANOS_PER_MILLI = 1_000_000L
@@ -82,7 +84,9 @@ object UsageFormat {
 
     /** Rounded up without adding first, so the largest value does not wrap round. */
     fun cpu(nanocores: Long): String =
-        "${nanocores / NANOS_PER_MILLI + if (nanocores % NANOS_PER_MILLI > 0) 1 else 0}m"
+        "${millicores(nanocores)}m"
+
+    fun millicores(nanocores: Long): Long = nanocores / NANOS_PER_MILLI + if (nanocores % NANOS_PER_MILLI > 0) 1 else 0
 
     fun memory(bytes: Long): String = "${bytes / BYTES_PER_MIB}Mi"
 
@@ -204,9 +208,9 @@ private fun Ready(state: UsageState.Ready, capacity: UsageCapacity, now: Instant
             cpuName,
             UsageFormat.cpu(usage.cpuNanocores),
             listOfNotNull(
-                against(usage.cpuNanocores, capacity.cpuRequest, Res.string.usage_against_request, UsageFormat::cpu),
-                against(usage.cpuNanocores, capacity.cpuLimit, Res.string.usage_against_limit, UsageFormat::cpu),
-                against(usage.cpuNanocores, capacity.cpuAllocatable, Res.string.usage_against_allocatable, UsageFormat::cpu),
+                againstCpu(usage.cpuNanocores, capacity.cpuRequest, Res.string.usage_against_request),
+                againstCpu(usage.cpuNanocores, capacity.cpuLimit, Res.string.usage_against_limit),
+                againstCpu(usage.cpuNanocores, capacity.cpuAllocatable, Res.string.usage_against_allocatable),
             ),
             state.history.map { it.usage.cpuNanocores },
             UsageFormat::cpu,
@@ -234,6 +238,11 @@ private fun Ready(state: UsageState.Ready, capacity: UsageCapacity, now: Instant
     }
 }
 
+/** Of the numbers on the screen, which are whole millicores. */
+@Composable
+private fun againstCpu(used: Long, capacity: Long?, text: StringResource): String? =
+    against(UsageFormat.millicores(used), capacity?.let(UsageFormat::millicores), text) { "${it}m" }
+
 @Composable
 private fun against(used: Long, capacity: Long?, text: StringResource, format: (Long) -> String): String? {
     val share = UsageFormat.percent(used, capacity) ?: return null
@@ -248,14 +257,18 @@ private fun Measure(name: String, value: String, against: List<String>, history:
     }
     val line: @Composable (Modifier) -> Unit = { modifier ->
         if (history.isNotEmpty()) {
-            val description = stringResource(
-                Res.string.usage_sparkline,
-                name,
-                history.size.toString(),
-                format(history.min()),
-                format(history.max()),
-                format(history.last()),
-            )
+            val description = if (history.size == 1) {
+                stringResource(Res.string.usage_sparkline_one, name, format(history.single()))
+            } else {
+                stringResource(
+                    Res.string.usage_sparkline,
+                    name,
+                    history.size.toString(),
+                    format(history.min()),
+                    format(history.max()),
+                    format(history.last()),
+                )
+            }
             Sparkline(history, description, modifier.width(SPARKLINE_WIDTH).height(32.dp))
         }
     }

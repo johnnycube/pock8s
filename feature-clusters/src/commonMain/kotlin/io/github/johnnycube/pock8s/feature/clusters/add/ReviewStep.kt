@@ -74,7 +74,7 @@ import org.jetbrains.compose.resources.stringResource
  * from the file are untrusted text; secrets are never shown, only their kind.
  */
 @Composable
-internal fun ReviewStep(review: ReviewState, scanned: Boolean, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+internal fun ReviewStep(review: ReviewState, typed: Int, scanned: Boolean, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     // After a scan, the one thing to do next comes first: the code on the other screen is the credential.
     if (scanned) ScannedLine()
     Text(stringResource(Res.string.review_summary, review.importCount, review.rows.size), style = MaterialTheme.typography.titleMedium)
@@ -83,7 +83,7 @@ internal fun ReviewStep(review: ReviewState, scanned: Boolean, busy: Boolean, on
     if (review.fileNotes.isNotEmpty()) {
         Section(stringResource(Res.string.review_file_notes)) { review.fileNotes.forEach { IssueLine(it) } }
     }
-    review.rows.forEach { row -> ReviewCard(row, onIntent) }
+    review.rows.forEach { row -> ReviewCard(row, typed, busy, onIntent) }
     val label = when (review.importCount) {
         0 -> stringResource(Res.string.review_nothing)
         1 -> stringResource(Res.string.review_import_one)
@@ -99,7 +99,7 @@ internal fun ReviewStep(review: ReviewState, scanned: Boolean, busy: Boolean, on
 }
 
 @Composable
-private fun ReviewCard(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
+private fun ReviewCard(row: ReviewRow, typed: Int, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     val context = row.contextName
     Section(title = null, modifier = Modifier.testTag(AddTags.row(context))) {
         Text(stringResource(Res.string.review_context), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
@@ -107,7 +107,7 @@ private fun ReviewCard(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
         Columns(
             first = { ContextFacts(row) },
             second = {
-                if (row.importable) Choices(row, onIntent) else BlockedFacts(row)
+                if (row.importable) Choices(row, typed, busy, onIntent) else BlockedFacts(row)
             },
         )
     }
@@ -151,7 +151,7 @@ private fun BlockedFacts(row: ReviewRow) {
 }
 
 @Composable
-private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
+private fun Choices(row: ReviewRow, typed: Int, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     val context = row.contextName
     val choice = row.choice
     row.requiredOptIns.forEach { optIn ->
@@ -164,13 +164,13 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
             onChange = { onIntent(AddClusterIntent.SetOptIn(context, optIn, it)) },
             text = optInText(optIn),
             tag = AddTags.optIn(context),
-            enabled = block == null,
+            enabled = !busy && block == null,
         )
         block?.let { Text(optInBlockText(it), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted) }
         // Unrecognised names are suggested as production. The choice that unblocks the opt-in sits right here, not
         // only behind "Add this context", which the opt-in itself would tick.
         if (block == OptInBlock.PRODUCTION && !choice.selected) {
-            EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) })
+            EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) }, enabled = !busy)
         }
     }
     LabelledCheckbox(
@@ -178,12 +178,14 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
         onChange = { onIntent(AddClusterIntent.Select(context, it)) },
         text = stringResource(Res.string.review_select),
         tag = AddTags.select(context),
+        enabled = !busy,
     )
     if (!choice.selected) return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FormField(
             choice.name,
-            { onIntent(AddClusterIntent.Rename(context, it)) },
+            typed,
+            { text, edit -> onIntent(AddClusterIntent.Rename(context, text, edit)) },
             stringResource(Res.string.review_name),
             AddTags.name(context),
             modifier = Modifier.weight(1f),
@@ -192,19 +194,24 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
                 ChoiceError.DUPLICATE_NAME in row.errors -> stringResource(Res.string.review_choice_duplicate)
                 else -> null
             },
+            enabled = !busy,
+            clean = ManualField.NAME::clean,
         )
         FormField(
             choice.code,
-            { onIntent(AddClusterIntent.Recode(context, it)) },
+            typed,
+            { text, edit -> onIntent(AddClusterIntent.Recode(context, text, edit)) },
             stringResource(Res.string.review_code),
             AddTags.code(context),
             modifier = Modifier.width(if (wideLayout()) 120.dp else 96.dp),
             error = if (ChoiceError.INVALID_CODE in row.errors) stringResource(Res.string.review_choice_code) else null,
+            enabled = !busy,
+            clean = ManualField.CODE::clean,
             mono = true,
             capitalization = KeyboardCapitalization.Characters,
         )
     }
-    EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) })
+    EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) }, enabled = !busy)
     if (ChoiceError.OPT_IN_MISSING in row.errors) {
         Text(
             stringResource(Res.string.review_choice_opt_in),
@@ -231,6 +238,7 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
             onChange = { onIntent(AddClusterIntent.Share(context, it)) },
             text = stringResource(Res.string.review_share),
             tag = AddTags.share(context),
+            enabled = !busy,
         )
         Text(stringResource(Res.string.review_share_body), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
     }

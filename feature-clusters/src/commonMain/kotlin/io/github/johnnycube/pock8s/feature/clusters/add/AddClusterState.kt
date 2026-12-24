@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ImportRejection
 import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.feature.clusters.KubeconfigLimits
 import io.github.johnnycube.pock8s.feature.clusters.PickResult
 import io.github.johnnycube.pock8s.feature.clusters.SecretText
 
@@ -67,10 +68,18 @@ sealed interface AddNotice {
     data class Failed(val failure: KubeFailure) : AddNotice
 }
 
-/** The paste field. The text is secret and untrusted; the screen masks it and shows only its size. */
+/**
+ * The paste field. The text is secret and untrusted; the screen masks it and shows only its size. One over the limit is
+ * [tooLarge] and nothing of it is kept: its start alone could still read as a kubeconfig, with clusters missing.
+ */
 @Immutable
 data class PasteState(val text: SecretText = SecretText(), val tooLarge: Boolean = false) {
     val lines: Int get() = if (text.isEmpty) 0 else text.value.count { it == '\n' } + 1
+
+    companion object {
+        fun of(text: String): PasteState =
+            if (text.length > KubeconfigLimits.MAX_CHARS) PasteState(tooLarge = true) else PasteState(SecretText(text))
+    }
 }
 
 /** One line of the result: a stored cluster with its next steps, or a context that was refused. */
@@ -107,6 +116,8 @@ data class AddClusterState(
     val result: List<ResultRow> = emptyList(),
     /** Contexts of the file that were deselected or blocked, for the result's summary. */
     val dropped: Int = 0,
+    /** The last change of any text field that this state knows of (`rememberFieldText`). */
+    val typed: Int = 0,
 ) {
     /** True on the steps where system Back goes to the previous step; on the first step and the result it leaves. */
     val backStaysInFlow: Boolean get() = step == AddStep.PASTE || step == AddStep.MANUAL || step == AddStep.REVIEW
@@ -118,13 +129,14 @@ sealed interface AddClusterIntent {
     /** The platform picker or scanner returned. Sent by the ViewModel itself after [Choose]; public for tests. */
     data class Picked(val source: SourceKind, val result: PickResult) : AddClusterIntent
 
-    data class Paste(val text: String) : AddClusterIntent
+    /** [edit] is the field's number of the change, as in every intent of a text field below. */
+    data class Paste(val text: String, val edit: Int = 0) : AddClusterIntent
 
     data object SubmitPaste : AddClusterIntent
 
-    data class EditManual(val field: ManualField, val value: String) : AddClusterIntent
+    data class EditManual(val field: ManualField, val value: String, val edit: Int = 0) : AddClusterIntent
 
-    data class EditSecret(val field: SecretField, val value: String) : AddClusterIntent
+    data class EditSecret(val field: SecretField, val value: String, val edit: Int = 0) : AddClusterIntent
 
     data class ManualEnvironment(val environment: Environment) : AddClusterIntent
 
@@ -138,9 +150,9 @@ sealed interface AddClusterIntent {
 
     data class Select(val contextName: String, val selected: Boolean) : AddClusterIntent
 
-    data class Rename(val contextName: String, val name: String) : AddClusterIntent
+    data class Rename(val contextName: String, val name: String, val edit: Int = 0) : AddClusterIntent
 
-    data class Recode(val contextName: String, val code: String) : AddClusterIntent
+    data class Recode(val contextName: String, val code: String, val edit: Int = 0) : AddClusterIntent
 
     data class SetEnvironment(val contextName: String, val environment: Environment) : AddClusterIntent
 

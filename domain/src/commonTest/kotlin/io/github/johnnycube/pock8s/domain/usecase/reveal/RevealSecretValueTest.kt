@@ -177,7 +177,7 @@ class RevealSecretValueTest {
         for (end in ends) {
             val grant = grant()
             val value = shown(grant)
-            assertEquals(PASSWORD.length, value.length)
+            assertEquals(PASSWORD_SIZE, value.length)
             end(grant)
             assertNull(value.text())
             assertNull(value.bytes())
@@ -233,10 +233,10 @@ class RevealSecretValueTest {
     @Test
     fun aValueSaysWhetherItIsTheOneTheMaskStandsFor() = runTest {
         val value = shown(grant())
-        assertFalse(value.differsFrom(FieldNode.Masked(PASSWORD.length, "fp:$PASSWORD")))
-        assertTrue(value.differsFrom(FieldNode.Masked(PASSWORD.length, "fp:other")))
-        assertFalse(value.differsFrom(FieldNode.Masked(PASSWORD.length)))
-        assertTrue(value.differsFrom(FieldNode.Masked(PASSWORD.length + 4)))
+        assertFalse(value.differsFrom(FieldNode.Masked(PASSWORD_SIZE, "fp:$PASSWORD")))
+        assertTrue(value.differsFrom(FieldNode.Masked(PASSWORD_SIZE, "fp:other")))
+        assertFalse(value.differsFrom(FieldNode.Masked(PASSWORD_SIZE)))
+        assertTrue(value.differsFrom(FieldNode.Masked(PASSWORD.length)))
         assertFalse(value.differsFrom(FieldNode.Masked()))
     }
 
@@ -255,6 +255,9 @@ class RevealSecretValueTest {
     private companion object {
         const val UID = "uid-db"
         const val PASSWORD = "c3VwZXJzZWNyZXQ="
+
+        /** `supersecret`: a mask counts the bytes, not the base64 that carries them. */
+        const val PASSWORD_SIZE = 11
         const val USER = "YWRtaW4="
         const val BINARY = "AAEC/w=="
         const val LAST_APPLIED = "{\"data\":{\"password\":\"c3VwZXJzZWNyZXQ=\"}}"

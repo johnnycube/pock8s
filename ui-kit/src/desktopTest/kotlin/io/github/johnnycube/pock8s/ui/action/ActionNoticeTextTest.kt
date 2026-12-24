@@ -185,4 +185,22 @@ class ActionNoticeTextTest {
             "Cordon of node-1 was not sent: the app locked or went to the background, the write window closed, or the cluster answered " +
                 "too slowly."
     }
+
+    /** Emulator walk F7: every delete the server had not finished yet was said to wait for finalizers. */
+    @Test
+    fun onlyADeleteOfAnObjectWithFinalizersWaitsForThem() = runDesktopComposeUiTest(width = 400, height = 400) {
+        var finalizers by mutableStateOf(false)
+        setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                val facts = ActionFacts(StandardAction.DELETE, hasFinalizers = finalizers)
+                val pod = ObjectRef(GroupKind.POD, "shop", "web-1")
+                val done = ActionNotice.Done(pod, StandardAction.DELETE, facts, pending = true, undo = null)
+                ActionFlowHost(ActionFlowState(notice = done), LayoutClass.COMPACT, onEvent = {})
+            }
+        }
+        onNodeWithText("web-1 is being deleted.").assertExists()
+        finalizers = true
+        waitForIdle()
+        onNodeWithText("web-1 is being deleted and waits for its finalizers.").assertExists()
+    }
 }

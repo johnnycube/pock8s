@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.CellFormat
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import kotlin.jvm.JvmInline
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -141,6 +142,12 @@ data class ResourceRow(
     val kept: FieldNode.Fields? = null,
     /** The kept part had more than [KeptFields.MAX_NODES] nodes, so the row was not kept and no descriptor reads it. */
     val keptTooLarge: Boolean = false,
+    /**
+     * When the ages in [cells] began, by column index: the server writes an age as text (`12s`, `3 (2m ago)`) that is true
+     * only for the moment it answered. A mark on a clock that only runs forward, not a time of day: the phone's own time
+     * may be wrong or be set while the list is open.
+     */
+    val since: Map<Int, ComparableTimeMark> = emptyMap(),
 )
 
 data class ResourceTable(

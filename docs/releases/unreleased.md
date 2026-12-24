@@ -358,6 +358,39 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   there without a mark, so a long name read as whole.
 - **Helm history rows.** On a phone, **Open** and **Diff with previous** now stand under the revision's text in every
   row. Before, a row put them beside the text when they fitted and under it when not, so rows of one list differed.
+- **Typing on a phone.** The command palette lost letters typed at a normal pace, so `deploy shop` could end as `deoy `,
+  and the filter of a list its last one: the answer to an earlier letter overwrote the field. A field now keeps what you
+  type. The same for the fields of a cluster, the ports of a forward, a scale's count, and labels and annotations.
+- **A field shows what pock8s takes.** A port field kept a dot or a sixth digit that the forward did not use, and a
+  cluster's code a fifth letter that was not saved. They no longer get into the field.
+- **Back closes what is open first.** With a row's actions, a log line, the sources of a log, a picker, the palette or a
+  question open, the system's Back closes that; the list of objects in **Apply a manifest** too.
+- **A phone held sideways** keeps the phone's layout, the dock and two-line rows, instead of the tablet's table with
+  twelve narrow columns. The detail, the editor and the review of a change stay in one column too, and a phone's open
+  detail stays open when you turn it.
+- **Ages in lists count on.** The age of an object, the time since a pod's last restart, an event's **Last Seen** and a
+  CronJob's **Last Schedule** stood still until the server sent the row again. They count from what the server said when it
+  sent the row. When the phone's clock is wrong, or a custom resource's **Age** counts from something else than the
+  object's creation, an age the server wrote to the second (`5s`, `4m12s`) still counts on, and a coarser one (`9h`)
+  stays as the server wrote it.
+- **The keyboard.** An action's sheet, the shell and its keys stood a dock's height above the keyboard, and the start of a
+  port-forward made no room for it. They stand on the keyboard now, and the buttons of a confirmation that asks for a
+  name or a port stay in view while you type. In a low window the confirming button stands beside the field from the
+  start. When the keyboard or a turn of the phone moves the button after the name is typed, it takes a tap again only
+  after it has stood still for half a second.
+- **Too long a kubeconfig or token.** Of a pasted kubeconfig over 512 KB pock8s kept the start, and after one more key it
+  could be read as if it was whole. A token, a private key or a client secret over 64 KB was cut without a word. Now
+  nothing of them is kept, and the field says why.
+- **Typing while pock8s saves.** The fields of a new cluster are closed while it is added. A cluster's name typed on
+  during its save stays in the field, with **Save** and without "Saved" beside it.
+- **The cluster picker** opened with **Open write window** out of view when you had four clusters. The row now stands
+  beside the list, always in view, and the picker opens where the active cluster is.
+- **A deleted object** "waits for its finalizers" only when it has some; any other says that it is being deleted.
+- **The port-forward notification** names both ports first, so Android no longer cuts the local one.
+- **A Secret's hidden value** shows its size in bytes, as `kubectl describe` does, not the length of its base64 text.
+- **Smaller words.** Home says **Not checked** for a cluster it has not asked; a CPU's percentage fits the value beside
+  it; "The server answered 503" has no colon without a reason after it; a single hidden row or usage read is counted in
+  the singular; a Helm release says how it was applied only when it says so itself.
 
 ## Fixes found by the checks of 0.4.0
 

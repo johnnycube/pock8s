@@ -56,8 +56,10 @@ class RevealedValue private constructor(
 
     private val held = MutableStateFlow<CharArray?>(stored.toCharArray())
 
-    /** How many characters the value has as stored, as a mask says; 0 once it is gone. */
-    val length: Int get() = held.value?.size ?: 0
+    private val size = SecretMasking.sizeOf((path.steps.firstOrNull() as? Step.Key)?.name.orEmpty(), stored)
+
+    /** How many bytes the value is, a `data` value decoded, as a mask says; 0 once it is gone. */
+    val length: Int get() = if (held.value == null) 0 else size
 
     /** The value as the cluster keeps it (base64 for `data`), or null once the reveal ended. */
     fun text(): String? {

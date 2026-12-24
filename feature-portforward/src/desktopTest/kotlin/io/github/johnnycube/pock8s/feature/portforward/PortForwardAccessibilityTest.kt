@@ -1,5 +1,8 @@
 package io.github.johnnycube.pock8s.feature.portforward
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -9,6 +12,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -109,5 +114,23 @@ class PortForwardAccessibilityTest {
     @Test
     fun theScreenSaysThatTheLockEndsAForward() = shows(ready) {
         onNode(hasText("when pock8s locks", substring = true)).assertExists()
+    }
+
+    /** Emulator walk F1: the ports are typed into fields a model answers late. */
+    @Test
+    fun aPortKeepsEveryDigitWhileTheModelAnswersLate() {
+        var state by mutableStateOf(ready)
+        val typed = mutableListOf<String>()
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+            PortForwardScreen(state, onIntent = { if (it is PortForwardIntent.LocalPort) typed += it.text })
+        }) {
+            "18080".forEachIndexed { index, digit ->
+                onNodeWithTag(LOCAL_PORT_TAG).performTextInput(digit.toString())
+                waitForIdle()
+                typed.getOrNull(index - 2)?.let { state = state.copy(localPort = it) }
+                waitForIdle()
+            }
+            assertEquals("18080", onNodeWithTag(LOCAL_PORT_TAG).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        }
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -167,6 +168,8 @@ typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
  *
  * With a [detailPane] the info zone selects the row and the pane follows the selection; a tap on the body still
  * drills. [selection] and [listState] are hoisted so the caller can save them across rotation and resizing.
+ *
+ * With a [clock] the ages in the rows run on, a second at a time ([RunningAges]); without one they stay as they came.
  */
 @Composable
 fun ResourceListScreen(
@@ -178,7 +181,8 @@ fun ResourceListScreen(
     listState: LazyListState = rememberLazyListState(),
     detailPane: DetailPane? = null,
     previous: ResourceListState? = null,
-) {
+    clock: (() -> Instant)? = null,
+) = CompositionLocalProvider(LocalListClock provides clock) {
     val layout = LocalLayoutClass.current
     val paneAvailable = detailPane != null && layout != LayoutClass.COMPACT
     val paneOpen = paneAvailable && selection != null
@@ -544,7 +548,7 @@ internal fun Rows(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            stringResource(Res.string.hidden_by_filter, state.hiddenByFilter, state.kindLabel),
+                            pluralStringResource(Res.plurals.hidden_by_filter, state.hiddenByFilter, state.hiddenByFilter, state.kindLabel),
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Pock8sTheme.colors.textMuted,

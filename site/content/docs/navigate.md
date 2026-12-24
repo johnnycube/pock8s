@@ -28,8 +28,13 @@ show.
 
 **Long-press a chip** to go straight back to its previous value.
 
-On medium windows, such as a foldable or a phone in landscape, the dock stays and the list and the detail sit side
-by side.
+In the cluster picker, **Open write window** stands beside the list and stays there while you scroll: above the list
+where the app has its dock, under it in the tablet's picker. It is there when the active cluster is behind a
+[write window](../write-safety/), and hides while you search and while the clusters load. The picker opens where the
+active cluster is in view.
+
+A phone held sideways keeps this layout: the dock, and lists with two-line rows. On medium windows, such as a
+foldable, the dock stays and the list and the detail sit side by side.
 
 ## On a tablet: rail and breadcrumb
 
@@ -37,8 +42,9 @@ On large windows a rail on the left holds Home, the command button, your cluster
 the rail is one tap away. A breadcrumb on top shows cluster › namespace › kind and the levels you drilled into; tap a part to
 change it. The command field in the top bar opens the palette (Ctrl K).
 
-The layout follows the window size, not the device. Split screen and resizing switch between the dock and the rail,
-and keep your place.
+The layout follows the width and the height of the window, not the device: a window less than 480 dp high has the
+phone's layout however wide it is. Split screen and resizing switch between the dock and the rail, and keep your
+place.
 
 {{< screenshot src="feature-shell/shell-picker-namespace/expanded-dark.png" alt="Tablet layout: the rail with Home, the command button, the clusters PRD, STG and LAB and the kinds; the breadcrumb with prod-eu-1, payments and deploy; and the namespace picker, opened from it, with the previous namespace, favourites and recent ones" caption="Rail, breadcrumb and the namespace picker on a tablet" >}}
 
@@ -169,7 +175,7 @@ With a hardware keyboard, outside text fields:
 | `0` | all namespaces |
 | `l` | logs of the object on screen |
 | `d` | describe the focused field in a detail |
-| Esc | back; an open field description closes first, and a list filtered by a label loses that filter first |
+| Esc | back; an open sheet or field description closes first, and a list filtered by a label loses that filter first |
 | Ctrl K or Cmd K | open the palette |
 | Ctrl or Cmd with 1 to 9 | switch to the first to ninth cluster |
 
@@ -188,6 +194,6 @@ In the palette:
 A tap on a row's body goes one level down, as Enter does in k9s. The info icon at the end of the row opens the
 detail. See [Browse resources](../browse/#rows).
 
-System back goes up one level. On a list filtered by a label, tapped or typed after `-l`, it first removes that filter
-and stays on the list; the next Back goes up as usual. With a detail open beside such a list, Back closes the detail
-first, then removes the filter.
+System back goes up one level. An open sheet, picker or question closes first, and the screen behind it stays. On a
+list filtered by a label, tapped or typed after `-l`, it first removes that filter and stays on the list; the next
+Back goes up as usual. With a detail open beside such a list, Back closes the detail first, then removes the filter.

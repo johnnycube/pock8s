@@ -110,6 +110,7 @@ fun PackActionHost(
                 onDismiss = { onEvent(PackEvent.Cancel) },
                 modifier = Modifier.testTag(PACK_STEP_TAG),
                 heightFraction = 0.9f,
+                keyboard = keyboard,
             ) {
                 Column(Modifier.verticalScroll(rememberScrollState())) { PackStepContent(step, onEvent) }
             }

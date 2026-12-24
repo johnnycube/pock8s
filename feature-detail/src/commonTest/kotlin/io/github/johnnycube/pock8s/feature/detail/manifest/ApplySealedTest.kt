@@ -100,7 +100,7 @@ class ApplySealedTest {
         assertFalse(VALUE in draft.text)
         assertTrue("⟪masked:${ApplyCluster.NONCE}:0⟫" in draft.text)
         assertEquals(1, vm.now.sealedCount)
-        assertEquals(listOf(SealedRow(PASSWORD, "password", VALUE.length)), vm.now.objects.single().sealedValues)
+        assertEquals(listOf(SealedRow(PASSWORD, "password", VALUE_SIZE)), vm.now.objects.single().sealedValues)
         assertTrue(server.port.readSeals.last()?.holds() == true, "the reading has the screen's seal")
         val said = listOf(vm.now.toString(), vm.toString()) + savedState.keys().map { savedState.get<Any?>(it).toString() }
         said.forEachIndexed { at, text -> assertFalse(VALUE in text, "said text $at") }
@@ -388,7 +388,7 @@ class ApplySealedTest {
         assertFalse(VALUE in draft.text)
         assertTrue("⟪masked:${ApplyCluster.NONCE}:0⟫" in draft.text)
         assertEquals(1, vm.now.sealedCount)
-        assertEquals(listOf(SealedRow(PASSWORD, "password", VALUE.length)), vm.now.objects.single().sealedValues)
+        assertEquals(listOf(SealedRow(PASSWORD, "password", VALUE_SIZE)), vm.now.objects.single().sealedValues)
         assertTrue(server.port.readSeals.last()?.holds() == true, "the reading has the new seal")
         assertTrue(vm.now.offerClearClipboard)
         // Undo goes back to the text before the paste; nothing in between held the value.
@@ -553,6 +553,9 @@ class ApplySealedTest {
 
     private companion object {
         const val VALUE = "RkFLRS1zZWFsZWQtcGFzc3dvcmQ="
+
+        /** `FAKE-sealed-password`, in bytes. */
+        const val VALUE_SIZE = 20
         const val EXTRA = "RkFLRS1leHRyYS12YWx1ZQ=="
         val DEBOUNCE = 500.milliseconds
         val PASSWORD = ObjectPath.of("data", "password")

@@ -43,6 +43,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.credential_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.credential_token
 import io.github.johnnycube.pock8s.feature.clusters.resources.credential_token_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.credential_use_kubeconfig
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_secret_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_open_settings
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_empty
@@ -153,9 +154,11 @@ private fun FromKubeconfig(state: ClusterCredentialState, onIntent: (ClusterCred
         val paste = state.paste
         SecretFormField(
             value = paste.text.value,
-            onChange = { onIntent(ClusterCredentialIntent.Paste(it)) },
+            typed = state.typed,
+            onChange = { text, edit -> onIntent(ClusterCredentialIntent.Paste(text, edit)) },
             label = stringResource(Res.string.paste_label),
             tag = CredentialTags.PASTE,
+            enabled = !state.busy,
             singleLine = false,
             error = if (paste.tooLarge) stringResource(Res.string.notice_too_large) else null,
             hint = when {
@@ -195,9 +198,12 @@ private fun Token(state: ClusterCredentialState, onIntent: (ClusterCredentialInt
     Section(stringResource(Res.string.credential_token_title)) {
         SecretFormField(
             value = state.token.value,
-            onChange = { onIntent(ClusterCredentialIntent.EditToken(it)) },
+            typed = state.typed,
+            onChange = { text, edit -> onIntent(ClusterCredentialIntent.EditToken(text, edit)) },
             label = stringResource(Res.string.credential_token),
             tag = CredentialTags.TOKEN,
+            enabled = !state.busy,
+            error = if (state.tokenTooLarge) stringResource(Res.string.error_secret_too_large) else null,
         )
         PrimaryButton(
             stringResource(Res.string.credential_save_token),

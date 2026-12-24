@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.feature.clusters.PickResult
 import io.github.johnnycube.pock8s.feature.clusters.SecretText
 import io.github.johnnycube.pock8s.feature.clusters.SingleFlight
 import io.github.johnnycube.pock8s.feature.clusters.add.AddNotice
+import io.github.johnnycube.pock8s.feature.clusters.add.MAX_SECRET
 import io.github.johnnycube.pock8s.feature.clusters.add.PasteState
 import io.github.johnnycube.pock8s.feature.clusters.add.noticeOf
 import io.github.johnnycube.pock8s.feature.clusters.common.AuthKind
@@ -43,8 +44,12 @@ data class ClusterCredentialState(
     val notice: AddNotice? = null,
     val paste: PasteState = PasteState(),
     val token: SecretText = SecretText(),
+    /** What was put into the token's field was over the limit; nothing of it is kept. */
+    val tokenTooLarge: Boolean = false,
     /** The contexts of the kubeconfig to choose from, when none is the one the cluster came from. */
     val contexts: List<String> = emptyList(),
+    /** The last change of the two text fields that this state knows of (`rememberFieldText`). */
+    val typed: Int = 0,
 ) {
     /** A cluster whose credential is typed or imported; an OIDC cluster logs in, one over http has none. */
     val applies: Boolean get() = cluster?.auth == AuthKind.TOKEN || cluster?.auth == AuthKind.CLIENT_CERTIFICATE
@@ -55,13 +60,14 @@ sealed interface ClusterCredentialIntent {
 
     data object ScanQr : ClusterCredentialIntent
 
-    data class Paste(val text: String) : ClusterCredentialIntent {
+    /** [edit] is the field's number of the change, here and in [EditToken]. */
+    data class Paste(val text: String, val edit: Int = 0) : ClusterCredentialIntent {
         override fun toString(): String = "Paste(***)"
     }
 
     data object SubmitPaste : ClusterCredentialIntent
 
-    data class EditToken(val text: String) : ClusterCredentialIntent {
+    data class EditToken(val text: String, val edit: Int = 0) : ClusterCredentialIntent {
         override fun toString(): String = "EditToken(***)"
     }
 
@@ -94,10 +100,15 @@ class ClusterCredentialViewModel(
         val notice: AddNotice? = null,
         val paste: PasteState = PasteState(),
         val token: SecretText = SecretText(),
+        val tokenTooLarge: Boolean = false,
         val contexts: List<String> = emptyList(),
         /** The kubeconfig that [contexts] come from. */
         val source: KubeconfigSource? = null,
-    )
+        /** Never goes back, or the fields would wait for it: also not when what they hold is dropped. */
+        val typed: Int = 0,
+    ) {
+        fun heard(edit: Int): Local = copy(typed = maxOf(typed, edit))
+    }
 
     private val local = MutableStateFlow(Local())
 
@@ -114,7 +125,9 @@ class ClusterCredentialViewModel(
                 notice = local.notice,
                 paste = local.paste,
                 token = local.token,
+                tokenTooLarge = local.tokenTooLarge,
                 contexts = local.contexts,
+                typed = local.typed,
             )
         }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ClusterCredentialState())
 
@@ -122,7 +135,7 @@ class ClusterCredentialViewModel(
         scope.launch {
             useCases.observeVaultState().collect { vault ->
                 vaultLocked = vault == VaultState.Locked
-                if (vaultLocked) local.update { Local(busy = it.busy, notice = it.notice) }
+                if (vaultLocked) local.update { Local(busy = it.busy, notice = it.notice, typed = it.typed) }
             }
         }
     }
@@ -133,16 +146,19 @@ class ClusterCredentialViewModel(
                 pick(scanned = false) { pickers.pickFile(reading = { local.update { it.copy(busy = true) } }) }
             ClusterCredentialIntent.ScanQr -> pick(scanned = true) { pickers.scanQr() }
             is ClusterCredentialIntent.Paste -> {
-                val text = SecretText(intent.text.take(KubeconfigLimits.MAX_CHARS))
-                val tooLarge = intent.text.length > KubeconfigLimits.MAX_CHARS
-                local.update { it.copy(paste = PasteState(text, tooLarge), contexts = emptyList(), source = null) }
+                val paste = PasteState.of(intent.text)
+                local.update { it.copy(paste = paste, contexts = emptyList(), source = null).heard(intent.edit) }
             }
             ClusterCredentialIntent.SubmitPaste -> {
                 val paste = local.value.paste
                 if (paste.text.isBlank || paste.tooLarge) return
                 work.start(viewModelScope) { read(paste.text.toSecret(), scanned = false) }
             }
-            is ClusterCredentialIntent.EditToken -> local.update { it.copy(token = SecretText(intent.text)) }
+            is ClusterCredentialIntent.EditToken -> {
+                val tooLarge = intent.text.length > MAX_SECRET
+                val token = if (tooLarge) SecretText() else SecretText(intent.text)
+                local.update { it.copy(token = token, tokenTooLarge = tooLarge).heard(intent.edit) }
+            }
             ClusterCredentialIntent.SubmitToken -> {
                 // A copied token often brings a line break along.
                 val token = local.value.token.value.trim()
@@ -202,10 +218,10 @@ class ClusterCredentialViewModel(
         }
         when (result) {
             RestoreCredential.Result.Restored -> {
-                local.value = Local()
+                local.update { Local(typed = it.typed) }
                 if (navigator.stack.value.top == Route.ClusterCredential(cluster)) leave()
             }
-            RestoreCredential.Result.StillThere -> local.value = Local(notice = AddNotice.CredentialStillThere)
+            RestoreCredential.Result.StillThere -> local.update { Local(notice = AddNotice.CredentialStillThere, typed = it.typed) }
             RestoreCredential.Result.NoMatch -> local.update { it.copy(notice = AddNotice.NoMatchingContext) }
             is RestoreCredential.Result.Choose ->
                 if (!vaultLocked) local.update { it.copy(contexts = result.contexts, source = source) }

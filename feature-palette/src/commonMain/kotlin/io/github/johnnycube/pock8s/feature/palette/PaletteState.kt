@@ -234,13 +234,15 @@ data class PaletteState(
     val notice: PaletteNotice? = null,
     /** Where plain text searches; the switch shows while the line is a search. */
     val scope: SearchScope = SearchScope.CLUSTER,
+    /** The last change of the field that [input] knows of (`rememberFieldText`). */
+    val typed: Int = 0,
 )
 
 sealed interface PaletteIntent {
     data class Open(val requestId: Long, val prefill: String) : PaletteIntent
 
-    /** The field changed: new text, or only the caret moved. */
-    data class Type(val input: String, val caret: Int = input.length) : PaletteIntent
+    /** The field changed: new text, or only the caret moved. [edit] is the field's number of the change. */
+    data class Type(val input: String, val caret: Int = input.length, val edit: Int = 0) : PaletteIntent
 
     /** A tap or Enter on a row: runs it. [PaletteRow.Command] runs the line typed; a grammar row inserts its token. */
     data class Run(val row: PaletteRow) : PaletteIntent

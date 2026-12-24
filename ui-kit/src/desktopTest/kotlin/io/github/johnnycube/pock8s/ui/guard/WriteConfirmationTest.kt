@@ -1,8 +1,21 @@
 package io.github.johnnycube.pock8s.ui.guard
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -20,14 +33,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -196,5 +218,109 @@ class WriteConfirmationTest {
         /** Reads "Delete pod exe.txt" when the override is applied; the pod is named `txt.exe` plus a zero width space. */
         const val TRICKY = "Delete pod \u202Etxt.exe\u200B"
         const val TRICKY_SHOWN = "Delete pod ‹U+202E›txt.exe‹U+200B›"
+    }
+
+    /** The typed confirmation in a scrolling screen above [keyboard], in a window the test turns as it likes. */
+    private fun DesktopComposeUiTest.typedIn(window: () -> DpSize, keyboard: () -> Dp) = setContent {
+        val info = object : WindowInfo {
+            override val isWindowFocused = true
+            override val containerSize: IntSize
+                get() = with(density) { window().let { IntSize(it.width.roundToPx(), it.height.roundToPx()) } }
+        }
+        CompositionLocalProvider(LocalWindowInfo provides info) {
+            Pock8sTheme(ThemeVariant.DARK) {
+                Column(Modifier.size(window()).padding(bottom = keyboard()).verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(200.dp))
+                    val friction = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web-1", false)
+                    WriteConfirmation(
+                        TARGET,
+                        "The pod is deleted.",
+                        "Delete pod",
+                        friction,
+                        onConfirm = { confirmed += it },
+                        onCancel = {},
+                        keyboard = WindowInsets(bottom = keyboard()),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Runs [change] with the name typed in full: in no frame is the button enabled within the interval after a move. */
+    private fun DesktopComposeUiTest.neverMovesUnderATap(change: () -> Unit) {
+        fun place() = actionButton().fetchSemanticsNode().positionInRoot
+        actionButton().assertIsEnabled()
+        mainClock.autoAdvance = false
+        var last = place()
+        var moved: Long? = null
+        change()
+        repeat(150) { frame ->
+            mainClock.advanceTimeByFrame()
+            val now = place()
+            if (now != last) moved = mainClock.currentTime
+            last = now
+            val enabled = SemanticsProperties.Disabled !in actionButton().fetchSemanticsNode().config
+            val since = moved?.let { mainClock.currentTime - it }
+            assertFalse(enabled && since != null && since < 400, "frame $frame: enabled $since ms after it moved")
+        }
+        assertNotNull(moved, "the button moved")
+        actionButton().assertIsEnabled()
+        mainClock.autoAdvance = true
+    }
+
+    /** Second review M1: decided before anything is typed, so the keyboard does not put the button where the field was. */
+    @Test
+    fun inALowWindowTheButtonStandsBesideTheFieldFromTheStart() =
+        runDesktopComposeUiTest(width = 915, height = 412, testTimeout = 5.minutes) {
+            var keyboard by mutableStateOf(0.dp)
+            typedIn({ DpSize(915.dp, 412.dp) }) { keyboard }
+            fun besideTheField(): Offset =
+                actionButton().fetchSemanticsNode().positionInRoot - onNode(hasSetTextAction()).fetchSemanticsNode().positionInRoot
+            val before = besideTheField()
+            assertTrue(before.x > 0 && before.y < 40 * density.density, "$before")
+            onNode(hasSetTextAction()).requestFocus()
+            keyboard = 240.dp
+            waitForIdle()
+            onNode(hasSetTextAction()).performTextInput("web-1")
+            waitForIdle()
+            assertEquals(before, besideTheField())
+        }
+
+    /** Second review M1: the name is typed in full, then the keyboard opens again and leaves less room than before. */
+    @Test
+    fun aButtonTheKeyboardMovedTakesNoTapAtFirst() = runDesktopComposeUiTest(width = 412, height = 860, testTimeout = 5.minutes) {
+        var keyboard by mutableStateOf(0.dp)
+        typedIn({ DpSize(412.dp, 860.dp) }) { keyboard }
+        onNode(hasSetTextAction()).performTextInput("web-1")
+        waitForIdle()
+        neverMovesUnderATap { keyboard = 760.dp }
+    }
+
+    /** The same where the phone is turned. */
+    @Test
+    fun aButtonTheTurnedPhoneMovedTakesNoTapAtFirst() = runDesktopComposeUiTest(width = 915, height = 915, testTimeout = 5.minutes) {
+        var window by mutableStateOf(DpSize(412.dp, 915.dp))
+        typedIn({ window }) { 0.dp }
+        onNode(hasSetTextAction()).performTextInput("web-1")
+        waitForIdle()
+        neverMovesUnderATap { window = DpSize(915.dp, 412.dp) }
+    }
+
+    /** Android makes the screen anew when the phone turns; the name comes back typed. */
+    @Test
+    fun aButtonThatComesBackWithItsNameTakesNoTapAtFirst() = runDesktopComposeUiTest(width = 412, height = 860, testTimeout = 5.minutes) {
+        val restoration = RecreationTester(this)
+        val friction = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web-1", false)
+        restoration.setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                WriteConfirmation(TARGET, "The pod is deleted.", "Delete pod", friction, onConfirm = {}, onCancel = {})
+            }
+        }
+        onNode(hasSetTextAction()).performTextInput("web-1")
+        waitForIdle()
+        restoration.recreate()
+        actionButton().assertIsNotEnabled()
+        mainClock.advanceTimeBy(600)
+        actionButton().assertIsEnabled()
     }
 }

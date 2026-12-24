@@ -9,15 +9,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * The window size class every screen is built against (spec, "Adaptive layout"). It is computed from the width the app
- * window gives us, never from the device type: a phone in landscape, a foldable, a tablet in split screen and a desktop
- * window all land on the class their width deserves.
+ * The window size class every screen is built against (spec, "Adaptive layout"). It is computed from the size the app
+ * window gives us, never from the device type: a foldable, a tablet in split screen and a desktop window all land on the
+ * class their width deserves. A window with little height keeps the phone's layout whatever its width: that is a phone held
+ * sideways, where a rail, a header and a table of twelve columns leave no room for the rows.
  */
 enum class LayoutClass {
-    /** Phone portrait: bottom context dock, one pane, bottom sheets. */
+    /** A phone, upright or sideways: bottom context dock, one pane, bottom sheets. */
     COMPACT,
 
-    /** Foldable, small tablet, phone landscape: the dock stays, list and detail sit side by side. */
+    /** Foldable, small tablet: the dock stays, list and detail sit side by side. */
     MEDIUM,
 
     /** Tablet landscape, desktop: left rail, breadcrumb, list and detail, bottom panel. */
@@ -29,9 +30,12 @@ enum class LayoutClass {
     val showsListAndDetail: Boolean get() = this != COMPACT
 
     companion object {
-        /** Material 3 window width breakpoints. */
+        /** Material 3 window breakpoints; below [MediumMinHeight] a window's height is compact. */
         val MediumMinWidth: Dp = 600.dp
         val ExpandedMinWidth: Dp = 840.dp
+        val MediumMinHeight: Dp = 480.dp
+
+        fun fromSize(width: Dp, height: Dp): LayoutClass = if (height < MediumMinHeight) COMPACT else fromWidth(width)
 
         fun fromWidth(width: Dp): LayoutClass = when {
             width >= ExpandedMinWidth -> EXPANDED
@@ -54,7 +58,7 @@ val LocalLayoutClass = staticCompositionLocalOf { LayoutClass.COMPACT }
 @Composable
 fun AdaptiveLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     BoxWithConstraints(modifier) {
-        CompositionLocalProvider(LocalLayoutClass provides LayoutClass.fromWidth(maxWidth)) {
+        CompositionLocalProvider(LocalLayoutClass provides LayoutClass.fromSize(maxWidth, maxHeight)) {
             content()
         }
     }

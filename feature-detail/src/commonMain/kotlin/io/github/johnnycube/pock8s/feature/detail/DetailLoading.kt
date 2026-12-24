@@ -62,7 +62,7 @@ internal fun OverviewSkeleton(layout: LayoutClass, description: String) {
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
     Skeleton(description, Modifier.fillMaxSize().clipToBounds().testTag(DETAIL_SKELETON_TAG)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (maxWidth >= TWO_COLUMNS) {
+            if (layout != LayoutClass.COMPACT && maxWidth >= TWO_COLUMNS) {
                 Row(Modifier.fillMaxSize()) {
                     SkeletonColumn(Modifier.weight(0.45f), horizontal) { SummarySkeleton() }
                     VerticalDivider(color = Pock8sTheme.colors.line)

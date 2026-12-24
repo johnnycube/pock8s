@@ -20,13 +20,15 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The paste field: masked like a password, with only its size shown, so a kubeconfig on screen never shows a token. */
 @Composable
-internal fun PasteStep(paste: PasteState, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+internal fun PasteStep(paste: PasteState, typed: Int, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     Text(stringResource(Res.string.source_paste_body), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
     SecretFormField(
         value = paste.text.value,
-        onChange = { onIntent(AddClusterIntent.Paste(it)) },
+        typed = typed,
+        onChange = { text, edit -> onIntent(AddClusterIntent.Paste(text, edit)) },
         label = stringResource(Res.string.paste_label),
         tag = AddTags.PASTE_FIELD,
+        enabled = !busy,
         singleLine = false,
         error = if (paste.tooLarge) stringResource(Res.string.notice_too_large) else null,
         hint = when {

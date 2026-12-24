@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -83,8 +85,10 @@ import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
+import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -115,9 +119,10 @@ fun PortForwardScreen(
     onCopy: (String) -> Unit = {},
     onOpen: (String) -> Unit = {},
     unopened: String? = null,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val horizontal = if (LocalLayoutClass.current == LayoutClass.COMPACT) 16.dp else 24.dp
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp)) {
             Text(
                 stringResource(Res.string.start_title),
@@ -236,19 +241,21 @@ private fun Ready(
     if (state.selected == null) {
         PortField(
             state.customPort,
+            state.typed,
             stringResource(Res.string.start_port_custom_label),
             invalid = state.customPortInvalid,
             enabled = editable,
             modifier = Modifier.testTag(CUSTOM_PORT_TAG),
-        ) { onIntent(PortForwardIntent.CustomPort(it)) }
+        ) { text, edit -> onIntent(PortForwardIntent.CustomPort(text, edit)) }
     }
     PortField(
         state.localPort,
+        state.typed,
         stringResource(Res.string.start_local_port_label),
         invalid = state.localPortInvalid,
         enabled = editable,
         modifier = Modifier.testTag(LOCAL_PORT_TAG),
-    ) { onIntent(PortForwardIntent.LocalPort(it)) }
+    ) { text, edit -> onIntent(PortForwardIntent.LocalPort(text, edit)) }
     Text(stringResource(Res.string.start_local_port_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
     Text(stringResource(Res.string.start_lock_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
     when (val access = state.access) {
@@ -327,10 +334,19 @@ private fun PortRow(port: PortChoice, selected: Boolean, enabled: Boolean, modif
 }
 
 @Composable
-private fun PortField(value: String, label: String, invalid: Boolean, enabled: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
+private fun PortField(
+    value: String,
+    typed: Int,
+    label: String,
+    invalid: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    onChange: (String, Int) -> Unit,
+) {
+    val text = rememberFieldText(value, typed, clean = ::cleanPort, onChange = onChange)
     OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
+        value = text.value,
+        onValueChange = text::change,
         label = { Text(label) },
         isError = invalid,
         enabled = enabled,

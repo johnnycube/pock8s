@@ -556,7 +556,8 @@ private fun ClusterLine(
                 }
                 if (table || health.word == HealthWord.NotChecked) {
                     UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
-                } else {
+                }
+                if (!table) {
                     val lines = when {
                         stacked -> 4
                         compact -> 3

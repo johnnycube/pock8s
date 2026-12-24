@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /**
@@ -71,10 +72,8 @@ class PortForwardViewModel(
     fun onIntent(intent: PortForwardIntent) {
         when (intent) {
             is PortForwardIntent.SelectPort -> edit { it.copy(selected = intent.index) }
-            is PortForwardIntent.CustomPort -> edit {
-                it.copy(customPort = intent.text.filter(Char::isDigit).take(PORT_DIGITS), selected = null)
-            }
-            is PortForwardIntent.LocalPort -> edit { it.copy(localPort = intent.text.filter(Char::isDigit).take(PORT_DIGITS)) }
+            is PortForwardIntent.CustomPort -> edit(intent.edit) { it.copy(customPort = cleanPort(intent.text), selected = null) }
+            is PortForwardIntent.LocalPort -> edit(intent.edit) { it.copy(localPort = cleanPort(intent.text)) }
             PortForwardIntent.Start -> plan()
             is PortForwardIntent.Confirm -> {
                 val step = mutableState.value.step as? StartStep.Confirm ?: return
@@ -90,10 +89,11 @@ class PortForwardViewModel(
         }
     }
 
-    private fun edit(change: (PortForwardScreenState) -> PortForwardScreenState) {
-        if (!mutableState.value.step.idle) return
-        mutableState.update { change(it).copy(step = StartStep.Editing) }
-        val now = mutableState.value
+    /** [edit] is the number of a text field's change. It counts also while nothing can be changed. */
+    private fun edit(edit: Int = 0, change: (PortForwardScreenState) -> PortForwardScreenState) {
+        val now = mutableState.updateAndGet {
+            (if (it.step.idle) change(it).copy(step = StartStep.Editing) else it).copy(typed = maxOf(it.typed, edit))
+        }
         savedState[SELECTED_KEY] = now.selected ?: -1
         savedState[CUSTOM_KEY] = now.customPort
         savedState[LOCAL_KEY] = now.localPort
@@ -220,6 +220,10 @@ class PortForwardViewModel(
         const val SELECTED_KEY = "portforward.selected"
         const val CUSTOM_KEY = "portforward.custom"
         const val LOCAL_KEY = "portforward.local"
-        const val PORT_DIGITS = 5
     }
 }
+
+/** What a port takes of [text], for its field and its ViewModel: the digits, as many as the largest port has. */
+internal fun cleanPort(text: String): String = text.filter(Char::isDigit).take(PORT_DIGITS)
+
+private const val PORT_DIGITS = 5

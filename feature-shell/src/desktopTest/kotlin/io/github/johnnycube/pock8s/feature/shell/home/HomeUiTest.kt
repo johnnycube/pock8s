@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -426,5 +427,14 @@ class HomeUiTest {
             )
         }
         state.copy(feed = state.feed + extra, feedExpanded = true)
+    }
+
+    /** Emulator walk F14: the word was only a screen reader's; on a phone the row showed the server and nothing else. */
+    @Test
+    fun `a cluster not asked yet says so at every width`() = ScreenshotSize.entries.forEach { size ->
+        home(HomeState(), size) { _, _ ->
+            val inTheRow = hasAnyAncestor(hasTestTag(HomeTags.health("PRD")))
+            onNode(hasText("Not checked") and inTheRow, useUnmergedTree = true).assertExists("$size")
+        }
     }
 }

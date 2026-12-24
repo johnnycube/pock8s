@@ -237,6 +237,7 @@ class PaletteViewModel(
             ghost = current.suggestions.ghost,
             notice = notice,
             scope = found.scope,
+            typed = current.line.typed,
         )
     }.stateIn(scope, sharing, PaletteState(input = line.value.text, caret = line.value.caret))
 
@@ -246,7 +247,7 @@ class PaletteViewModel(
                 savedState[KEY_REQUEST] = intent.requestId
                 setLine(intent.prefill, intent.prefill.length)
             }
-            is PaletteIntent.Type -> setLine(intent.input.take(MAX_INPUT), intent.caret)
+            is PaletteIntent.Type -> setLine(cleanInput(intent.input), intent.caret, intent.edit)
             is PaletteIntent.Complete -> (intent.row?.edit ?: state.value.accept.takeIf { intent.row == null })?.let(::edit)
             is PaletteIntent.Run -> viewModelScope.launch { run(intent.row) }
             is PaletteIntent.Pin -> viewModelScope.launch {
@@ -258,8 +259,9 @@ class PaletteViewModel(
         }
     }
 
-    private fun setLine(text: String, caret: Int) {
-        val next = Line(text, caret.coerceIn(0, text.length))
+    /** [edit] is the field's number of the change, none for a line the ViewModel sets itself. */
+    private fun setLine(text: String, caret: Int, edit: Int = 0) {
+        val next = Line(text, caret.coerceIn(0, text.length), typed = maxOf(line.value.typed, edit))
         line.value = next
         savedState[KEY_INPUT] = next.text
         savedState[KEY_CARET] = next.caret
@@ -274,7 +276,7 @@ class PaletteViewModel(
     private fun acrossText(current: Current): String? =
         (current.resolution as? PaletteResolution.Search)?.text?.takeIf { it.length >= SearchPolicy.MIN_QUERY }
 
-    private fun edit(edit: PaletteEdit) = setLine(edit.text.take(MAX_INPUT), edit.caret)
+    private fun edit(edit: PaletteEdit) = setLine(cleanInput(edit.text), edit.caret)
 
     private fun refused(row: PaletteRow): PaletteRow {
         val preview = (row as? PaletteRow.Command)?.preview as? Preview.InvalidSelector ?: return row
@@ -286,7 +288,7 @@ class PaletteViewModel(
      * tap that does nothing; a refused selector is marked, so the reason is announced now and not on every keystroke.
      */
     private fun refuse(line: String, selector: Boolean) {
-        if (this.line.value.text != line) setLine(line.take(MAX_INPUT), line.length)
+        if (this.line.value.text != line) setLine(cleanInput(line), line.length)
         if (selector) this.line.value = this.line.value.copy(refused = true)
     }
 
@@ -484,7 +486,7 @@ class PaletteViewModel(
     private data class Found(val objects: List<ResourceRow>, val hits: List<ClusterHits>, val scope: SearchScope)
 
     /** [refused]: Enter ran this line and it was a selector the server would refuse; a keystroke clears it. */
-    private data class Line(val text: String, val caret: Int, val refused: Boolean = false)
+    private data class Line(val text: String, val caret: Int, val refused: Boolean = false, val typed: Int = 0)
 
     private data class Current(
         val line: Line,
@@ -508,10 +510,16 @@ class PaletteViewModel(
         /** How long the line must stay a search across clusters, or stay none, before the search starts or stops. */
         const val ACROSS_SETTLE_MILLIS: Long = 400L
         private val RUNNING = setOf(SearchStatus.WAITING, SearchStatus.SEARCHING)
-        private const val MAX_INPUT = 512
+
+        /** The field keeps to it too, so what it shows is what the model has. */
         private const val KEY_INPUT = "palette.input"
         private const val KEY_CARET = "palette.caret"
         private const val KEY_REQUEST = "palette.request"
         private const val KEY_SCOPE = "palette.scope"
     }
 }
+
+/** What the palette takes of [text], for its field and its ViewModel. */
+internal fun cleanInput(text: String): String = text.take(MAX_INPUT)
+
+internal const val MAX_INPUT = 512

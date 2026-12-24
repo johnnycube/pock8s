@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.johnnycube.pock8s.domain.model.AuthRef
@@ -38,11 +41,14 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddNotice
+import io.github.johnnycube.pock8s.feature.clusters.add.AddStep
 import io.github.johnnycube.pock8s.feature.clusters.add.AddTags
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
 import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterTags
+import io.github.johnnycube.pock8s.feature.clusters.common.FormField
+import io.github.johnnycube.pock8s.feature.clusters.common.SecretFormField
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginIntent
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.LoginTags
@@ -52,6 +58,7 @@ import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsNotice
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsTags
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustTags
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -416,6 +423,159 @@ class ClustersUiTest {
             onNodeWithTag(SettingsTags.REMOVE).performScrollTo().performClick()
             waitForIdle()
             onNodeWithTag(ClusterTags.NOTICE).assertIsDisplayed()
+        }
+    }
+
+    /** Emulator walk F1: a form keeps what was typed while its model answers late; F2: Back closes the question to remove. */
+    @Test
+    fun `a field keeps every character while the model answers late`() {
+        var value by mutableStateOf("")
+        var heard by mutableStateOf(0)
+        val typed = mutableListOf<Pair<String, Int>>()
+        ScreenshotMatrix.render(compact, content = {
+            Column {
+                FormField(value, heard, { _, _ -> }, label = "Name", tag = "name")
+                SecretFormField(value, heard, { text, edit -> typed += text to edit }, label = "Token", tag = "token")
+            }
+        }) {
+            "homelab".forEachIndexed { index, letter ->
+                onNodeWithTag("name").performTextInput(letter.toString())
+                onNodeWithTag("token").performTextInput(letter.toString())
+                waitForIdle()
+                typed.getOrNull(index - 2)?.let { (text, edit) ->
+                    value = text
+                    heard = edit
+                }
+                waitForIdle()
+            }
+            listOf("name" to "homelab", "token" to "•".repeat(7)).forEach { (tag, text) ->
+                assertEquals(text, onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            }
+        }
+    }
+
+    @Test
+    fun `system back closes the question to remove a cluster`() {
+        val back = BackTester()
+        val sent = mutableListOf<ClusterSettingsIntent>()
+        ScreenshotMatrix.render(compact, content = {
+            back.Provide { ClusterSettingsScreen(ClustersSamples.settings(confirmRemove = true), onIntent = { sent += it }) }
+        }) {
+            assertTrue(back.press())
+            assertEquals(ClusterSettingsIntent.CancelRemove, sent.last())
+        }
+    }
+
+    /** A form's field takes what its ViewModel takes, also between two answers: capitals, lengths, and no letter lost. */
+    @Test
+    fun `the fields of a new cluster never show what the form drops`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = ClustersHarness().add(scope)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
+        val waiting = ArrayDeque<AddClusterIntent>()
+        try {
+            ScreenshotMatrix.render(compact, height = 2400, content = {
+                val state by viewModel.state.collectAsState()
+                AddClusterScreen(state, onIntent = { waiting += it })
+            }) {
+                fun check(tag: String, shown: String) {
+                    waitForIdle()
+                    assertEquals(shown, shownIn(tag))
+                    while (waiting.isNotEmpty()) {
+                        viewModel.onIntent(waiting.removeFirst())
+                        waitForIdle()
+                        assertEquals(shown, shownIn(tag))
+                    }
+                }
+                val code = AddTags.manual(ManualField.CODE)
+                "labxy".forEach { onNodeWithTag(code).performTextInput(it.toString()) }
+                check(code, "LABX")
+                val name = AddTags.manual(ManualField.NAME)
+                onNodeWithTag(name).performTextInput("n".repeat(300))
+                check(name, "n".repeat(253))
+                val server = AddTags.manual(ManualField.SERVER)
+                onNodeWithTag(server).performTextInput("s".repeat(2100))
+                check(server, "s".repeat(2048))
+                val token = AddTags.secret(SecretField.TOKEN)
+                onNodeWithTag(token).performTextInput("t".repeat(64 * 1024 + 5))
+                viewModel.onIntent(waiting.removeFirst())
+                check(token, "")
+                onNodeWithText("Longer than 64 KB, so nothing of it was kept.").assertExists()
+                assertEquals("LABX", viewModel.state.value.manual[ManualField.CODE])
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `the name and code of a cluster never show what is not saved`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(ClustersSamples.oidcCluster)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.settings(scope, ClustersSamples.oidcCluster.id)
+        val waiting = ArrayDeque<ClusterSettingsIntent>()
+        try {
+            ScreenshotMatrix.render(compact, height = 2400, content = {
+                val state by viewModel.state.collectAsState()
+                ClusterSettingsScreen(state, onIntent = { waiting += it })
+            }) {
+                fun answer() {
+                    while (waiting.isNotEmpty()) {
+                        viewModel.onIntent(waiting.removeFirst())
+                        waitForIdle()
+                    }
+                }
+                onNodeWithTag(SettingsTags.CODE).performTextClearance()
+                "labxy".forEach { onNodeWithTag(SettingsTags.CODE).performTextInput(it.toString()) }
+                onNodeWithTag(SettingsTags.NAME).performTextReplacement("n".repeat(300))
+                waitForIdle()
+                assertEquals("LABX", shownIn(SettingsTags.CODE))
+                assertEquals("n".repeat(253), shownIn(SettingsTags.NAME))
+                answer()
+                assertEquals("LABX", shownIn(SettingsTags.CODE))
+                onNodeWithTag(SettingsTags.SAVE_NAME).performScrollTo().performClick()
+                answer()
+                assertEquals("LABX", harness.clusters.clusters.value.getValue(ClustersSamples.oidcCluster.id).profile.code)
+                assertEquals("LABX", shownIn(SettingsTags.CODE))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun DesktopComposeUiTest.shownIn(tag: String): String =
+        onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    /** Second review L4: what is typed while the cluster is added is not in it, so the fields take nothing. */
+    @Test
+    fun `the fields of a new cluster are closed while it is added`() {
+        val stored = CompletableDeferred<Unit>()
+        val harness = ClustersHarness().apply { beforeSave = { stored.await() } }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.add(scope)
+        try {
+            viewModel.onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
+            ScreenshotMatrix.render(compact, height = 2400, content = {
+                val state by viewModel.state.collectAsState()
+                AddClusterScreen(state, viewModel::onIntent)
+            }) {
+                val name = AddTags.manual(ManualField.NAME)
+                val token = AddTags.secret(SecretField.TOKEN)
+                onNodeWithTag(name).performTextInput("north")
+                onNodeWithTag(AddTags.manual(ManualField.SERVER)).performTextInput("https://north.example.com:6443")
+                onNodeWithTag(token).performTextInput("typed")
+                onNodeWithTag(AddTags.MANUAL_SUBMIT).performClick()
+                waitForIdle()
+                assertTrue(viewModel.state.value.busy)
+                val fields = listOf(name, AddTags.manual(ManualField.CODE), AddTags.manual(ManualField.PIN), token)
+                fields.forEach { onNodeWithTag(it).assertIsNotEnabled() }
+                stored.complete(Unit)
+                waitForIdle()
+                assertEquals(AddStep.DONE, viewModel.state.value.step)
+            }
+        } finally {
+            scope.cancel()
         }
     }
 }

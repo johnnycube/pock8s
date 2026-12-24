@@ -126,6 +126,8 @@ import io.github.johnnycube.pock8s.ui.guard.DiffConfirmation
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -268,7 +270,8 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
     // The object as the server validated it in the dry run: the typed name is the manifest's name.
     val target = WriteTarget(cluster.code, cluster.name, cluster.environment, ref.namespace, ref.kind.kind, listOf(ref.name))
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= SIDE_BY_SIDE_WIDTH
+        // A phone held sideways is wide and stays a phone.
+        val wide = LocalLayoutClass.current != LayoutClass.COMPACT && maxWidth >= SIDE_BY_SIDE_WIDTH
         DiffConfirmation(
             target = target,
             action = stringResource(Res.string.apply_confirm, ref.kind.kind.lowercase(), ref.name),

@@ -10,10 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.overlay_close
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -109,7 +111,8 @@ val LocalSystemBack = staticCompositionLocalOf<@Composable (() -> Unit) -> Unit>
  * field in it takes it), and Tab and the arrows stay in it. The scrim closes it on tap; it is invisible to screen readers, which use the close
  * button.
  *
- * [bottomInset] keeps an anchored sheet above the dock; [popoverOffset] places a popover under the breadcrumb.
+ * [bottomInset] keeps an anchored sheet above the dock; [popoverOffset] places a popover under the breadcrumb. A sheet stands
+ * on the [keyboard], the platform's by default, and not a dock's height above it.
  */
 @Composable
 fun Overlay(
@@ -121,6 +124,7 @@ fun Overlay(
     popoverOffset: PaddingValues = PaddingValues(0.dp),
     heightFraction: Float = 0.7f,
     showTitle: Boolean = true,
+    keyboard: WindowInsets = WindowInsets.ime,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Pock8sTheme.colors
@@ -142,14 +146,14 @@ fun Overlay(
         val maxPanelHeight = maxHeight * heightFraction
         val shape = if (placement.growsUpward) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RoundedCornerShape(16.dp)
         val panel = when (placement) {
-            OverlayPlacement.BOTTOM_SHEET -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
+            OverlayPlacement.BOTTOM_SHEET -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().aboveKeyboard(keyboard)
             OverlayPlacement.ANCHORED_SHEET ->
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomInset)
                     .widthIn(max = Dimensions.SheetMaxWidth)
                     .fillMaxWidth()
-                    .imePadding()
+                    .aboveKeyboard(keyboard)
             OverlayPlacement.POPOVER -> Modifier.align(Alignment.TopStart).padding(popoverOffset).width(Dimensions.PopoverWidth)
             OverlayPlacement.DIALOG ->
                 Modifier

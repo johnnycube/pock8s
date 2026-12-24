@@ -10,12 +10,16 @@ no code per kind.
 ## Lists
 
 A list comes from the server's Table API, so its columns are the ones `kubectl get` shows, CRD printer columns
-included. Lists update live while you look at them. A few kinds can be listed but not watched, such as the metrics of
-pods and nodes: their list says **This kind cannot be watched; pock8s refreshes it every 30 s** and has a **Refresh**,
-see [Troubleshooting](../troubleshooting/#this-kind-cannot-be-watched-and-other-405-answers).
+included. Lists update live while you look at them, and the ages in them, the time since a pod's last restart
+included, count on from what the server said. When the phone's clock is wrong, young ages (up to ten minutes, which the
+server writes to the second) still count on, and older ones stay as the server wrote them until it sends the row again.
+So does a custom resource's **Age** that counts from something else than the object's creation. A few kinds can be listed
+but not watched, such as the metrics of pods and nodes: their list says **This kind cannot be watched; pock8s refreshes it every 30 s** and has a **Refresh**, see
+[Troubleshooting](../troubleshooting/#this-kind-cannot-be-watched-and-other-405-answers).
 
 - **Phones** show two-line rows: a status glyph, the name, the main value such as the ready count, and below the
-  status reason, restarts and age. With large text the name wraps, so that you can read all of it.
+  status reason, restarts and age. With large text the name wraps, so that you can read all of it. A phone held
+  sideways shows the same rows.
 - **Tablets** show the full table. Tap a column header to sort by it.
 
 Across all namespaces each row also names its namespace: first on the second line on a phone, in its own column on a
@@ -138,8 +142,8 @@ Where a tap on the body leads:
 Copy kubectl command is disabled, with the reason under it, for an object whose name or namespace is not safe to
 paste into a shell.
 Below them are the [standard actions](../actions/) for the object's kind, such as Scale, Restart, Edit labels and
-Delete. A pod also offers a [shell in a container](../terminal/), and a pod or a service a
-[port-forward](../port-forward/).
+Delete. A [shell in a container](../terminal/) of a pod and a [port-forward](../port-forward/) to a pod or a service
+start from the object's detail, not from its row.
 
 ## Access and permissions
 

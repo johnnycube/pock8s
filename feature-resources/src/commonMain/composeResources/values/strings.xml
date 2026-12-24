@@ -38,7 +38,10 @@
         <item quantity="one">The filters hide %1$d row. Clear them to see the whole list.</item>
         <item quantity="other">The filters hide %1$d rows. Clear them to see the whole list.</item>
     </plurals>
-    <string name="hidden_by_filter">%1$d %2$s hidden by filters</string>
+    <plurals name="hidden_by_filter">
+        <item quantity="one">%1$d row hidden by filters</item>
+        <item quantity="other">%1$d %2$s hidden by filters</item>
+    </plurals>
     <string name="forbidden_title">No permission to list %1$s</string>
     <string name="forbidden_counter">Nothing is shown because the server denied the list. Ask for: %1$s</string>
     <string name="unreachable_title">The cluster cannot be reached</string>

@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformWhile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * Live lists, live objects, YAML and the scale selector of one session. Lists are server-side Table watches (decision
@@ -68,6 +69,8 @@ internal class KubeResourcePort(
     private val auth: AuthContext,
     scope: CoroutineScope,
     private val informerOptions: InformerOptions = InformerOptions(),
+    /** What the ages in the rows run by; it must count the device's sleep, which this default need not (see [KubeGateway]). */
+    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : ResourcePort {
     private data class WatchKey(val type: ResourceType, val scope: NamespaceScope, val selectors: Selectors)
 
@@ -78,7 +81,7 @@ internal class KubeResourcePort(
      * list of the same kind, or a list whose descriptor arrived after it opened, share one LIST and one WATCH. Each keep
      * set builds its own rows over those phases, shared by the watchers that ask for the same.
      */
-    private val informers = SharedFlows<WatchKey, Phase<TableRow>>(scope)
+    private val informers = SharedFlows<WatchKey, Phase<ReadRow>>(scope)
     private val tables = SharedFlows<TableKey, ListState>(scope)
     private val objects = SharedFlows<ObjectRef, ObjectState>(scope)
 
@@ -106,10 +109,10 @@ internal class KubeResourcePort(
         }
     }
 
-    private fun tablePhases(key: WatchKey): Flow<Phase<TableRow>> = flow {
+    private fun tablePhases(key: WatchKey): Flow<Phase<ReadRow>> = flow {
         val (type, scope, selectors) = key
         val subject = RequestSubject("list", type.group, type.plural, (scope as? NamespaceScope.Named)?.name)
-        val phases = try {
+        val phases: Flow<Phase<TableRow>> = try {
             val client = holder.get()
             val target = collection(type, scope)
             // Secrets are listed from Table data only (decision 0001); every other kind carries its object for health.
@@ -121,7 +124,7 @@ internal class KubeResourcePort(
         } catch (error: Exception) {
             Phases.failed(KubeFailures.of(error, subject, auth))
         }
-        emitAll(phases)
+        emitAll(phases.stamped(clock, timeSource))
     }
 
     /**

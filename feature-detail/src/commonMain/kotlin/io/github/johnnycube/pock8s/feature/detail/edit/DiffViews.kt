@@ -61,6 +61,7 @@ import io.github.johnnycube.pock8s.ui.yaml.MaskedTokens
 import io.github.johnnycube.pock8s.ui.yaml.YamlHighlighter
 import io.github.johnnycube.pock8s.ui.yaml.render
 import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal const val DIFF_LIST_TAG = "edit-diff-list"
@@ -94,7 +95,7 @@ internal fun valueText(value: FieldNode?): String = when (value) {
     is FieldNode.Numeric -> value.literal
     is FieldNode.Bool -> value.value.toString()
     FieldNode.Null -> "null"
-    is FieldNode.Masked -> value.length?.let { stringResource(Res.string.edit_value_masked, it) }
+    is FieldNode.Masked -> value.length?.let { pluralStringResource(Res.plurals.edit_value_masked, it, it) }
         ?: stringResource(Res.string.edit_value_masked_unknown)
     is FieldNode.Fields -> stringResource(Res.string.edit_value_fields, value.entries.size)
     is FieldNode.Items -> stringResource(Res.string.edit_value_items, value.values.size)
@@ -187,7 +188,7 @@ internal fun rememberDiffLine(text: String): AnnotatedString {
     val masked = when {
         parsed == null -> null
         parsed.length == null -> stringResource(Res.string.edit_value_masked_unknown)
-        else -> stringResource(Res.string.edit_value_masked, parsed.length)
+        else -> pluralStringResource(Res.plurals.edit_value_masked, parsed.length, parsed.length)
     }
     return remember(text, styles, escape, maskedStyle, masked) {
         val line = render(YamlHighlighter.highlight(listOf(parsed?.head ?: text)).single(), styles, escape)

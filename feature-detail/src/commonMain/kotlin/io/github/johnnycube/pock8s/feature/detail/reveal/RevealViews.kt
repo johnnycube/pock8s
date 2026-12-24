@@ -235,8 +235,11 @@ internal fun RevealToggle(
 
 /** What a screen reader says of a hidden value. */
 @Composable
-internal fun hiddenSpoken(length: Int?): String =
-    if (length == null) stringResource(Res.string.reveal_hidden_spoken_unknown) else stringResource(Res.string.reveal_hidden_spoken, length)
+internal fun hiddenSpoken(length: Int?): String = if (length == null) {
+    stringResource(Res.string.reveal_hidden_spoken_unknown)
+} else {
+    pluralStringResource(Res.plurals.reveal_hidden_spoken, length, length)
+}
 
 /**
  * A shown value, inline below its masked line, in the same window: never a dialog, sheet, popup or menu. Its text is read

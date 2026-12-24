@@ -120,7 +120,8 @@ class BrowseModelTest {
         val masked = SecretMasking.mask(Fixtures.secretDetail())
         val data = masked.content["data"] as FieldNode.Fields
         assertEquals(listOf("password"), data.entries.map { it.name })
-        assertEquals(FieldNode.Masked(12), data["password"])
+        // Emulator walk F17: the size of the value, not the length of its base64 text.
+        assertEquals(FieldNode.Masked("hunter2".length), data["password"])
         assertEquals(FieldNode.Fields(listOf(Field("user", FieldNode.Masked(5)))), masked.content["stringData"])
         assertEquals(SecretMasking.MASK, masked.annotations[SecretMasking.LAST_APPLIED])
         val metadata = masked.content["metadata"] as FieldNode.Fields
@@ -160,5 +161,19 @@ class BrowseModelTest {
         assertEquals(once, SecretMasking.mask(once, SecretMasking.policyFor(GroupKind.SECRET)))
         val configMap = FieldNode.Fields(once.entries.take(1))
         assertEquals(configMap, SecretMasking.mask(configMap, SecretMasking.policyFor(GroupKind.CONFIG_MAP)))
+    }
+
+    /** `data` is counted decoded, with and without padding, `stringData` in UTF-8, what is no base64 as it stands. */
+    @Test
+    fun aHiddenValueSaysItsSizeInBytes() {
+        fun size(field: String, value: String): Int? {
+            val secret = FieldNode.Fields(listOf(Field(field, FieldNode.Fields(listOf(Field("key", Fixtures.text(value)))))))
+            val masked = SecretMasking.mask(secret, SecretMasking.policyFor(GroupKind.SECRET)) as FieldNode.Fields
+            return (masked.at(field, "key") as FieldNode.Masked).length
+        }
+        assertEquals(listOf<Int?>(0, 1, 2, 3, 4), listOf("", "YQ==", "YWI=", "YWJj", "YWJjZA==").map { size("data", it) })
+        assertEquals(3, size("data", "YW\nJj"), "line breaks in base64 are no bytes")
+        assertEquals(4, size("data", "n*t!"))
+        assertEquals(6, size("stringData", "größ"))
     }
 }

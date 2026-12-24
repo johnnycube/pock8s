@@ -6,9 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -96,6 +97,7 @@ import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -144,6 +146,7 @@ fun TerminalScreen(
     modifier: Modifier = Modifier,
     onCopy: (String) -> Unit = {},
     onPaste: () -> String? = { null },
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val running = state.phase == TerminalPhase.Running
     val input = remember { TerminalInputLink() }
@@ -158,7 +161,7 @@ fun TerminalScreen(
         onIntent(intent)
         if (latched && intent.reachesShell) input.lineChanged()
     }
-    Column(modifier.fillMaxSize().imePadding()) {
+    Column(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         IdentityStrip(
             state,
             running,

@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.feature.clusters.add.ManualAuth
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualForm
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualTls
 import io.github.johnnycube.pock8s.feature.clusters.add.OptInBlock
+import io.github.johnnycube.pock8s.feature.clusters.add.PasteState
 import io.github.johnnycube.pock8s.feature.clusters.add.ResultRow
 import io.github.johnnycube.pock8s.feature.clusters.add.ReviewRow
 import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
@@ -586,5 +587,23 @@ class AddClusterViewModelTest {
         assertNull(viewModel.row("prod").identityReuse)
         viewModel.onIntent(AddClusterIntent.Select("dev", true))
         assertEquals(listOf("dev"), viewModel.row("prod").identityReuse?.sharedWithContexts)
+    }
+
+    /** Second review M3: its start was kept, and one backspace later it was read as the whole kubeconfig. */
+    @Test
+    fun `nothing of an oversized paste is kept`() = addTest { harness, viewModel ->
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
+        viewModel.onIntent(AddClusterIntent.Paste("apiVersion: v1\n" + "y".repeat(KubeconfigLimits.MAX_CHARS), edit = 1))
+        assertEquals(PasteState(tooLarge = true), viewModel.state.value.paste)
+        assertEquals(1, viewModel.state.value.typed)
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        assertTrue(harness.reader.reads.isEmpty())
+        assertTrue(viewModel.state.value.paste.tooLarge, "until another text comes")
+
+        harness.file(*ClustersHarness.fiveContexts.toTypedArray())
+        viewModel.onIntent(AddClusterIntent.Paste("y".repeat(KubeconfigLimits.MAX_CHARS), edit = 2))
+        assertFalse(viewModel.state.value.paste.tooLarge)
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        assertEquals(AddStep.REVIEW, viewModel.state.value.step)
     }
 }

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.edit.EditNotice
 import io.github.johnnycube.pock8s.domain.edit.GitOpsTool
@@ -157,6 +160,8 @@ import io.github.johnnycube.pock8s.ui.guard.DiffConfirmation
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteTargetHeader
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -172,16 +177,26 @@ internal const val EDIT_REFUSAL_TAG = "edit-refusal"
 /** Wide enough for two columns of YAML side by side (medium and expanded windows). */
 private val SIDE_BY_SIDE_WIDTH = 600.dp
 
+/** Whether [width] holds two texts beside each other. A phone held sideways is wide too, but stays a phone. */
+@Composable
+private fun sideBySide(width: Dp): Boolean = LocalLayoutClass.current != LayoutClass.COMPACT && width >= SIDE_BY_SIDE_WIDTH
+
 /**
  * The edit screen (M4-1): the editor with its notices and problems, then the dry run's diff and its confirmation, the
  * conflict view, and the outcome. [editor] is the ViewModel's, holding the draft; null until the object is open.
  */
 @Composable
-fun EditScreen(state: EditState, editor: YamlEditor?, onIntent: (EditIntent) -> Unit, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard()) {
+fun EditScreen(
+    state: EditState,
+    editor: YamlEditor?,
+    onIntent: (EditIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    keyboard: WindowInsets = WindowInsets.ime,
+) {
+    BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         // On a phone the keyboard leaves little room: while the user types, the target, the notices and the problems
         // fold away, and the text gets the height (A4 UX review).
-        val typing = maxWidth < SIDE_BY_SIDE_WIDTH && editor?.editing == true && state.step is EditStep.Editing
+        val typing = !sideBySide(maxWidth) && editor?.editing == true && state.step is EditStep.Editing
         EditColumn(state, editor, typing, onIntent)
     }
     if (state.confirmingDiscard) {
@@ -511,7 +526,7 @@ private fun Review(state: EditState, step: EditStep.Review, onIntent: (EditInten
     val preview = step.preview
     val target = state.target ?: return
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= SIDE_BY_SIDE_WIDTH
+        val wide = sideBySide(maxWidth)
         run {
             DiffConfirmation(
                 target = target,

@@ -15,9 +15,11 @@ pock8s treats it as a write: it passes the same checks as every other change.
   port-forward svc/…` does: among the ready pods the oldest. The forward stays with that pod; when the pod goes away,
   the forward fails, and you start it again from the service. A service that selects no ready pod has nothing to forward to, and pock8s says so.
 
-The start screen lists the ports the pod's containers declare, with their names and containers; for a service, the
-ports of the service and the pod's port each one leads to. Pick one, or **Another port** to type a port the pod does
-not declare. Port-forward carries TCP only, so UDP and SCTP ports are shown but cannot be picked.
+The start screen lists the pod's ports, with their names and containers: for a pod, the ports its containers declare;
+for a service, the pod's port that each port of the service leads to, under the name of the pod it picked. A service's
+own port number is not shown where it differs: port 80 that leads to the pod's port 8080 is listed as 8080. Pick one,
+or **Another port** to type a port the pod does not declare. Port-forward carries TCP only, so UDP and SCTP ports are
+shown but cannot be picked.
 
 **Local port** is the port on the phone, 1024 to 65535; leave it empty and pock8s picks a free one. When the port is
 taken, pock8s says so and you pick another. A forward listens on `127.0.0.1` only, the phone's own address: apps on
@@ -36,8 +38,8 @@ How much a forward asks depends on the cluster ([Write window](../write-safety/)
 
 - On a production cluster a forward always needs an open write window, and pock8s asks you to type the pod's port
   before it starts. The setting **Exec and port-forward count as writes** does not change this on production.
-- On any other cluster behind a write window, which today is every cluster (no setting changes that yet), the
-  forward needs an open window and a confirmation.
+- On any other cluster behind a write window, which today is every cluster (no setting changes that yet), it is the
+  same: an open window, and you type the pod's port.
 - On a Lab, Development or Staging cluster where exec and port-forward do not count as writes (in the cluster's
   settings), the forward starts when you tap **Start forward**.
 
@@ -63,9 +65,9 @@ with the reason until you dismiss them.
 
 ## In the background
 
-A forward keeps running when you switch to another app, so that app can use it. Android shows a notification as
-long as any forward runs: the cluster, the namespace and pod, both ports, how long it has run, and **Stop** (**Stop
-all** when several run). Tapping the notification opens pock8s, behind the app lock as always.
+A forward keeps running when you switch to another app, so that app can use it. Android shows a notification as long
+as any forward runs: both ports first, then the cluster, the namespace and pod, how long it has run, and **Stop**
+(**Stop all** when several run). Tapping the notification opens pock8s, behind the app lock as always.
 
 pock8s asks for permission to show notifications after your first forward starts. Without it Android would hide the
 notification, and nothing would show that a pod is reachable from the phone, so pock8s then stops every forward when

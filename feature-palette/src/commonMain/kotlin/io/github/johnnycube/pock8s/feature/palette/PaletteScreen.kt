@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,12 +57,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,8 +140,10 @@ import io.github.johnnycube.pock8s.ui.chips.TokenKey
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.FieldText
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
+import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -210,6 +209,10 @@ fun PaletteScreen(
         selected == null || selected is PaletteRow.Command -> state.ghost
         else -> null
     }
+    // The field owns its text while the user types; the ViewModel's own changes (a completion, a pinned line) reach it.
+    val line = rememberFieldText(state.input, state.caret, state.typed, clean = ::cleanInput) { text, caret, edit ->
+        onIntent(PaletteIntent.Type(text, caret, edit))
+    }
     Overlay(
         title = stringResource(Res.string.palette_title),
         placement = placement,
@@ -220,10 +223,9 @@ fun PaletteScreen(
     ) {
         val input = @Composable {
             CommandInput(
-                text = state.input,
-                caret = state.caret,
-                ghost = ghost,
-                onChange = { text, caret -> onIntent(PaletteIntent.Type(text, caret)) },
+                line = line,
+                // Ghost text completes the line the model answered to; while the field is ahead of it, there is none.
+                ghost = ghost?.takeIf { line.text == state.input && line.caret == state.caret },
                 onRun = { selected?.let { onIntent(PaletteIntent.Run(it)) } },
                 onMove = { delta -> if (rows.isNotEmpty()) moved = (highlight + delta).coerceIn(0, rows.lastIndex) },
                 onComplete = { onIntent(PaletteIntent.Complete(target)) },
@@ -247,7 +249,7 @@ fun PaletteScreen(
         }
         if (placement.growsUpward) {
             HorizontalDivider(color = Pock8sTheme.colors.line)
-            Tokens(state.input, state.caret) { text, caret -> onIntent(PaletteIntent.Type(text, caret)) }
+            Tokens(line.text, line.caret, line::set)
             input()
         } else {
             Footer()
@@ -720,10 +722,8 @@ private fun PinToggle(line: String, pinned: Boolean, onIntent: (PaletteIntent) -
 
 @Composable
 private fun CommandInput(
-    text: String,
-    caret: Int,
+    line: FieldText,
     ghost: String?,
-    onChange: (String, Int) -> Unit,
     onRun: () -> Unit,
     onMove: (Int) -> Unit,
     onComplete: () -> Unit,
@@ -731,15 +731,7 @@ private fun CommandInput(
 ) {
     val colors = Pock8sTheme.colors
     val focus = remember { FocusRequester() }
-    // The field owns its selection and composition while typing; the ViewModel owns text and caret. The field takes the
-    // ViewModel's values only when those change (a completion, a token), never because they lag a keystroke behind.
-    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(caret))) }
-    var applied by remember { mutableStateOf(text to caret) }
-    if (applied != (text to caret)) {
-        applied = text to caret
-        if (field.text != text || field.selection.end != caret) field = TextFieldValue(text, TextRange(caret))
-    }
-    val showGhost = !ghost.isNullOrEmpty() && field.selection.collapsed && field.selection.end == caret && field.text == text
+    val showGhost = !ghost.isNullOrEmpty() && line.value.selection.collapsed
     val ghostStyle = SpanStyle(color = colors.textMuted)
     val hint = stringResource(Res.string.palette_hint)
     Row(
@@ -749,22 +741,19 @@ private fun CommandInput(
     ) {
         Text(":", style = Pock8sTheme.type.command, color = colors.textMuted)
         Box(Modifier.weight(1f)) {
-            if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = colors.textMuted)
+            if (line.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = colors.textMuted)
             // Kinds, names and namespaces: technical text the keyboard is asked not to suggest from or learn, on a keyboard
             // of keys (PrivateKeyboard).
             PrivateKeyboard(keysOnly = true) {
                 BasicTextField(
-                    value = field,
-                    onValueChange = {
-                        field = it
-                        onChange(it.text, it.selection.end)
-                    },
+                    value = line.value,
+                    onValueChange = line::change,
                     singleLine = true,
                     textStyle = Pock8sTheme.type.command.copy(color = colors.text),
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
                     keyboardActions = KeyboardActions(onGo = { onRun() }),
-                    visualTransformation = if (showGhost) GhostText(ghost, caret, ghostStyle) else VisualTransformation.None,
+                    visualTransformation = if (showGhost) GhostText(ghost, line.caret, ghostStyle) else VisualTransformation.None,
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focus)

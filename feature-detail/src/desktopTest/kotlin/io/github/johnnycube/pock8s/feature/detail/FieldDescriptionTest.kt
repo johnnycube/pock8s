@@ -41,6 +41,7 @@ import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures.path
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deployment
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deploymentDetail
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
@@ -396,5 +397,20 @@ class FieldDescriptionTest {
         assertEquals(ScreenshotSize.COMPACT.width.toFloat(), compactWidth)
         assertTrue(expandedBottom < ScreenshotSize.EXPANDED.height, "a wide detail: a dialog, not a stretched sheet")
         assertTrue(expandedWidth <= 640f, "the dialog keeps a readable width: $expandedWidth")
+    }
+
+    /** Emulator walk F2: the sheet closes on Back by the rule of every sheet, not by a handler of its own. */
+    @Test
+    fun systemBackClosesTheDescription() = uiTest(compactLight) {
+        val live = DetailFixtures.describedDeployment()
+        val back = BackTester()
+        setContent { Themed(compactLight) { back.Provide { live.Screen(ScreenshotSize.COMPACT) } } }
+        assertTrue(!back.press(), "with nothing open, Back is the screen's")
+        onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(replicas))
+        onNodeWithTag(replicas).performClick()
+        assertTrue(sheetShown())
+        assertTrue(back.press())
+        waitForIdle()
+        assertTrue(!sheetShown())
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
 import io.github.johnnycube.pock8s.domain.action.StandardAction
@@ -38,6 +39,7 @@ import io.github.johnnycube.pock8s.domain.model.ValueProblem
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.ui.failure.kubectl
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import kotlin.test.Test
@@ -250,5 +252,56 @@ class RowInteractionTest {
 
     private companion object {
         const val NOT_SAFE = "Not offered: a name in it is not safe to paste into a shell"
+    }
+
+    /** Emulator walk F1, milder here: the filter lost its last letter when the list answered after the next one. */
+    @Test
+    fun theFilterKeepsEveryCharacterWhileTheListAnswersLate() = uiTest(compactLight) {
+        var state by mutableStateOf(ListFixtures.ready())
+        val typed = mutableListOf<ListIntent.FilterChanged>()
+        fun answer(change: ListIntent.FilterChanged) {
+            val heard = maxOf(state.filter.typed, change.edit)
+            state = state.copy(filter = state.filter.copy(draft = change.text, typed = heard))
+        }
+        setContent {
+            Themed(compactLight) { ResourceListScreen(state, onIntent = { if (it is ListIntent.FilterChanged) typed += it }) }
+        }
+        fun shown() = onNodeWithTag(FILTER_FIELD_TAG).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        "crasher".forEachIndexed { index, letter ->
+            onNodeWithTag(FILTER_FIELD_TAG).performTextInput(letter.toString())
+            waitForIdle()
+            typed.getOrNull(index - 2)?.let(::answer)
+            waitForIdle()
+        }
+        assertEquals("crasher", shown())
+        typed.toList().forEach {
+            answer(it)
+            waitForIdle()
+        }
+        assertEquals("crasher", shown())
+        answer(ListIntent.FilterChanged(""))
+        waitForIdle()
+        assertEquals("", shown(), "Clear, which is the list's own, empties the field")
+    }
+
+    /** Emulator walk F2: with a row's actions open, Back left the list for Home. */
+    @Test
+    fun systemBackClosesTheRowActions() = uiTest(compactLight) {
+        val back = BackTester()
+        val sent = mutableListOf<ListIntent>()
+        setContent { Themed(compactLight) { back.Provide { ResourceListScreen(ListFixtures.withSheet(), onIntent = { sent += it }) } } }
+        assertTrue(back.press())
+        assertEquals(ListIntent.DismissActions, sent.last())
+    }
+
+    /** Emulator walk F21. */
+    @Test
+    fun oneHiddenRowIsCountedInTheSingular() = uiTest(compactLight) {
+        var state by mutableStateOf(ListFixtures.deployments().let { it.copy(totalRows = it.rows.size + 1) })
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = {}) } }
+        onNodeWithText("1 row hidden by filters").assertExists()
+        state = state.copy(totalRows = state.totalRows + 1)
+        waitForIdle()
+        onNodeWithText("2 deployments hidden by filters").assertExists()
     }
 }

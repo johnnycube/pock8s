@@ -162,9 +162,11 @@ fun AddClusterScreen(state: AddClusterState, onIntent: (AddClusterIntent) -> Uni
     ) {
         when (state.step) {
             AddStep.CHOOSE -> ChooseSource(state.busy, onIntent)
-            AddStep.PASTE -> PasteStep(state.paste, state.busy, onIntent)
-            AddStep.MANUAL -> ManualStep(state.manual, state.manualErrors, state.busy, onIntent)
-            AddStep.REVIEW -> state.review?.let { ReviewStep(it, scanned = state.source == SourceKind.QR, state.busy, onIntent) }
+            AddStep.PASTE -> PasteStep(state.paste, state.typed, state.busy, onIntent)
+            AddStep.MANUAL -> ManualStep(state.manual, state.typed, state.manualErrors, state.busy, onIntent)
+            AddStep.REVIEW -> state.review?.let {
+                ReviewStep(it, state.typed, scanned = state.source == SourceKind.QR, state.busy, onIntent)
+            }
             AddStep.DONE -> DoneStep(state.result, state.dropped, onIntent)
         }
     }

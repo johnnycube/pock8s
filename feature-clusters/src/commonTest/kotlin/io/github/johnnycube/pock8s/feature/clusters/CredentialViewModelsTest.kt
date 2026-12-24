@@ -13,7 +13,9 @@ import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.clusters.KubeconfigLimits
 import io.github.johnnycube.pock8s.feature.clusters.add.AddNotice
+import io.github.johnnycube.pock8s.feature.clusters.add.MAX_SECRET
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialIntent
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialViewModel
 import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityIntent
@@ -192,5 +194,20 @@ class CredentialViewModelsTest {
         viewModel.onIntent(ClusterCredentialIntent.SubmitToken)
         assertEquals(AddNotice.Failed(KubeFailure.UnknownCluster(lab.id)), viewModel.state.value.notice)
         assertTrue(harness.vault.entries.isEmpty())
+    }
+
+    /** Second review M3 and L8, as in the add flow. */
+    @Test
+    fun `nothing of an oversized kubeconfig or token is kept`() = credentialTest { harness, viewModel ->
+        viewModel.onIntent(ClusterCredentialIntent.Paste("y".repeat(KubeconfigLimits.MAX_CHARS + 1)))
+        viewModel.onIntent(ClusterCredentialIntent.SubmitPaste)
+        viewModel.onIntent(ClusterCredentialIntent.EditToken("t".repeat(MAX_SECRET + 1)))
+        viewModel.onIntent(ClusterCredentialIntent.SubmitToken)
+        val state = viewModel.state.value
+        assertTrue(state.paste.text.isEmpty && state.paste.tooLarge)
+        assertTrue(state.token.isEmpty && state.tokenTooLarge)
+        assertTrue(harness.reader.reads.isEmpty() && harness.vault.entries.isEmpty())
+        viewModel.onIntent(ClusterCredentialIntent.EditToken("t"))
+        assertFalse(viewModel.state.value.tokenTooLarge)
     }
 }

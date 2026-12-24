@@ -1,15 +1,20 @@
 package io.github.johnnycube.pock8s.ui.guard
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,21 +31,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -50,6 +65,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.layout.onKeyboardOpenings
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_cancel
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run
@@ -66,7 +82,9 @@ import io.github.johnnycube.pock8s.ui.resources.guard_type_port
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.milliseconds
 
 /** The scrolling part of a [DiffConfirmation]: everything above its buttons. */
 const val DIFF_CONFIRMATION_BODY_TAG: String = "diff-confirmation-body"
@@ -145,6 +163,7 @@ fun WriteConfirmation(
     receipt: DryRunReceipt? = null,
     confirmOpen: Boolean = true,
     dryRunLabel: String? = null,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
@@ -164,6 +183,7 @@ fun WriteConfirmation(
                 typingOpen && confirmOpen,
                 receipt,
                 dryRunLabel = dryRunButton,
+                keyboard = keyboard,
             )
             return@Column
         }
@@ -228,6 +248,7 @@ fun DiffConfirmation(
     consequence: String? = null,
     destructive: Boolean = false,
     cancelLabel: String? = null,
+    keyboard: WindowInsets = WindowInsets.ime,
     lead: @Composable ColumnScope.() -> Unit = {},
     diff: @Composable ColumnScope.() -> Unit,
 ) {
@@ -245,7 +266,18 @@ fun DiffConfirmation(
         HorizontalDivider(color = Pock8sTheme.colors.line)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (friction is Friction.TypedConfirmation) {
-                TypedConfirmation(friction, action, destructive, onConfirm, onCancel, onDryRun = null, open = true, receipt, cancel)
+                TypedConfirmation(
+                    friction,
+                    action,
+                    destructive,
+                    onConfirm,
+                    onCancel,
+                    onDryRun = null,
+                    open = true,
+                    receipt,
+                    cancel,
+                    keyboard = keyboard,
+                )
             } else {
                 FlowRow(
                     Modifier.fillMaxWidth(),
@@ -298,6 +330,29 @@ fun DiffConfirmation(
 /** The share of the height above which the pinned footer of [DiffConfirmation] would leave its diff too little. */
 private const val ONE_SCROLL_FOOTER_SHARE = 0.5f
 
+/**
+ * Longer than the second tap of a double tap takes, shorter than reading a line: what has just come under a finger takes no
+ * tap for this long.
+ */
+internal val SECOND_TAP = 500.milliseconds
+
+/** A window lower than this leaves no room above its keyboard for a typed name with the buttons below it. */
+private val LOW_WINDOW = 480.dp
+
+/** The same for a large font, for each step of its scale: at twice the font size a small phone in portrait is as low. */
+private val LOW_WINDOW_BY_FONT = 340.dp
+
+/** Whether the confirming button of a typed name stands beside the field, known before anything is typed. */
+@Composable
+private fun lowWindow(): Boolean {
+    val density = LocalDensity.current
+    val height = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    return height < maxOf(LOW_WINDOW, LOW_WINDOW_BY_FONT * density.fontScale)
+}
+
+/** What the place of the confirming button hangs on: a new value means that it moved, or is about to. */
+private data class ButtonPlace(val besideField: Boolean, val window: IntSize, val keyboard: Int, val scrolls: Int)
+
 @Composable
 private fun TypedConfirmation(
     friction: Friction.TypedConfirmation,
@@ -310,6 +365,7 @@ private fun TypedConfirmation(
     receipt: DryRunReceipt?,
     cancel: String? = null,
     dryRunLabel: String? = null,
+    keyboard: WindowInsets,
 ) {
     var typed by rememberSaveable(friction.text) { mutableStateOf("") }
     val prompt = when (friction.expected) {
@@ -321,35 +377,98 @@ private fun TypedConfirmation(
     // Digits only for a count and a port; names, the container's included, need letters.
     val numeric = friction.expected == Friction.TypedConfirmation.Expected.OBJECT_COUNT ||
         friction.expected == Friction.TypedConfirmation.Expected.PORT
+    // The keyboard takes the room the buttons had: with the field they scroll into what is left above it, so what ends the
+    // confirmation is not behind the keyboard (emulator walk F11). Once each time it opens: who scrolls up to read the
+    // target again while the field has the focus stays there.
+    val shown = remember { BringIntoViewRequester() }
+    val fieldLine = remember { BringIntoViewRequester() }
+    var block by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Too little room for the field and the buttons: the confirming one stands beside the field, so that both are seen. The
+    // window says so before anything is typed; a keyboard that leaves less than it promised still moves the button there,
+    // and there it stays.
+    val low = lowWindow()
+    var tight by remember(low) { mutableStateOf(low) }
+    var typing by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    // With the text typed in full, a button that moved takes no tap until the finger on its new place has gone: not after
+    // the keyboard opened, the window turned, or this came back with its text.
+    var scrolls by remember { mutableIntStateOf(0) }
+    val place = ButtonPlace(tight, LocalWindowInfo.current.containerSize, keyboard.getBottom(density), scrolls)
+    val matches = friction.text.isNotBlank() && typed == friction.text
+    var settled by remember { mutableStateOf(place.takeIf { !matches }) }
+    LaunchedEffect(place) {
+        // The screen may still scroll after what moved it: it has to stand still for the whole interval.
+        fun where() = block?.takeIf { it.isAttached }?.positionInWindow()
+        while (matches) {
+            val before = where()
+            delay(SECOND_TAP)
+            if (where() == before) break
+        }
+        settled = place
+    }
+    LaunchedEffect(typing, keyboard, density) {
+        if (!typing) return@LaunchedEffect
+        fun clipped() = block?.let { it.isAttached && it.boundsInWindow().height < it.size.height - 1 } == true
+        suspend fun show() {
+            if (!clipped()) return
+            scrolls++
+            shown.bringIntoView()
+            withFrameNanos { }
+            if (clipped()) {
+                tight = true
+                withFrameNanos { }
+                fieldLine.bringIntoView()
+            }
+            scrolls++
+        }
+        onKeyboardOpenings({ keyboard.getBottom(density) }) { show() }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(prompt), style = MaterialTheme.typography.bodyMedium)
         UntrustedText(friction.text, style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 3, allowLineBreaks = false)
-        // The name typed is an object's, maybe a Secret's: the keyboard is asked not to learn it (A4 security review L1).
-        PrivateKeyboard {
-            OutlinedTextField(
-                value = typed,
-                onValueChange = { typed = it },
-                label = { Text(stringResource(Res.string.guard_type_label)) },
-                enabled = open,
-                singleLine = true,
-                textStyle = Pock8sTheme.type.mono,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false,
-                    keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii,
-                ),
-                modifier = Modifier.fillMaxWidth().testTag(TYPED_CONFIRMATION_TAG),
-            )
+        val confirm = @Composable {
+            ActionButton(action, destructive, enabled = open && matches && settled == place) {
+                onConfirm(Confirmation.Typed(typed, receipt))
+            }
         }
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        Column(
+            Modifier.bringIntoViewRequester(shown).onGloballyPositioned { block = it },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextAction(onClick = onCancel) { Text(cancel ?: stringResource(Res.string.guard_cancel)) }
-            if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(dryRunLabel ?: stringResource(Res.string.guard_dry_run)) }
-            ActionButton(action, destructive, enabled = open && friction.text.isNotBlank() && typed == friction.text) {
-                onConfirm(Confirmation.Typed(typed, receipt))
+            Row(
+                Modifier.bringIntoViewRequester(fieldLine),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    // The name typed is an object's, maybe a Secret's: the keyboard is asked not to learn it (A4 security review L1).
+                    PrivateKeyboard {
+                        OutlinedTextField(
+                            value = typed,
+                            onValueChange = { typed = it },
+                            label = { Text(stringResource(Res.string.guard_type_label)) },
+                            enabled = open,
+                            singleLine = true,
+                            textStyle = Pock8sTheme.type.mono,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.None,
+                                autoCorrectEnabled = false,
+                                keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii,
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag(TYPED_CONFIRMATION_TAG).onFocusChanged { typing = it.isFocused },
+                        )
+                    }
+                }
+                if (tight) Box(Modifier.weight(1f, fill = false)) { confirm() }
+            }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextAction(onClick = onCancel) { Text(cancel ?: stringResource(Res.string.guard_cancel)) }
+                if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(dryRunLabel ?: stringResource(Res.string.guard_dry_run)) }
+                if (!tight) confirm()
             }
         }
     }

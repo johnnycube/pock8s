@@ -1424,7 +1424,7 @@ class KubeWriteChannelsTest {
             val request = update(current, GroupKind.SECRET, "db")
             val answer = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, request, dryRun)).answer)
             val value = assertIs<FieldNode.Masked>(answer.content.at("data", "password"))
-            assertEquals(FieldNode.Masked(password.length, rig.fingerprints.of(password)), value)
+            assertEquals(FieldNode.Masked("supersecret".length, rig.fingerprints.of(password)), value)
             assertEquals(rig.fingerprints.of("YWRtaW4="), assertIs<FieldNode.Masked>(answer.content.at("data", "user")).fingerprint)
             val copy = assertIs<FieldNode.Masked>(answer.content.at("metadata", "annotations", KubeObject.LAST_APPLIED_ANNOTATION))
             assertEquals(rig.fingerprints.of(applied), copy.fingerprint)

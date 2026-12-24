@@ -32,10 +32,18 @@ enum class ManualField(val maxLength: Int, val saved: Boolean = true) {
     ISSUER(MAX_URL),
     CLIENT_ID(MAX_SHORT),
     SCOPES(MAX_URL),
+    ;
+
+    /** What the field takes of [text], for the text field and the form alike. */
+    fun clean(text: String): String = (if (this == CODE) text.uppercase() else text).take(maxLength)
 }
 
 /** The secret fields of the manual form: memory only, never saved, dropped when the vault locks. */
-enum class SecretField { TOKEN, PRIVATE_KEY, CLIENT_SECRET }
+enum class SecretField {
+    TOKEN,
+    PRIVATE_KEY,
+    CLIENT_SECRET,
+}
 
 private const val MAX_SHORT = 253
 private const val MAX_URL = 2048
@@ -43,13 +51,24 @@ private const val MAX_PEM = 64 * 1024
 private const val MAX_PIN = 128
 private const val MAX_NAMESPACE = 63
 
+/** A longer token, key or client secret is refused: its start alone would be a wrong one. */
+internal const val MAX_SECRET = 64 * 1024
+
 @Immutable
 data class ManualSecrets(
     val token: SecretText = SecretText(),
     val privateKey: SecretText = SecretText(),
     val clientSecret: SecretText = SecretText(),
+    /** The fields whose last text was over [MAX_SECRET]. Nothing of it is kept, so the field is empty. */
+    val tooLarge: Set<SecretField> = emptySet(),
 ) {
-    fun with(field: SecretField, value: SecretText): ManualSecrets = when (field) {
+    fun typed(field: SecretField, text: String): ManualSecrets = if (text.length > MAX_SECRET) {
+        with(field, SecretText()).copy(tooLarge = tooLarge + field)
+    } else {
+        with(field, SecretText(text)).copy(tooLarge = tooLarge - field)
+    }
+
+    private fun with(field: SecretField, value: SecretText): ManualSecrets = when (field) {
         SecretField.TOKEN -> copy(token = value)
         SecretField.PRIVATE_KEY -> copy(privateKey = value)
         SecretField.CLIENT_SECRET -> copy(clientSecret = value)
@@ -75,6 +94,7 @@ enum class ManualError {
     KEY_MISSING,
     ISSUER_NOT_HTTPS,
     CLIENT_ID_MISSING,
+    SECRET_TOO_LARGE,
     HOMELAB_NOT_ACKNOWLEDGED,
 }
 
@@ -104,12 +124,12 @@ data class ManualForm(
         }
 
     fun with(field: ManualField, value: String): ManualForm {
-        val text = value.take(field.maxLength)
+        val text = field.clean(value)
         return when (field) {
             ManualField.NAME -> copy(values = values + (field to text)).let {
                 if (codeEdited) it else it.copy(values = it.values + (ManualField.CODE to ClusterProfile.defaultCode(text.trim())))
             }
-            ManualField.CODE -> copy(values = values + (field to text.uppercase()), codeEdited = true)
+            ManualField.CODE -> copy(values = values + (field to text), codeEdited = true)
             else -> copy(values = values + (field to text))
         }
     }
@@ -135,6 +155,8 @@ data class ManualForm(
         val pin = this@ManualForm[ManualField.PIN]
         if (tls == ManualTls.VERIFIED && pin.isNotBlank() && CaFingerprint.parse(pin) == null) add(ManualError.PIN_INVALID)
         if (tls != ManualTls.VERIFIED && !homelabAcknowledged) add(ManualError.HOMELAB_NOT_ACKNOWLEDGED)
+        // Also an optional one: without it the cluster would be added with less than what was entered.
+        if (secrets.tooLarge.any { it in secretsOf(auth) }) add(ManualError.SECRET_TOO_LARGE)
         when (auth) {
             ManualAuth.TOKEN -> if (secrets.token.isBlank) add(ManualError.TOKEN_MISSING)
             ManualAuth.CLIENT_CERTIFICATE -> {
@@ -182,5 +204,12 @@ data class ManualForm(
 
     companion object {
         const val DEFAULT_SCOPES: String = "openid email offline_access"
+
+        private fun secretsOf(auth: ManualAuth): Set<SecretField> = when (auth) {
+            ManualAuth.TOKEN -> setOf(SecretField.TOKEN)
+            ManualAuth.CLIENT_CERTIFICATE -> setOf(SecretField.PRIVATE_KEY)
+            ManualAuth.OIDC -> setOf(SecretField.CLIENT_SECRET)
+            ManualAuth.NONE -> emptySet()
+        }
     }
 }

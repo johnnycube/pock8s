@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -173,12 +174,30 @@ data class RowModel(
     val cells: List<String>,
     /** Cells that are points in time (a descriptor's `age` column), by column index: shown as an age that ticks. */
     val times: Map<Int, Instant> = emptyMap(),
-)
+    /** The server's cells that hold an age (`12s`, `3 (2m ago)`), by column index: what it counts from ([RunningAges]). */
+    val since: Map<Int, ComparableTimeMark> = emptyMap(),
+    /** The same for the parts of [secondary], by their index there. */
+    val secondarySince: Map<Int, ComparableTimeMark> = emptyMap(),
+    /** The same for [primary]. */
+    val primarySince: ComparableTimeMark? = null,
+) {
+    /** [primary] as it reads now when its age [runs], and as the server wrote it otherwise. */
+    fun primaryNow(runs: Boolean): String? = primary?.let { running(it, primarySince, runs) }
+
+    fun secondaryNow(runs: Boolean): List<String> = secondary.mapIndexed { index, text -> running(text, secondarySince[index], runs) }
+
+    fun cellNow(index: Int, runs: Boolean): String = running(cells.getOrElse(index) { "" }, since[index], runs)
+
+    private fun running(text: String, since: ComparableTimeMark?, runs: Boolean): String =
+        if (since == null || !runs) text else RunningAges.at(text, since.elapsedNow())
+}
 
 @Immutable
 data class FilterModel(
     /** What the filter field shows. A line with `-l` stays a draft until submitted ([FilterLine]). */
     val draft: String = "",
+    /** The last change of the field that [draft] knows of (`rememberFieldText`). */
+    val typed: Int = 0,
     val text: String? = null,
     val inverse: Boolean = false,
     /** Selector that came with the drill, for example the pods of a Deployment. Part of the route, not removable. */
@@ -257,7 +276,8 @@ sealed interface ListMessage {
 }
 
 sealed interface ListIntent {
-    data class FilterChanged(val text: String) : ListIntent
+    /** [edit] is the field's number of the change. */
+    data class FilterChanged(val text: String, val edit: Int = 0) : ListIntent
 
     /** Enter in the filter field: the `-l` part becomes the list's label filter, the rest the text filter. */
     data object FilterSubmitted : ListIntent

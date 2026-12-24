@@ -1,11 +1,22 @@
 package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.shell.lock.LockFailure
@@ -24,9 +36,11 @@ import io.github.johnnycube.pock8s.feature.shell.lock.LockScreenState
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerTags
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.test.Test
 
 /** Every shell screen in the matrix: compact, medium and expanded, dark and light. */
@@ -156,5 +170,39 @@ class ShellScreenshotTest {
 
     @Test fun `lock after a Keystore that stays silent`() = ScreenshotMatrix.capture("lock-keystore-again") {
         LockScreen(LockScreenState(failure = LockFailure.KEYSTORE_STILL_SILENT), onIntent = {})
+    }
+
+    /** Emulator walk F4: the dock stays under a phone held sideways; the rail and the breadcrumb are a tablet's. */
+    @Test
+    fun `list on a phone held sideways`() = ScreenshotMatrix.captureSideways("shell-list") {
+        ShellScreen(ShellSamples.listShown, onIntent = {}, routeContent = { ListRows() })
+    }
+
+    @Test
+    fun `cluster picker on a phone held sideways`() = ScreenshotMatrix.captureSideways("shell-picker-cluster") {
+        ShellScreen(ShellSamples.clusterPicker, onIntent = {}, routeContent = { ListRows() })
+    }
+
+    /**
+     * Two-line rows as the resource list draws them on a phone, to see how many the chrome leaves room for. The list itself
+     * is another feature, which this module must not know; its own sideways picture is `list-pods`.
+     */
+    @Composable
+    private fun ListRows() = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val names = listOf("cart", "checkout-api", "checkout-worker", "ledger", "mailer", "payments-api", "payments-worker")
+        names.forEachIndexed { index, name ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusGlyph(if (index == 3) HealthState.FAILED else HealthState.HEALTHY)
+                Column {
+                    Text(name, style = Pock8sTheme.type.mono)
+                    Text("2/2 · ${index + 3}d", style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+                }
+            }
+            HorizontalDivider(color = Pock8sTheme.colors.line)
+        }
     }
 }

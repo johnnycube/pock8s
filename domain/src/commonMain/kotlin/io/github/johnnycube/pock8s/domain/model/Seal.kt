@@ -30,7 +30,8 @@ class SealedValues private constructor(
     private val generation: Long,
 ) {
     private class Held(val path: ObjectPath, chars: CharArray, val quoted: Boolean, val owner: SealedOwner?) {
-        val length: Int = chars.size
+        /** In bytes, as every mask says it. The first step of a path is the Secret's field, `data` or `stringData`. */
+        val length: Int = SecretMasking.sizeOf((path.steps.firstOrNull() as? ObjectPath.Step.Key)?.name.orEmpty(), chars.asIterable())
         var chars: CharArray? = chars
     }
 
@@ -46,7 +47,7 @@ class SealedValues private constructor(
     /** Where the value of token [number] stood in its Secret when the text entered (`data.password`), or null. */
     fun pathOf(number: Int): ObjectPath? = held.getOrNull(number)?.path
 
-    /** How many characters the value of token [number] has as written (a `data` value in base64), as a mask says; or null. */
+    /** How many bytes the value of token [number] is, a `data` value decoded, as a mask says; or null. */
     fun lengthOf(number: Int): Int? = held.getOrNull(number)?.length
 
     /** The Secret the value of token [number] was sealed in, or null: a token goes back only into that object. */

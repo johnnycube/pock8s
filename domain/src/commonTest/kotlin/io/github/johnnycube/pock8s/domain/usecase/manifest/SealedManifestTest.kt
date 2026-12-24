@@ -101,9 +101,9 @@ class SealedManifestTest {
         val sealing = assertIs<ManifestSealing.Sealed>(assertIs<Outcome.Success<ManifestSealing>>(seal(harness.lab.id, TEXT)).value)
         assertSame(values, sealing.sealed)
         assertFalse(PASSWORD_VALUE in sealing.text || TOKEN_VALUE in sealing.text)
-        // The handle tells places and lengths, as a mask does, never a value.
+        // The handle tells places and sizes in bytes, as a mask does, never a value.
         assertEquals(PASSWORD, values.pathOf(0))
-        assertEquals(PASSWORD_VALUE.length, values.lengthOf(0))
+        assertEquals("supersecret".length, values.lengthOf(0))
         listOf(values.toString(), sealing.toString()).forEach { said ->
             assertFalse(PASSWORD_VALUE in said || TOKEN_VALUE in said, said)
         }

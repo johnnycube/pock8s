@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.feature.detail.expandedLight
 import io.github.johnnycube.pock8s.feature.detail.mediumLight
 import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.feature.detail.yaml.EDITOR_SECTION_TAG
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
@@ -180,5 +181,20 @@ class ApplyAccessibilityTest {
 
     private fun hasClickLabel(label: String) = SemanticsMatcher("click label $label") {
         it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label
+    }
+
+    /** Emulator walk F2: the list of objects over the editor is a sheet too; Back closed the manifest under it. */
+    @Test
+    fun systemBackClosesTheListOfObjects() = uiTest(compactLight) {
+        val live = ApplyFixtures.problems()
+        val back = BackTester()
+        setContent { Themed(compactLight) { back.Provide { live.Screen() } } }
+        live.viewModel.onIntent(ApplyIntent.ShowList(true))
+        waitForIdle()
+        onNodeWithTag(APPLY_SHEET_TAG).assertExists()
+        assertTrue(back.press())
+        waitForIdle()
+        onNodeWithTag(APPLY_SHEET_TAG).assertDoesNotExist()
+        assertTrue(live.viewModel.state.value.inObjects, "the manifest stays open")
     }
 }

@@ -44,6 +44,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_policy_violation
 import io.github.johnnycube.pock8s.ui.resources.failure_prompt_closed
 import io.github.johnnycube.pock8s.ui.resources.failure_reset_incomplete
 import io.github.johnnycube.pock8s.ui.resources.failure_server
+import io.github.johnnycube.pock8s.ui.resources.failure_server_no_words
 import io.github.johnnycube.pock8s.ui.resources.failure_session_closed
 import io.github.johnnycube.pock8s.ui.resources.failure_sign_in_renewed
 import io.github.johnnycube.pock8s.ui.resources.failure_timeout
@@ -97,7 +98,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.CaChanged -> stringResource(Res.string.failure_ca_changed)
     is KubeFailure.ConsentRequired -> stringResource(Res.string.failure_consent)
     is KubeFailure.CredentialUnsupported -> stringResource(Res.string.failure_credential_unsupported)
-    is KubeFailure.Server -> stringResource(Res.string.failure_server, failure.code, failure.message.orEmpty())
+    is KubeFailure.Server -> serverText(failure)
     is KubeFailure.NotAllowed -> notAllowedText(failure)
     is KubeFailure.UnknownCluster -> stringResource(Res.string.failure_unknown_cluster)
     is KubeFailure.UnknownKind -> stringResource(Res.string.failure_unknown_kind, failure.input)
@@ -232,4 +233,12 @@ internal fun sentence(text: String): String {
     if (trimmed.isEmpty()) return trimmed
     val capital = trimmed.replaceFirstChar { it.uppercaseChar() }
     return if (capital.last() in ".!?") capital else "$capital."
+}
+
+/** A server that gives no reason gets a sentence that ends there, and not one that ends in a colon. */
+@Composable
+private fun serverText(failure: KubeFailure.Server): String {
+    val said = failure.message.orEmpty()
+    if (said.isBlank()) return stringResource(Res.string.failure_server_no_words, failure.code)
+    return stringResource(Res.string.failure_server, failure.code, said)
 }

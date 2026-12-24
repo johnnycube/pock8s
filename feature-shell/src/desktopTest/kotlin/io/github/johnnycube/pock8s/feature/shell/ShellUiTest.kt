@@ -3,27 +3,40 @@ package io.github.johnnycube.pock8s.feature.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.withKeyDown
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerContent
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerContents
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerRow
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerSection
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerTags
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
+import io.github.johnnycube.pock8s.feature.shell.picker.WriteWindowRow
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.ContextTags
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -185,6 +198,103 @@ class ShellUiTest {
             }
         } finally {
             scope.cancel()
+        }
+    }
+
+    /** Emulator walk F2: Back closes what is open over the screen. */
+    @Test
+    fun `system back closes a picker and another app's question`() {
+        val question = OpenClusterPrompt.NotFound(listOf("https://10.0.0.1:6443"))
+        listOf(
+            ShellSamples.kindPicker to ShellIntent.ClosePicker,
+            ShellSamples.listShown.copy(openCluster = question) to ShellIntent.DismissOpenCluster,
+        ).forEach { (state, closes) ->
+            val back = BackTester()
+            val sent = mutableListOf<ShellIntent>()
+            ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+                back.Provide { ShellScreen(state, onIntent = { sent += it }) }
+            }) {
+                assertTrue(back.press())
+                assertEquals(closes, sent.last())
+            }
+        }
+    }
+
+    /**
+     * Emulator walk F9: with favourites, a previous cluster and four clusters the picker opened at its lower end, and the
+     * write window's row was above what one could see.
+     */
+    @Test
+    fun `the cluster picker shows the write window and the active cluster as it opens`() {
+        val names = listOf("homelab", "staging", "prod", "edge")
+        val rows = names.mapIndexed { index, name ->
+            PickerRow(
+                PickerValue.Cluster(ClusterId(name)),
+                label = name,
+                detail = "https://$name.example.com:6443",
+                selected = index == 0,
+                favourite = index < 2,
+            )
+        }
+        val sections = listOf(
+            PickerSection(SectionKind.PREVIOUS, listOf(rows[2])),
+            PickerSection(SectionKind.FAVOURITES, rows.take(2)),
+            PickerSection(SectionKind.ALL, rows),
+        )
+        val content = PickerContent(ContextSlot.CLUSTER, sections, writeWindow = WriteWindowRow(ClusterId("homelab"), "LAB", left = null))
+        ScreenshotSize.entries.forEach { size ->
+            // Low enough that the rows of the four clusters do not fit.
+            ScreenshotMatrix.render(ScreenshotVariant(size, ScreenshotTheme.DARK), height = 640, content = {
+                ShellScreen(ShellSamples.listShown.copy(picker = content), onIntent = {})
+            }) {
+                onNodeWithTag(PickerTags.WRITE_WINDOW).assertIsDisplayed()
+                onNodeWithTag(PickerTags.row(SectionKind.FAVOURITES, rows[0].value)).assertIsDisplayed()
+            }
+        }
+    }
+
+    /** The active cluster may be there after the picker opened. Typing hides the active one's row and must not scroll later. */
+    @Test
+    fun `the cluster picker opens at the active cluster also when it comes later`() {
+        val clusters = (1..30).map { Fixtures.cluster(id = "c$it", name = "cluster-$it") }
+        fun shown(from: Int) = ShellSamples.listShown.copy(
+            picker = PickerContents.clusters(clusters.drop(from), active = ClusterId("c1"), previous = null),
+        )
+        val active = PickerTags.row(SectionKind.ALL, PickerValue.Cluster(ClusterId("c1")))
+        var state by mutableStateOf(shown(1))
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+            ShellScreen(state, onIntent = {})
+        }) {
+            state = shown(0)
+            waitForIdle()
+            onNodeWithTag(active).assertIsDisplayed()
+
+            val far = PickerTags.row(SectionKind.ALL, PickerValue.Cluster(ClusterId("c9")))
+            onNodeWithTag(PickerTags.LIST).performScrollToNode(hasTestTag(far))
+            state = shown(10)
+            waitForIdle()
+            state = shown(0)
+            waitForIdle()
+            onNodeWithTag(active).assertDoesNotExist()
+        }
+    }
+
+    /** Second review L3: the placeholder rows stand above the names, and the place of a row counts them. */
+    @Test
+    fun `the cluster picker opens at the active cluster below placeholder rows`() {
+        val clusters = (1..30).map { Fixtures.cluster(id = "c$it", name = "cluster-$it") }
+        val content = PickerContents.clusters(clusters, active = ClusterId("c15"), previous = null)
+        var state by mutableStateOf(ShellSamples.listShown.copy(picker = content.copy(sections = emptyList(), loading = true)))
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), height = 520, content = {
+            ShellScreen(state, onIntent = {})
+        }) {
+            waitForIdle()
+            val active = PickerTags.row(SectionKind.ALL, PickerValue.Cluster(ClusterId("c15")))
+            listOf(true, false).forEach { loading ->
+                state = ShellSamples.listShown.copy(picker = content.copy(loading = loading))
+                waitForIdle()
+                onNodeWithTag(active).assertIsDisplayed()
+            }
         }
     }
 }

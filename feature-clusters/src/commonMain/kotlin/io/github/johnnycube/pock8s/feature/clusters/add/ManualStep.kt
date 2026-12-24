@@ -36,6 +36,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.error_issuer_not_h
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_key_missing
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_name_blank
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_pin_invalid
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_secret_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_server_invalid
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_server_needs_http
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_token_missing
@@ -83,10 +84,11 @@ import kotlin.time.Duration.Companion.seconds
  * rules allow them and need the explicit acknowledgement of the warning; production and credentials withdraw them.
  *
  * Add stands at the end of the form, and what is missing often far above it: each tap that adds nothing brings the first
- * field with an error into view.
+ * field with an error into view. While the cluster is added ([busy]) nothing can be changed: what is typed then would not
+ * be in it.
  */
 @Composable
-internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+internal fun ManualStep(form: ManualForm, typed: Int, errors: Set<ManualError>, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     val shown = @Composable { error: ManualError -> if (error in errors) errorText(error) else null }
     val places = remember { ManualError.entries.associateWith { BringIntoViewRequester() } }
     val place = { concerned: List<ManualError> ->
@@ -103,11 +105,14 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
     val field = @Composable { field: ManualField, label: StringResource, error: String?, mono: Boolean ->
         FormField(
             value = form[field],
-            onChange = { onIntent(AddClusterIntent.EditManual(field, it)) },
+            typed = typed,
+            onChange = { text, edit -> onIntent(AddClusterIntent.EditManual(field, text, edit)) },
+            clean = field::clean,
             label = stringResource(label),
             tag = AddTags.manual(field),
             error = error,
             mono = mono,
+            enabled = !busy,
             singleLine = field != ManualField.CA_PEM && field != ManualField.CERTIFICATE_PEM,
             keyboardType = if (field == ManualField.SERVER || field == ManualField.ISSUER) KeyboardType.Uri else KeyboardType.Text,
             modifier = place(ERRORS_AT[field].orEmpty()),
@@ -116,17 +121,20 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
     val secretField = @Composable { field: SecretField, label: StringResource, error: String? ->
         SecretFormField(
             value = form.secrets.of(field).value,
-            onChange = { onIntent(AddClusterIntent.EditSecret(field, it)) },
+            typed = typed,
+            onChange = { text, edit -> onIntent(AddClusterIntent.EditSecret(field, text, edit)) },
             label = stringResource(label),
             tag = AddTags.secret(field),
-            error = error,
+            // Said at once and not after the first attempt: the field has just become empty by itself.
+            error = if (field in form.secrets.tooLarge) errorText(ManualError.SECRET_TOO_LARGE) else error,
+            enabled = !busy,
             singleLine = field != SecretField.PRIVATE_KEY,
             modifier = place(
                 when (field) {
                     SecretField.TOKEN -> listOf(ManualError.TOKEN_MISSING)
                     SecretField.PRIVATE_KEY -> listOf(ManualError.KEY_MISSING)
-                    else -> emptyList()
-                },
+                    SecretField.CLIENT_SECRET -> emptyList()
+                } + listOfNotNull(ManualError.SECRET_TOO_LARGE.takeIf { field in form.secrets.tooLarge }),
             ),
         )
     }
@@ -136,22 +144,25 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
                 field(ManualField.NAME, Res.string.manual_name, shown(ManualError.NAME_BLANK), false)
                 FormField(
                     value = form[ManualField.CODE],
-                    onChange = { onIntent(AddClusterIntent.EditManual(ManualField.CODE, it)) },
+                    typed = typed,
+                    onChange = { text, edit -> onIntent(AddClusterIntent.EditManual(ManualField.CODE, text, edit)) },
+                    clean = ManualField.CODE::clean,
                     label = stringResource(Res.string.manual_code),
                     tag = AddTags.manual(ManualField.CODE),
                     error = shown(ManualError.CODE_INVALID),
                     hint = stringResource(Res.string.manual_code_hint),
                     mono = true,
+                    enabled = !busy,
                     capitalization = KeyboardCapitalization.Characters,
                     modifier = place(listOf(ManualError.CODE_INVALID)),
                 )
                 Text(stringResource(Res.string.manual_environment), style = MaterialTheme.typography.labelLarge)
-                EnvironmentChoice(form.environment, { onIntent(AddClusterIntent.ManualEnvironment(it)) })
+                EnvironmentChoice(form.environment, { onIntent(AddClusterIntent.ManualEnvironment(it)) }, enabled = !busy)
                 val serverError = shown(ManualError.SERVER_INVALID) ?: shown(ManualError.SERVER_NEEDS_HTTP)
                 field(ManualField.SERVER, Res.string.manual_server, serverError ?: shown(ManualError.HTTP_NEEDS_OPT_IN), true)
                 field(ManualField.NAMESPACE, Res.string.manual_namespace, null, true)
             }
-            TlsSection(form, errors, shown, field, place, onIntent)
+            TlsSection(form, typed, errors, busy, shown, field, place, onIntent)
         },
         second = {
             Section(stringResource(Res.string.manual_section_auth)) {
@@ -160,6 +171,7 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
                     selected = form.auth,
                     label = { authLabel(it) },
                     onSelect = { onIntent(AddClusterIntent.ManualAuthChoice(it)) },
+                    enabled = { !busy },
                     tag = { "add-auth-${it.name.lowercase()}" },
                 )
                 // Choosing a credential withdraws plain http (HomelabRules); TLS falls back to verified.
@@ -199,7 +211,9 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
 @Composable
 private fun TlsSection(
     form: ManualForm,
+    typed: Int,
     errors: Set<ManualError>,
+    busy: Boolean,
     shown: @Composable (ManualError) -> String?,
     field: @Composable (ManualField, StringResource, String?, Boolean) -> Unit,
     place: (List<ManualError>) -> Modifier,
@@ -214,7 +228,7 @@ private fun TlsSection(
             selected = form.tls,
             label = { tlsLabel(it) },
             onSelect = { onIntent(AddClusterIntent.ManualTlsChoice(it)) },
-            enabled = { blockOf(it) == null },
+            enabled = { !busy && blockOf(it) == null },
             tag = { "add-tls-${it.name.lowercase()}" },
         )
         ManualTls.entries.mapNotNull(blockOf).distinct().forEach { block ->
@@ -224,12 +238,15 @@ private fun TlsSection(
             ManualTls.VERIFIED -> {
                 FormField(
                     value = form[ManualField.PIN],
-                    onChange = { onIntent(AddClusterIntent.EditManual(ManualField.PIN, it)) },
+                    typed = typed,
+                    onChange = { text, edit -> onIntent(AddClusterIntent.EditManual(ManualField.PIN, text, edit)) },
+                    clean = ManualField.PIN::clean,
                     label = stringResource(Res.string.manual_pin),
                     tag = AddTags.manual(ManualField.PIN),
                     error = shown(ManualError.PIN_INVALID),
                     hint = stringResource(Res.string.manual_pin_hint),
                     mono = true,
+                    enabled = !busy,
                     modifier = place(listOf(ManualError.PIN_INVALID)),
                 )
                 field(ManualField.CA_PEM, Res.string.manual_ca, null, true)
@@ -244,6 +261,7 @@ private fun TlsSection(
                     { onIntent(AddClusterIntent.AcknowledgeHomelab(it)) },
                     stringResource(Res.string.manual_homelab_ack),
                     AddTags.HOMELAB_ACK,
+                    enabled = !busy,
                 )
                 if (ManualError.HOMELAB_NOT_ACKNOWLEDGED in errors) {
                     Text(
@@ -291,6 +309,7 @@ private fun errorText(error: ManualError): String = stringResource(
         ManualError.KEY_MISSING -> Res.string.error_key_missing
         ManualError.ISSUER_NOT_HTTPS -> Res.string.error_issuer_not_https
         ManualError.CLIENT_ID_MISSING -> Res.string.error_client_id_missing
+        ManualError.SECRET_TOO_LARGE -> Res.string.error_secret_too_large
         ManualError.HOMELAB_NOT_ACKNOWLEDGED -> Res.string.error_homelab_ack
     },
 )

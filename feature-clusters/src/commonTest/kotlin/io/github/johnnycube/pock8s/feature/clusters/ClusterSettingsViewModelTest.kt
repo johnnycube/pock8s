@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsInte
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsNotice
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -237,4 +238,40 @@ class ClusterSettingsViewModelTest {
             viewModel.onIntent(ClusterSettingsIntent.SetPrometheus(true))
             assertNull(viewModel.state.value.prometheus?.source)
         }
+
+    @Test
+    fun `saving keeps the number of the last change`() = settingsTest { harness, viewModel ->
+        viewModel.onIntent(ClusterSettingsIntent.EditName("attic", edit = 7))
+        viewModel.onIntent(ClusterSettingsIntent.EditCode("ATT", edit = 9))
+        viewModel.onIntent(ClusterSettingsIntent.SaveName)
+        assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
+        assertFalse(viewModel.state.value.busy)
+        assertEquals("attic", harness.clusters.clusters.value.getValue(lab.id).name)
+        assertEquals("attic", viewModel.state.value.nameDraft)
+        assertEquals(9, viewModel.state.value.typed, "a lower one would leave the fields waiting for an answer")
+    }
+
+    /** Second review L4: the letters typed during the save are not saved, so nothing says so and Save stays. */
+    @Test
+    fun `a name typed while it is saved stays and is not called saved`() = settingsTest { harness, viewModel ->
+        val stored = CompletableDeferred<Unit>()
+        harness.beforeSave = { stored.await() }
+        viewModel.onIntent(ClusterSettingsIntent.EditName("attic", edit = 1))
+        viewModel.onIntent(ClusterSettingsIntent.SaveName)
+        viewModel.onIntent(ClusterSettingsIntent.EditName("attic 2", edit = 2))
+        assertTrue(viewModel.state.value.busy)
+        stored.complete(Unit)
+
+        val state = viewModel.state.value
+        assertEquals("attic", harness.clusters.clusters.value.getValue(lab.id).name)
+        assertEquals("attic 2", state.nameDraft)
+        assertNull(state.notice)
+        assertTrue(state.nameChanged && !state.busy, "Save can be tapped")
+
+        viewModel.onIntent(ClusterSettingsIntent.SaveName)
+        assertEquals("attic 2", harness.clusters.clusters.value.getValue(lab.id).name)
+        assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
+        viewModel.onIntent(ClusterSettingsIntent.EditName("attic 3", edit = 3))
+        assertNull(viewModel.state.value.notice, "it was about the name before")
+    }
 }

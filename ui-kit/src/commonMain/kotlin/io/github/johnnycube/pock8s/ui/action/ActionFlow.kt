@@ -28,6 +28,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.InverseAction
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
+import io.github.johnnycube.pock8s.ui.guard.SECOND_TAP
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.guard.confirmationWithoutSheet
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +59,8 @@ data class ActionFlowState(
     val notice: ActionNotice? = null,
     val sending: List<SendingAction> = emptyList(),
     val cluster: ClusterProfile? = null,
+    /** The last change of the step's text field that [step] knows of (`rememberFieldText`). */
+    val typed: Int = 0,
 )
 
 /** A confirmed standard action without an answer yet; not [sent] while the cluster's session is still being opened. */
@@ -263,9 +266,10 @@ enum class NotSentReason {
 }
 
 sealed interface ActionEvent {
-    data class CountChanged(val text: String) : ActionEvent
+    /** [edit] is the field's number of the change, here and in [LinesChanged]. */
+    data class CountChanged(val text: String, val edit: Int = 0) : ActionEvent
 
-    data class LinesChanged(val text: String) : ActionEvent
+    data class LinesChanged(val text: String, val edit: Int = 0) : ActionEvent
 
     data class RevisionChosen(val revision: Long) : ActionEvent
 
@@ -306,6 +310,11 @@ sealed interface ActionEvent {
     /** The notice is on screen, so the user can know it: the shell does not say it again once the screen is gone. */
     data object NoticeShown : ActionEvent
 }
+
+/** What the replica count takes of [text], for its field and its flow: one digit more than the largest count has. */
+internal fun cleanCount(text: String): String = text.filter(Char::isDigit).take(MAX_COUNT_DIGITS)
+
+private const val MAX_COUNT_DIGITS = 6
 
 /**
  * What a delete asks before its confirmation. A namespace, a kind of its own and a volume take what they hold with them
@@ -354,7 +363,10 @@ class ActionFlow(
     /** The step on screen's own work: reading, preparing, planning, the dry run. It ends with the screen. */
     private var job: Job? = null
 
-    /** The confirmed write that can still be cancelled: its step is the one on screen. */
+    /**
+     * The confirmed write that can still be cancelled: its step is the one on screen. No lock: the taps, the steps and the
+     * write's own coroutine all run on the main thread, as [ConfirmedWrites] says.
+     */
     private var cancellable: Write? = null
 
     /** When a notice came under a finger that may still tap: in place of another one, or after a tap took the last one away. */
@@ -405,8 +417,12 @@ class ActionFlow(
     fun onEvent(event: ActionEvent) {
         val step = mutable.value.step
         when (event) {
-            is ActionEvent.CountChanged -> (step as? ActionStep.ScaleInput)?.let { setStep(it.copy(count = event.text, invalid = false)) }
-            is ActionEvent.LinesChanged -> (step as? ActionStep.MetadataInput)?.let { setStep(it.copy(text = event.text, problem = null)) }
+            is ActionEvent.CountChanged -> typed(event.edit) { now ->
+                (now as? ActionStep.ScaleInput)?.copy(count = cleanCount(event.text), invalid = false)
+            }
+            is ActionEvent.LinesChanged -> typed(event.edit) { now ->
+                (now as? ActionStep.MetadataInput)?.copy(text = event.text, problem = null)
+            }
             is ActionEvent.RevisionChosen -> (step as? ActionStep.UndoInput)?.let { setStep(it.copy(chosen = event.revision)) }
             is ActionEvent.PropagationChosen -> (step as? ActionStep.DeleteInput)?.let { setStep(it.copy(propagation = event.propagation)) }
             ActionEvent.Next -> next(step)
@@ -786,6 +802,10 @@ class ActionFlow(
         ActionPreparation.Reason.INVALID_INPUT, ActionPreparation.Reason.NOT_OFFERED -> NotSentReason.REFUSED
     }
 
+    /** Takes the change [edit] of a text field. The number counts also when the step has no use for the text any more. */
+    private fun typed(edit: Int, change: (ActionStep?) -> ActionStep?) =
+        mutable.update { it.copy(step = change(it.step) ?: it.step, typed = maxOf(it.typed, edit)) }
+
     private fun setStep(step: ActionStep?) = mutable.update { it.copy(step = step) }
 
     private fun setCluster(profile: ClusterProfile) = mutable.update { it.copy(cluster = profile) }
@@ -800,9 +820,6 @@ class ActionFlow(
 
     private companion object {
         val TICK = 100.milliseconds
-
-        /** Longer than the second tap of a double tap takes, shorter than reading a notice. */
-        val SECOND_TAP = 500.milliseconds
     }
 }
 

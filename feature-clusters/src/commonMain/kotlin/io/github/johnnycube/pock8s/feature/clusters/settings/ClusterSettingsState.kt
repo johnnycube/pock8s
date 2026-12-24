@@ -38,14 +38,17 @@ data class ClusterSettingsState(
     val notice: SettingsNotice? = null,
     /** The removal confirmation is open. Removal is never a swipe and never unconfirmed. */
     val confirmRemove: Boolean = false,
+    /** The last change of the name or the code that the drafts know of (`rememberFieldText`). */
+    val typed: Int = 0,
 ) {
     val nameChanged: Boolean get() = cluster != null && (nameDraft != cluster.name || codeDraft != cluster.code)
 }
 
 sealed interface ClusterSettingsIntent {
-    data class EditName(val name: String) : ClusterSettingsIntent
+    /** [edit] is the field's number of the change, here and in [EditCode]. */
+    data class EditName(val name: String, val edit: Int = 0) : ClusterSettingsIntent
 
-    data class EditCode(val code: String) : ClusterSettingsIntent
+    data class EditCode(val code: String, val edit: Int = 0) : ClusterSettingsIntent
 
     data object SaveName : ClusterSettingsIntent
 

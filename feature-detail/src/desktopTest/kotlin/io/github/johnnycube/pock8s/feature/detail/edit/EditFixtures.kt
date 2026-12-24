@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.detail.edit
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -47,10 +48,11 @@ object EditFixtures {
             return viewModel.state.value.step as EditStep.Review
         }
 
+        /** [keyboard]: the software keyboard's insets from the window's bottom; none on the desktop. */
         @Composable
-        fun Screen() {
+        fun Screen(keyboard: WindowInsets = WindowInsets(0, 0, 0, 0)) {
             val state by viewModel.state.collectAsState()
-            EditScreen(state, viewModel.editor, viewModel::onIntent)
+            EditScreen(state, viewModel.editor, viewModel::onIntent, keyboard = keyboard)
         }
     }
 

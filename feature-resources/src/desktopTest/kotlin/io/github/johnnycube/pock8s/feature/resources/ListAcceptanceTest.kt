@@ -8,7 +8,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
@@ -25,20 +27,30 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionNotice
+import io.github.johnnycube.pock8s.ui.action.ActionStep
+import io.github.johnnycube.pock8s.ui.action.DryRun
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import java.util.concurrent.Executors
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -100,6 +112,69 @@ class ListAcceptanceTest {
             viewModel.viewModelScope.cancel()
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    /**
+     * Emulator walk F3 with everything real but the cluster: a main thread that takes its time, a log that is slow to
+     * write, and Cancel in the middle of a countdown. The card goes and does not come back, from any of the list's states.
+     */
+    @Test
+    fun aCancelledCountdownLeavesTheListForGoodOnASlowPhone() {
+        val thread = Executors.newSingleThreadExecutor()
+        val slow = thread.asCoroutineDispatcher()
+        Dispatchers.setMain(
+            object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) = slow.dispatch(
+                    context,
+                    Runnable {
+                        Thread.sleep(4)
+                        block.run()
+                    },
+                )
+            },
+        )
+        try {
+            harness.log.beforeAppend = { delay(600.milliseconds) }
+            harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+            harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value =
+                ObjectState.Ready(Fixtures.deploymentDetail())
+            val viewModel = harness.viewModel(GroupKind.DEPLOYMENT, computation = Dispatchers.Default)
+            fun act(intent: ListIntent) = runBlocking(Dispatchers.Main) { viewModel.onIntent(intent) }
+            uiTest(compactLight) {
+                setContent { Themed(compactLight) { ResourceListRoute(viewModel) } }
+                waitUntil(timeoutMillis = 5_000) { viewModel.state.value.rows.isNotEmpty() }
+                val key = viewModel.state.value.rows.single().key
+                fun step() = viewModel.state.value.action.step
+                act(ListIntent.ShowActions(key))
+                waitUntil(timeoutMillis = 5_000) {
+                    val writes = viewModel.state.value.sheet?.writes.orEmpty()
+                    writes.any { it.action == StandardAction.DELETE && it.enabled }
+                }
+                act(ListIntent.Act(key, StandardAction.DELETE))
+                waitUntil(timeoutMillis = 5_000) { step() is ActionStep.DeleteInput }
+                act(ListIntent.Action(ActionEvent.Next))
+                waitUntil(timeoutMillis = 5_000) { step() is ActionStep.ReadOnly }
+                act(ListIntent.Action(ActionEvent.OpenWindow))
+                waitUntil(timeoutMillis = 5_000) { (step() as? ActionStep.Confirm)?.dryRun == DryRun.Accepted }
+                act(ListIntent.Action(ActionEvent.Confirmed(Confirmation.Typed("api"))))
+                waitUntil(timeoutMillis = 5_000) {
+                    onAllNodes(hasContentDescription("Goes out in", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                }
+                act(ListIntent.Action(ActionEvent.Cancel))
+                waitUntil(timeoutMillis = 2_000) { step() == null }
+                val cancelled = TimeSource.Monotonic.markNow()
+                while (cancelled.elapsedNow() < 1.seconds) {
+                    waitForIdle()
+                    assertNull(step(), "after ${cancelled.elapsedNow()}")
+                    onNodeWithContentDescription("Goes out in", substring = true).assertDoesNotExist()
+                    Thread.sleep(10)
+                }
+            }
+            viewModel.viewModelScope.cancel()
+        } finally {
+            Dispatchers.resetMain()
+            thread.shutdown()
         }
     }
 

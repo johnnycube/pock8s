@@ -97,6 +97,8 @@ import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
@@ -161,7 +163,7 @@ internal fun FieldDescriptionSheet(sheet: FieldSheet, ref: ObjectRef, onIntent: 
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val placement = when {
-            maxWidth < ANCHORED_FROM -> OverlayPlacement.BOTTOM_SHEET
+            LocalLayoutClass.current == LayoutClass.COMPACT || maxWidth < ANCHORED_FROM -> OverlayPlacement.BOTTOM_SHEET
             maxWidth < DIALOG_FROM -> OverlayPlacement.ANCHORED_SHEET
             else -> OverlayPlacement.DIALOG
         }

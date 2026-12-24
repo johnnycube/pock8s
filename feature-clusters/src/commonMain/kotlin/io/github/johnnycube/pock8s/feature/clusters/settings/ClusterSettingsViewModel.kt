@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.usecase.cluster.SafetyChange
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.clusters.PrometheusSettingUseCases
+import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
 import io.github.johnnycube.pock8s.feature.clusters.common.SettingsChanges
 import io.github.johnnycube.pock8s.feature.clusters.login.IdentityStatus
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /**
@@ -52,28 +54,28 @@ class ClusterSettingsViewModel(
         val nameErrors: Set<ClusterViolation> = emptySet(),
     )
 
-    private val local = MutableStateFlow(Local())
-    private val nameDraft = savedState.getMutableStateFlow<String?>(KEY_NAME, null)
-    private val codeDraft = savedState.getMutableStateFlow<String?>(KEY_CODE, null)
-    private val confirmRemove = savedState.getMutableStateFlow(KEY_CONFIRM, false)
+    /** What is typed and not saved; null shows the stored one. [typed] is the last change of the two fields it knows of. */
+    private data class Drafts(val name: String?, val code: String?, val typed: Int = 0)
 
-    private val drafts = combine(nameDraft, codeDraft, confirmRemove) { name, code, confirm -> Triple(name, code, confirm) }
+    private val local = MutableStateFlow(Local())
+    private val drafts = MutableStateFlow(Drafts(savedState.get<String>(KEY_NAME), savedState.get<String>(KEY_CODE)))
+    private val confirmRemove = savedState.getMutableStateFlow(KEY_CONFIRM, false)
 
     val state: StateFlow<ClusterSettingsState> = combine(
         local,
-        drafts,
+        combine(drafts, confirmRemove) { drafts, confirm -> drafts to confirm },
         useCases.observeClusters().map { all -> all.firstOrNull { it.id == cluster }?.let(ClusterSummary::of) to true }
             .onStart { emit(null to false) },
         combine(
             useCases.observeClusterIdentity(cluster).onStart { emit(null) },
             useCases.prometheus?.observe?.invoke(cluster) ?: flowOf(null),
         ) { identity, prometheus -> identity to prometheus },
-    ) { local, (name, code, confirm), (summary, loaded), (identity, prometheus) ->
+    ) { local, (drafts, confirm), (summary, loaded), (identity, prometheus) ->
         ClusterSettingsState(
             cluster = summary,
             loaded = loaded,
-            nameDraft = name ?: summary?.name.orEmpty(),
-            codeDraft = code ?: summary?.code.orEmpty(),
+            nameDraft = drafts.name ?: summary?.name.orEmpty(),
+            codeDraft = drafts.code ?: summary?.code.orEmpty(),
             nameErrors = local.nameErrors,
             identityIssuer = identity?.issuerHost,
             identityStatus = identity?.session?.let { session ->
@@ -87,18 +89,19 @@ class ClusterSettingsViewModel(
             busy = local.busy,
             notice = local.notice,
             confirmRemove = confirm && summary != null,
+            typed = drafts.typed,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ClusterSettingsState())
 
     fun onIntent(intent: ClusterSettingsIntent) {
         when (intent) {
             is ClusterSettingsIntent.EditName -> {
-                nameDraft.value = intent.name.take(MAX_NAME)
-                local.update { it.copy(nameErrors = emptySet()) }
+                edit(intent.edit) { it.copy(name = ManualField.NAME.clean(intent.name)) }
+                typedAgain()
             }
             is ClusterSettingsIntent.EditCode -> {
-                codeDraft.value = intent.code.uppercase().take(MAX_CODE)
-                local.update { it.copy(nameErrors = emptySet()) }
+                edit(intent.edit) { it.copy(code = ManualField.CODE.clean(intent.code)) }
+                typedAgain()
             }
             ClusterSettingsIntent.SaveName -> saveName()
             is ClusterSettingsIntent.SetEnvironment -> changeEnvironment(intent)
@@ -116,6 +119,17 @@ class ClusterSettingsViewModel(
         }
     }
 
+    private fun edit(edit: Int = 0, change: (Drafts) -> Drafts) {
+        val next = drafts.updateAndGet { change(it).copy(typed = maxOf(it.typed, edit)) }
+        savedState[KEY_NAME] = next.name
+        savedState[KEY_CODE] = next.code
+    }
+
+    /** The errors and "Saved" were about the text before. */
+    private fun typedAgain() = local.update {
+        it.copy(nameErrors = emptySet(), notice = if (it.notice == SettingsNotice.Saved) null else it.notice)
+    }
+
     private fun saveName() {
         val current = state.value
         if (local.value.busy || !current.nameChanged) return
@@ -123,9 +137,15 @@ class ClusterSettingsViewModel(
         viewModelScope.launch {
             when (val outcome = useCases.renameCluster(cluster, current.nameDraft, current.codeDraft)) {
                 is Outcome.Success -> {
-                    nameDraft.value = null
-                    codeDraft.value = null
-                    local.update { it.copy(busy = false, notice = SettingsNotice.Saved) }
+                    // What was typed while it was saved is not saved: it stays, with Save, and nothing says "Saved" beside it.
+                    edit { drafts ->
+                        drafts.copy(
+                            name = drafts.name.takeIf { it != current.nameDraft },
+                            code = drafts.code.takeIf { it != current.codeDraft },
+                        )
+                    }
+                    val all = drafts.value.name == null && drafts.value.code == null
+                    local.update { it.copy(busy = false, notice = if (all) SettingsNotice.Saved else null) }
                 }
                 is Outcome.Failure -> {
                     val violations = (outcome.failure as? KubeFailure.PolicyViolation)?.violations?.toSet()
@@ -217,8 +237,6 @@ class ClusterSettingsViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
-        const val MAX_NAME = 253
-        const val MAX_CODE = 4
         const val KEY_NAME = "settings.name"
         const val KEY_CODE = "settings.code"
         const val KEY_CONFIRM = "settings.confirmRemove"

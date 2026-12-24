@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -157,16 +158,24 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
             modifier = Modifier.weight(1f),
             style = Pock8sTheme.type.mono,
         )
-        row.primary?.let {
+        if (row.primary != null) {
             Spacer(Modifier.width(8.dp))
-            UntrustedText(it, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+            RunningText(
+                runs = row.primarySince != null,
+                text = { tick -> row.primaryNow(tick != null).orEmpty() },
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            )
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         row.health?.let { StatusLine(it, row.reason, selected) }
         if (row.secondary.isNotEmpty()) {
-            UntrustedText(
-                row.secondary.joinToString(prefix = if (row.health == null) "" else " · ", separator = " · "),
+            RunningText(
+                runs = row.secondarySince.isNotEmpty(),
+                text = { tick ->
+                    val prefix = if (row.health == null) "" else " · "
+                    row.secondaryNow(tick != null).joinToString(prefix = prefix, separator = " · ")
+                },
                 // The cluster's words give way first, so the usage after them is never cut.
                 modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.bodySmall,
@@ -198,10 +207,10 @@ private const val COLUMN_LINES = 3
 private fun WrappedLines(row: RowModel, selected: Boolean, usage: Usage?) {
     UntrustedText(row.ref.name, style = Pock8sTheme.type.mono, maxLines = NAME_LINES)
     row.health?.let { StatusLine(it, row.reason, selected, maxLines = 2) }
-    val columns = listOfNotNull(row.primary) + row.secondary
-    if (columns.isNotEmpty()) {
-        UntrustedText(
-            columns.joinToString(" · "),
+    if (row.primary != null || row.secondary.isNotEmpty()) {
+        RunningText(
+            runs = row.primarySince != null || row.secondarySince.isNotEmpty(),
+            text = { tick -> (listOfNotNull(row.primaryNow(tick != null)) + row.secondaryNow(tick != null)).joinToString(" · ") },
             style = MaterialTheme.typography.bodySmall,
             color = Pock8sTheme.colors.textMuted,
             maxLines = COLUMN_LINES,
@@ -267,22 +276,25 @@ internal fun TableHeader(
         }
         visible.forEach { index ->
             val column = columns[index]
-            val marker = when {
-                column.descriptor -> stringResource(Res.string.header_from_descriptor)
-                column.replacedBy != null -> stringResource(Res.string.header_replaced, spokenName(column.replacedBy))
-                else -> null
+            // By the column: the wide ones go when the detail opens, and what stands in a place is then another cell.
+            key(index, column.key) {
+                val marker = when {
+                    column.descriptor -> stringResource(Res.string.header_from_descriptor)
+                    column.replacedBy != null -> stringResource(Res.string.header_replaced, spokenName(column.replacedBy))
+                    else -> null
+                }
+                HeaderCell(
+                    column.name,
+                    sortKeyOf(column),
+                    sort,
+                    onSort,
+                    Modifier.weight(weightOf(column)),
+                    column.numeric,
+                    marker,
+                    muted =
+                    column.replacedBy != null,
+                )
             }
-            HeaderCell(
-                column.name,
-                sortKeyOf(column),
-                sort,
-                onSort,
-                Modifier.weight(weightOf(column)),
-                column.numeric,
-                marker,
-                muted =
-                column.replacedBy != null,
-            )
         }
         if (usageColumn) {
             // Not sortable: metrics-server's values come and go with each read, and a sort on them would reorder the rows
@@ -430,15 +442,20 @@ internal fun TableRow(
                 contentAlignment = if (column.numeric) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
                 val time = row.times[index]
-                val text = when {
-                    isName -> row.ref.name
-                    time != null -> formatAge(time, now)
-                    else -> row.cells.getOrElse(index) { "" }
-                }
                 val style = if (isName) Pock8sTheme.type.mono else MaterialTheme.typography.bodyMedium
                 // A descriptor's status column shows its word only: whether True is good depends on the condition
                 // (`Stalled=True` is not), and the row's own glyph already says the state (A2 review L1).
-                UntrustedText(text, style = style)
+                RunningText(
+                    runs = !isName && (time != null || index in row.since),
+                    text = { tick ->
+                        when {
+                            isName -> row.ref.name
+                            time != null -> formatAge(time, tick ?: now)
+                            else -> row.cellNow(index, tick != null)
+                        }
+                    },
+                    style = style,
+                )
             }
         }
         if (usageColumn) {

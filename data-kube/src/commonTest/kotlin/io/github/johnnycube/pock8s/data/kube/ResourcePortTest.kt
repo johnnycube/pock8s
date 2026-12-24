@@ -1,9 +1,14 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import app.cash.turbine.test
+import io.github.johnnycube.kubekmp.client.informer.InformerSnapshot
+import io.github.johnnycube.kubekmp.client.informer.InformerState
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeTable
+import io.github.johnnycube.kubekmp.core.TableColumn
+import io.github.johnnycube.kubekmp.core.TableRow
 import io.github.johnnycube.kubekmp.core.TableWatchEvent
 import io.github.johnnycube.kubekmp.core.WatchEvent
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
@@ -17,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.KeptFields
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListState
@@ -24,11 +30,13 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
+import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.time.ServerAge
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +46,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -45,6 +57,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TimeSource
@@ -56,7 +72,8 @@ class ResourcePortTest {
         val client = FakeKubeClient()
         val time = TestTime()
         val discovery = FakeDiscoveryPort(DiscoveryState.Ready(KubeFixtures.CATALOG))
-        val resources = KubeResourcePort(ClientHolder { client }, discovery, time, AuthContext.None, scope.backgroundScope)
+        val resources =
+            KubeResourcePort(ClientHolder { client }, discovery, time, AuthContext.None, scope.backgroundScope, timeSource = time)
     }
 
     private fun Rig.seedPods(vararg names: String) {
@@ -421,5 +438,111 @@ class ResourcePortTest {
             cancelAndIgnoreRemainingEvents()
         }
         assertNull(null)
+    }
+
+    /**
+     * An age is true for the moment its row was read: a second list over the same informer that opens later runs from
+     * there too, and setting the phone's clock meanwhile changes nothing.
+     */
+    @Test
+    fun theAgesOfARowRunFromWhenItWasRead() = runTest {
+        val rig = Rig(this)
+        val pods = listOf("web-1" to "4d2h", "web-2" to "4d2h").map { (name, age) ->
+            TableRow(podRow(pod(name)).cells.dropLast(1) + JsonPrimitive(age), pod(name))
+        }
+        rig.client.setTable(KubeResourcePort.collection(PODS, named), KubeTable(POD_COLUMNS, pods, resourceVersion = "10"))
+        val age = POD_COLUMNS.indexOfFirst { it.name == "Age" }
+        fun ageOf(list: ListState) = assertIs<ListState.Ready>(list).table.rows.first().since[age]?.elapsedNow()
+        rig.resources.watchTable(PODS, named, Selectors.None).test {
+            awaitItem()
+            val list = awaitItem()
+            assertEquals(98.hours, ageOf(list))
+            rig.time.advanceBy(5.minutes)
+            rig.time.jumpWallClock(rig.time.now() - 400.days)
+            assertEquals(98.hours + 5.minutes, ageOf(list))
+            rig.resources.watchTable(PODS, named, Selectors.None, setOf(ObjectPath.of("status"))).test {
+                assertEquals(98.hours + 5.minutes, ageOf(awaitItem()))
+                cancelAndIgnoreRemainingEvents()
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun aged(name: String, created: Instant, text: String): TableRow {
+        val raw = pod(name).raw
+        val meta = JsonObject(raw.getValue("metadata").jsonObject + ("creationTimestamp" to JsonPrimitive(created.toString())))
+        val obj = KubeObject(JsonObject(raw + ("metadata" to meta)))
+        return TableRow(podRow(obj).cells.dropLast(1) + JsonPrimitive(text), obj)
+    }
+
+    private val ages = listOf(5.seconds, 252.seconds, 35.minutes + 20.seconds, 9.hours + 40.minutes, 98.hours, 30.days + 1.hours)
+
+    private fun Rig.agedPods() = ages.mapIndexed { i, old -> aged("web-$i", time.now() - old, ServerAge.format(old)) }
+
+    private fun runningIn(list: ListState): List<Duration?> {
+        val age = POD_COLUMNS.indexOfFirst { it.name == "Age" }
+        return assertIs<ListState.Ready>(list).table.rows.sortedBy { it.ref.name }.map { it.since[age]?.elapsedNow() }
+    }
+
+    @Test
+    fun withARightClockEveryAgeOfAnOrdinaryListRuns() = runTest {
+        val rig = Rig(this)
+        rig.client.setTable(KubeResourcePort.collection(PODS, named), KubeTable(POD_COLUMNS, rig.agedPods(), resourceVersion = "10"))
+        rig.resources.watchTable(PODS, named, Selectors.None).test {
+            awaitItem()
+            val list = awaitItem()
+            assertEquals<List<Duration?>>(ages, runningIn(list))
+            rig.time.advanceBy(7.seconds)
+            assertEquals<List<Duration?>>(ages.map { it + 7.seconds }, runningIn(list))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** The young ones run from their own words, a new one that comes alone too; the old ones keep what the server wrote. */
+    @Test
+    fun withAWrongClockAYoungPodRunsAndAnOldOneStaysAsItWasWritten() = runTest {
+        val rig = Rig(this)
+        val pods = rig.agedPods()
+        val created = rig.time.now()
+        rig.time.jumpWallClock(created - 3.hours)
+        val table = KubeResourcePort.collection(PODS, named)
+        rig.client.setTable(table, KubeTable(POD_COLUMNS, pods, resourceVersion = "10"))
+        rig.resources.watchTable(PODS, named, Selectors.None).test {
+            awaitItem()
+            assertEquals(ages.take(2) + List(4) { null }, runningIn(awaitItem()))
+            val watch = rig.client.awaitTableWatch()
+            rig.time.advanceBy(60.seconds)
+            watch.send(TableWatchEvent(POD_COLUMNS, WatchEvent.Added(aged("web-9", created + 55.seconds, "5s"))))
+            val list = awaitItem()
+            assertEquals(ages.take(2).map { it + 60.seconds } + List(4) { null } + 5.seconds, runningIn(list))
+            rig.time.advanceBy(2.seconds)
+            assertEquals(7.seconds, runningIn(list).last())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /**
+     * Emulator walk F18: a Service, a ConfigMap and a Secret have no health. Their rows showed "?" and their details
+     * "Unknown"; both read the object as the cluster really sends it, a Service with its spec and its empty status.
+     */
+    @Test
+    fun aKindWithoutHealthShowsNoneInItsListAndItsDetail() {
+        val meta = """"metadata":{"name":"web","namespace":"team-a","uid":"u1","resourceVersion":"7"}"""
+        val service = """{"apiVersion":"v1","kind":"Service",$meta,"spec":{"type":"ClusterIP"},"status":{"loadBalancer":{}}}"""
+        val balanced = """{"apiVersion":"v1","kind":"Service",$meta,"spec":{"type":"LoadBalancer"},
+            "status":{"loadBalancer":{"ingress":[{"ip":"192.0.2.7"}]},"conditions":[]}}"""
+        val configMap = """{"apiVersion":"v1","kind":"ConfigMap",$meta,"data":{"a":"b"}}"""
+        val secret = """{"apiVersion":"v1","kind":"Secret",$meta,"type":"Opaque"}"""
+        listOf("Service" to service, "Service" to balanced, "ConfigMap" to configMap, "Secret" to secret).forEach { (name, json) ->
+            val kind = GroupKind("", name)
+            val type = ResourceType(GroupVersionKind(kind, "v1"), name.lowercase() + "s", namespaced = true, verbs = setOf("list", "watch"))
+            val obj = KubeObject(Json.parseToJsonElement(json).jsonObject)
+            val time = TestTime()
+            val row = ReadRow(TableRow(listOf(JsonPrimitive("web")), obj), ReadAt(time.markNow(), time.now()))
+            val columns = listOf(TableColumn("Name", "string"))
+            val table = Tables.table(type, InformerSnapshot(listOf(row), InformerState.Synced, "7", columns, hasSynced = true))
+            assertNull(table.withHealthOfKind().rows.single().health.shown, "$name in the list")
+            assertNull(Objects.detail(kind, obj).health.shown, "$name in its detail")
+        }
     }
 }

@@ -186,7 +186,24 @@ class UsageSectionTest {
             UsageSection(huge, UsageCapacity(cpuRequest = 50, memoryRequest = 64), now, onCopy = {})
         }) {
             onNodeWithText("CPU ${Long.MAX_VALUE / 1_000_000 + 1}m").assertExists()
-            onNodeWithText("${Long.MAX_VALUE}% of the request 1m").assertExists()
+            onNodeWithText("${(Long.MAX_VALUE / 1_000_000 + 1) * 100}% of the request 1m").assertExists()
+        }
+    }
+
+    /** Emulator walk F19: a value and its share are of one number, one read is not "1 reads", no colon before nothing. */
+    @Test
+    fun theWordsFitTheNumbers() {
+        val small = Usage(1_100_000, 20L shl 20)
+        val state = UsageState.Ready(mapOf(key to small), now, listOf(UsagePoint(now, small)), stale = KubeFailure.Server(503, " "))
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+            UsageSection(state, UsageCapacity(cpuRequest = 10_000_000), now, onCopy = {})
+        }) {
+            onNodeWithText("CPU 2m").assertExists()
+            onNodeWithText("20% of the request 10m").assertExists()
+            val spoken = onAllNodesWithTag(SPARKLINE_TAG).fetchSemanticsNodes()
+                .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
+            assertEquals("CPU, one read: 2m", spoken.first())
+            onNodeWithText("Read 0s ago. The last read failed: The server answered 503.").assertExists()
         }
     }
 }

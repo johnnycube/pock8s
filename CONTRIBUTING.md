@@ -393,12 +393,24 @@ list is widened only with a case that shows the gap.
 - Text from a cluster goes through `UntrustedText`. Other text lives in `composeResources/values/strings.xml` of its module, never in
   the code.
 - Tablets are first class: the layout follows the window size class, and a stretched phone layout is a defect (the spec's "Tablet
-  requirements"). Rotation, resizing and split screen keep the scroll position, the selection, the filters and what runs.
+  requirements"). A window under 480 dp high, a phone held sideways, is compact whatever its width. Rotation, resizing and split
+  screen keep the scroll position, the selection, the filters and what runs.
 - A tap that is itself a decision (reveal, trust, allow, open a write window, or send a write without a sheet) goes in
   `ObscuredTouchGuard` and in the list of `ObscuredTouchArchitectureTest`. The confirmations have it built in.
 - A page of the cluster screens shows its notice through `ClusterPage(notice = ...)`, above the part that scrolls.
-- The apply and edit screens pad only by the part of the keyboard above the dock (`aboveKeyboard`), never by `imePadding` alone, which
-  leaves a band of the dock's height. The panel of sealed values shares its height with the editor by the rules that
+- A text field whose value a view model holds goes through `rememberFieldText`: the field owns its text, and a late answer to an
+  earlier letter never comes back into it. Each change carries a number (`edit` in the intent); the model stores the highest
+  it has heard in the same value as the text and hands it back (`typed` in the state). It never goes back, also not when
+  the model clears or resets the text. A field that keeps its text in the composition needs nothing.
+- A view model that normalises a text (digits, capitals, a length) hands the same function to its field as `clean`, so the
+  field never shows what is not used.
+- A sheet, a picker or a question over a screen is an `Overlay`, or a dialog or menu of the platform: Back closes it before the screen.
+  A panel drawn any other way calls `LocalSystemBack` itself. Each has a test that presses Back (`BackTester`).
+- A list's ages run by one clock that only their own text reads (`LocalListClock`); nothing else is composed each second. They
+  count on the monotonic clock from what the server's cell said when the row was read. An object's time refines the cell's words only
+  within the 10 seconds an answer may take; where it does not agree, words exact to the second run by themselves and coarser ones stay.
+- A screen with a field, and a sheet, pad only by the part of the keyboard above the dock (`aboveKeyboard`), never by `imePadding` alone,
+  which leaves a band of the dock's height. The panel of sealed values shares its height with the editor by the rules that
   `ApplySealedLayoutTest` measures; keep the lines of the editor when you change it.
 
 ## Tests

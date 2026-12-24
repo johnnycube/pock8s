@@ -2,6 +2,8 @@ package io.github.johnnycube.pock8s.feature.palette
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -37,6 +39,7 @@ import io.github.johnnycube.pock8s.domain.model.SearchScope
 import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -47,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The palette with its keyboard and its gestures: it opens focused, Enter runs the line, Tab and the right arrow
@@ -318,6 +322,53 @@ class PaletteUiTest {
             onNodeWithTag(PaletteTags.resolve(prod)).performClick()
             waitForIdle()
             assertEquals(Route.ClusterLogin(harness.prod.id), harness.navigator.stack.value.top)
+        }
+    }
+
+    /** Emulator walk F1: "deploy shop" typed at a normal pace came out as "deoy ". The model answered a few letters late. */
+    @Test
+    fun `fast typing keeps every character while the model answers late`() {
+        var state by mutableStateOf(PaletteState())
+        val typed = mutableListOf<PaletteIntent.Type>()
+        fun answer(type: PaletteIntent.Type) {
+            state = state.copy(input = type.input, caret = type.caret, typed = maxOf(state.typed, type.edit))
+        }
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+            PaletteScreen(state, onIntent = { if (it is PaletteIntent.Type) typed += it })
+        }) {
+            "deploy shop".forEachIndexed { index, letter ->
+                onNodeWithTag(PaletteTags.INPUT).performTextInput(letter.toString())
+                waitForIdle()
+                typed.getOrNull(index - 2)?.let(::answer)
+                waitForIdle()
+            }
+            assertEquals("deploy shop", fieldText())
+            // A token goes into the line as it stands, not as the model last heard it.
+            onNodeWithTag(PaletteTags.token("-A")).performClick()
+            waitForIdle()
+            assertEquals("deploy shop -A", fieldText())
+            typed.toList().forEach {
+                answer(it)
+                waitForIdle()
+            }
+            assertEquals("deploy shop -A", fieldText())
+            // What the model says by itself, a completion, still reaches the field.
+            answer(PaletteIntent.Type("deployments "))
+            waitForIdle()
+            assertEquals("deployments ", fieldText())
+        }
+    }
+
+    /** Emulator walk F2: Back closes the palette, not the screen below it. */
+    @Test
+    fun `system back closes the palette`() {
+        val back = BackTester()
+        val sent = mutableListOf<PaletteIntent>()
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+            back.Provide { PaletteScreen(PaletteState(), onIntent = { sent += it }) }
+        }) {
+            assertTrue(back.press())
+            assertEquals<List<PaletteIntent>>(listOf(PaletteIntent.Close), sent)
         }
     }
 }

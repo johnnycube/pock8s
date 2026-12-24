@@ -81,7 +81,10 @@
     <string name="meta_deletion">Deletion requested</string>
     <string name="hidden_value">hidden</string>
     <string name="shown_value">shown</string>
-    <string name="hidden_value_length">hidden, %1$d characters</string>
+    <plurals name="hidden_value_length">
+        <item quantity="one">hidden, %1$d byte</item>
+        <item quantity="other">hidden, %1$d bytes</item>
+    </plurals>
     <plurals name="reveal_values_shown">
         <item quantity="one">%1$d value shown</item>
         <item quantity="other">%1$d values shown</item>
@@ -262,7 +265,10 @@
     <string name="edit_origin_removed_by_server">Removed by the server</string>
     <string name="edit_owned_by">Managed by %1$s</string>
     <string name="edit_value_none">(none)</string>
-    <string name="edit_value_masked">‹masked value, %1$d characters›</string>
+    <plurals name="edit_value_masked">
+        <item quantity="one">‹masked value, %1$d byte›</item>
+        <item quantity="other">‹masked value, %1$d bytes›</item>
+    </plurals>
     <string name="edit_value_masked_unknown">‹masked value›</string>
     <string name="edit_value_fields">{%1$d fields}</string>
     <string name="edit_value_items">[%1$d items]</string>
@@ -461,7 +467,10 @@
     <!-- Folded while values are shown: the count shown, so the header says the grant still runs (review of S9, F4). -->
     <string name="apply_sealed_collapsed_shown">Collapsed, %1$d shown</string>
     <string name="apply_sealed_body">Sealed when the text came in: they go into what is sent and nowhere else. Show asks for your fingerprint or screen lock.</string>
-    <string name="apply_sealed_masked">‹masked, %1$d characters›</string>
+    <plurals name="apply_sealed_masked">
+        <item quantity="one">‹masked, %1$d byte›</item>
+        <item quantity="other">‹masked, %1$d bytes›</item>
+    </plurals>
     <string name="apply_problem_sealed_placeholder">A Secret's value looks like a template placeholder. Applied as it is, the Secret holds the placeholder.</string>
     <string name="apply_problem_body_too_large">The object is larger than the cluster stores (1 MiB).</string>
     <string name="apply_problem_identity_changed">The object changed its kind, name or namespace on the way.</string>
@@ -481,7 +490,10 @@
     <string name="reveal_as_text">Text</string>
     <string name="reveal_as_base64_label">Show the value of %1$s as stored, in base64</string>
     <string name="reveal_as_text_label">Show the value of %1$s decoded</string>
-    <string name="reveal_hidden_spoken">Value hidden, %1$d characters</string>
+    <plurals name="reveal_hidden_spoken">
+        <item quantity="one">Value hidden, %1$d byte</item>
+        <item quantity="other">Value hidden, %1$d bytes</item>
+    </plurals>
     <string name="reveal_hidden_spoken_unknown">Value hidden</string>
     <string name="reveal_shown_spoken">Value shown</string>
     <string name="reveal_verifying">Waiting for the verification of %1$s</string>

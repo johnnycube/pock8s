@@ -55,7 +55,11 @@ class KubeGateway internal constructor(
     private val masking: EditMasking,
     /** The app link redirect of the process. Its callbacks arrive through [receiveLoginRedirect]. */
     appLinks: AppLinkRedirects = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
-    /** Monotonic time for the permission cache of every session. */
+    /**
+     * Monotonic time for the permission cache of every session and the ages in its lists. It must count the time the device
+     * sleeps, or both stand still meanwhile. The default is `System.nanoTime`, which stops in deep sleep on Android and in
+     * suspend on Linux, so it is for tests and a machine that stays awake: the Android app hands in elapsed realtime.
+     */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /**
      * The app's one reveal authority, from its graph (M4-12): every session's Secret value port reads only on its grants,

@@ -29,6 +29,8 @@ import io.github.johnnycube.pock8s.ui.activity.LocalPaneHandoff
 @Composable
 fun ResourceListRoute(viewModel: ResourceListViewModel, modifier: Modifier = Modifier, detailPane: DetailPane? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Handed on unread: only the text of an age reads it, so a second composes no more than the ages that changed.
+    val now = viewModel.now.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) {
         viewModel.onIntent(ListIntent.OnScreen(true))
         onDispose { viewModel.onIntent(ListIntent.OnScreen(false)) }
@@ -48,6 +50,7 @@ fun ResourceListRoute(viewModel: ResourceListViewModel, modifier: Modifier = Mod
         listState = listState,
         detailPane = detailPane,
         previous = previous,
+        clock = remember(now) { { now.value } },
     )
 }
 

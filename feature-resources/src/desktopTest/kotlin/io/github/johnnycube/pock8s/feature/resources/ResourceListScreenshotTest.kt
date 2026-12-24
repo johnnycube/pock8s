@@ -2,6 +2,9 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -23,9 +26,11 @@ import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import kotlin.test.Test
 
 /** Every list state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
+@OptIn(ExperimentalTestApi::class)
 class ResourceListScreenshotTest {
     @Test
     fun podsWithoutPane() = ScreenshotMatrix.capture("list-pods") { ListFixtures.Screen(ListFixtures.ready(), withPane = false) }
@@ -328,6 +333,19 @@ class ResourceListScreenshotTest {
             ),
             withPane = false,
         )
+    }
+
+    /** Emulator walk F4: a phone held sideways got the tablet's table, twelve columns wide, beside a detail pane. */
+    @Test
+    fun podsOnAPhoneHeldSideways() = ScreenshotMatrix.captureSideways("list-pods") { ListFixtures.Screen(ListFixtures.ready()) }
+
+    @Test
+    fun aPhoneHeldSidewaysHasTwoLineRowsAndNoPane() = ScreenshotMatrix.renderSideways(
+        ScreenshotTheme.DARK,
+        content = { ListFixtures.Screen(ListFixtures.ready()) },
+    ) {
+        onNodeWithTag(DETAIL_PANE_TAG).assertDoesNotExist()
+        onNodeWithText("Restarts").assertDoesNotExist()
     }
 }
 

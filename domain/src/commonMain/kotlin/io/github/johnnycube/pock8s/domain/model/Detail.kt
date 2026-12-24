@@ -38,7 +38,8 @@ sealed interface FieldNode {
     data object Null : FieldNode
 
     /**
-     * A secret value that was removed. [length] is the original length in characters when known. [fingerprint] tells two
+     * A secret value that was removed. [length] is the size of the value in bytes when known, decoded where it was base64,
+     * as `kubectl describe secret` counts it. [fingerprint] tells two
      * masked values apart without holding either: a keyed hash under a key of this process (`MaskFingerprints`), so
      * a diff can say "unchanged" or "changed by the server" about a value it never saw. Null when it was not taken.
      */
@@ -123,7 +124,7 @@ object SecretMasking {
     fun mask(content: FieldNode.Fields, policy: MaskingPolicy): FieldNode.Fields = FieldNode.Fields(
         content.entries.mapNotNull { field ->
             when (field.name) {
-                in policy.maskedFields -> Field(field.name, maskValues(field.value))
+                in policy.maskedFields -> Field(field.name, maskValues(field.name, field.value))
                 METADATA -> Field(field.name, maskMetadata(field.value, policy))
                 else -> field
             }
@@ -161,19 +162,55 @@ object SecretMasking {
     }
 
     /** Keeps the keys of a Secret visible, as `kubectl describe` does, and hides every value. */
-    private fun maskValues(node: FieldNode): FieldNode = when (node) {
+    private fun maskValues(field: String, node: FieldNode): FieldNode = when (node) {
         is FieldNode.Fields -> FieldNode.Fields(
             node.entries.map {
-                if (it.value is FieldNode.Masked) it else Field(it.name, FieldNode.Masked(lengthOf(it.value)))
+                if (it.value is FieldNode.Masked) it else Field(it.name, FieldNode.Masked(sizeOf(field, it.value)))
             },
         )
         is FieldNode.Masked -> node
         else -> FieldNode.Masked()
     }
 
-    private fun lengthOf(node: FieldNode): Int? = (node as? FieldNode.Text)?.value?.length
+    private fun sizeOf(field: String, node: FieldNode): Int? = (node as? FieldNode.Text)?.value?.let { sizeOf(field, it) }
+
+    /**
+     * The bytes the value [text] of a Secret's [field] stands for: of `data` what its base64 decodes to, of `stringData` its
+     * UTF-8. A `data` value that is no base64 counts as it stands. Counted without decoding, so no copy of the value is made.
+     */
+    fun sizeOf(field: String, text: String): Int = sizeOf(field, text.asIterable())
+
+    /** The same over the characters of a value that is not kept as a `String`. */
+    fun sizeOf(field: String, text: Iterable<Char>): Int = (if (field == DATA) base64Size(text) else null) ?: utf8Size(text)
+
+    private fun base64Size(text: Iterable<Char>): Int? {
+        var digits = 0
+        var padding = 0
+        for (c in text) {
+            when {
+                c == '\n' || c == '\r' || c == ' ' -> Unit
+                c == '=' -> padding++
+                padding > 0 || !(c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '+' || c == '/') -> return null
+                else -> digits++
+            }
+        }
+        if (padding > 2 || (digits + padding) % BASE64_GROUP != 0) return null
+        return (digits + padding) / BASE64_GROUP * BASE64_BYTES - padding
+    }
+
+    /** Two halves of a pair count two bytes each, which makes the four of the character they stand for. */
+    private fun utf8Size(text: Iterable<Char>): Int = text.sumOf { c ->
+        when {
+            c.code < 0x80 -> 1
+            c.code < 0x800 || c.isSurrogate() -> 2
+            else -> 3
+        }.toInt()
+    }
 
     const val MASK: String = "***"
+    private const val DATA = "data"
+    private const val BASE64_GROUP = 4
+    private const val BASE64_BYTES = 3
     private const val METADATA = "metadata"
     private const val MANAGED_FIELDS = "managedFields"
     private const val ANNOTATIONS = "annotations"

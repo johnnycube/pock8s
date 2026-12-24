@@ -71,7 +71,11 @@ class FakeActionLogStore : ActionLogStore {
 
     val entries: List<ActionLogEntry> get() = rows.value
 
+    /** Runs before each row, for a test that needs the store as slow as a disk. */
+    var beforeAppend: suspend () -> Unit = {}
+
     override suspend fun append(entry: ActionLogEntry) {
+        beforeAppend()
         check(!failing) { "The action log cannot be written" }
         rows.value = rows.value + entry
     }

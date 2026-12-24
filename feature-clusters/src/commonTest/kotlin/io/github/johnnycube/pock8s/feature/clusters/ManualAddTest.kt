@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
 import io.github.johnnycube.pock8s.feature.clusters.add.AddStep
+import io.github.johnnycube.pock8s.feature.clusters.add.MAX_SECRET
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualAuth
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualError
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
@@ -175,5 +176,32 @@ class ManualAddTest {
         val stored = harness.clusters.clusters.value.values.single()
         assertIs<AuthRef.Oidc>(stored.auth)
         assertEquals("aa".repeat(32), stored.endpoint.pin?.sha256Hex)
+    }
+
+    /** Second review L8: a secret over 64 KiB was cut without a word and stored as it was cut. */
+    @Test
+    fun `a secret over the limit is refused and not cut`() = manualTest { harness, viewModel ->
+        viewModel.type(ManualField.NAME, "north")
+        viewModel.type(ManualField.SERVER, "https://north.example.com:6443")
+        viewModel.type(ManualField.ISSUER, "https://login.example.com")
+        viewModel.type(ManualField.CLIENT_ID, "pock8s")
+        val long = "t".repeat(MAX_SECRET + 1)
+        listOf(
+            ManualAuth.TOKEN to SecretField.TOKEN,
+            ManualAuth.CLIENT_CERTIFICATE to SecretField.PRIVATE_KEY,
+            // Optional: without the refusal the cluster would be added without it.
+            ManualAuth.OIDC to SecretField.CLIENT_SECRET,
+        ).forEach { (auth, field) ->
+            viewModel.onIntent(AddClusterIntent.ManualAuthChoice(auth))
+            viewModel.onIntent(AddClusterIntent.EditSecret(field, long))
+            val secrets = viewModel.state.value.manual.secrets
+            assertTrue(secrets.of(field).isEmpty && field in secrets.tooLarge, "$field")
+            viewModel.onIntent(AddClusterIntent.SubmitManual)
+            assertTrue(ManualError.SECRET_TOO_LARGE in viewModel.state.value.manualErrors, "$field")
+            assertTrue(harness.clusters.clusters.value.isEmpty(), "$field")
+            viewModel.onIntent(AddClusterIntent.EditSecret(field, long.drop(1)))
+            assertTrue(viewModel.state.value.manual.secrets.tooLarge.isEmpty(), "$field")
+            assertFalse(ManualError.SECRET_TOO_LARGE in viewModel.state.value.manualErrors, "$field")
+        }
     }
 }

@@ -660,9 +660,9 @@ private fun Overview(
     val padding = PaddingValues(horizontal = horizontal, vertical = 12.dp)
 
     // Wide containers (a full-screen detail on an expanded window) put the field trees beside the summary instead of
-    // stretching one phone-width column across the screen.
+    // stretching one phone-width column across the screen. A phone held sideways is as wide, but too low for two of them.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= TWO_COLUMNS) {
+        if (LocalLayoutClass.current != LayoutClass.COMPACT && maxWidth >= TWO_COLUMNS) {
             Row(Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.weight(0.45f).fillMaxSize().testTag(OVERVIEW_TAG),
@@ -864,7 +864,11 @@ private fun KeyAndValue(key: String, value: String, keyModifier: Modifier, value
 private fun HiddenValue(length: Int?, modifier: Modifier = Modifier) {
     val spoken = hiddenSpoken(length)
     Text(
-        "•••• " + if (length == null) stringResource(Res.string.hidden_value) else stringResource(Res.string.hidden_value_length, length),
+        "•••• " + if (length == null) {
+            stringResource(Res.string.hidden_value)
+        } else {
+            pluralStringResource(Res.plurals.hidden_value_length, length, length)
+        },
         modifier = modifier.semantics { contentDescription = spoken },
         style = MaterialTheme.typography.bodySmall,
         color = Pock8sTheme.colors.textMuted,

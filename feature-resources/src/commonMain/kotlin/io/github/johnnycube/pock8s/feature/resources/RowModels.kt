@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Instant
 
 /**
@@ -55,6 +56,8 @@ internal object RowModels {
             secondary = if (namespace.isEmpty()) secondary else listOf(namespace) + secondary,
             cells = listOf(namespace) + cells,
             times = if (times.isEmpty()) times else times.mapKeys { it.key + 1 },
+            since = since.mapKeys { it.key + 1 },
+            secondarySince = if (namespace.isEmpty()) secondarySince else secondarySince.mapKeys { it.key + 1 },
         )
     }
 
@@ -65,11 +68,15 @@ internal object RowModels {
                 it.isNotEmpty()
             }?.let { value -> if (layout.labelPrimary) "${layout.columns[index].name}: $value" else value }
         }
-        val secondary = layout.secondary.mapNotNull { index ->
-            val value = row.cells.getOrNull(index) ?: return@mapNotNull null
-            if (value is CellValue.Missing || value is CellValue.Time || value.display.isEmpty()) return@mapNotNull null
+        val since = row.since.filter { (index, _) -> cells.getOrNull(index)?.let(RunningAges::runs) == true }
+        val secondarySince = mutableMapOf<Int, ComparableTimeMark>()
+        val secondary = mutableListOf<String>()
+        layout.secondary.forEach { index ->
+            val value = row.cells.getOrNull(index) ?: return@forEach
+            if (value is CellValue.Missing || value is CellValue.Time || value.display.isEmpty()) return@forEach
             val column = layout.columns[index]
-            when {
+            since[index]?.let { secondarySince[secondary.size] = it }
+            secondary += when {
                 column.name.equals("age", ignoreCase = true) -> value.display
                 value is CellValue.Integer || value is CellValue.Decimal || value is CellValue.LargeInteger ->
                     "${value.display} ${column.name.lowercase()}"
@@ -87,6 +94,9 @@ internal object RowModels {
             secondary = secondary,
             cells = cells,
             times = times,
+            since = since,
+            secondarySince = secondarySince,
+            primarySince = layout.primary?.let(since::get),
         )
     }
 

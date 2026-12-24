@@ -70,7 +70,7 @@ class EditPortTest {
         assertTrue("owner: ops" in base.text, base.text)
         assertFalse("managedFields" in base.text, base.text)
         val masked = assertIs<FieldNode.Masked>(base.content.at("data", "password"))
-        assertEquals(PASSWORD.length, masked.length)
+        assertEquals("supersecret".length, masked.length)
         assertNotNull(masked.fingerprint)
         assertIs<FieldNode.Masked>(base.content.at("metadata", "annotations", SecretMasking.LAST_APPLIED))
         assertNotEquals(masked.fingerprint, (base.content.at("data", "user") as FieldNode.Masked).fingerprint)

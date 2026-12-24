@@ -408,7 +408,7 @@ private fun Fields(release: HelmRelease) {
         Field(stringResource(Res.string.field_first_deployed), release.firstDeployed.ifEmpty { none }, softBreakAfter = TIME)
         Field(stringResource(Res.string.field_last_deployed), release.lastDeployed.ifEmpty { none }, softBreakAfter = TIME)
         if (release.deleted.isNotEmpty()) Field(stringResource(Res.string.field_deleted), release.deleted, softBreakAfter = TIME)
-        Field(stringResource(Res.string.field_apply_method), release.applyMethod ?: none)
+        release.applyMethod?.let { Field(stringResource(Res.string.field_apply_method), it) }
     }
 }
 

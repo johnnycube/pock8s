@@ -239,8 +239,11 @@ import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
+import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -248,6 +251,7 @@ import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal const val APPLY_TARGET_TAG = "apply-target"
@@ -327,6 +331,8 @@ fun ApplyScreen(
 ) {
     BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         val layout = when {
+            // A phone held sideways is wide and stays a phone.
+            LocalLayoutClass.current == LayoutClass.COMPACT -> Layout.COMPACT
             maxWidth >= EXPANDED_WIDTH -> Layout.EXPANDED
             maxWidth >= MEDIUM_WIDTH -> Layout.MEDIUM
             else -> Layout.COMPACT
@@ -891,7 +897,7 @@ private fun SealedValuesPanel(
                     if (shown == null) {
                         val spoken = hiddenSpoken(row.length)
                         Text(
-                            row.length?.let { stringResource(Res.string.apply_sealed_masked, it) }
+                            row.length?.let { pluralStringResource(Res.plurals.apply_sealed_masked, it, it) }
                                 ?: stringResource(Res.string.editor_masked),
                             style = mono,
                             color = Pock8sTheme.colors.textMuted,
@@ -1010,6 +1016,8 @@ private fun CurrentObject(state: ApplyState, current: ManifestObject, onIntent: 
 /** The list as a sheet over the editor, on a phone: the rows, Previous and Next, and Close. */
 @Composable
 private fun ObjectSheet(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier) {
+    // A panel of its own and no Overlay, which would bring its rule for Back along.
+    LocalSystemBack.current { onIntent(ApplyIntent.ShowList(false)) }
     Surface(
         color = Pock8sTheme.colors.raised,
         shadowElevation = 8.dp,

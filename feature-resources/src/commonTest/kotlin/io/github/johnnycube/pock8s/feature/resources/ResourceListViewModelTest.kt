@@ -53,7 +53,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
@@ -64,6 +66,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -1267,5 +1270,28 @@ class ResourceListViewModelTest {
             namespaced = true,
             verbs = setOf("get", "list"),
         )
+    }
+
+    /** Emulator walk F6: one clock for the ages, a second at a time, beside the state and only while the screen looks. */
+    @Test
+    fun theClockOfTheAgesRunsWhileTheScreenCollectsItAndNeverMovesTheState() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+        val state = viewModel.state.value
+        val start = harness.time.now()
+        val screen = launch { viewModel.now.collect {} }
+        repeat(3) {
+            harness.time.advanceBy(1.seconds)
+            advanceTimeBy(1.seconds)
+            runCurrent()
+        }
+        assertEquals(start + 3.seconds, viewModel.now.value)
+        assertSame(state, viewModel.state.value)
+
+        screen.cancel()
+        harness.time.advanceBy(10.seconds)
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertEquals(start + 3.seconds, viewModel.now.value, "nothing ticks behind a screen that is not shown")
     }
 }

@@ -15,6 +15,7 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.ThresholdValidator
 import io.github.johnnycube.pock8s.ui.activity.ActivityTiming
 import io.github.johnnycube.pock8s.ui.activity.LocalActivityTiming
+import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.ProvideLayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -133,6 +134,31 @@ object ScreenshotMatrix {
                 }
                 waitForIdle()
                 val file = "large-font-${theme.name.lowercase().replace('_', '-')}.png"
+                onRoot().captureRoboImage("screenshots/$name/$file", roborazziOptions = options)
+            }
+        }
+    }
+
+    /** A phone held sideways, in dp: wide as a tablet, and as low as no other window. */
+    const val SIDEWAYS_WIDTH: Int = 915
+    const val SIDEWAYS_HEIGHT: Int = 412
+
+    /**
+     * Renders [content] on a phone held sideways, with the size class that the app's root ([AdaptiveLayout]) gives such a
+     * window, and not a forced one.
+     */
+    fun renderSideways(theme: ScreenshotTheme, content: @Composable () -> Unit, block: DesktopComposeUiTest.() -> Unit) =
+        runDesktopComposeUiTest(width = SIDEWAYS_WIDTH, height = SIDEWAYS_HEIGHT, testTimeout = TEST_TIMEOUT) {
+            setContent { Themed(ScreenshotVariant(ScreenshotSize.COMPACT, theme)) { AdaptiveLayout { content() } } }
+            waitForIdle()
+            block()
+        }
+
+    /** [renderSideways] as `screenshots/<name>/sideways-<theme>.png`, in every theme of [themes]. */
+    fun captureSideways(name: String, themes: List<ScreenshotTheme> = this.themes, content: @Composable () -> Unit) {
+        for (theme in themes) {
+            renderSideways(theme, content) {
+                val file = "sideways-${theme.name.lowercase().replace('_', '-')}.png"
                 onRoot().captureRoboImage("screenshots/$name/$file", roborazziOptions = options)
             }
         }

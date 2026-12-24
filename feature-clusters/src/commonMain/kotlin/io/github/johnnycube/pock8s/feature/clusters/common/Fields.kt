@@ -15,17 +15,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import io.github.johnnycube.pock8s.ui.input.FieldText
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
 /**
  * A plain text field with its error or hint below. No autocorrect: names, URLs and PEM blocks are not prose. Hosts,
  * names and namespaces are technical text a keyboard should not learn and offer in other apps ([PrivateKeyboard]).
+ *
+ * [typed], [clean] and the number in [onChange] are those of [rememberFieldText]; a ViewModel that cuts or changes what is
+ * typed hands the same function in as [clean].
  */
 @Composable
 fun FormField(
     value: String,
-    onChange: (String) -> Unit,
+    typed: Int,
+    onChange: (String, Int) -> Unit,
     label: String,
     tag: String,
     modifier: Modifier = Modifier,
@@ -33,23 +39,25 @@ fun FormField(
     hint: String? = null,
     enabled: Boolean = true,
     singleLine: Boolean = true,
+    clean: (String) -> String = { it },
     mono: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
 ) {
+    val text = rememberFieldText(value, typed, clean, onChange)
     // The box carries the caller's modifier, a row's weight included, whatever the privacy wraps the field in.
     Box(modifier.fillMaxWidth()) {
         PrivateKeyboard {
             OutlinedTextField(
-                value = value,
-                onValueChange = onChange,
+                value = text.value,
+                onValueChange = text::change,
                 label = { Text(label) },
                 enabled = enabled,
                 singleLine = singleLine,
                 maxLines = if (singleLine) 1 else 6,
                 isError = error != null,
                 textStyle = if (mono) Pock8sTheme.type.mono else MaterialTheme.typography.bodyLarge,
-                supportingText = (error ?: hint)?.let { text -> { Text(text) } },
+                supportingText = (error ?: hint)?.let { words -> { Text(words) } },
                 keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = false, keyboardType = keyboardType),
                 modifier = Modifier.fillMaxWidth().testTag(tag),
             )
@@ -59,7 +67,8 @@ fun FormField(
 
 /**
  * A field for a secret: always masked, never offered to autocorrect or the keyboard's learning, and its value lives in
- * memory only (see `SecretText`): the value-based field keeps no saveable state of its own. Screenshots show dots.
+ * memory only (see `SecretText`): the value-based field and its [FieldText] keep no saveable state of
+ * their own. Screenshots show dots.
  *
  * Deliberately the value-based field with [PasswordVisualTransformation]: the state-based secure fields are single-line
  * only and would strip the line breaks of a pasted kubeconfig. Copy and cut stay disabled for a password transformation.
@@ -71,24 +80,28 @@ fun FormField(
 @Composable
 fun SecretFormField(
     value: String,
-    onChange: (String) -> Unit,
+    typed: Int,
+    onChange: (String, Int) -> Unit,
     label: String,
     tag: String,
     modifier: Modifier = Modifier,
     error: String? = null,
     hint: String? = null,
+    enabled: Boolean = true,
     singleLine: Boolean = true,
 ) {
+    val text = rememberFieldText(value, typed, onChange = onChange)
     OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
+        value = text.value,
+        onValueChange = text::change,
         label = { Text(label) },
+        enabled = enabled,
         singleLine = singleLine,
         maxLines = if (singleLine) 1 else 4,
         isError = error != null,
         textStyle = Pock8sTheme.type.mono,
         visualTransformation = PasswordVisualTransformation(),
-        supportingText = (error ?: hint)?.let { text -> { Text(text) } },
+        supportingText = (error ?: hint)?.let { words -> { Text(words) } },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
         modifier = modifier.fillMaxWidth().testTag(tag).semantics { contentDataType = ContentDataType.None },
     )
