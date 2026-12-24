@@ -11,13 +11,25 @@ The server presents a different CA than the one pinned for this cluster, so pock
 review opens from the screen that hit it and shows both fingerprints.
 
 If you expected a new CA, for example after the cluster's CA was rotated, compare the new fingerprint with your
-cluster admin's and tap **Accept the new CA**. It asks for your fingerprint or device PIN. If you did not expect it,
-keep the cluster blocked: someone may be intercepting the connection.
+cluster admin's and tap **Accept the new CA**. It asks for your fingerprint or device PIN. If the cluster came with
+its own CA in the kubeconfig, pock8s trusts only that one: remove the cluster and add it again with the new
+kubeconfig. If you did not expect it, keep the cluster blocked: someone may be intercepting the connection.
 
 ## "The login expired. Sign in again."
 
 The OIDC session ended, for example because the refresh token expired or was revoked. pock8s opens the login by
 itself; log in and the screen comes back. If you went back instead, tap **Log in**. See [Sign in](../sign-in/).
+
+## A list says "Unreachable", but the cluster is there
+
+If you sign in with OIDC, your login may have run out while pock8s cannot reach the login provider, for example on a
+poor connection. The list keeps its last rows and pock8s tries again by itself. You do not need to log in again unless
+pock8s asks for it.
+
+## A token or certificate that expired
+
+pock8s cannot replace a credential that is still stored. Remove the cluster in its settings and add it again with the
+new one.
 
 ## "Login failed"
 
@@ -119,14 +131,33 @@ The vault key needs a screen lock (PIN, pattern or password). Set one in Android
 
 ## "The stored credentials can no longer be decrypted"
 
-Android no longer has the vault key, usually because the screen lock was removed. Hold **Reset vault** and add the
-credentials again; your clusters stay.
+Android no longer has the vault key, usually because the screen lock was removed. Hold **Reset vault** and [add the
+credentials again](../app-lock/#add-a-credential-again); your clusters stay.
+
+## "Android's keystore did not give the vault's key"
+
+Nothing was deleted. Lock the phone and unlock it with PIN, pattern, password or fingerprint, then tap **Unlock**.
+Some phones with Android 12 to 14 need this after a face unlock. If it still fails after you did that twice, **Reset
+vault** appears below **Unlock**.
+
+## "Confirm it is you"
+
+The key of a client certificate works for 15 minutes after you unlock pock8s or the phone. After that a new connection
+needs your confirmation. Tap **Confirm it is you** and answer the prompt; the cluster then connects again. Nothing is
+wrong with the cluster. If it asks again right away, lock the phone and unlock it with PIN, pattern, password or
+fingerprint.
+
+## "This phone no longer holds this cluster's credential"
+
+The vault was reset or lost the entry. The cluster and its settings are still there. Tap **Add credential** and open,
+paste or scan a kubeconfig with the same server address, or enter the token. See [Add a credential
+again](../app-lock/#add-a-credential-again).
 
 ## "The vault file is damaged"
 
 The file that holds the encrypted credentials cannot be read as a vault, for example after a storage fault or after
-going back to an older version of pock8s. What it held is lost. Hold **Reset vault** and add the credentials again;
-your clusters stay.
+going back to an older version of pock8s. What it held is lost. Hold **Reset vault** and [add the credentials
+again](../app-lock/#add-a-credential-again); your clusters stay.
 
 ## "Too many tries"
 
@@ -145,15 +176,17 @@ passes, **Reset vault** deletes the file and the stored credentials in it; your 
 
 ## "Unlock failed. Try again."
 
-Tap **Unlock** again: Android's keystore sometimes gives no answer for a moment. If it keeps failing, also after
-restarting the phone, holding **Reset vault** below **Unlock** starts over with an empty vault; your clusters stay. See
-[When the vault does not open](../app-lock/#when-the-vault-does-not-open).
+Tap **Unlock** again. If it keeps failing, also after restarting the phone, holding **Reset vault** below **Unlock**
+starts over with an empty vault; your clusters stay. See [When the vault does not
+open](../app-lock/#when-the-vault-does-not-open).
 
 ## "The local data did not open"
 
-pock8s could not open its local database after the unlock. Tap **Try again**; if Android's keystore or the storage gave no
-answer, nothing was deleted. When the database is damaged, or it keeps failing, **Reset local data** starts over with an
-empty cluster list after it asks. See [When the local data does not open](../app-lock/#when-the-local-data-does-not-open).
+pock8s could not open its local database after the unlock. Tap **Try again**; if Android's keystore or the storage
+gave no answer, nothing was deleted. When the keystore did not give the key, lock the phone and unlock it with PIN,
+pattern, password or fingerprint first. When the database is damaged, or it keeps failing, **Reset local data** starts
+over with an empty cluster list after it asks. See [When the local data does not
+open](../app-lock/#when-the-local-data-does-not-open).
 
 ## "pock8s could not save this on the phone"
 
@@ -180,9 +213,10 @@ The OIDC login needs one of these ports on the phone for the redirect. Close the
 ## Can I change anything on a cluster?
 
 Yes, inside a [write window](../write-safety/): the [standard actions](../actions/) from a row's actions or an
-object's detail, [Edit YAML](../edit/), [Apply a manifest](../apply/), and a [shell in a container](../terminal/). The
-command palette does not run write actions yet; its `apply` opens the apply screen.
+object's detail, [Edit YAML](../edit/), [Apply a manifest](../apply/), a [shell in a container](../terminal/) and a
+[port-forward](../port-forward/). The command palette runs no write actions; its `apply` opens the apply screen.
 
 ## Does pock8s send data anywhere?
 
-Only to the clusters and identity providers you configure. See [Privacy](/privacy/).
+The app sends data only to the clusters and identity providers you configure. This website's server keeps a log with a
+shortened IP address. See [Privacy](/privacy/).

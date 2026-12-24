@@ -97,6 +97,17 @@ What it does:
   recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
   with credentials.
 
+The next release adds, already in this repository:
+
+- **Packs** for Flux, Argo CD, cert-manager, CloudNativePG and Cilium: columns, health, relations and, except for
+  Cilium, actions, each one call that is tried as a dry run first. A descriptor file of your own can add columns,
+  health and relations to any kind; its actions never run.
+- **Helm releases,** read-only: status, history, the manifest of each revision, the diff between two, and the values
+  after you verify again.
+- **CPU and memory** from metrics-server in lists and details, and, opt-in per cluster, an hour of charts from the
+  Prometheus in the cluster.
+- **Search across clusters** by name in the command palette.
+
 What it does not do yet:
 
 - No new Secret values in Edit YAML, no "apply all" for a manifest of several objects, no drain, and no write verbs
@@ -142,4 +153,3 @@ Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 ## License
 
 Copyright 2026 Johannes Küber. Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-The source will be published once the main features are stable.

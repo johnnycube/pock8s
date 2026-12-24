@@ -4,9 +4,8 @@ description: The fonts and libraries inside the pock8s app, where to open their 
 weight: 11
 ---
 
-pock8s is licensed under the Apache License 2.0, and its source will be published once the main features are stable. It is
-provided as is, without warranty. It carries fonts and libraries of other authors. The app lists
-them all with their licences and shows each full text, without a network.
+pock8s is licensed under the Apache License 2.0. It is provided as is, without warranty. It carries fonts and
+libraries of other authors. The app lists them all with their licences and shows each full text, without a network.
 
 ## How to open it
 

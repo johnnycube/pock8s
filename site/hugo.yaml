@@ -56,6 +56,7 @@ module:
     # The committed Roborazzi goldens (fake data only). Mounted as assets, so only the images a page uses are published.
     - { source: ../feature-resources/screenshots, target: assets/screenshots/feature-resources }
     - { source: ../feature-detail/screenshots, target: assets/screenshots/feature-detail }
+    - { source: ../feature-helm/screenshots, target: assets/screenshots/feature-helm }
     - { source: ../feature-logs/screenshots, target: assets/screenshots/feature-logs }
     - { source: ../feature-palette/screenshots, target: assets/screenshots/feature-palette }
     - { source: ../feature-shell/screenshots, target: assets/screenshots/feature-shell }

@@ -17,6 +17,9 @@ A cluster is on the local network when its address is:
   local address (`fc00::/7`),
 - a `.local` name, or a name that resolves to one of the addresses above.
 
+An OIDC identity provider at such an address needs the access as well, for the login and for renewing it while you use
+the cluster.
+
 Loopback is never local network, so the OIDC login redirect to `localhost` keeps working. An address that a VPN
 carries through a subnet route, for example a WireGuard or Tailscale route, is not gated either.
 
@@ -36,5 +39,5 @@ with a **Grant access** button. The system dialog appears only after you tap it.
 
 Once access is granted, the screens reconnect by themselves.
 
-The lists, the detail, the logs and the server trust screen show the button. Home and the context pickers show the
-text only.
+The lists, the detail, the logs, the server trust screen and the login screen show the button. Home and the context
+pickers show the text only.

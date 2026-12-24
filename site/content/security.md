@@ -13,7 +13,8 @@ the first launch; you do not have to turn anything on.
 - Credentials live only in the vault: never in the database, never in logs.
 - The vault is encrypted with AES-256-GCM. Its key sits in the Android Keystore, in StrongBox when the phone has it,
   and can only be used after you authenticate with strong biometrics or the device credential.
-- The private key of a client certificate is imported as a non-exportable Keystore key.
+- The private key of a client certificate is imported as a non-exportable Keystore key that signs only within 15
+  minutes of your last authentication.
 - Release builds refuse a Keystore that lives in software only.
 - The local database is encrypted with SQLCipher. It holds settings, no credentials.
 - Android backup and device transfer are off for all app data.
@@ -40,7 +41,8 @@ app cannot learn which clusters you have, and no web page can start it.
 
 - TLS is always verified by default. A CA from your kubeconfig is trusted for its own cluster only.
 - CAs installed by you or a device administrator are never trusted, so a profile with its own CA cannot intercept
-  cluster or identity provider traffic.
+  pock8s's traffic to clusters and identity providers. The login page itself opens in your browser, which has its own
+  rules for such CAs.
 - For a cluster that verifies TLS, the CA is pinned only after you compare its fingerprint on the server review, or
   when you typed it while adding the cluster. pock8s never pins a CA by itself and sends no credential before. A changed CA blocks the connection until you accept it with your
   fingerprint or device PIN. A cluster that skips TLS verification or uses plain http has nothing to pin.
@@ -62,12 +64,12 @@ Each cluster has an environment: Production, Staging, Development or Lab. A prod
 constant colour band, always verifies TLS, and moving a cluster to a less protected environment asks for your
 fingerprint or device PIN. A name pock8s does not recognise is suggested as Production.
 
-Every cluster starts behind a write window and is treated like a production cluster: it stays read-only, marked
-with a lock, until you open a window for it with your fingerprint or device credential. The window lasts 10
-minutes, lives only in memory, and closes when pock8s locks or has been in the background for about a second. Every
-write, shell and port-forward goes through one gate that checks the window and your confirmation again right before
-it sends, and into a local, append-only action log you can export. The command palette runs no writes yet. See
-[Write window and action log](/docs/write-safety/).
+Every cluster starts behind a write window and is treated like a production cluster: it stays read-only, marked with a
+lock, until you open a window for it with your fingerprint or device credential. The window lasts 10 minutes, lives
+only in memory, and closes when pock8s locks or has been in the background for about a second. Every write, shell and
+port-forward goes through one gate that checks the window and your confirmation again right before it sends, and into
+a local, append-only [action log](/docs/write-safety/#the-action-log) you can export. The command palette runs no
+writes. See [Write window and action log](/docs/write-safety/).
 
 ## On the screen
 
@@ -88,12 +90,13 @@ it sends, and into a local, append-only action log you can export. The command p
 - Secret values are masked in lists, the detail, the YAML viewer, the editor and its diff. A value is shown only on a
   Secret's overview, after a fresh verification with your fingerprint, face or device credential for that one Secret,
   each value by its own tap, and hidden again at Hide, the lock, the background, leaving the Secret and two minutes
-  after the prompt. The same holds on production and lab clusters. The security log keeps one line per reveal with the
-  Secret's namespace and name, never a key or a value. A value read before the Secret changed is hidden as soon as the
-  page shows the change. A shown value is marked as a password and as sensitive data: on Android 14 and later only
-  accessibility tools such as TalkBack get its text while it is shown, below that every accessibility service you
-  allowed does, as it reads the screen; announcements never say it. It is not selectable, and **Copy** copies it exactly, as a
-  sensitive copy, up to 256 Ki characters. See [Show a Secret's value](/docs/secret-values/).
+  after the prompt. The same holds on production and lab clusters. pock8s's local security log keeps one line per
+  reveal with the Secret's namespace and name, never a key or a value. A value read before the Secret changed is
+  hidden as soon as the page shows the change. A shown value is marked as a password and as sensitive data: on Android
+  14 and later only accessibility tools such as TalkBack get its text while it is shown, below that every
+  accessibility service you allowed does, as it reads the screen; announcements never say it. It is not selectable,
+  and **Copy** copies it exactly, as a sensitive copy, up to 256 Ki characters. See [Show a Secret's
+  value](/docs/secret-values/).
 - Copied YAML and log lines, and text you select and copy yourself, are flagged as sensitive: on Android 13 and newer
   the clipboard preview hides them, and keyboards that honour the flag keep them out of their history. pock8s clears
   them from the clipboard after 60 seconds and on lock if they are still there. Android lets pock8s look at the
@@ -116,24 +119,25 @@ providers you configure. Release builds strip the app's log calls. See [Privacy]
 
 ## Releases and supply chain
 
-- Every release is built from its tag by the release workflow, which checks the signer before it publishes the
-  APK. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before you
-  install.
+- Releases after 0.4.0 are built from their tag by the release workflow, which checks the signer before it publishes
+  the APK. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before
+  you install.
 - Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
 - The app exports three components: its launcher activity; the activity behind the pock8s link, which takes only the
-  address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing; and the entry through which
-  [another app opens a cluster](/docs/open-from-another-app/), which reads one list of addresses, takes no links and
-  answers nothing. The release build fails if any other component is exported or takes links.
+  address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing; and the entry through which [another
+  app opens a cluster](/docs/open-from-another-app/), which reads one list of addresses, takes no links and answers
+  nothing. One more, a receiver from an Android library that installs compilation profiles, is open only to the system
+  and its developer tools (it is guarded by the `DUMP` permission). The release build fails if any other component is
+  exported or takes links.
 
 ## Report a vulnerability
 
-Please report vulnerabilities privately, through the contact on the
-[imprint page](https://johanneskueber.com/imprint/). The repository is private for now, so GitHub's private
-vulnerability reporting is not open to you. Say in the first message that it is a security report and keep the
-details to the reply.
+Please report vulnerabilities privately, through the contact on the [imprint
+page](https://johanneskueber.com/imprint/). Say in the first message that it is a security report and keep the details
+to the reply.
 {{% source-public %}}
-Once the source is public, you can also use GitHub's private vulnerability reporting: open the repository's
-**Security** tab and choose **Report a vulnerability**
+You can also use GitHub's private vulnerability reporting: open the repository's **Security** tab and choose **Report
+a vulnerability**
 ([github.com/johnnycube/pock8s/security/advisories/new](https://github.com/johnnycube/pock8s/security/advisories/new)).
 {{% /source-public %}}
 
@@ -146,16 +150,15 @@ A useful report contains:
   another app on the device, or physical access to an unlocked or locked device,
 - the impact, and steps or a test that reproduce it.
 
-You will get an acknowledgement within seven days. Fixes are developed in private
-and published once a fixed release is available. Reporters are credited unless they prefer
-otherwise.
+I answer as soon as I can. Fixes are developed in private and published once a fixed release is available. Reporters
+are credited unless they prefer otherwise.
 
 Problems in the Kubernetes client library, kube-kmp, belong to its own security policy{{% source-public %}}
 ([kube-kmp](https://github.com/johnnycube/kube-kmp)){{% /source-public %}}. If you are unsure where a problem lives, report it to pock8s.
 
 ### Supported versions
 
-Only the latest release receives security fixes. pock8s is at 0.x: there are no long-term support branches.
+Only the latest release receives security fixes. There are no long-term support branches.
 
 ### Scope
 

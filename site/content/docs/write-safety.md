@@ -72,7 +72,9 @@ change the cluster's environment.
 
 pock8s records every confirmed write and every dry run in a log on the phone: the time, the cluster, who the server
 says you are, what was done, to which object, and how it ended (succeeded, pending, failed, unknown, cancelled or
-refused, with a short reason such as `SERVER_409`). It never records what was sent, a message from the server or a credential.
+refused, with a short reason such as `SERVER_409`). It never records what was sent, a message from the server or a
+credential. A confirmation that pock8s turns down at once, for example because the write window had just closed, sends
+nothing and gets no entry.
 
 A write that goes out gets two entries with the same attempt: **started**, written before the request leaves, and
 then how it ended. A started entry without a second one means pock8s stopped while the request was on its way, for
@@ -87,13 +89,14 @@ authority is compared certificate by certificate, as the connection reads the cl
 it: a bundle whose blocks the two read differently, such as `X509 CERTIFICATE`, `TRUSTED CERTIFICATE` or PKCS #7 blocks
 next to the plain `CERTIFICATE` ones, refuses every write this way. Reads still work.
 
-pock8s also checks, right before a write goes out, that your confirmation still holds. If pock8s locked or went to
-the background, the write window closed, or the confirmation ran out while pock8s prepared the write, nothing is sent: pock8s says **Not sent: the app locked or went to the background, the write window
-closed, or the confirmation ran out before it went out. Nothing was sent.**, and the log records it as **refused**
-with `LAPSED`. A shell or a port-forward that does not start for that reason says that the confirmation ran out before
-it opened, and the log records `LAPSED` too. When the first try of a write could not connect and the confirmation
-ran out before the second try, pock8s says **Nothing more was sent** instead, as that first try had already been
-handed on, and the log records `LAPSED_AFTER_ATTEMPT`. Confirm again to send it.
+pock8s also checks, right before a write goes out, that your confirmation still holds. If pock8s locked or went to the
+background, the write window closed, or the confirmation ran out while pock8s prepared the write, nothing is sent:
+pock8s says **Not sent: the app locked or went to the background, the write window closed, or the confirmation ran out
+before it went out. Nothing was sent.**, and the log records it as **refused** with `LAPSED`. A shell or a
+port-forward that does not start for that reason says that the confirmation ran out before it opened, and the log
+records `LAPSED` too. When the first try of a write could not connect and the confirmation ran out before the second
+try, pock8s says **Nothing more was sent** instead, as that first try had already been handed on, and the log records
+`LAPSED_AFTER_ATTEMPT`. Confirm again to send it.
 
 ## Outcome unknown
 
@@ -122,11 +125,17 @@ since a proxy may have passed it on, and the log records it as **unknown**. A sh
 says **Not opened: the cluster could not be reached. Nothing started; open it again.** A port-forward keeps running
 when one of its connections cannot reach the cluster.
 
-Entries are never changed. pock8s keeps the newest 5,000 entries and drops older ones; none of the newest 5,000 can
-be deleted.
+Entries are never changed. pock8s keeps the newest 5,000 lines and drops older ones; none of the newest 5,000 can be
+deleted. A write that was sent takes two lines: one when it is sent and one with its outcome. The entries of a cluster
+stay when you remove the cluster.
 
 The log stays on the phone. To take a copy, open [Settings](../settings/), go to **Action log** and tap **Export as
-CSV**. Android asks where to save the file. A value that a spreadsheet could run as a formula, also one behind spaces or
-written with fullwidth signs, gets a leading `'`, so opening the file runs nothing.
+CSV**. Android asks where to save the file. A value that a spreadsheet could run as a formula, also one behind spaces
+or written with fullwidth signs, gets a leading `'`, so opening the file runs nothing.
 
 {{< screenshot src="feature-settings/settings-action-log/expanded-dark.png" alt="Settings on a tablet: Appearance and App lock side by side, below them Action log with Actions recorded: 42, what is recorded, the button Export as CSV and the message The action log is saved" caption="The action log in the settings, on a tablet" >}}
+
+## The security log
+
+pock8s also keeps a security log, for events such as an import, a removed cluster, a pinned CA, a changed setting or a
+shown Secret. It stays on the phone, and pock8s does not show or export it.

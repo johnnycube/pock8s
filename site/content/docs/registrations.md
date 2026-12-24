@@ -37,11 +37,11 @@ registration leaves the other one read-only, because a window belongs to one clu
 ## Two registrations of the same server
 
 A write gets the strictest friction of every registration that points to the same server, so the read-only
-registration cannot become a weaker way to write. Say `homelab-view` is marked Lab with writes allowed at once, and
-`homelab-admin`, the same API server, is marked Production: a change through `homelab-view` then asks for the write
-window of `homelab-view` and the confirmation of Production, as one through `homelab-admin` does. A shell or a
-port-forward counts as a write if either registration says so. The window you open is the one of the registration
-you write through; opening it for one leaves the other one closed.
+registration cannot become a weaker way to write. Say `homelab-view` is marked Lab, and `homelab-admin`, the same API
+server, is marked Production: a change through `homelab-view` then needs the write window of `homelab-view` and the
+confirmation of Production, as one through `homelab-admin` does. A shell or a port-forward counts as a write if either
+registration says so. The window you open is the one of the registration you write through; opening it for one leaves
+the other one closed.
 
 The same server means the same address: `https`, the host and the port (443 when none is given) and any path after
 it. Upper and lower case in the host and a slash at the end do not count, and neither do the CA or the credentials.
@@ -73,9 +73,10 @@ examples.
    TOKEN=$(kubectl create token pock8s-reader -n kube-system --duration=24h)
    ```
 
-   A token that does not expire is a Secret of type `kubernetes.io/service-account-token`; see
-   [the Kubernetes documentation](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#manually-create-an-api-token-for-a-serviceaccount).
-   It is a longer-lived secret on your phone, so prefer the short one and renew it.
+   A token that does not expire is a Secret of type `kubernetes.io/service-account-token`; see [the Kubernetes
+   documentation](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#manually-create-an-api-token-for-a-serviceaccount).
+   It is a longer-lived secret on your phone, so prefer the short one. pock8s cannot replace a token that is still
+   stored: when it expired, remove the cluster and add it again with the new one.
 
 3. Write a kubeconfig of its own. Embed the CA: pock8s does not read files on your computer.
 

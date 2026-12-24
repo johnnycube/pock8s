@@ -38,7 +38,7 @@
     <string name="licences_title">Licences</string>
     <!-- That pock8s is provided as is stands beside every licence: here, in the README, in SECURITY.md and on the website's
          front, security, licences and licences-in-the-app pages, in the same words as poctos (ProvidedAsIsTest). -->
-    <string name="licences_intro">pock8s is licensed under the Apache License 2.0. Its source will be published once the main features are stable. pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but no guarantees are given. These are the fonts and libraries inside pock8s, each with its licence. Tap one to read it. Every text is part of the app; nothing is loaded from the network.</string>
+    <string name="licences_intro">pock8s is licensed under the Apache License 2.0. pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but no guarantees are given. These are the fonts and libraries inside pock8s, each with its licence. Tap one to read it. Every text is part of the app; nothing is loaded from the network.</string>
     <string name="licences_group_app">This app</string>
     <string name="licences_group_fonts">Fonts</string>
     <string name="licences_group_glyphs">Glyph sets in the monospace font</string>

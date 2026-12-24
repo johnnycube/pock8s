@@ -49,6 +49,8 @@ section under **Usage**:
   highest and current value.
 - **Restarts in the last hour**, for a workload.
 
+{{< screenshot src="ui-kit/prometheus-charts/compact-dark.png" alt="Two Prometheus sections: one with a CPU line at 180m, lowest 120m, highest 362m, a memory line at 330Mi and 3 restarts in the last hour; below it one whose CPU query was refused, whose memory answer could not be read and which has no restart count" caption="Charts of a workload; below them, what pock8s says when a query fails" >}}
+
 The queries read cAdvisor's container metrics (`container_cpu_usage_seconds_total`, `container_memory_working_set_bytes`),
 which every Prometheus that scrapes the kubelets has, and kube-state-metrics's `kube_pod_container_status_restarts_total`
 for restarts. A node's values are its own cgroup in cAdvisor, matched by its `node` or `instance` label. Where

@@ -40,7 +40,7 @@ change it. The command field in the top bar opens the palette (Ctrl K).
 The layout follows the window size, not the device. Split screen and resizing switch between the dock and the rail,
 and keep your place.
 
-{{< screenshot src="feature-shell/shell-home/expanded-dark.png" alt="Tablet layout: rail with Home, command button, clusters PRD, STG, LAB and kinds; breadcrumb with prod-eu-1, payments and deploy; the cluster list" caption="Rail and breadcrumb on a tablet" >}}
+{{< screenshot src="feature-shell/shell-picker-namespace/expanded-dark.png" alt="Tablet layout: the rail with Home, the command button, the clusters PRD, STG and LAB and the kinds; the breadcrumb with prod-eu-1, payments and deploy; and the namespace picker, opened from it, with the previous namespace, favourites and recent ones" caption="Rail, breadcrumb and the namespace picker on a tablet" >}}
 
 ## Command palette
 
@@ -51,9 +51,10 @@ command mode:
 <kind-or-alias> [namespace | -A] [@cluster] [-l selector] [/filter]
 ```
 
-Kinds and their short names come from the cluster's API discovery, so CRD short names work as in `kubectl`. When a
-short name belongs to kinds of several API groups, the palette asks which one you mean; the core group always wins,
-so `po` and `svc` cannot be taken over. The qualified name `plural.group` always works.
+Kinds and their short names come from the cluster's API discovery, so CRD short names work as in `kubectl`. Kinds of a
+[pack](../packs/) have short names such as `ks` and `hr` too. When a short name belongs to kinds of several API
+groups, the palette asks which one you mean; the core group always wins, so `po` and `svc` cannot be taken over. The
+qualified name `plural.group` always works.
 
 ### Examples
 
@@ -79,6 +80,10 @@ so `po` and `svc` cannot be taken over. The qualified name `plural.group` always
 | `logs`, `yaml`, `describe` | the logs, YAML or overview of the object on screen |
 | `home` | open Home |
 | `access` | open [My access](../browse/#my-access) for the namespace in view |
+| `helm` | open [Helm releases](../helm/) |
+| `pf` | open your [port-forwards](../port-forward/) |
+| `activity` | open Activity |
+| `settings` | open the [settings](../settings/) |
 | `import` | add a cluster |
 | `apply` | open [Apply a manifest](../apply/) on the cluster in view, with the dock's namespace as the default |
 | `api` | plain text: find objects named `api`, on this cluster or [all clusters](#search-across-clusters) |
@@ -93,8 +98,9 @@ Write verbs such as `scale`, `restart` or `delete` are recognised, but the palet
 without an argument, that they do not run from the palette and where to start them, from a row's actions or the detail
 ([Standard actions](../actions/)). The same for `sh` and for `pf` with a port: start a [shell](../terminal/) from a
 pod's detail, a [port-forward](../port-forward/) from a pod or a service. `suspend` and `resume` say that you suspend
-and resume a CronJob from its row's actions or its detail, and a Deployment's rollout with its own action
-**Resume rollout** there; pock8s cannot suspend other kinds yet. `reconcile` says that it is not available yet. `pf`
+and resume a CronJob from its row's actions or its detail, and a Deployment's rollout with its own action **Resume
+rollout** there. `reconcile` does not run from the palette either. For a Flux kind, open the object's detail:
+**Reconcile**, **Suspend** and **Resume** stand there under **From the Flux pack** ([Packs](../packs/#flux)). `pf`
 alone opens your port-forwards.
 
 On a touch screen a row of tokens above the field inserts `@`, `ns`, `-A`, `/` and `-l`. With an empty line the
@@ -116,6 +122,8 @@ every cluster you added, and shows a row per cluster with what it found there:
   **No permission to list**;
 - a cluster that needs you to sign in says **Sign in to search this cluster**. The search never opens a login page by
   itself: tap **Sign in** to log in, then search again. **Review server** works the same way;
+- a cluster whose client certificate needs your confirmation says **Confirm it is you to search this cluster**, and
+  one the vault has no credential for says **The credential is missing**, with **Add credential**;
 - a cluster you added but never opened says **Not trusted yet**: the search does not contact a server whose certificate
   you have not confirmed yet. Tap **Review server** to check and trust the server on **First connection**.
 

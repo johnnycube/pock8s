@@ -9,9 +9,12 @@ which k3s and most managed clusters install. It reads only; it sends nothing to 
 
 ## In the lists
 
-The **Nodes** and **Pods** lists show each row's usage after its other details, for example `120m CPU · 384Mi`. On a wide
-screen the table has a **CPU** and a **Memory** column. A pod without a value yet, for example one that just started,
-shows none. The lists do not sort by usage: the values change with every read and the rows would move under your finger.
+The **Nodes** and **Pods** lists show each row's usage after its other details, for example `120m CPU · 384Mi`. On a
+wide screen the table has a **CPU** and a **Memory** column. A pod without a value yet, for example one that just
+started, shows none. The lists do not sort by usage: the values change with every read and the rows would move under
+your finger.
+
+{{< screenshot src="feature-resources/list-pods-usage/expanded-dark.png" alt="The pod list on a tablet with the columns Status, Name, Ready, Restarts, Age, Node, CPU and Memory; one pod shows 37m CPU and 122Mi memory, and a pod that is being created shows neither" caption="CPU and memory in the pod list on a tablet" >}}
 
 ## In the details
 
@@ -40,6 +43,9 @@ shows no sum at all, since a sum without that pod would be too low. A workload w
 either.
 
 ## When there is no usage
+
+When pock8s could not use your credential, for example because the vault no longer has it, the section says that
+instead; see [Troubleshooting](../troubleshooting/).
 
 **Metrics unavailable** means the cluster does not answer for metrics, and says why:
 

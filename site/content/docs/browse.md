@@ -10,9 +10,9 @@ no code per kind.
 ## Lists
 
 A list comes from the server's Table API, so its columns are the ones `kubectl get` shows, CRD printer columns
-included. Lists update live while you look at them. A few kinds can be listed but not watched, such as the metrics
-of pods and nodes: their list says **This kind cannot be watched; pock8s refreshes it every 30 s** and has a
-**Refresh**, see [Troubleshooting](../troubleshooting/#this-kind-cannot-be-watched-and-other-405-answers).
+included. Lists update live while you look at them. A few kinds can be listed but not watched, such as the metrics of
+pods and nodes: their list says **This kind cannot be watched; pock8s refreshes it every 30 s** and has a **Refresh**,
+see [Troubleshooting](../troubleshooting/#this-kind-cannot-be-watched-and-other-405-answers).
 
 - **Phones** show two-line rows: a status glyph, the name, the main value such as the ready count, and below the
   status reason, restarts and age.
@@ -23,8 +23,9 @@ Suspended and Unknown; each has its own shape, so the status never depends on co
 
 ### Descriptor columns
 
-Some kinds come with a descriptor, a small file that describes the kind. pock8s ships them for Flux, Argo CD, cert-manager, CloudNativePG and Cilium. A descriptor never
-takes the server's columns away; it adds its own after them:
+Some kinds come with a descriptor, a small file that describes the kind. pock8s ships them for Flux, Argo CD,
+cert-manager, CloudNativePG and Cilium, see [Packs](../packs/), and you can import [your own](../descriptors/). A
+descriptor never takes the server's columns away; it adds its own after them:
 
 - **The descriptor's name** stands under the filter field, with where it comes from.
 - **Its columns** follow the server's, each header marked with the descriptor icon. A descriptor column that replaces
@@ -33,28 +34,8 @@ takes the server's columns away; it adds its own after them:
   phone, a descriptor's status column on the first line of a row carries its name, as in **Ready: True**.
 - **Rows it could not read**, for example because an object is too large to read, keep their place with empty
   descriptor columns and the server's status; a line at the end of the list counts them.
-- **Its health.** A cert-manager certificate is **Warning** once it is past the renewal time cert-manager set for it,
-  as cert-manager renews it then, and **Failed** once it has expired. A certificate without a renewal time is
-  **Warning** within 15 days of its end. pock8s compares these times with your device's clock when it reads the row; a
-  list that stays open does not read an unchanged certificate again as time passes. A certificate that is being
-  issued is **Progressing**, also when its issuer is broken and the issuance never ends: open it and read **Ready
-  reason** and **Ready message** under **Issuance**, which say why. A CloudNativePG cluster follows its operator's
-  phase: **Progressing** during a switchover, a restart or an upgrade, **Failed** when the operator waits for you (an
-  unknown plugin, an invalid definition), **Warning** while it fails over, after a failed backup or while WAL archiving
-  fails, and **Suspended** while it hibernates. An Argo CD application follows Argo CD's health and sync status:
-  **Failed** when degraded, when Argo CD cannot compare it with git (a path that does not exist, a destination its
-  project does not allow; Argo CD itself may still say Healthy then, so read **First condition** in the detail), or
-  when its last sync failed and it is still not in sync; **Progressing** while it rolls out or a sync runs or waits to
-  retry; **Warning** when out of sync, when its resources are missing or its health is unknown; **Suspended** when a
-  workload of it is paused, even if it is out of sync, but **Failed** when it is paused and its comparison or its sync
-  failed as above (Argo CD itself still says Suspended then). A Cilium endpoint follows the state its agent writes:
-  **Healthy** when ready, **Progressing** while it is created or waits for its identity, **Failed** when not ready (its
-  last regeneration failed), and **Warning** while Envoy rejects its policy (read **Last problem** in the detail). A
-  Cilium network policy is **Healthy** or **Failed** as Cilium's operator checked it (its **Message** says what is
-  wrong) and shows no health before the check. A Cilium node is **Failed** when the operator could not give it pod
-  addresses, a load balancer IP pool **Failed** when its addresses overlap another pool's, **Warning** when none are
-  left and **Suspended** when it is disabled. A pool's address counts show every digit and sort by value, also an IPv6
-  pool's, which can be larger than 64 bits hold.
+- **Its health.** The descriptor decides the row's status: a certificate past its renewal time is **Warning**, a
+  suspended Kustomization is **Suspended**. [Packs](../packs/) says what each status means for each kind.
 - **A broken descriptor**, or one written for other versions than the cluster serves, is not used. A row above the
   list says so and names the problem, and the list under it is the server's own.
 
@@ -113,10 +94,11 @@ You can also filter from the [palette](../navigate/#command-palette): `po /crash
 
 ### States
 
-A list always says what it is doing. "Syncing", "empty", "nothing matches the filters", "forbidden" and
-"unreachable" each look different. When the cluster cannot be reached, the list keeps the last known rows and says
-for how long the cluster has been unreachable. While a list loads, it shows placeholder rows in the shape of the real
-ones.
+A list always says what it is doing. "Syncing", "empty", "nothing matches the filters", "forbidden" and "unreachable"
+each look different. When the cluster cannot be reached, the list keeps the last known rows and says for how long the
+cluster has been unreachable. It connects again by itself. A list without rows offers **Retry**, which asks at once.
+An answer that is too large for pock8s is never shown in part: the list keeps the rows it had, or says why there are
+none. While a list loads, it shows placeholder rows in the shape of the real ones.
 
 An empty list says why, with an icon, a short title and one sentence. **No pods in shop** means none exists there
 yet; the list updates by itself when one is created. **No pods match the filters** says how many rows the filters
@@ -255,36 +237,13 @@ what the descriptor adds:
   shown, and the overview under it is the usual one.
 - **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision, or a
   certificate's dates and why its last issuance failed.
-- **Its relations**, such as a Kustomization's source and the objects of its inventory, a HelmRelease's chart source,
-  or a certificate's issuer and Secret, and a certificate request's certificate. A CloudNativePG cluster links to its
-  primary pod, its three services and its app and superuser Secrets, by the names the operator gives them; the
-  superuser Secret exists only when the cluster allows superuser access, so it may read **Not found**. A backup links to
-  its cluster and to the scheduled backup that made it, through the `cnpg.io/scheduled-backup` label the operator puts on
-  every backup a schedule makes, whoever owns the backup. A pooler links to its cluster, and to its deployment and
-  service by the pooler's name only: a pooler named like one of its cluster's services (`<cluster>-rw`, `-ro` or `-r`)
-  gets no service of its own, so its **Service** reads **Found** and opens the cluster's service, which does not go
-  through PgBouncer. Such a pooler shows **Failed** only if the operator had already marked it inactive for another
-  reason; otherwise it shows no health at all. The service's overview says whose it is: a pooler's own service belongs
-  to the pooler, not to the cluster. An Argo CD application links to its project, its destination namespace, the
-  application set that generated it and the resources Argo CD lists for it; an application set links to its
-  applications and its project. The namespace and the resources are looked up in the cluster you are on: for an
-  application that deploys to another cluster they read **Not found**, or find an unrelated object of the same name.
-  A Cilium endpoint links to its pod, its identity and its service account, a Cilium node to its node, and an identity
-  to its namespace. The identity link only finds something where Cilium keeps identities as CiliumIdentity objects
-  (identity allocation mode `crd`, the default): with the `kvstore` mode, for an identity of another cluster in a
-  cluster mesh and for Cilium's reserved identities (numbers below 256, such as `init` while an endpoint starts) it
-  reads **Not found**, which is how the install works, not a fault. An endpoint's **Node IP** column is the address of
-  its node, not the node's name. A Cilium network policy, namespaced or clusterwide, shows the first label value of
-  the endpoints it selects and the first entry of each of its rule lists as text (the first peer, CIDR, port, HTTP or
-  DNS rule, the first deny rule and whether default deny is on); a policy written as several rules shows only whether
-  it is valid, and the rules are in its YAML. pock8s never shows a policy's header matches or TLS settings there,
-  which may name secrets.
-  A certificate does not link to its requests yet, nor a scheduled backup to its backups: open **Certificate requests** or **Backups** and filter by the name. Each target says, in words, what
-  pock8s found: **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and
-  **Copy check** for the `kubectl auth can-i` command, **Could not be looked up** with the reason, or **Not looked up**
-  and why: the detail already read as much as it may, the target is not among the first 500 names of its namespace, or
-  the cluster's answer was too large. A target of a kind the descriptor does not name is never looked up and
-  says **Not allowed by the descriptor**.
+- **Its relations**, such as a Kustomization's source and the objects of its inventory, or a certificate's issuer and
+  Secret. [Packs](../packs/) lists the relations of each kind. Each target says, in words, what pock8s found:
+  **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and **Copy check**
+  for the `kubectl auth can-i` command, **Could not be looked up** with the reason, or **Not looked up** and why: the
+  detail already read as much as it may, the target is not among the first 500 names of its namespace, or the
+  cluster's answer was too large. A target of a kind the descriptor does not name is never looked up and says **Not
+  allowed by the descriptor**.
 
 To look a target up, pock8s lists only the names of the objects of that kind in that namespace, never an object or its
 annotations, so nothing of a Secret but its name is read for a relation. A detail shows at most 16 relations and 50

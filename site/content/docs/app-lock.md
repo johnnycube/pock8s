@@ -137,22 +137,24 @@ the login screen says "The app locked before the login finished. Log in again."
 
 ## When you remove the screen lock
 
-The vault key belongs to your screen lock. Android destroys it when you remove the screen lock, and in rare cases
-when Android loses its stored keys. pock8s then says that the stored credentials can no longer be decrypted and
-offers **Reset vault**. Your clusters stay; add their credentials again.
+The vault key belongs to your screen lock. Android destroys it when you remove the screen lock, and in rare cases when
+Android loses its stored keys. pock8s then says that the stored credentials can no longer be decrypted and offers
+**Reset vault**. Your clusters stay; [add their credentials again](#add-a-credential-again).
 
 ## When the local data does not open
 
 After the unlock pock8s opens its local database, which holds your clusters, their settings and the action log (no
-credentials; those stay in the vault). If it does not open, a screen says so before anything else shows, and **Try again**
-is its first button. When Android's keystore or the storage gave no answer, nothing was deleted, and the next try or the
-next unlock often works.
+credentials; those stay in the vault). If it does not open, a screen says so before anything else shows, and **Try
+again** is its first button. When Android's keystore or the storage gave no answer, nothing was deleted, and the next
+try or the next unlock often works. If it was the keystore, lock the phone and unlock it with PIN, pattern, password
+or fingerprint, then try again.
 
-When the database is damaged, was written by a newer version of pock8s, or did not open three times in a row, pock8s also
-offers **Reset local data**, below **Try again**. It asks first. A reset removes every cluster from the phone, with its
-stored credentials, consents and the logs of your actions; pock8s keeps the old database file aside, still encrypted, until
-the next reset, but does not read it, and makes a new key for the new database. The app then locks, and after the unlock
-you start with an empty list.
+When the database is damaged, was written by a newer version of pock8s, or did not open three times in a row (for the
+keystore, only when you also locked the phone in between), pock8s also offers **Reset local data**, below **Try
+again**. It asks first. A reset removes every cluster from the phone, with its stored credentials, consents and the
+logs of your actions; pock8s keeps the old database file aside, still encrypted, until the next reset, but does not
+read it, and makes a new key for the new database. The app then locks, and after the unlock you start with an empty
+list.
 
 When the database key was lost for good, as when you remove the screen lock, pock8s cannot read the old cluster list.
 It then moves the old file aside, starts an empty list and says **Your cluster list is gone** once before it shows it.
@@ -161,19 +163,32 @@ Add your clusters again with **Add cluster**.
 ## When the vault does not open
 
 **Unlock** stays the first button whatever went wrong, because many failures pass: Android's keystore may not answer
-for a moment, or the vault file may not be readable just then. Try again first.
+for a moment, or the vault file may not be readable just then. Try again first. When Android's keystore does not give
+the key, lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again: some phones with
+Android 12 to 14 need that after a face unlock.
 
 When the vault cannot open again, pock8s also offers **Reset vault**, below **Unlock**: after the vault key was lost
-(above), when the vault file is damaged, when the vault file could not be read three times in a row, and when unlocking
-keeps failing for another reason. Hold **Reset vault** for a second, then let go; a tap does nothing. A reset deletes the
-stored credentials, the client certificate keys and the vault key, and asks you to unlock, which starts an empty vault.
-Your clusters stay; add their credentials again. A reset that did not finish says so, and you can hold **Reset vault**
-again.
+(above), when the vault file is damaged, when the vault file could not be read three times in a row, when the keystore
+still did not give the key after you locked the phone twice, and when unlocking keeps failing for another reason. Hold
+**Reset vault** for a second, then let go; a tap does nothing. A reset deletes the stored credentials, the client
+certificate keys and the vault key, and asks you to unlock, which starts an empty vault. Your clusters stay; [add
+their credentials again](#add-a-credential-again). A reset that did not finish says so, and you can hold **Reset
+vault** again.
 
 pock8s offers no reset after you cancelled the prompt, after Android stopped taking tries because of too many wrong
-fingers, when the prompt ran out of time, when the phone has no screen lock, or when the vault file could only not be
-read just now. None of these says anything about the vault, and anyone holding your phone could bring the first ones
-about.
+fingers, when the prompt ran out of time, when the phone has no screen lock, when the vault file could only not be
+read just now, or when the keystore did not give the key the first times. None of these says anything about the vault,
+and anyone holding your phone could bring the first ones about.
+
+### Add a credential again
+
+After a reset, open the cluster. pock8s says "This phone no longer holds this cluster's credential" and offers **Add
+credential**. Open a file, paste or scan a kubeconfig that has the same server address, or type the token in for a
+cluster that uses one. pock8s takes only the credential from it. If the cluster was not added from a context of that
+kubeconfig, pock8s asks which context to use: check that it is the user you want. A cluster with an OIDC login asks
+you to log in.
+
+### Changing the screen lock
 
 Changing your PIN, pattern or password keeps the key, and so does adding or removing a fingerprint or face. Adding a
 fingerprint needs your PIN, pattern or password, which unlock pock8s anyway.

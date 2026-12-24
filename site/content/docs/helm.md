@@ -33,6 +33,8 @@ missing and offers the `kubectl auth can-i` command to copy for whoever administ
 are more, it says so, and a release whose revisions may go on past that point is marked **may be incomplete**. A Secret
 that looks like Helm's but makes no revision is counted below the list, never hidden.
 
+{{< screenshot src="feature-helm/helm-list/compact-dark.png" alt="Helm releases of all namespaces on homelab: cert-manager deployed, ingress-nginx failed and may be incomplete, grafana pending-upgrade, each with its namespace, chart, revision and age" caption="The releases of a cluster, with their charts" >}}
+
 ## One release
 
 Tap a release. Its page has five tabs:
@@ -55,6 +57,8 @@ Tap a release. Its page has five tabs:
 
 Opening a release reads one Secret, the storage Secret of the revision you look at; it needs `get` on that Secret.
 
+{{< screenshot src="feature-helm/helm-release/compact-dark.png" alt="The release grafana: deployed, chart grafana 8.5.2, app version 11.3.0, revision 7, applied by a Flux HelmRelease, and the helm rollback command with Copy command" caption="One release" >}}
+
 ### A withheld manifest
 
 pock8s seals a manifest's Secrets as it does for a manifest you apply, with the same limits: at most 512 KiB of text and
@@ -72,10 +76,10 @@ chart's default values can hold a password, so they are behind the same reveal a
 3. The values are shown as YAML for two minutes, with a countdown: "Hidden in 1:42". The notes and the chart's defaults
    stay collapsed under "may contain secrets" until you open them.
 
-**Hide**, another revision, another tab, leaving the page (Back, a link such as **Applied by**, the palette), locking the
-app or switching to another app hides them at once. Showing
-them again asks again. Each reveal is written to the [security log](../app-lock/). Values longer than 1 million
-characters are not shown; defaults that long are left out with a sentence, and the values are shown.
+**Hide**, another revision, another tab, leaving the page (Back, a link such as **Applied by**, the palette), locking
+the app or switching to another app hides them at once. Showing them again asks again. Each reveal is written to the
+[security log](../write-safety/#the-security-log) on the phone, which pock8s does not show. Values longer than 1
+million characters are not shown; defaults that long are left out with a sentence, and the values are shown.
 
 ## Roll back
 

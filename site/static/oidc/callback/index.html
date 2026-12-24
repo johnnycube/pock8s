@@ -35,8 +35,8 @@ app.</p>
 <p>If that does nothing, switch back to pock8s. If the login keeps ending here, check the setting
 <strong>Sign in through the pock8s link</strong> as the <a href="/docs/sign-in/#sign-in-through-the-pock8s-link">sign-in
 guide</a> describes, or turn it off to sign in through the phone's loopback address.</p>
-<p>The code in this page's address is of no use without the app that started the login, and this page
-sends it nowhere.</p>
+<p>This page sends the code in its address nowhere. If your identity provider checks PKCE, as current ones do, the code
+alone logs nobody in.</p>
 </main>
 <script>
 (function () {

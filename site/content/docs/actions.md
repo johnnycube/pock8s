@@ -74,7 +74,8 @@ holds Enter or Space the same way and confirms when you let go; a key held down 
 confirms nothing, and neither does a key you keep down after its hold ended: let it go and press it again.
 
 A delete then waits five seconds in a snackbar, **Deleting web**, in which **Cancel** stops it. Nothing has been sent
-until the five seconds are over.
+until the five seconds are over. Leaving the screen before then also stops the delete, and nothing says so: stay until
+it is done.
 
 {{< screenshot src="feature-resources/list-sheet-narrow-role/medium-dark.png" alt="The actions of a deployment on a tablet for a role that may scale only: Scale enabled; Restart, Pause rollout, Undo rollout and Edit labels disabled, each with No permission: needs patch on deployments.apps in namespace shop and Copy check" caption="A role that may only scale" >}}
 
@@ -110,45 +111,22 @@ until the five seconds are over.
   and never sends it again by itself ([Outcome unknown](../write-safety/#outcome-unknown)). After **Run now** it names
   the Job that may have been created, and **Check** opens that Job.
 
-A success with **Undo** stays at least eight seconds, longer if your phone's accessibility settings ask for more time.
-A failure and an unknown outcome stay until you dismiss them. Once a request has gone out, starting another action does
-not stop it, and its outcome shows when the one on screen is dismissed.
+A failure and an unknown outcome stay until you dismiss them. Once a request has gone out, starting another action
+does not stop it, and its outcome shows when the one on screen is dismissed.
 
 Every write you confirmed and every dry run is recorded in the [action log](../write-safety/#the-action-log), with how it ended.
 
 ## Actions of a pack
 
-A kind with a built-in descriptor, such as Flux's Kustomization, can bring actions of its own, for example **Suspend**
+A kind from a [pack](../packs/), such as Flux's Kustomization, can bring actions of its own, for example **Suspend**
 or **Resume**. They are listed in the object's detail under **From the Flux pack**, below the standard actions. pock8s
 lists an action only when the object is in the state it is for (a suspended Kustomization offers **Resume**, not
 **Suspend**). One the cluster does not let you make, or whose permission it could not check, is greyed out: tap it to
 read why, with the verb, resource and namespace its call needs and **Copy check** for your admin. It never runs from
-there; one that could not be checked is not tried on the chance. Actions of a descriptor you imported are never listed: they never run
-([descriptors](../descriptors/)). Pack actions are not in a row's menu yet; that comes after 1.0.
+there; one that could not be checked is not tried on the chance. Actions of a descriptor you imported are never
+listed: they never run ([descriptors](../descriptors/)). Pack actions are not in a row's menu.
 
-The Cilium pack has no actions: its kinds are for reading only.
-
-A cert-manager Certificate offers **Renew**, as `cmctl renew` does it: pock8s sets the certificate's Issuing condition,
-and cert-manager issues it again with a new certificate request. After a failed issuance cert-manager waits, up to 32
-hours, before it tries again; **Renew** then makes it try at once. While a certificate is being issued, **Renew** is
-not offered.
-
-A CloudNativePG cluster offers **Backup now**, as `kubectl cnpg backup` does it: pock8s creates one Backup named after
-the cluster and the time in UTC, for example `db-20261222223000`, by the backup method the cluster is set up for (its
-object store, the Barman Cloud plugin or volume snapshots; a cluster set up for two methods offers one button for each).
-Which instance it is taken from is left to the cluster's backup settings. **Restart** restarts the cluster's instances,
-**Hibernate** stops its pods and keeps its volumes, and **End hibernation** starts them again; while it hibernates,
-nothing else is offered. A switchover to another instance is not an action: it needs you to choose the instance, and
-pock8s offers only actions that are one call.
-
-An Argo CD application offers **Refresh** and **Hard refresh**, which set the annotation Argo CD's own refresh sets:
-Argo CD compares the application with git again (a hard refresh also renders the manifests anew) and removes the
-annotation. **Sync** asks Argo CD to sync the application to its target revision, as `argocd app sync` without options
-does: pock8s sets the application's operation, started by `pock8s`, and Argo CD runs it with the application's own sync
-options. While an operation is set, **Sync** is not offered, and a **Sync** sent after the application changed is
-refused: when Argo CD starts a sync of its own while you confirm, or just updates the application's status, pock8s
-says the object changed, and you tap **Sync** again. A rollback to an earlier revision is not an action: it
-needs you to choose the revision.
+[Packs](../packs/) lists the actions of each kind and what each one does.
 
 Every pack action is one call to the cluster. An action that would need two calls or a choice from you is not offered:
 besides the switchover, Flux's reconcile together with its source and Argo CD's rollback to a history entry. For a
@@ -178,10 +156,10 @@ why, for example that its call would act on another object, and nothing is sent.
 
 The action log records a pack's action with its origin: the pack, the descriptor, the action and the SHA-256 of the
 pack's text, for example `flux pack: flux-kustomization/suspend sha256:3f…`. pock8s has no screen that lists the log's
-entries yet; the origin is the last column of the exported CSV. An action whose body is too long to show whole in the
+entries; the origin is the last column of the exported CSV. An action whose body is too long to show whole in the
 confirmation is never offered for sending.
 
 ## Not in this release
 
-Drain and actions on several objects at once come later ([roadmap](../roadmap/)). The command palette
-recognises `scale`, `restart` and `delete` but does not run them yet; start them from a row or the detail.
+There is no drain and no action on several objects at once ([roadmap](../roadmap/)). The command palette recognises
+`scale`, `restart` and `delete` but does not run them; start them from a row or the detail.

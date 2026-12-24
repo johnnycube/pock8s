@@ -7,7 +7,8 @@ weight: 11
 
 A descriptor is a small file that makes one kind more comfortable: it adds columns to the kind's list, decides its
 health, and adds sections and relations to its detail. pock8s ships descriptors for Flux, Argo CD, cert-manager,
-CloudNativePG and Cilium. You can import your own from a file. Every kind keeps working without one; a descriptor only adds to the generic view.
+CloudNativePG and Cilium ([Packs](../packs/)). You can import your own from a file. Every kind keeps working without
+one; a descriptor only adds to the generic view.
 
 An imported descriptor only changes what pock8s shows. Its actions never run: they are shown with the call they
 would make, so you can read what a file asks for, and that is all.
@@ -87,9 +88,10 @@ Nothing in any cluster changes.
 
 ## The security log
 
-Every import, confirmation and removal writes a line to the app's security log, with the file's SHA-256 and the names
-and kinds of its descriptors, never the file's text. The line is written together with the change: a change that
-fails leaves no line, and a line that cannot be written leaves no change.
+Every import, confirmation and removal writes a line to the app's [security log](../write-safety/#the-security-log) on
+the phone, which pock8s does not show, with the file's SHA-256 and the names and kinds of its descriptors, never the
+file's text. The line is written together with the change: a change that fails leaves no line, and a line that cannot
+be written leaves no change.
 
 If pock8s cannot read your files when it starts, it uses the built-in descriptors alone, and the list says so under
 each trusted file: **Not used: your descriptor files could not be read at the last load**.

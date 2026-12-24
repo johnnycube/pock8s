@@ -71,6 +71,33 @@ rows:
     link: docs/browse/#detail
     linkText: Object detail
   - state: works
+    name: Packs
+    text: >-
+      Columns, health, relations and actions for Flux, Argo CD, cert-manager and CloudNativePG, and Cilium to read.
+      For other kinds you can import a descriptor file of your own; it only changes what is shown.
+    link: docs/packs/
+    linkText: Packs
+  - state: works
+    name: Helm releases
+    text: >-
+      Status, history, the manifest of each revision and the diff between two, to read. The values show after you
+      verify again. pock8s sends no rollback; it gives you the command.
+    link: docs/helm/
+    linkText: Helm releases
+  - state: works
+    name: CPU and memory
+    text: >-
+      What nodes, pods and workloads use, from metrics-server. For an hour of history, charts from the Prometheus in
+      your cluster, off until you turn them on.
+    link: docs/usage/
+    linkText: CPU and memory
+  - state: works
+    name: Search across clusters
+    text: >-
+      Type a name in the palette and look for it in every cluster you added.
+    link: docs/navigate/#search-across-clusters
+    linkText: Search across clusters
+  - state: works
     name: Logs
     text: >-
       Of one container, of all containers of a pod, or of all pods of a workload, merged and followed live.
@@ -121,16 +148,14 @@ screens:
     The layout follows the window, not the device: two-line rows on a phone, the full table, a rail and a breadcrumb
     on a tablet. The pictures come from the app's screenshot tests, with made-up clusters, in the app's dark theme.
   tablet:
-    shot: feature-shell/shell-home/expanded
-    ratio: "1280/640"
+    shot: feature-shell/home-mixed/expanded
+    ratio: "1280/425"
     alt: >-
-      Tablet layout: a rail on the left with the clusters PRD, STG and LAB and the kinds po, deploy, svc, wd and no,
-      a breadcrumb on top with cluster, namespace and kind, and the cluster table with environment, server and
-      access; the production cluster is read-only and marked with a striped band
+      Tablet layout: a rail on the left with the clusters PRD, STG and LAB and the first kinds, a breadcrumb on top
+      with cluster, namespace and kind, and the list Needs attention with a node that is not ready and pods that fail,
+      from all three clusters
     caption: >-
-      Home on a tablet: the rail, the breadcrumb and the cluster table. The striped band marks a production cluster.
-      The clusters are test data, and so is "Writable" beside two of them: in version {version} every cluster you
-      add is read-only until you open a write window for it.
+      Home on a tablet: what needs attention in every cluster, beside the rail and under the breadcrumb.
   strip:
     - shot: feature-detail/detail-deployment/compact
       alt: Deployment detail with the tabs Overview, Events and YAML, disabled write actions, metadata and conditions

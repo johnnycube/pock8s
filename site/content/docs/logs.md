@@ -30,12 +30,16 @@ Pods that join or leave a workload are added or removed while you watch, with a 
 
 ## Follow and pause
 
-The view follows new lines. Scroll up to pause: a pill counts the new lines that arrived, and **Follow** jumps back
-to the newest line. The buffer keeps the last 5,000 lines.
+The view follows new lines. Scroll up to pause: a pill counts the new lines that arrived, and **Follow** jumps back to
+the newest line. The buffer keeps the last 5,000 lines, fewer when the lines are very long.
 
-If a stream breaks, pock8s reconnects by itself and marks the gap in the log. Meanwhile the chip of that
-source says **Reconnecting**. When you leave the screen, the streams stop a few seconds later; when you come back, they
-resume with a marker and a fresh tail.
+If a stream breaks, pock8s reconnects by itself and marks the gap in the log. Meanwhile the chip of that source says
+**Reconnecting**. A connection that dies without notice is usually found within about a minute. If a container writes
+nothing for 5 minutes, pock8s also asks for its log again, without a word. When you leave the screen, the streams stop
+a few seconds later; when you come back, they resume with a marker and a fresh tail.
+
+The log of a pod that has finished, for example of a Job, is read once; pock8s does not reconnect to it. If its
+container never started, the log is empty.
 
 ## Toolbar
 

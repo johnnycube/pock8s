@@ -5,9 +5,10 @@ linkTitle: Settings
 weight: 11
 ---
 
-The app's settings hold two choices: the theme and how soon pock8s locks in the background. Both apply at once and
-are kept on the phone. Below them are the [action log](../write-safety/#the-action-log) with its export and [your descriptors](../descriptors/). They belong to the app, not to a cluster; a cluster's own settings are described under
-[Add a cluster](../add-cluster/#cluster-settings).
+The app's settings hold two choices: the theme and how soon pock8s locks in the background. Both apply at once and are
+kept on the phone. Below them are the [action log](../write-safety/#the-action-log) with its export, [your
+descriptors](../descriptors/) and the licences. They belong to the app, not to a cluster; a cluster's own settings are
+described under [Add a cluster](../add-cluster/#cluster-settings).
 
 ## Open the settings
 

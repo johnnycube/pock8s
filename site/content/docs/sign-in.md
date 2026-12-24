@@ -16,6 +16,9 @@ token, as `kubectl` does.
 A client certificate and its private key, from the kubeconfig or pasted as PEM. The private key is imported into the
 Android Keystore as a non-exportable key, so it cannot be copied off the phone.
 
+The key can be used for 15 minutes after you unlock pock8s or the phone. In a longer session pock8s shows **Confirm it
+is you** before it opens a new connection. Tap it and answer the phone's prompt; the cluster then connects again.
+
 ## OIDC
 
 pock8s logs in with the authorization code flow and PKCE in a Custom Tab of your browser. The API server receives the
@@ -65,10 +68,12 @@ In Keycloak, open the realm, then **Clients**, the client of the cluster, **Sett
 **Valid redirect URIs**. Save. Other providers call the field "redirect URIs", "callback URLs" or "sign-in redirect
 URIs".
 
-If the browser shows the page **pock8s did not open** after you signed in, tap **Return to pock8s**. That happens
-when the browser kept the link instead of handing it to the app, for example when the provider signed you in without
-asking anything. The page loads nothing and sends the address nowhere; the code in it is of no use without the app
-that started the login. If tapping does nothing, switch back to pock8s; the login then ends after its 5 minutes.
+If the browser shows the page **pock8s did not open** after you signed in, tap **Return to pock8s**. That happens when
+the browser kept the link instead of handing it to the app, for example when the provider signed you in without asking
+anything. The page sends the address nowhere. The browser's request for the page did reach this website's server,
+though, and its log keeps the address with the login's code for 30 days. If your identity provider checks PKCE, as
+current ones do, that code alone logs nobody in; [Privacy](/privacy/#logins-through-the-pock8s-link) says more. If
+tapping does nothing, switch back to pock8s; the login then ends after its 5 minutes.
 
 If the provider does not allow the address, it shows its own error page in the browser, usually "Invalid parameter:
 redirect_uri", and pock8s says after 5 minutes that it was not opened through the link. Allow the address, or turn
@@ -86,16 +91,21 @@ secret if your provider needs one, and the scopes.
 
 ### Allow the server, then log in
 
-Before the first login is sent to a server, pock8s asks: **Allow this server?** It names the identity provider and
-the server that will receive your login. Allow it only if you trust that server with your identity. Clusters that
-share one login each ask once.
+Before the first login is sent to a server, pock8s asks: **Allow this server?** It names the identity provider and the
+server that will receive your login. Allow it only if you trust that server with your identity. Clusters that share
+one login each ask once, and the login screen says how many other clusters use the login.
+
+Clusters with the same issuer, client ID and scopes always share one login. You log in once for all of them.
+
+If your identity provider is on your LAN, Android 17 needs [local network access](../local-network/) for the login
+too: tap **Grant access** on the login screen.
 
 Tap **Log in**. The browser opens at your identity provider. While pock8s waits it shows "Waiting for the browser"
 with **Cancel**. Finish the login in the browser until it says "Login received", then return to pock8s: close the
 browser tab, or switch back to the app. pock8s completes the login once you are back, because Android does not let an
 app in the background reach the network. A login through a session your provider still has can come back within a
-moment, before pock8s counts as left; it then completes at once. The whole login, until you are back, has 5 minutes; return soon after
-"Login received", because many identity providers accept the login for only a minute or so.
+moment, before pock8s counts as left; it then completes at once. The whole login, until you are back, has 5 minutes;
+return soon after "Login received", because many identity providers accept the login for only a minute or so.
 
 If the login in the browser took longer than about a minute, Android has paused pock8s in the meantime. The browser
 then keeps loading after you sign in instead of showing "Login received". Return to pock8s anyway: it receives the
@@ -108,7 +118,7 @@ The login screen says "Login failed", where the login stopped, and what to do:
 | The screen says | What to do |
 | --- | --- |
 | The client secret of this login is missing | Remove the cluster and import it again. An earlier version of pock8s could lose the secret when an import failed. |
-| pock8s could not reach the identity provider | The browser did not open. Check the network and the issuer URL. |
+| pock8s could not reach the identity provider, or its configuration is not valid | The browser did not open. Check the network and the issuer URL. |
 | Ports 8000 and 18000 are both in use | Close the app that uses them, then log in again. |
 | The browser did not hand the login back within 5 minutes | Log in again and finish the login in the browser. |
 | The browser handed back an answer that does not belong to this login | Log in again. Nothing was stored. |

@@ -83,6 +83,8 @@ A forward ends:
   the forward as for the lock itself;
 - after 30 minutes, the longest a forward runs;
 - when you remove its cluster, or the connection to the cluster closes, for example after a new login;
+- when you work in another cluster and have not opened a screen of the forward's cluster for five minutes, or when you
+  open more than three clusters;
 - when the pod goes away or stops running, or the cluster refuses the forward;
 - when a connection is not the request you confirmed, for example another port. That is a fault of pock8s, never of
   the cluster: Activity says **A connection of this forward was not opened: it was not the request you confirmed.
@@ -91,5 +93,8 @@ A forward ends:
 A write window only lets a forward start. Once it runs, it keeps running when the window closes or runs out, also
 when the window closes because you switched to another app, so a forward on a production cluster works from your
 browser until pock8s locks.
+
+One connection of a forward is closed, and the forward goes on, when the program on your phone leaves more than 1 MB
+of its data unread.
 
 At most five forwards run at the same time. pock8s never restarts a forward by itself; only your tap starts one.

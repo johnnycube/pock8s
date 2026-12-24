@@ -94,8 +94,13 @@ Exec plugins cannot run on a phone, and cloud logins (EKS, GKE, AKS) are not sup
 without a credential. kubelogin's `oidc-login` is the exception: pock8s runs that OIDC login itself, see
 [Sign in](../sign-in/).
 
-When several contexts use the same OIDC login, the review offers **Use the same login as …**. One login then covers
-these clusters. You still allow each server before a token is sent to it.
+Clusters with the same OIDC issuer, client ID and scopes use one login. The review says so, with **Uses the same login
+as …** and the name of the other context, or **Uses a login pock8s already has**. Tick **Allow this server for that
+login now**, or leave it off: pock8s then asks before the login is first sent to this server.
+
+Write the issuer exactly as your provider does, with or without the slash at the end. If pock8s already has the login
+with the issuer written another way, it refuses the new cluster and shows the one it has. It also refuses a context
+that brings another client secret for the same login. Remove the clusters with the wrong login first.
 
 {{< screenshot src="feature-clusters/add-review/compact-dark.png" alt="Review the kubeconfig: 4 of 6 contexts will be added, with what is added and dropped, and a context card with name, code and environment" caption="The import review" >}}
 
@@ -118,7 +123,9 @@ editor is checked again by itself, and a paste that was not taken has to be past
 
 From then on, a server that presents another CA is blocked. The app opens the server review and shows the pinned and
 the presented fingerprint. If nobody told you about a new CA, someone may be intercepting the connection: keep the
-cluster blocked and ask the cluster admin. **Accept the new CA** asks for your fingerprint or device PIN.
+cluster blocked and ask the cluster admin. **Accept the new CA** asks for your fingerprint or device PIN. A cluster
+whose kubeconfig brought its own CA trusts only that CA: when the server moves to another one, remove the cluster and
+add it again with the new kubeconfig.
 
 {{< screenshot src="feature-clusters/trust-first-use/compact-dark.png" alt="Server trust screen with the server, its version and the CA fingerprint, and the Pin this CA button" caption="First connection: compare, then pin" >}}
 
@@ -126,7 +133,8 @@ cluster blocked and ask the cluster admin. **Accept the new CA** asks for your f
 
 - **Verify TLS** is the default. A CA from the kubeconfig replaces the system CAs for that cluster only. CAs that
   you or a device administrator installed on the phone are never trusted.
-- **Skip verification** is for a homelab only. You confirm a warning, and the cluster keeps an insecure badge.
+- **Skip verification** is for a homelab only. You confirm a warning, and the cluster keeps an insecure badge. It
+  cannot be combined with an OIDC login.
 - **Plain http** is for a homelab cluster too, and only for a cluster without credentials, such as `kubectl proxy`
   or an anonymous read-only endpoint. pock8s never sends credentials over plain http.
 
@@ -136,12 +144,12 @@ choice becomes available.
 
 ## Cluster settings
 
-In a cluster's settings you can rename it, change its code and environment, choose whether exec and port-forward
-count as writes ([Write window](../write-safety/#exec-and-port-forward)), check the server again, open its login,
-and remove it. Moving a cluster to a less protected environment asks for your fingerprint or device PIN. A cluster
-with an OIDC login can also [sign in through the pock8s link](../sign-in/#sign-in-through-the-pock8s-link) instead of
-the loopback address. **Show Prometheus charts** turns on [Prometheus charts](../prometheus/) for the cluster.
-To keep a read-only and an admin identity for one cluster, add it twice: see
-[Read-only and admin registrations](../registrations/).
-Removing a cluster deletes it, its credentials in the vault and its history from this device. Nothing changes on the
-cluster itself.
+In a cluster's settings you can rename it, change its code and environment, choose whether exec and port-forward count
+as writes ([Write window](../write-safety/#exec-and-port-forward)), check the server again, open its login, and remove
+it. Moving a cluster to a less protected environment asks for your fingerprint or device PIN. A cluster with an OIDC
+login can also [sign in through the pock8s link](../sign-in/#sign-in-through-the-pock8s-link) instead of the loopback
+address. **Show Prometheus charts** turns on [Prometheus charts](../prometheus/) for the cluster. To keep a read-only
+and an admin identity for one cluster, add it twice: see [Read-only and admin registrations](../registrations/).
+
+Removing a cluster deletes its settings and its credentials from this device. The lines about it in the [action
+log](../write-safety/#the-action-log) and the security log stay. Nothing changes on the cluster itself.

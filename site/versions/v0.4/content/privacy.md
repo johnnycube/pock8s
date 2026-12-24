@@ -1,14 +1,15 @@
 ---
 title: Privacy
-description: What pock8s and this website collect. In short, nothing.
+description: "What pock8s and this website collect: the app nothing about you, the website's server a shortened IP address, kept for 30 days."
 ---
 
 ## The app
 
 pock8s collects nothing about you and sends nothing to the project.
 
-- There is no account, no analytics, no telemetry, no crash upload and no server of the project that the app talks
-  to.
+- There is no account, no analytics, no telemetry and no crash upload, and the app itself talks to no server of the
+  project. Android, not the app, fetches one file from this website when you install or update pock8s: see [Logins
+  through the pock8s link](#logins-through-the-pock8s-link).
 - The app connects only to the Kubernetes API servers and the OIDC identity providers that you configure.
 - An OIDC login opens your browser in a Custom Tab. Your browser handles that page under its own privacy policy.
 
@@ -18,11 +19,19 @@ pock8s collects nothing about you and sends nothing to the project.
 
 ### What stays on your phone
 
-- **Credentials** (tokens, client certificate keys, OIDC tokens) live in the encrypted vault on the device. They
-  never leave it, except as the credential your cluster or identity provider receives.
+- **Credentials** (tokens, client certificate keys, OIDC tokens, the client secret of an OIDC login) live in the
+  encrypted vault on the device. They never leave it, except as the credential your cluster or identity provider
+  receives.
 - **Settings** live in an encrypted database on the device: your clusters with their server, CA and pin, the issuer,
   client ID and scopes of OIDC logins, the servers you allowed, favourites, recent values, palette history, sort and
-  filters, and a log of security events such as imports, removals and pinned CAs.
+  filters, and the last answer Home got from each cluster: the time, the Kubernetes version and the counts, no object
+  names. Plain files of the app hold the theme, the lock time and whether you once refused a permission (camera, local
+  network, notifications).
+- **Two logs** are in the same database. The [action log](/docs/write-safety/#the-action-log) says which change you
+  sent to which object of which cluster, when, as whom, and what came of it; it keeps the newest 5,000 lines, and a
+  write that was sent takes two. It leaves the phone only when you export it as CSV to a place you choose. The
+  security log has events such as imports, removals, pinned CAs and shown Secrets. pock8s does not show or export it.
+  The lines of both logs stay when you remove a cluster.
 - **Cluster data** (lists, objects, YAML, events, logs) is held in memory while you look at it and is not written to
   disk.
 - **A Secret's value you show** after a fresh verification is never written to disk or logged. pock8s drops it when the
@@ -43,8 +52,8 @@ pock8s collects nothing about you and sends nothing to the project.
   deletes it.
 - Android backup and device transfer are off, so none of this goes into a cloud backup.
 
-Removing a cluster deletes its settings and its credentials from the device. Uninstalling the app deletes
-everything.
+Removing a cluster deletes its settings and its credentials from the device; the lines about it in the two logs stay.
+Uninstalling the app deletes everything.
 
 ### Permissions
 
@@ -56,6 +65,8 @@ everything.
 | Camera | Scanning a kubeconfig QR code; asked only when you choose that source, never when the app starts. Frames are read on the phone and never saved |
 | Hide overlay windows | Hiding other apps' overlays while pock8s is in front |
 | Biometrics | Unlocking the app and the vault |
+| Foreground service | Keeping a [port-forward](/docs/port-forward/) open while you use another app, for 30 minutes at most |
+| Notifications | Showing the notification of a running port-forward; asked after you start the first one |
 
 ## Downloads
 
@@ -64,10 +75,46 @@ serves the files under [GitHub's own privacy statement](https://docs.github.com/
 
 ## This website
 
+- The server that delivers this site logs your IP address only in a shortened form: the last two of its four numbers
+  are replaced by 0, so 203.0.113.44 is stored as 203.0.0.0. The log keeps it for 30 days. Nothing else about you is
+  collected, except in the one case under [Logins through the pock8s link](#logins-through-the-pock8s-link).
 - It sets no cookies.
 - It has no analytics, no tracking, no comments and no embedded content from other sites.
 - Fonts, scripts, images and the search index are served from this site. Nothing is loaded from another server.
 - Search runs in your browser. What you type is not sent anywhere.
 - Your choice of light or dark theme is kept in your browser's local storage and is never sent to the server.
+
+### Logins through the pock8s link
+
+The [pock8s link](/docs/sign-in/#sign-in-through-the-pock8s-link), `https://pock8s.johanneskueber.com/oidc/callback`,
+is an address of this website that Android opens in pock8s. It is off for every cluster until you turn it on. By
+default the browser hands an OIDC login back to pock8s on the phone itself, at `http://localhost:8000` or
+`http://localhost:18000`, and this website gets nothing of the login.
+
+Android checks that the link belongs to pock8s, whether you use it or not: when you install or update the app, Android
+fetches `/.well-known/assetlinks.json` from this website, itself or through Google. That request is logged like any
+other request to this site. It says nothing about your clusters or logins.
+
+With the link on, the browser normally hands the address to pock8s and nothing of the login reaches this website.
+Sometimes the browser loads the page itself: when pock8s is no longer installed, when Android has not verified the
+link for it, or when the browser does not hand such links to apps. Then the request reaches this website's server with
+everything your identity provider put into the address: the login's code, its `state` and, with some providers, the
+provider's own address and a session ID. The whole address stands in the server's log line, beside the shortened IP
+address, and is kept for 30 days like the rest of the log.
+
+What limits the harm:
+
+- If your identity provider checks PKCE, as current ones do, the code alone logs nobody in: the provider also asks for
+  a secret that pock8s made up for this one login. That secret is never in the address; pock8s keeps it in memory only
+  and sends it only to your identity provider. pock8s refuses a provider that says it cannot do this (method S256),
+  but it cannot tell with a provider that says nothing about it.
+- pock8s takes an answer only while it waits for a login, for 5 minutes at most, only with the `state` of that login,
+  and only once. A code is meant to work once and for a short time; your identity provider enforces that, not pock8s.
+- The page itself sends nothing anywhere and loads nothing from another server. It says that pock8s did not open. Its
+  one script copies the login's answer from the address into the **Return to pock8s** link, in your browser.
+
+If you do not want this, leave the setting off.
+
+### Links
 
 Links to other sites, such as GitHub, take you to sites with their own policies.

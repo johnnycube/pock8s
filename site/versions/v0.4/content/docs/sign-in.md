@@ -65,10 +65,12 @@ In Keycloak, open the realm, then **Clients**, the client of the cluster, **Sett
 **Valid redirect URIs**. Save. Other providers call the field "redirect URIs", "callback URLs" or "sign-in redirect
 URIs".
 
-If the browser shows the page **pock8s did not open** after you signed in, tap **Return to pock8s**. That happens
-when the browser kept the link instead of handing it to the app, for example when the provider signed you in without
-asking anything. The page loads nothing and sends the address nowhere; the code in it is of no use without the app
-that started the login. If tapping does nothing, switch back to pock8s; the login then ends after its 5 minutes.
+If the browser shows the page **pock8s did not open** after you signed in, tap **Return to pock8s**. That happens when
+the browser kept the link instead of handing it to the app, for example when the provider signed you in without asking
+anything. The page sends the address nowhere. The browser's request for the page did reach this website's server,
+though, and its log keeps the address with the login's code for 30 days. If your identity provider checks PKCE, as
+current ones do, that code alone logs nobody in; [Privacy](/privacy/#logins-through-the-pock8s-link) says more. If
+tapping does nothing, switch back to pock8s; the login then ends after its 5 minutes.
 
 If the provider does not allow the address, it shows its own error page in the browser, usually "Invalid parameter:
 redirect_uri", and pock8s says after 5 minutes that it was not opened through the link. Allow the address, or turn

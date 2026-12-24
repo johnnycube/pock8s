@@ -125,6 +125,23 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   name is not its hostname. You cannot type a query. Checked against a small
   Prometheus and against kube-prometheus-stack on a k3d cluster. Not yet tried on an emulator or a device.
 
+- **Add a credential again.** After a reset of the vault a cluster says **This phone no longer holds this cluster's
+  credential**. **Add credential** takes it from a kubeconfig with the same server, or lets you type a token. The
+  cluster and its settings stay.
+- **Confirm it is you.** The key of a client certificate works for 15 minutes after you unlock pock8s or the phone.
+  After that a new connection failed as if the server were not trusted. Now pock8s says that the phone must confirm
+  that it is you, and connects again after the prompt.
+
+## Changed
+
+- **One login for clusters that share it.** Clusters with the same OIDC issuer, client and scopes now use one login,
+  and pock8s says so. Before, two such clusters could be stored with a login each and still use one session, so a
+  token could reach a server that only the other login was allowed for. If you have such clusters, log in once more
+  after the update; pock8s asks before the login goes to a server the kept login was not allowed for. Its local
+  security log says which clusters were joined.
+- **No OIDC login without verified TLS.** A cluster that skips TLS verification can no longer be added with an OIDC
+  login. It could never connect.
+
 ## Colours
 
 - **Neutral greys and Kubernetes blue.** The blue-grey background and the violet are gone. pock8s is grey without a
@@ -183,14 +200,25 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   proxies) it quietly asks again after 5 minutes without a line. It goes on from the last line.
 - **Logs of quiet and finished pods.** A quiet container's log no longer stops after its sixth lost connection, and the pods of a
   finished Job no longer say **Reconnecting** for ever. Very long lines can no longer use up the app's memory.
-- **A login that could not be renewed or read.** When the login provider cannot be reached, a list keeps its rows and tries
-  again by itself. When the login on the phone cannot be read, the list says so in place of the rows, with **Retry**,
-  and Retry asks again.
+- **A login that could not be renewed or read.** When the login provider cannot be reached, a list keeps its rows and
+  tries again by itself. When the login on the phone cannot be read, the list says so in place of the rows, with
+  **Retry**, and Retry asks again.
+- **An identity provider on your LAN.** Logging in there, and renewing the login in the background, asks for local
+  network access on Android 17 instead of failing as unreachable.
+- **A token that is not one.** A stored token that is empty or holds a character no token has is told as that, not as
+  a locked vault.
+- **A list that is too large says so.** An answer past what pock8s accepts is never shown in part. The rows from
+  before stay, with the reason.
+- **A delete behind a proxy's login page.** A proxy can answer a delete with a page of its own that looks like a
+  success. pock8s now says that the outcome is unknown.
 - **A keystore that does not answer no longer reads as a lost vault key.** pock8s said the stored credentials could no
-  longer be decrypted, and offered only **Reset vault**, also when Android's keystore just failed for a moment; and some
-  keystore errors closed the app at unlock. Now only Android's own report that the key is gone counts as a loss, on
-  Android 11 after a second look; anything else says **Unlock failed. Try again.** and deletes nothing. The write
-  window's verification no longer makes a new vault key when the old one is gone, which locked the vault for good.
+  longer be decrypted, and offered only **Reset vault**, also when Android's keystore just failed for a moment; and
+  some keystore errors closed the app at unlock. Now only Android's own report that the key is gone counts as a loss,
+  on Android 11 after a second look; a keystore that does not give the key says so, asks you to lock the phone and
+  unlock it with PIN, pattern, password or fingerprint, and deletes nothing. Some phones with Android 12 to 14 need
+  that after a face unlock. **Reset vault** is offered only when it still fails after two locks of the phone. The
+  write window's verification no longer makes a new vault key when the old one is gone, which locked the vault for
+  good.
 - **A damaged vault file has a way out.** The lock screen said "Unlock failed" for ever, or the app closed, when the vault
   file was damaged or could not be read. Now it says the file is damaged and offers **Reset vault**, and a file that
   could only not be read just now says so and offers a retry; after three such tries in a row it offers **Reset vault**

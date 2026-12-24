@@ -232,6 +232,12 @@ The palette completes the word at the caret by its place in the grammar. Touch a
   `list` (TokenReview, Binding, the access reviews) nothing is asked: the list is `Failed` with
   `KubeFailure.NotAllowed("list", kind)`. The picker still hides such kinds; the palette and a saved route reach this
   state.
+- **A failure of the credential on a listed kind.** A Keystore that did not answer for the client's key keeps the last
+  rows, and the next list at the interval is the retry, as for a watched kind. A client key that needs the phone's
+  prompt and a missing credential replace the rows and wait for the user.
+- **Answers past the library's limits** (too many values or bytes) are failures, never a shortened object or list.
+  With rows from before, the rows stay as stale with the reason and the list is asked for again; without rows a listed
+  kind waits for **Refresh**.
 - **A 405 is never a lost connection.** A read (get, list, watch) the server answers with 405 Method Not Allowed is
   `KubeFailure.NotAllowed(verb, resource)`, shown without a Retry, since the same request gets the same answer; a 405 of
   a write stays `KubeFailure.Server(405)`, with its audit code `SERVER_405`. `NotAllowed` is named with the kind where the screen knows it ("The server does not allow
@@ -311,7 +317,7 @@ How Home reads the clusters:
 - **Cost per cluster.** `GET /version` plus one page (`limit=500`, no continue) each of nodes, pods, Deployments, StatefulSets and DaemonSets, as plain JSON with gzip. When the pods fill the page, one more page of pods with `status.phase!=Running,status.phase!=Succeeded`, so pending, failed and evicted pods beyond the first page still show; a pod in a crash loop is Running and beyond the first page shows only through its workload below desired. The row says "first 500 of N pods and the M not running". A kind refused cluster-wide is read once more in the cluster's last namespace when the access cache allows it. Measured on k3d with 1 node, 15 pods and 6 Deployments: 150 KB uncompressed, 23 KB on the wire. A full page of 500 pods is a few MB uncompressed. Pods stay full JSON: the Table format would be used only if it removed no information, and it does. Measured on k3d with 15 pods: full objects 191,631 bytes (12,601 gzip), a Table with `includeObject=None` 8,180 (1,921 gzip), with `includeObject=Metadata` 105,673 (6,947 gzip). The Table's pod columns are Name, Ready, Status, Restarts, Age, IP, Node, Nominated Node and Readiness Gates; `Metadata` adds only `metadata`. Missing are the conditions, so a pending pod that cannot be scheduled (`PodScheduled=False`, reason `Unschedulable`, a warning on Home) reads only "Pending", and the time of the last `Ready` transition, so the feed's "since" of a crash loop would become the pod's age (30 h instead of minutes on k3d); also missing are each container's state with its terminated reason and exit code and the init containers' states, which `HealthRules` reads one by one.
 - **Rules.** The built-in rules use `HealthRules`, the rules of the lists and the detail, so a failed pod on Home is one the list's Failing chip shows. A completed Job pod is healthy and not listed; an evicted pod is failed until it is deleted; a cordoned node that is Ready is suspended, counted as ready and not listed; a workload below desired that is not paused and not being deleted is listed. `AttentionRules` is the seam where descriptor rules join.
 - **Truth of the row.** "Healthy" with its glyph needs every list read and nothing found. A partial answer that found nothing says "No problems found · partial" with the Unknown glyph, and an answer that could read none of the lists is "No access" (Unknown) when the cluster refused every one, and "Lists could not be read" (Unknown) when any of them failed for another reason, such as a timeout; it does not count among the clusters that answered, and it is not kept. A rolling-out Deployment stays "below desired", shown as Progressing.
-- **Credentials and trust.** `LoginRequired` shows "Login needed" with a Log in button and `CaChanged` and `TlsUntrusted` show the trust state with Review server; unlike the browse screens Home opens neither screen by itself and never a browser. Home never pins a CA: a cluster with verified TLS and no pin yet is "Not trusted yet" without being contacted (no probe, no saved pin, no `CA_PINNED` line, no change of a consent), and Review server opens its "First connection". `LocalNetworkDenied` shows its text only, as on the pickers.
+- **Credentials and trust.** `LoginRequired` shows "Login needed" with a Log in button and `CaChanged` and `TlsUntrusted` show the trust state with Review server. `ClientKeyNeedsAuthentication` shows "Confirmation needed" with Confirm it is you, and `CredentialMissing` shows "Credential missing" with Add credential, each on a tap only. Unlike the browse screens Home opens neither screen by itself and never a browser. Home never pins a CA: a cluster with verified TLS and no pin yet is "Not trusted yet" without being contacted (no probe, no saved pin, no `CA_PINNED` line, no change of a consent), and Review server opens its "First connection". `LocalNetworkDenied` shows its text only, as on the pickers.
 - **RBAC.** A list refused cluster-wide is a gap the row names: the permission it needs, the namespace it was read in, or the first page of how many. Nodes without a complete list have no count. A namespace-bound user sees the problems of the namespace they last used.
 - **Persistence.** Per cluster the last answer's time, version (at most 64 code points, cut where the port reads it), node counts, failed and warning counts and whether it was partial (`cluster_summary`, schema v2). Object names and reasons stay in memory, so the feed is empty after a restart until a cluster answers; a remembered count says so.
 - **Pinned objects** are not built; they come after 1.0. How they will work: a star in the object's detail, at most 20, stored with the navigation favourites (a user's own choice, like a favourite namespace). Home reads each pinned object with one GET when its cluster is asked, never by a watch.
@@ -787,7 +793,11 @@ Every credential type implements the library's `CredentialSource` SPI in `kube-k
 7. Refresh is proactive, 60 seconds before expiry, and reactive once on a `401`.
 8. A rotated refresh token is persisted before the new ID token is used. A crash between the two steps cannot lose the session. A lock starts no refresh and lets one already sent persist it, for at most 3 seconds, except on screen off and device lock and on a return after the device slept, which lock the vault at once ("Sessions").
 9. `invalid_grant` ends the session cleanly. The user sees one re-login prompt, never a retry loop.
-10. Clusters with the same issuer, client id and scopes share one identity. One login covers all of them.
+10. Clusters with the same issuer, client id and scopes use one identity, and the app keeps no second one with the same settings (`LoginSettings`: the host's case, a default port, a slash at the end, the order of the scopes and a missing `openid` make no difference). One login covers all of them, and the import review and the login screen say so.
+    - The login goes to a server only after the user allowed it for that server: with the tick in the import review, or on the consent screen before the first connection.
+    - The provider accepts only one way of writing its issuer. A context that names a stored login's issuer written another way is refused with the stored issuer in the reason. So is one with another client secret, and one without a client secret for a login whose secret the vault has lost. One that brings the lost secret gives it back.
+    - Tokens found in a file form an identity of their own and share nothing. In the gateway every identity has a session of its own (`IdentityKeys`).
+    - Versions up to 0.4.0 stored one identity per cluster. After an unlock `JoinSameLogins` logs all identities with the same settings out, because their tokens may have been mixed, and moves their clusters to one: one that has logged in and still can, then one whose client secret is in the vault, then one with tokens, then the one most clusters use. It does not join the lists of allowed servers. Logins whose issuers are written in different ways are joined only when the kept one has logged in (its vault entry names the account) and still can. Nothing is joined while the vault still has tokens of the group after the logout, or while the security log cannot take the line (`LOGINS_JOINED`); the next unlock tries again.
 11. The API server receives the ID token as bearer, as kubectl does. If a refresh response carries no new ID token, the app falls back to a silent re-authorization.
 
 ### Other credential types
@@ -825,7 +835,7 @@ Every credential type implements the library's `CredentialSource` SPI in `kube-k
 - Per cluster settings: server URL, CA bundle, TLS server name, optional pinned CA fingerprint.
 - Skipping TLS verification is possible only per cluster, with a permanent warning badge, and never on a cluster flagged as production.
 - Adapters behind the same port that are not part of version 1: SSH tunnel through a bastion, HTTP and SOCKS proxy, header or mTLS injection for Cloudflare Access, Teleport, Pomerium.
-- Local network (Android 17). An app that targets API 37 reaches the local network only with the runtime permission `ACCESS_LOCAL_NETWORK`; without it a connection is not refused but times out. Homelab clusters live there, so the session gate and the server trust probe check before connecting: a host on the local network while the permission is missing fails with `KubeFailure.LocalNetworkDenied`, and no request is sent. Local means Android's definition: RFC 1918, link-local, CGNAT `100.64/10`, multicast, IPv6 link-local and unique local addresses, `.local` names, and names that resolve to any of these (`LocalNetworkAddresses`, `LocalNetworkAccess.isOnLocalNetwork`). Loopback is never gated, so the OIDC redirect on `127.0.0.1` works; a VPN that carries the address through a subnet route is not gated either. The app explains first and shows the system dialog only after the user's tap; after "don't ask again" the action opens the app's settings. Before Android 17 nothing changes and nothing is asked. Details in `docs/decisions/0003-android-network-security.md`.
+- Local network (Android 17). An app that targets API 37 reaches the local network only with the runtime permission `ACCESS_LOCAL_NETWORK`; without it a connection is not refused but times out. Homelab clusters live there, so the session gate and the server trust probe check before connecting, `LoginIdentity` checks the identity provider's address before the browser opens and again when the provider could not be reached, and the gateway asks the same after a token refresh or a code exchange that did not reach it: a host on the local network while the permission is missing fails with `KubeFailure.LocalNetworkDenied`, and no request is sent. Local means Android's definition: RFC 1918, link-local, CGNAT `100.64/10`, multicast, IPv6 link-local and unique local addresses, `.local` names, and names that resolve to any of these (`LocalNetworkAddresses`, `LocalNetworkAccess.isOnLocalNetwork`). Loopback is never gated, so the OIDC redirect on `127.0.0.1` works; a VPN that carries the address through a subnet route is not gated either. The app explains first and shows the system dialog only after the user's tap; after "don't ask again" the action opens the app's settings. The lookup of a name is given up after 3 s, and a name without an answer by then counts as not local. Before Android 17 nothing changes and nothing is asked. Details in `docs/decisions/0003-android-network-security.md`.
 
 ## Security model
 
@@ -856,7 +866,9 @@ second. The rules are the same in poctos:
 - The key is lost (`VaultKeyInvalidated`) only when Android reports its own permanent invalidation, or when the key is not
   there; on Android 11, which also answers "not there" when its Keystore service is gone, only after a second look half a
   second later. Every other answer of the Keystore, the runtime errors it throws when its service is gone included, is
-  `KeystoreUnavailable`. `KeystoreWrappingKey` sorts them at the source.
+  `KeystoreUnavailable`. `KeystoreWrappingKey` sorts them at the source. Android 12 to 14 refuses an intact key when the
+  phone was last unlocked in a weak way (face unlock on many phones), until it is locked and unlocked with its PIN,
+  pattern, password or a fingerprint; that too is `KeystoreUnavailable`.
 - The vault file is damaged (`VaultDamaged`) when its bytes do not parse, its format is unknown, a ref is no text, or the
   content key it holds does not open with the vault key (a GCM tag that does not fit). A file that cannot be read right
   now is `VaultFileUnavailable` and proves nothing. The same failures come from reading and writing entries.
@@ -869,13 +881,30 @@ second. The rules are the same in poctos:
   phone can bring the first three about, so none of them may lead to a reset.
 - The lock screen keeps **Unlock** as its first button after every failure. **Reset vault** comes below it after a lost
   key, a damaged file, a reset that did not finish, a file that gave no answer three unlocks in a row (a storage fault
-  must not be a dead end that only clearing the app's data ends), and any other failure that may never pass, a Keystore
-  that does not answer included. Never after the prompt's own errors above, nor after the first two unreadable files.
+  must not be a dead end that only clearing the app's data ends), and any other failure that may never pass. A Keystore that does not give the key says to lock the phone and
+  unlock it with PIN, pattern, password or fingerprint, and offers the reset only when it still does not give the key
+  after the phone was locked twice in the same row of failures; taps on Unlock between two locks add nothing. The app
+  cannot tell a strong unlock of the phone from a weak one. Never after the prompt's own errors above, nor after the first two unreadable files.
   Reset vault is held to confirm, like a write (one second, "Production guard rails"); a tap does nothing, because it
   deletes credentials that may still be intact.
+- **Adding a credential again** takes it from a kubeconfig (file, paste, QR code) or, for a token cluster, typed in.
+  Only a context of the same server (address and base path) with the same kind of credential counts, and the
+  kubeconfig changes nothing else of the cluster. The context the cluster came from is taken without a question; any
+  other, a single one too, is asked about by its name, because it may be another user with other rights. A credential
+  that is still there is never replaced. The security log gets `CREDENTIAL_ADDED` with the kind and the context's
+  name, or "entered by hand".
+- **The key of a client certificate** signs for 15 minutes after the last authentication. Nothing renews that while
+  the app stays in front. A handshake that fails asks the key for a signature first: a key that needs authentication
+  is `ClientKeyNeedsAuthentication`, never `TlsUntrusted`, and its action "Confirm it is you" opens
+  `Route.ConfirmIdentity`, which shows the phone's prompt and opens the session again. No screen opens the prompt by
+  itself. A Keystore that does not answer that question is `KeystoreUnavailable`. A handshake refused for a named
+  reason (host name, expired, not yet valid, untrusted issuer) does not ask the key.
 - **Reset vault** runs `ResetVault` in the app lock's scope, not in the screen's, and nothing cancels it once begun: every
   write window closes and every cluster session goes, then the vault deletes its file, its key and every client key of
-  the app (by their alias prefix, since a damaged file names none). The clusters stay and ask for their credential again.
+  the app (by their alias prefix, since a damaged file names none). The clusters stay. A token or client certificate
+  cluster without its vault entry, or whose certificate's key is gone from the Keystore, fails with `CredentialMissing`;
+  its screens open "Add the credential again" (`Route.ClusterCredential`, `RestoreCredential`). An OIDC cluster asks for
+  its login.
   A file that is still there after the delete fails the reset before the key goes, so the next unlock does not meet the
   old file without its key. A reset that fails is `ResetIncomplete`, which the lock screen names ("The reset did not
   finish") and offers again; one that succeeds asks for the unlock that makes an empty vault.
@@ -1120,7 +1149,9 @@ Read-only, nothing written: one GET of the metrics per read, and one of the APIS
   the selector, summed). The state flows stop five seconds after the screen leaves, another tab stops the detail's reads
   at once, and a lock closes the session, which ends them. A failed read keeps the last values on screen, marked with
   their age and the failure; so do a 503 or 404 of a metrics-server that restarts and an answer the decoder refuses
-  (named as one the app could not read, `UsageState.Ready.UNREADABLE`). The reads go on at the interval
+  (named as one the app could not read, `UsageState.Ready.UNREADABLE`). A failure of the cluster's credential
+  (`ClientKeyNeedsAuthentication`, `CredentialMissing`, `KeystoreUnavailable`) is told in its own sentence, never as an
+  unavailable metrics API or an unreachable Prometheus. The reads go on at the interval
   after any failure but a 403 and a 405, so the next good read shows fresh values without leaving the screen. A 405
   (`KubeFailure.NotAllowed`) is "Metrics unavailable: The server does not allow reading usage from metrics.k8s.io.", and
   the reads end there, as everywhere else. Nothing watches `metrics.k8s.io`. The generic lists of PodMetrics and
@@ -1290,10 +1321,14 @@ deletes it. The rules are the same in poctos:
   unlock is one try towards the three that offer **Reset local data**.
 - The database opens after the unlock, before the shell (`DatabaseGate`, `SqlLocalDatabase.open`): the key, the file and
   one statement, which makes SQLCipher check the key and SQLDelight convert the schema. Nothing of the shell is composed
-  before it is open, so a failure there has a screen and does not crash a screen behind it after every unlock. A failure
+  before it is open, so a failure there has a screen and does not crash a screen behind it after every unlock. A
+  statement that runs before that open goes through the same check and keeps no driver that failed it (`LazySqlDriver`).
+  The user's descriptors are read as part of it (`DescriptorStartup`), so no screen offers a pack's actions for a kind
+  whose descriptor the user replaced. A failure
   that may pass (the Keystore or the storage gave no answer, SQLite's I/O, lock, permission and memory errors) offers
   **Try again**; after three in a row, and at once for a lasting one (a wrong key, a damaged file, a schema this version
-  cannot convert), **Reset local data** comes below it. Each unlock after a failure tries again by itself. Damage in a page
+  cannot convert), **Reset local data** comes below it. When it was the Keystore, the screen says to lock and unlock the
+  phone, and the reset also waits for a lock of the phone since the first of the three. Each unlock after a failure tries again by itself. Damage in a page
   that the first statement does not read still shows later, in the screen that reads it.
 - A lost list is told on the same screen, once the empty database is open, until the user taps **Continue**; a later
   process tells it again until then.

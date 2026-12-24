@@ -41,8 +41,9 @@ pod and container, and whether it opened. What you type and what the container p
 ## The terminal
 
 At the top a strip shows the cluster's code and colour and whether the shell runs, and under them the namespace, the
-pod and the container, never cut short. **Actions** at its end holds **Copy screen**, **Paste**, the text size,
-**Disconnect** and **Close**. Under the strip is the terminal, and under that the key row.
+pod and the container, never cut short. **Actions** at its end holds **Copy screen**, **Paste**, **Scroll up a page**
+and **Scroll down a page** when there is somewhere to go, the text size, **Disconnect** and **Close**. Under the strip
+is the terminal, and under that the key row.
 
 - **Type** by tapping the terminal: the keyboard comes up and types into the shell. Autocorrect is off, and the
   keyboard is asked not to learn from what you type, to show no suggestions and to show keys only, as for a visible
@@ -59,8 +60,10 @@ pod and the container, never cut short. **Actions** at its end holds **Copy scre
 - **Text size**: pinch the terminal, or use **Smaller text** and **Larger text** under **Actions**. The terminal takes as many columns and rows as fit and
   tells the shell, so programs such as `vi`, `less` and `top` fill the screen. It does the same when you turn the
   phone or change the size of the window.
-- **Scroll back** by dragging the terminal down; it keeps 5,000 lines. While you look back, new output does not move
-  the view. **Back to the prompt**, or any key you type, brings you back.
+- **Scroll back** by dragging the terminal down, with **Scroll up a page** under **Actions**, or with Shift and Page
+  up on a hardware keyboard. The terminal keeps 5,000 lines. Programs that fill the screen, such as `vi` and `less`,
+  have no lines to scroll back to. While you look back, new output does not move the view. **Back to the prompt**, or
+  any key you type, brings you back.
 
 {{< screenshot src="feature-terminal/terminal-running/compact-dark.png" alt="A shell in shop/api-7d9c-x1/api: a listing with coloured names, and the key row with ESC, TAB, CTRL, ALT and the arrows" caption="A shell on a phone" >}}
 
@@ -85,7 +88,9 @@ open a link or draw anything outside the terminal.
 The strip says how the shell ended, and the terminal keeps its last screen:
 
 - **Exited with code 3**: the shell ended, for example with `exit 3`.
-- **No shell**, with the reason: the container is not running, has no shell, or the connection was lost.
+- **No shell**, with the reason: the container is not running, has no shell, the connection was lost, or the shell
+  printed faster than pock8s could take in (more than 16 MB waiting). Print less at once then, for example with `tail`
+  or `less`.
 - **Closed**, with the reason: you left the terminal or tapped **Disconnect**, pock8s locked or went to the background,
   the write window closed or ran out, or the connection to the cluster closed.
 
