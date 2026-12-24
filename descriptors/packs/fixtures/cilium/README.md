@@ -1,7 +1,7 @@
 # Cilium fixtures: built from the schemas, not recorded
 
 The fixtures of the other packs are real objects, recorded with `kubectl get -o json` from a running operator. **These are
-not.** The owner chose to check the Cilium pack by fixtures only (M6-3, step A6c): no Cilium agent or operator ran for them.
+not.** The Cilium pack is checked by fixtures only: no Cilium agent or operator ran for them.
 Each file was written by hand on 23 December 2026 from:
 
 - the CRDs of Cilium **v1.20.6** (released 17 December 2026, the latest stable release then), from

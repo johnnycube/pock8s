@@ -10,8 +10,7 @@ internal object BuiltInPackTexts {
                 "# Checked against Argo CD v3.6.7 (all three kinds served at argoproj.io/v1alpha1), core install:\n" +
                 "# fixtures/argo-cd holds real objects of that install, contract/argo-cd what the engine reads and\n" +
                 "# renders from each (ArgoCdPackContractTest), and LiveArgoCdPackTest compares every column, health\n" +
-                "# rule, section field and relation with kubectl on a live install and runs every action (M6-3,\n" +
-                "# step A6b).\n" +
+                "# rule, section field and relation with kubectl on a live install and runs every action.\n" +
                 "#\n" +
                 "# Rules every built-in action follows: see the Flux pack. Each action here is one merge patch of\n" +
                 "# the Application, a patch of a custom kind (T3). Refresh and hard refresh set the\n" +
@@ -23,10 +22,9 @@ internal object BuiltInPackTexts {
                 "# carries the resourceVersion it was offered at: an operation the controller starts before the\n" +
                 "# send (an automated sync of a new commit) changes the Application, and the API server refuses the\n" +
                 "# patch with 409 instead of merging into it. A status update in between does the same; preparing\n" +
-                "# Sync again is then all it takes. A\n" +
-                "# rollback to a history entry is not in the pack: it needs the user to choose the entry (owner\n" +
-                "# decision on the 0.5 plan, question 2). The app embeds this file as a string constant: after\n" +
-                "# changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).\n" +
+                "# Sync again is then all it takes. A rollback to a history entry is not in the pack: it needs the\n" +
+                "# user to choose the entry. The app embeds this file as a string constant: after changing it, run\n" +
+                "# `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).\n" +
                 "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
                 "kind: ResourceDescriptor\n" +
                 "metadata:\n" +
@@ -249,7 +247,7 @@ internal object BuiltInPackTexts {
                 "# fixtures/cert-manager holds real objects of that install, contract/cert-manager what the engine\n" +
                 "# reads and renders from each (CertManagerPackContractTest), and LiveCertManagerPackTest compares\n" +
                 "# every column, health rule, section field and relation with kubectl on a live install and renews a\n" +
-                "# certificate (M6-3, step A5c).\n" +
+                "# certificate.\n" +
                 "#\n" +
                 "# Rules every built-in action follows: see the Flux pack. Renew is cmctl's: a patch of the\n" +
                 "# Certificate's status that sets the Issuing condition, which cert-manager answers with a new\n" +
@@ -478,7 +476,7 @@ internal object BuiltInPackTexts {
                 "# and from what the v1.20.6 agent and operator write into them (fixtures/cilium/README.md says how),\n" +
                 "# contract/cilium what the engine reads and renders from each (CiliumPackContractTest), and\n" +
                 "# LiveCiliumFixturesTest has the API server check every fixture against its CRD on a k3d cluster\n" +
-                "# that has the CRDs and nothing else of Cilium (M6-3, step A6c).\n" +
+                "# that has the CRDs and nothing else of Cilium.\n" +
                 "#\n" +
                 "# The pack is read-only: it has no actions. A network policy shows the first entry of its rules as\n" +
                 "# text; it never reads a header match's value, a TLS context or anything else that may hold a\n" +
@@ -759,16 +757,16 @@ internal object BuiltInPackTexts {
                 "# Cloud plugin v0.16.0: fixtures/cloudnative-pg holds real objects of that install, contract/cloudnative-pg\n" +
                 "# what the engine reads and renders from each (CloudNativePgPackContractTest), and\n" +
                 "# LiveCloudNativePgPackTest compares every column, health rule, section field and relation with kubectl\n" +
-                "# on a live install and runs every action (M6-3, step A6a).\n" +
+                "# on a live install and runs every action.\n" +
                 "#\n" +
                 "# Rules every built-in action follows: see the Flux pack. Each action here is one call, as the cnpg\n" +
                 "# kubectl plugin sends it: Backup now creates one Backup named `<cluster>-<stamp>` as `kubectl cnpg\n" +
                 "# backup` names it, in the Cluster's namespace (a create of an ordinary kind: T2); restart and\n" +
                 "# hibernation are merge patches of one annotation of the Cluster (a patch of a custom kind: T3). A\n" +
                 "# switchover is not in the pack: it needs the user to choose an instance and a status patch that reads\n" +
-                "# the current primary first (owner decision on the 0.5 plan, question 2). Neither is reload: on 1.31\n" +
-                "# no effect of its annotation could be seen. The app embeds this file as a string constant: after\n" +
-                "# changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).\n" +
+                "# the current primary first. Neither is reload: on 1.31 no effect of its annotation could be seen. The\n" +
+                "# app embeds this file as a string constant: after changing it, run `./gradlew :descriptors:embedPacks`\n" +
+                "# (BuiltInPacksTest fails until then).\n" +
                 "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
                 "kind: ResourceDescriptor\n" +
                 "metadata:\n" +
@@ -1064,15 +1062,15 @@ internal object BuiltInPackTexts {
                 "# Checked against Flux v2.8.8 (Kustomization and GitRepository v1, HelmRelease v2): fixtures/flux\n" +
                 "# holds real objects of that install, contract/flux what the engine reads and renders from each\n" +
                 "# (FluxPackContractTest), and LivePacksTest compares every column, health rule, relation and action\n" +
-                "# with kubectl on a live install (M6-3, step A5).\n" +
+                "# with kubectl on a live install.\n" +
                 "#\n" +
                 "# Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the\n" +
                 "# matched object; subresources `scale` and `status` only; never a role, binding or service account;\n" +
                 "# template variables `now`, `stamp`, `name` and `namespace` only, in string values, never in keys or\n" +
                 "# JSON patch `op` and `path`. An action is one call: \"reconcile with source\" patches two objects\n" +
-                "# and is not in the pack (owner decision on the 0.5 plan, question 2). The tier comes from the\n" +
-                "# rendered call. The app embeds this file as a string constant: after changing it, run\n" +
-                "# `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).\n" +
+                "# and is not in the pack. The tier comes from the rendered call. The app embeds this file as a\n" +
+                "# string constant: after changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest\n" +
+                "# fails until then).\n" +
                 "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
                 "kind: ResourceDescriptor\n" +
                 "metadata:\n" +

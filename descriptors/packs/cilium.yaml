@@ -5,7 +5,7 @@
 # and from what the v1.20.6 agent and operator write into them (fixtures/cilium/README.md says how),
 # contract/cilium what the engine reads and renders from each (CiliumPackContractTest), and
 # LiveCiliumFixturesTest has the API server check every fixture against its CRD on a k3d cluster
-# that has the CRDs and nothing else of Cilium (M6-3, step A6c).
+# that has the CRDs and nothing else of Cilium.
 #
 # The pack is read-only: it has no actions. A network policy shows the first entry of its rules as
 # text; it never reads a header match's value, a TLS context or anything else that may hold a

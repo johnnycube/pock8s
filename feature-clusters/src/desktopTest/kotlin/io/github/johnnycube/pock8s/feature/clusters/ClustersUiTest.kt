@@ -384,7 +384,7 @@ class ClustersUiTest {
                     waitForIdle()
                     onNodeWithTag(AddTags.manual(ManualField.NAME)).assertIsDisplayed()
                 }
-                onNodeWithTag(AddTags.manual(ManualField.NAME)).performScrollTo().performTextInput("edge")
+                onNodeWithTag(AddTags.manual(ManualField.NAME)).performScrollTo().performTextInput("north")
                 onNodeWithTag(AddTags.MANUAL_SUBMIT).performScrollTo().performClick()
                 waitForIdle()
                 onNodeWithTag(AddTags.manual(ManualField.SERVER)).assertIsDisplayed()

@@ -4,16 +4,16 @@
 # Cloud plugin v0.16.0: fixtures/cloudnative-pg holds real objects of that install, contract/cloudnative-pg
 # what the engine reads and renders from each (CloudNativePgPackContractTest), and
 # LiveCloudNativePgPackTest compares every column, health rule, section field and relation with kubectl
-# on a live install and runs every action (M6-3, step A6a).
+# on a live install and runs every action.
 #
 # Rules every built-in action follows: see the Flux pack. Each action here is one call, as the cnpg
 # kubectl plugin sends it: Backup now creates one Backup named `<cluster>-<stamp>` as `kubectl cnpg
 # backup` names it, in the Cluster's namespace (a create of an ordinary kind: T2); restart and
 # hibernation are merge patches of one annotation of the Cluster (a patch of a custom kind: T3). A
 # switchover is not in the pack: it needs the user to choose an instance and a status patch that reads
-# the current primary first (owner decision on the 0.5 plan, question 2). Neither is reload: on 1.31
-# no effect of its annotation could be seen. The app embeds this file as a string constant: after
-# changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).
+# the current primary first. Neither is reload: on 1.31 no effect of its annotation could be seen. The
+# app embeds this file as a string constant: after changing it, run `./gradlew :descriptors:embedPacks`
+# (BuiltInPacksTest fails until then).
 apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
 kind: ResourceDescriptor
 metadata:

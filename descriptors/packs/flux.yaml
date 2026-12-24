@@ -3,15 +3,15 @@
 # Checked against Flux v2.8.8 (Kustomization and GitRepository v1, HelmRelease v2): fixtures/flux
 # holds real objects of that install, contract/flux what the engine reads and renders from each
 # (FluxPackContractTest), and LivePacksTest compares every column, health rule, relation and action
-# with kubectl on a live install (M6-3, step A5).
+# with kubectl on a live install.
 #
 # Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the
 # matched object; subresources `scale` and `status` only; never a role, binding or service account;
 # template variables `now`, `stamp`, `name` and `namespace` only, in string values, never in keys or
 # JSON patch `op` and `path`. An action is one call: "reconcile with source" patches two objects
-# and is not in the pack (owner decision on the 0.5 plan, question 2). The tier comes from the
-# rendered call. The app embeds this file as a string constant: after changing it, run
-# `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).
+# and is not in the pack. The tier comes from the rendered call. The app embeds this file as a
+# string constant: after changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest
+# fails until then).
 apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
 kind: ResourceDescriptor
 metadata:

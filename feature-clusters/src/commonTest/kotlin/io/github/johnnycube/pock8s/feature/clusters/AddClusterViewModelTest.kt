@@ -223,8 +223,8 @@ class AddClusterViewModelTest {
         harness.file(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"))
         viewModel.load()
         viewModel.onIntent(AddClusterIntent.Rename("a", "LAB"))
-        viewModel.onIntent(AddClusterIntent.Rename("b", "edge"))
-        viewModel.onIntent(AddClusterIntent.Recode("b", "e"))
+        viewModel.onIntent(AddClusterIntent.Rename("b", "north"))
+        viewModel.onIntent(AddClusterIntent.Recode("b", "b"))
         assertEquals(setOf(ChoiceError.DUPLICATE_NAME), viewModel.row("a").errors)
         assertEquals(setOf(ChoiceError.INVALID_CODE), viewModel.row("b").errors)
         assertFalse(viewModel.state.value.review!!.canImport)
@@ -233,10 +233,10 @@ class AddClusterViewModelTest {
         assertEquals(1, harness.clusters.clusters.value.size)
 
         viewModel.onIntent(AddClusterIntent.Rename("a", "attic"))
-        viewModel.onIntent(AddClusterIntent.Recode("b", "edg"))
+        viewModel.onIntent(AddClusterIntent.Recode("b", "nor"))
         viewModel.onIntent(AddClusterIntent.Import)
-        assertEquals(setOf("lab", "attic", "edge"), harness.clusters.clusters.value.values.map { it.name }.toSet())
-        assertEquals("EDG", harness.clusters.clusters.value.values.first { it.name == "edge" }.profile.code)
+        assertEquals(setOf("lab", "attic", "north"), harness.clusters.clusters.value.values.map { it.name }.toSet())
+        assertEquals("NOR", harness.clusters.clusters.value.values.first { it.name == "north" }.profile.code)
     }
 
     @Test

@@ -63,7 +63,7 @@ class AndroidLocalNetworkAccessTest {
         assertTrue(access.isOnLocalNetwork("fd12:3456:789a::10"))
         assertTrue(access.isOnLocalNetwork("k3s.local"))
         assertFalse(access.isOnLocalNetwork("127.0.0.1"))
-        assertFalse(access.isOnLocalNetwork("140.82.121.3"))
+        assertFalse(access.isOnLocalNetwork("198.51.100.7"))
         assertFalse(access.isOnLocalNetwork("prod-eu-1.demo.pock8s.invalid"))
 
         shadowOf(application).grantPermissions(AndroidLocalNetworkAccess.PERMISSION)

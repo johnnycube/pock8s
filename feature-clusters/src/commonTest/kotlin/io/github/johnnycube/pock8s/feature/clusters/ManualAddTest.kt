@@ -46,8 +46,8 @@ class ManualAddTest {
     fun `a token cluster goes to the vault and the store and never to the saved state`() {
         val saved = SavedStateHandle()
         manualTest(saved) { harness, viewModel ->
-            viewModel.type(ManualField.NAME, "edge")
-            viewModel.type(ManualField.SERVER, "https://edge.example.com:6443")
+            viewModel.type(ManualField.NAME, "north")
+            viewModel.type(ManualField.SERVER, "https://north.example.com:6443")
             viewModel.onIntent(AddClusterIntent.EditSecret(SecretField.TOKEN, "typed-token"))
             assertTrue(saved.keys().none { "typed-token" in saved.get<Any?>(it).toString() })
             assertFalse("typed-token" in viewModel.state.value.toString())
@@ -55,8 +55,8 @@ class ManualAddTest {
             viewModel.onIntent(AddClusterIntent.SubmitManual)
 
             val stored = harness.clusters.clusters.value.values.single()
-            assertEquals("edge", stored.name)
-            assertEquals("EDG", stored.profile.code)
+            assertEquals("north", stored.name)
+            assertEquals("NOR", stored.profile.code)
             val ref = assertIs<AuthRef.Token>(stored.auth).vault
             assertEquals("typed-token", assertIs<VaultSecret.BearerToken>(harness.vault.entries[ref]).token.reveal())
             assertEquals(AddStep.DONE, viewModel.state.value.step)
@@ -140,8 +140,8 @@ class ManualAddTest {
         runTest(UnconfinedTestDispatcher()) {
             val first = harness.add(backgroundScope, saved)
             first.onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
-            first.type(ManualField.NAME, "edge")
-            first.type(ManualField.SERVER, "https://edge.example.com")
+            first.type(ManualField.NAME, "north")
+            first.type(ManualField.SERVER, "https://north.example.com")
             first.onIntent(AddClusterIntent.ManualEnvironment(Environment.STAGING))
             first.onIntent(AddClusterIntent.ManualAuthChoice(ManualAuth.CLIENT_CERTIFICATE))
             first.onIntent(AddClusterIntent.EditSecret(SecretField.PRIVATE_KEY, "-----BEGIN PRIVATE KEY-----"))
@@ -151,8 +151,8 @@ class ManualAddTest {
             backgroundScope.launch { second.state.collect {} }
             val form = second.state.value.manual
             assertEquals(AddStep.MANUAL, second.state.value.step)
-            assertEquals("edge", form[ManualField.NAME])
-            assertEquals("https://edge.example.com", form[ManualField.SERVER])
+            assertEquals("north", form[ManualField.NAME])
+            assertEquals("https://north.example.com", form[ManualField.SERVER])
             assertEquals(Environment.STAGING, form.environment)
             assertEquals(ManualAuth.CLIENT_CERTIFICATE, form.auth)
             assertTrue(form.secrets.privateKey.isEmpty)

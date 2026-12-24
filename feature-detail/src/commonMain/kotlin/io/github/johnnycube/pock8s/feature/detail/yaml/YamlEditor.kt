@@ -128,10 +128,10 @@ fun interface YamlEditorFactory {
 }
 
 /**
- * How much text one text field holds, set from the A0 measurements: one `BasicTextField`
- * lays out its whole text on every keystroke, about 10 to 17 ms for 100 lines with highlighting on a desktop JVM and
- * 25 to 35 ms for 250, and a phone is slower. 150 lines or 12 KiB keeps a keystroke near one frame; a larger document is
- * edited one block at a time, and the whole of it is a field only when it fits.
+ * How much text one text field holds, set from measurements: one `BasicTextField` lays out its whole text on every
+ * keystroke, about 10 to 17 ms for 100 lines with highlighting on a desktop JVM and 25 to 35 ms for 250, and a phone is
+ * slower. 150 lines or 12 KiB keeps a keystroke near one frame; a larger document is edited one block at a time, and
+ * the whole of it is a field only when it fits.
  */
 @Immutable
 data class EditorLimits(

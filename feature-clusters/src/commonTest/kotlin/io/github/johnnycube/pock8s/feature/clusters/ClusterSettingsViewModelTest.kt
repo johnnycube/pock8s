@@ -49,8 +49,8 @@ class ClusterSettingsViewModelTest {
 
     @Test
     fun `renaming checks the rules and saves`() = settingsTest { harness, viewModel ->
-        harness.clusters.save(Fixtures.cluster(id = "b", name = "edge", code = "EDG"))
-        viewModel.onIntent(ClusterSettingsIntent.EditName("EDGE"))
+        harness.clusters.save(Fixtures.cluster(id = "b", name = "north", code = "NOR"))
+        viewModel.onIntent(ClusterSettingsIntent.EditName("NORTH"))
         viewModel.onIntent(ClusterSettingsIntent.SaveName)
         assertEquals(setOf(ClusterViolation.DUPLICATE_NAME), viewModel.state.value.nameErrors)
         assertEquals("homelab", harness.clusters.clusters.value.getValue(lab.id).name)

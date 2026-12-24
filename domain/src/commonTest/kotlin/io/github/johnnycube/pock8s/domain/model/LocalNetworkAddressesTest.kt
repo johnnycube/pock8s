@@ -35,7 +35,7 @@ class LocalNetworkAddressesTest {
     )
 
     @Test
-    fun publicAddressesAreRemote() = assertLocality(REMOTE, "1.1.1.1", "8.8.8.8", "140.82.121.3", "2001:db8::1", "2a00:1450:4001:80b::200e")
+    fun publicAddressesAreRemote() = assertLocality(REMOTE, "1.1.1.1", "8.8.8.8", "198.51.100.7", "2001:db8::1", "2a00:1450:4001:80b::200e")
 
     @Test
     fun loopbackAndThisHostAreNeverGated() = assertLocality(

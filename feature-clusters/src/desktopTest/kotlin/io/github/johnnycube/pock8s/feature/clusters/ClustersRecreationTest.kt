@@ -49,12 +49,12 @@ class ClustersRecreationTest {
                 val recreation = RecreationTester(this)
                 recreation.setContent { Themed(variant) { LiveAdd(viewModel) } }
                 onNodeWithTag(AddTags.source(SourceKind.MANUAL)).performClick()
-                onNodeWithTag(AddTags.manual(ManualField.NAME)).performTextInput("edge")
-                onNodeWithTag(AddTags.manual(ManualField.SERVER)).performTextInput("https://edge.example.com")
+                onNodeWithTag(AddTags.manual(ManualField.NAME)).performTextInput("north")
+                onNodeWithTag(AddTags.manual(ManualField.SERVER)).performTextInput("https://north.example.com")
                 onNodeWithTag(ClusterTags.environment(Environment.STAGING)).performScrollTo().performClick()
                 recreation.recreate()
-                onNodeWithTag(AddTags.manual(ManualField.NAME)).assertTextContains("edge")
-                onNodeWithTag(AddTags.manual(ManualField.SERVER)).assertTextContains("https://edge.example.com")
+                onNodeWithTag(AddTags.manual(ManualField.NAME)).assertTextContains("north")
+                onNodeWithTag(AddTags.manual(ManualField.SERVER)).assertTextContains("https://north.example.com")
                 onNodeWithTag(ClusterTags.environment(Environment.STAGING)).assertIsSelected()
             }
         } finally {

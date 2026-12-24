@@ -156,9 +156,9 @@ class PaletteScreenshotTest {
      * reachable, no permission, and one still searching with what its live lists already hold.
      */
     @Test fun `search across clusters with a row per cluster`() {
-        val edge = Fixtures.cluster(id = "edge", name = "edge-berlin", code = "EDG", environment = Environment.PRODUCTION)
+        val north = Fixtures.cluster(id = "north", name = "north-berlin", code = "NOR", environment = Environment.PRODUCTION)
         val dev = Fixtures.cluster(id = "dev", name = "dev-sandbox", code = "DEV", environment = Environment.DEVELOPMENT)
-        val all = clusters + listOf(edge, dev)
+        val all = clusters + listOf(north, dev)
         val (prod, stage) = clusters[1] to clusters[2]
         fun ref(kind: GroupKind, namespace: String?, name: String) = ObjectRef(kind, namespace, name)
         val hits = listOf(
@@ -174,7 +174,7 @@ class PaletteScreenshotTest {
                 listOf(ref(GroupKind.POD, "payments", "api-7d9f8-x2k4q")),
                 cut = listOf(NameCut(GroupKind.POD, 200, 1450)),
             ),
-            ClusterHits(edge.id, SearchStatus.UNREACHABLE, failure = KubeFailure.Timeout),
+            ClusterHits(north.id, SearchStatus.UNREACHABLE, failure = KubeFailure.Timeout),
             ClusterHits(dev.id, SearchStatus.SEARCHING, listOf(ref(GroupKind.CONFIG_MAP, "apps", "api-config"))),
         )
         palette("search-all-clusters", state("api", scope = SearchScope.ALL_CLUSTERS, hits = hits, clusters = all))

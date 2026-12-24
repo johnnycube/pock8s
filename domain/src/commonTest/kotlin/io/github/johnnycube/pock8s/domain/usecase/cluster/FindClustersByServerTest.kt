@@ -13,9 +13,9 @@ import kotlin.time.Instant
 
 class FindClustersByServerTest {
     private val viewer =
-        Fixtures.cluster(id = "viewer", name = "talos viewer", code = "TV", endpoint = Fixtures.endpoint("https://k8s.example:6443"))
+        Fixtures.cluster(id = "viewer", name = "cluster viewer", code = "CV", endpoint = Fixtures.endpoint("https://k8s.example:6443"))
     private val admin =
-        Fixtures.cluster(id = "admin", name = "talos admin", code = "TA", endpoint = Fixtures.endpoint("https://K8S.Example.:6443/"))
+        Fixtures.cluster(id = "admin", name = "cluster admin", code = "CA", endpoint = Fixtures.endpoint("https://K8S.Example.:6443/"))
     private val web = Fixtures.cluster(id = "web", name = "web", code = "WEB", endpoint = Fixtures.endpoint("https://web.example"))
     private val v6 = Fixtures.cluster(id = "v6", name = "v6", code = "V6", endpoint = Fixtures.endpoint("https://[fd00:0:0:0::1]:6443"))
     private val proxied = Fixtures.cluster(

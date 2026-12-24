@@ -61,8 +61,8 @@ class CheckLocalNetworkTest {
         access.localNames += "k3s.home.arpa"
         assertEquals(LocalNetworkPermission.NOT_ASKED, check(origin("k3s.home.arpa"))?.permission)
         assertNull(check(origin("kube.example.com")))
-        assertNull(check(origin("140.82.121.3")))
-        assertEquals(listOf("k3s.home.arpa", "kube.example.com", "140.82.121.3"), access.lookups)
+        assertNull(check(origin("198.51.100.7")))
+        assertEquals(listOf("k3s.home.arpa", "kube.example.com", "198.51.100.7"), access.lookups)
     }
 
     @Test

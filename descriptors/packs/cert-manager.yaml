@@ -4,7 +4,7 @@
 # fixtures/cert-manager holds real objects of that install, contract/cert-manager what the engine
 # reads and renders from each (CertManagerPackContractTest), and LiveCertManagerPackTest compares
 # every column, health rule, section field and relation with kubectl on a live install and renews a
-# certificate (M6-3, step A5c).
+# certificate.
 #
 # Rules every built-in action follows: see the Flux pack. Renew is cmctl's: a patch of the
 # Certificate's status that sets the Issuing condition, which cert-manager answers with a new

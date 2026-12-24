@@ -83,7 +83,7 @@ class SearchAcrossClustersTest {
     fun anObjectIsFoundAcrossThreeClusters() = runTest {
         port(a.id).objects += pod("api-1")
         port(b.id).objects += listOf(pod("api-2", "web"), ObjectRef(GroupKind.DEPLOYMENT, "web", "api"))
-        port(c.id).objects += ObjectRef(SearchPolicy.INGRESS, "edge", "api-ingress")
+        port(c.id).objects += ObjectRef(SearchPolicy.INGRESS, "gateway", "api-ingress")
 
         val found = hits(search().last(), "api")
 

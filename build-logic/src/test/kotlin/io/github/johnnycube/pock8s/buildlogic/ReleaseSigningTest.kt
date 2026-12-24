@@ -123,7 +123,7 @@ class ReleaseSigningTest {
     /** The build knows no folder of its own for the key: a keystore where earlier versions looked for it is not read. */
     @Test
     fun `a keystore in a folder of its own is not read without the setting`() {
-        val formerDefault = File(home, ".config/" + "pock8s/release.jks").create()
+        val formerDefault = File(File(home, ".config"), "pock8s/release.jks").create()
         File(formerDefault.path + ".password").create("s3cret\n")
 
         val signing = ReleaseSigning.resolve(

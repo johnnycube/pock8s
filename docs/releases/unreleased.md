@@ -152,6 +152,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **The QR scanner** has a **Close** button and says what helps when nothing was read.
 - **What to do next.** A screen that shows only a failed connection or refused credentials says what to do, and a new
   forward says that the lock ends it.
+- **The built-in packs' SHA-256**, which the action log shows as the origin of a pack's action, is new for all five packs.
+  Only comments in the pack files changed; the packs do the same as before.
 
 ## Colours
 

@@ -30,20 +30,20 @@ class PaletteSearchTest {
         fun hits() = rows().filterIsInstance<PaletteRow.Object>().filter { it.cluster != null }
     }
 
-    private val edge = Fixtures.cluster(
-        id = "edge",
-        name = "edge-1",
-        code = "EDG",
-        endpoint = PaletteHarness.pinned("https://edge.example.com:6443"),
+    private val north = Fixtures.cluster(
+        id = "north",
+        name = "north-1",
+        code = "NOR",
+        endpoint = PaletteHarness.pinned("https://north.example.com:6443"),
     )
 
     private fun searchTest(savedState: SavedStateHandle = SavedStateHandle(), block: suspend TestScope.(Run) -> Unit) =
         runTest(UnconfinedTestDispatcher()) {
             val harness = PaletteHarness()
-            harness.repository.save(edge)
+            harness.repository.save(north)
             harness.sessions.session(harness.lab.id).names.objects += ObjectRef(GroupKind.POD, "default", "api-lab")
             harness.sessions.session(harness.prod.id).names.objects += ObjectRef(GroupKind.DEPLOYMENT, "prod-apps", "api")
-            harness.sessions.session(edge.id).names.objects += ObjectRef(GroupKind.SERVICE, "edge", "api-gateway")
+            harness.sessions.session(north.id).names.objects += ObjectRef(GroupKind.SERVICE, "north", "api-gateway")
             val viewModel = harness.viewModel(backgroundScope, savedState)
             val effects = mutableListOf<PaletteEffect>()
             backgroundScope.launch { viewModel.state.collect {} }
@@ -75,7 +75,7 @@ class PaletteSearchTest {
     fun `all clusters finds an object across three clusters with a row per cluster`() = searchTest { run ->
         search(run, "api")
 
-        assertEquals(listOf("lab", "edge", "prod"), run.results().map { it.cluster.id.value }, "the live cluster, then by name")
+        assertEquals(listOf("lab", "north", "prod"), run.results().map { it.cluster.id.value }, "the live cluster, then by name")
         assertEquals(List(3) { SearchStatus.DONE }, run.results().map { it.status })
         assertEquals(listOf("api-lab", "api-gateway", "api"), run.hits().map { it.ref.name })
         assertEquals(SearchScope.ALL_CLUSTERS, run.viewModel.state.value.scope)
@@ -138,7 +138,7 @@ class PaletteSearchTest {
     @Test
     fun `a dead and a forbidden cluster say so beside the one that answers`() = searchTest { run ->
         run.harness.sessions.session(run.harness.prod.id).summary.silent = true
-        run.harness.sessions.session(edge.id).names.decide = { _, _ -> false }
+        run.harness.sessions.session(north.id).names.decide = { _, _ -> false }
 
         search(run, "api")
         advanceTimeBy(5.seconds)
@@ -197,13 +197,13 @@ class PaletteSearchTest {
     /** One hit so far may be the first of several: Enter opens it only once every cluster has answered. */
     @Test
     fun `enter opens a single hit only when every cluster has answered`() = searchTest { run ->
-        run.harness.sessions.session(edge.id).summary.silent = true
+        run.harness.sessions.session(north.id).summary.silent = true
         search(run, "api-lab")
         assertEquals(listOf("api-lab"), run.hits().map { it.ref.name })
 
         run.viewModel.onIntent(PaletteIntent.Run(run.rows().first()))
         runCurrent()
-        assertTrue(run.effects.isEmpty(), "edge and prod have not answered yet")
+        assertTrue(run.effects.isEmpty(), "north and prod have not answered yet")
 
         advanceTimeBy(10.seconds)
         runCurrent()
@@ -214,7 +214,7 @@ class PaletteSearchTest {
 
     @Test
     fun `leaving all clusters cancels the clusters still waiting`() = searchTest { run ->
-        run.harness.sessions.session(edge.id).summary.silent = true
+        run.harness.sessions.session(north.id).summary.silent = true
         search(run, "api")
         assertEquals(listOf(SearchStatus.DONE, SearchStatus.SEARCHING, SearchStatus.WAITING), run.results().map { it.status })
 
@@ -223,7 +223,7 @@ class PaletteSearchTest {
         advanceTimeBy(10.seconds)
         runCurrent()
 
-        assertEquals(listOf(run.harness.lab.id, edge.id), run.harness.sessions.glanced, "prod was never asked")
+        assertEquals(listOf(run.harness.lab.id, north.id), run.harness.sessions.glanced, "prod was never asked")
         assertTrue(run.results().isEmpty())
     }
 

@@ -95,8 +95,8 @@ object ClustersSamples {
     /** Half filled, after a first attempt: the token is still missing. */
     fun addManual(): AddClusterState = add {
         onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
-        onIntent(AddClusterIntent.EditManual(ManualField.NAME, "edge-berlin"))
-        onIntent(AddClusterIntent.EditManual(ManualField.SERVER, "https://edge.example.com:6443"))
+        onIntent(AddClusterIntent.EditManual(ManualField.NAME, "north-berlin"))
+        onIntent(AddClusterIntent.EditManual(ManualField.SERVER, "https://north.example.com:6443"))
         onIntent(AddClusterIntent.SubmitManual)
     }
 
