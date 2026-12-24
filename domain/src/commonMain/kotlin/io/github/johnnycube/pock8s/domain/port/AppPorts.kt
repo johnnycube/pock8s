@@ -168,6 +168,13 @@ interface CredentialVault {
      */
     suspend fun get(ref: VaultRef): Outcome<VaultSecret>
 
+    /**
+     * Whether [ref] has a credential that can be used, now or after an authentication: false for an entry that is not there
+     * or cannot be read, and for a client certificate whose key is gone from the Keystore. Fails as [get] does, and with
+     * `KeystoreUnavailable` when nothing certain is known of the key.
+     */
+    suspend fun holds(ref: VaultRef): Outcome<Boolean>
+
     /** Works while locked: deleting needs no key. Idempotent. */
     suspend fun delete(ref: VaultRef)
 
@@ -191,8 +198,14 @@ interface LocalDatabase {
     val state: StateFlow<DatabaseState>
 
     /**
+     * How many times [open] opened it in this process, counted before [state] says [DatabaseState.Open]. It tells a reset's
+     * new database from the old one, also to a reader that missed the states between them.
+     */
+    val openings: StateFlow<Int>
+
+    /**
      * True while a cluster list lost with its key was not told to the user yet; kept across processes until
-     * [acknowledgeLoss].
+     * [acknowledgeLoss]. Set before [state] says [DatabaseState.Open].
      */
     val listLost: StateFlow<Boolean>
 
@@ -218,6 +231,9 @@ interface LocalDatabase {
      * `ResetLocalData` calls it.
      */
     suspend fun moveAside()
+
+    /** The phone was locked, or its screen went off: a Keystore that withheld the key may give it now ([DatabaseState.Failed]). */
+    fun deviceLocked()
 }
 
 /**

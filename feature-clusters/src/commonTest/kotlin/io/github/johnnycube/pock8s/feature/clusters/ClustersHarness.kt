@@ -45,6 +45,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ConfirmIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -58,10 +59,13 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RestoreCredential
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusEnabled
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChoosePrometheusSource
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusSetting
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialViewModel
+import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityViewModel
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
@@ -79,7 +83,11 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
 /** The cluster screens over the domain-testing fakes and the real use cases. */
-class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route.ImportCluster) {
+class ClustersHarness(
+    val oidc: OidcLogin = FakeOidcLogin(),
+    root: Route = Route.ImportCluster,
+    val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess(),
+) {
     val time = TestTime()
     val clusters = FakeClusterRepository()
     val identities = FakeIdentityRepository()
@@ -89,7 +97,6 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
     val probe = FakeConnectionProbe()
     val log = FakeSecurityLog()
     val sessions = FakeClusterSessions()
-    val localNetwork = FakeLocalNetworkAccess()
     val navigation = FakeNavigationStateStore()
     val verifier = FakeReauthProofVerifier()
     val prompt = FakeReauthPrompt(verifier)
@@ -120,14 +127,16 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         acceptCaChange = AcceptCaChange(clusters, authorize, FakeSha256, consent, sessions),
         observeClusterIdentity = ObserveClusterIdentity(clusters, identities, consent, oidc),
         grantServerConsent = GrantServerConsent(clusters, consent, time, log, sessions),
-        loginIdentity = LoginIdentity(identities, clusters, vault, oidc, sessions, PendingLogins()),
+        loginIdentity = LoginIdentity(identities, clusters, vault, oidc, sessions, PendingLogins(), CheckLocalNetwork(localNetwork)),
         renameCluster = RenameCluster(clusters),
         changeClusterSafety = ChangeClusterSafety(clusters, authorize, FakeSha256, sessions),
         reauthenticate = Reauthenticate(prompt),
         removeCluster = RemoveCluster(clusters, store, sessions, navigation, oidc, time, log, idlePortForwards()),
         observeVaultState = ObserveVaultState(vault),
-        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
+        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters, identities),
         changeLoginRedirect = ChangeLoginRedirect(clusters, log, time),
+        confirmIdentity = ConfirmIdentity(prompt, sessions),
+        restoreCredential = RestoreCredential(clusters, reader, store, sessions, time, log),
         prometheus = PrometheusSettingUseCases(
             ObservePrometheusSetting(prometheusSettings),
             ChangePrometheusEnabled(prometheusSettings),
@@ -146,6 +155,11 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
 
     fun login(scope: CoroutineScope, cluster: ClusterId, saved: SavedStateHandle = SavedStateHandle()) =
         ClusterLoginViewModel(cluster, saved, useCases, navigator, scope)
+
+    fun confirm(scope: CoroutineScope, cluster: ClusterId, saved: SavedStateHandle = SavedStateHandle()) =
+        ConfirmIdentityViewModel(cluster, saved, useCases, navigator, scope)
+
+    fun credential(scope: CoroutineScope, cluster: ClusterId) = ClusterCredentialViewModel(cluster, useCases, navigator, pickers, scope)
 
     fun settings(scope: CoroutineScope, cluster: ClusterId, saved: SavedStateHandle = SavedStateHandle()) =
         ClusterSettingsViewModel(cluster, saved, useCases, navigator, scope)

@@ -123,7 +123,7 @@ internal class FakeConnection(
         return client
     }
 
-    override fun failure(error: Throwable, subject: RequestSubject?): KubeFailure {
+    override suspend fun failure(error: Throwable, subject: RequestSubject?): KubeFailure {
         subjects += subject
         return (error as? KubeFailureException)?.failure ?: words(error) ?: KubeFailure.Unexpected(error::class.simpleName.orEmpty())
     }

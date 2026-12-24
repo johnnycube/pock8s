@@ -58,7 +58,9 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
         is Route.HelmRelease -> "helm/${route.release}"
         is Route.Apply -> stringResource(Res.string.pending_apply)
         Route.ImportCluster -> stringResource(Res.string.pending_import)
-        Route.Clusters, is Route.ClusterSettings, is Route.ServerTrust, is Route.ClusterLogin -> stringResource(Res.string.pending_clusters)
+        Route.Clusters, is Route.ClusterSettings, is Route.ServerTrust, is Route.ClusterLogin, is Route.ConfirmIdentity,
+        is Route.ClusterCredential,
+        -> stringResource(Res.string.pending_clusters)
         Route.Activity -> stringResource(Res.string.pending_activity)
         Route.Home, Route.Lock, Route.Settings, Route.Licences, is Route.LicenceText, Route.Descriptors -> ""
     }

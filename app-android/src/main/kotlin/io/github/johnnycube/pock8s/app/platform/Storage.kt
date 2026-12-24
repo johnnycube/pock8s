@@ -124,6 +124,8 @@ internal class KeyedDatabaseFiles(
         is KeystoreUnavailableException, is IOException -> true
         else -> database.mayPass(error)
     }
+
+    override fun keyWithheld(error: Throwable): Boolean = error is KeystoreUnavailableException
 }
 
 /**

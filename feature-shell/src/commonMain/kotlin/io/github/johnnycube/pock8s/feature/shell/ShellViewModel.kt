@@ -330,7 +330,7 @@ class ShellViewModel(
     /** A screen whose typed or picked input a switch of the cluster would lose: what a request never closes unasked. */
     private fun holdsInput(route: Route): Boolean = when (route) {
         is Route.Edit, is Route.Apply, is Route.Terminal, is Route.PortForward, is Route.ClusterSettings, is Route.ClusterLogin,
-        is Route.ServerTrust, Route.ImportCluster,
+        is Route.ServerTrust, is Route.ClusterCredential, Route.ImportCluster,
         -> true
         else -> false
     }
@@ -533,6 +533,8 @@ class ShellViewModel(
             is Route.ClusterSettings -> Crumb("settings")
             is Route.ServerTrust -> Crumb("server trust")
             is Route.ClusterLogin -> Crumb("login")
+            is Route.ConfirmIdentity -> Crumb("confirm")
+            is Route.ClusterCredential -> Crumb("credential")
             else -> Crumb(route.toString())
         }
     }

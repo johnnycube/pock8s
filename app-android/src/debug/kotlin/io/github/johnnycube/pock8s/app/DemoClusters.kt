@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterNavState
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -24,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.port.LocalDatabase
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
@@ -87,6 +89,15 @@ object DemoClusters {
     private val namespaces = listOf("cert-manager", "default", "ingress-nginx", "kube-system", "monitoring", "payments", "shop")
 
     fun isDemo(config: ClusterConfig): Boolean = config.endpoint.origin.host.endsWith(HOST_SUFFIX)
+
+    /**
+     * [seedIfEmpty] once `DatabaseGate` opened [database], after the unlock. A statement ahead of it would open the database
+     * itself, and one that does not open would end the app here instead of on the gate's screen.
+     */
+    suspend fun seedOnceOpen(database: LocalDatabase, clusters: ClusterRepository, navigation: NavigationStateStore): Boolean {
+        database.state.first { it == DatabaseState.Open }
+        return seedIfEmpty(clusters, navigation)
+    }
 
     /**
      * Adds the demo clusters and a browsing history to an empty database. A database that holds any cluster is left

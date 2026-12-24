@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.MAX_SERVER_TEXT
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -380,7 +381,7 @@ class ClusterPortsTest {
     }
 
     @Test
-    fun everyLibraryFailureHasOneDomainFailure() {
+    fun everyLibraryFailureHasOneDomainFailure() = runTest {
         val subject = RequestSubject("list", "apps", "deployments", "team-a")
         val identity = IdentityId("ops")
         val pin = CaFingerprint("01".repeat(32))
@@ -433,6 +434,39 @@ class ClusterPortsTest {
         for (wait in listOf(3601L, 86_400L * 365, 0L, -5L)) {
             assertEquals(KubeFailure.TooManyRequests(null), KubeFailures.of(KubeException.Api(throttled.status, wait)), "$wait")
         }
+    }
+
+    /** Review finding: every IllegalStateException used to read as a closed session, so a bug of the app hid behind it. */
+    @Test
+    fun onlyAClosedClientIsAClosedSession() = runTest {
+        val bug = IllegalStateException("the app is broken")
+        assertIs<KubeFailure.Unexpected>(KubeFailures.of(bug))
+        assertEquals(KubeFailure.SessionClosed, KubeFailures.of(KubeClientClosedException(maybeSent = false)))
+        // An engine that closed under the call of a disposed session says it untyped.
+        assertEquals(KubeFailure.SessionClosed, KubeFailures.of(bug, auth = AuthContext(sessionClosed = { true })))
+    }
+
+    /** M16: a server that answers an error with a megabyte of text. */
+    @Test
+    fun aServersMessageIsCut() = runTest {
+        val failure = assertIs<KubeFailure.Server>(KubeFailures.of(KubeFixtures.apiError(500, message = "x".repeat(1_000_000))))
+        assertEquals(MAX_SERVER_TEXT, failure.message?.length)
+        assertTrue(failure.message!!.endsWith("\u2026"))
+    }
+
+    /** H2: a handshake fails the same way when the client's own key does not sign; that is no doubt about the server. */
+    @Test
+    fun aFailedHandshakeAsksTheClientKeyFirst() = runTest {
+        val tls = KubeException.Transport(TransportFailure.Tls)
+        var asked = 0
+        val auth = AuthContext(clientKeyFailure = {
+            asked++
+            KubeFailure.ClientKeyNeedsAuthentication
+        })
+        assertEquals(KubeFailure.ClientKeyNeedsAuthentication, KubeFailures.of(tls, auth = auth))
+        assertEquals(KubeFailure.TlsUntrusted(), KubeFailures.of(tls, auth = AuthContext(clientKeyFailure = { null })))
+        assertEquals(KubeFailure.Unreachable(), KubeFailures.of(KubeFixtures.unreachable(), auth = auth))
+        assertEquals(1, asked)
     }
 
     private fun event(uid: String, pod: String, reason: String, type: String, last: String, count: Int = 1): KubeObject = KubeObject(

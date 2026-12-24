@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.feature.portforward
 import androidx.compose.runtime.Composable
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.guard.Redemption
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.PortForwardConnectionFailure
 import io.github.johnnycube.pock8s.domain.model.PortForwardFailure
 import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
@@ -118,3 +120,13 @@ internal fun endText(state: PortForwardState): String? = when (state) {
     is PortForwardState.Stopped -> stopText(state.reason)
     PortForwardState.Connecting, is PortForwardState.Active -> null
 }
+
+/** The failure's server side when the phone's prompt or a credential resolves it, for the button under the text. */
+internal fun toResolve(reason: PortForwardChoices.Reason): KubeFailure? =
+    (reason as? PortForwardChoices.Reason.Kube)?.failure?.byPromptOrCredential()
+
+internal fun toResolve(failure: StartFailure): KubeFailure? =
+    ((failure as? StartFailure.Forward)?.failure as? PortForwardFailure.Kube)?.failure?.byPromptOrCredential()
+
+private fun KubeFailure.byPromptOrCredential(): KubeFailure? =
+    takeIf { it.resolution == FailureResolution.CONFIRM_IDENTITY || it.resolution == FailureResolution.ADD_CREDENTIAL }

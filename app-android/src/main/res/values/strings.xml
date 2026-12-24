@@ -5,6 +5,7 @@
     <!-- System prompts. -->
     <string name="prompt_unlock_title">Unlock pock8s</string>
     <string name="prompt_unlock_subtitle">Confirm it is you to open your clusters</string>
+    <string name="prompt_client_key_title">Confirm it is you</string>
     <string name="prompt_write_window_title">Open a write window</string>
     <string name="qr_scan_hint">Point the camera at a QR code that holds a kubeconfig</string>
     <string name="prompt_security_settings_title">Confirm security settings change</string>

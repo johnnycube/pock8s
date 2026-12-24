@@ -70,7 +70,7 @@ fun LockGate(
 /** What the lock screen shows for the lock's [state]. [softwareKeys]: the vault key is not in secure hardware. */
 fun lockScreenState(state: LockState, softwareKeys: Boolean, obscured: Boolean = false): LockScreenState = when (state) {
     is LockState.Locked -> LockScreenState(
-        failure = state.failure?.let { LockFailure.of(it, state.inARow) },
+        failure = state.failure?.let { LockFailure.of(it, state.inARow, state.deviceLocks) },
         softwareKeys = softwareKeys,
         obscured = obscured,
     )

@@ -18,5 +18,6 @@ internal class KubeWriteConnection(
 
     override suspend fun client(): KubeClient = holder.get()
 
-    override fun failure(error: Throwable, subject: RequestSubject?): KubeFailure = KubeFailures.of(error, subject, auth)
+    override suspend fun failure(error: Throwable, subject: RequestSubject?): KubeFailure =
+        KubeFailures.of(error, subject, auth)
 }

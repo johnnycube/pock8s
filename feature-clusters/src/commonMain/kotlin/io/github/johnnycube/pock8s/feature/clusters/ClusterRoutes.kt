@@ -6,6 +6,10 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialScreen
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialViewModel
+import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityScreen
+import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityViewModel
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListScreen
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
@@ -36,6 +40,18 @@ fun ServerTrustRoute(viewModel: ServerTrustViewModel, modifier: Modifier = Modif
 fun ClusterLoginRoute(viewModel: ClusterLoginViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ClusterLoginScreen(state, viewModel::onIntent, modifier)
+}
+
+@Composable
+fun ConfirmIdentityRoute(viewModel: ConfirmIdentityViewModel, modifier: Modifier = Modifier) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ConfirmIdentityScreen(state, viewModel::onIntent, modifier)
+}
+
+@Composable
+fun ClusterCredentialRoute(viewModel: ClusterCredentialViewModel, modifier: Modifier = Modifier) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ClusterCredentialScreen(state, viewModel::onIntent, modifier)
 }
 
 @Composable

@@ -6,11 +6,13 @@ import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.domain.port.LocalDatabase
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
+import io.github.johnnycube.pock8s.domain.usecase.cluster.JoinSameLogins
 import kotlinx.coroutines.flow.first
 
 /**
- * What runs after every unlock: once the database is open, the vault loses the credentials that an import cut off by the end
- * of the process left without a cluster (`ClusterStore.removeLeftBehind`).
+ * What runs after every unlock: once the database is open, clusters whose logins have the same settings are joined on one
+ * ([JoinSameLogins]), and the vault loses the credentials that an import cut off by the end of the process left without a
+ * cluster (`ClusterStore.removeLeftBehind`).
  *
  * It does not open the database: `DatabaseGate` does that after every unlock, and a second try here would count twice
  * towards the failures in a row that offer Reset local data. The app lock starts this before the gate is composed, so it
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.first
 class SweepAfterUnlock(
     private val database: LocalDatabase,
     private val store: ClusterStore,
+    private val joinSameLogins: JoinSameLogins,
 ) {
     suspend operator fun invoke() {
         val before = database.state.value
@@ -38,6 +41,8 @@ class SweepAfterUnlock(
         }
         if (settled != DatabaseState.Open) return
         if (database.replacedInThisProcess || database.listLost.value) return
+        // First, so the logins it leaves without a cluster go in the same sweep.
+        joinSameLogins()
         store.removeLeftBehind()
     }
 

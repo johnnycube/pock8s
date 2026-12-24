@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.ui.failure
 
 import androidx.compose.runtime.Composable
+import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
@@ -11,11 +12,13 @@ import io.github.johnnycube.pock8s.ui.resources.failure_ambiguous_kind
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_changed
+import io.github.johnnycube.pock8s.ui.resources.failure_client_key
 import io.github.johnnycube.pock8s.ui.resources.failure_cluster_refused
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_managers
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_stale
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_unlisted
 import io.github.johnnycube.pock8s.ui.resources.failure_consent
+import io.github.johnnycube.pock8s.ui.resources.failure_credential_missing
 import io.github.johnnycube.pock8s.ui.resources.failure_credential_unsupported
 import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
 import io.github.johnnycube.pock8s.ui.resources.failure_invalid
@@ -28,6 +31,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
 import io.github.johnnycube.pock8s.ui.resources.failure_local_reading
 import io.github.johnnycube.pock8s.ui.resources.failure_local_saving
 import io.github.johnnycube.pock8s.ui.resources.failure_login_failed
+import io.github.johnnycube.pock8s.ui.resources.failure_login_needs_tls
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
 import io.github.johnnycube.pock8s.ui.resources.failure_no_screen_lock
 import io.github.johnnycube.pock8s.ui.resources.failure_not_allowed_get
@@ -73,6 +77,8 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.VaultDamaged -> stringResource(Res.string.failure_vault_damaged)
     KubeFailure.VaultFileUnavailable -> stringResource(Res.string.failure_vault_file)
     KubeFailure.KeystoreUnavailable -> stringResource(Res.string.failure_keystore)
+    KubeFailure.ClientKeyNeedsAuthentication -> stringResource(Res.string.failure_client_key)
+    KubeFailure.CredentialMissing -> stringResource(Res.string.failure_credential_missing)
     KubeFailure.NoScreenLock -> stringResource(Res.string.failure_no_screen_lock)
     KubeFailure.TooManyTries -> stringResource(Res.string.failure_too_many_tries)
     KubeFailure.PromptClosed -> stringResource(Res.string.failure_prompt_closed)
@@ -107,7 +113,13 @@ fun failureText(failure: KubeFailure): String = when (failure) {
         stringResource(Res.string.failure_cluster_refused, failure.code, failure.message)
     }
     is KubeFailure.AmbiguousKind -> stringResource(Res.string.failure_ambiguous_kind, failure.input, failure.choices.joinToString(", "))
-    is KubeFailure.PolicyViolation -> stringResource(Res.string.failure_policy_violation)
+    is KubeFailure.PolicyViolation -> stringResource(
+        if (ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS in failure.violations) {
+            Res.string.failure_login_needs_tls
+        } else {
+            Res.string.failure_policy_violation
+        },
+    )
     is KubeFailure.InvalidName -> stringResource(Res.string.failure_invalid_name, failure.value)
     is KubeFailure.InvalidKubeconfig -> stringResource(Res.string.failure_invalid_kubeconfig, failure.reason)
     is KubeFailure.LocalData -> stringResource(if (failure.saving) Res.string.failure_local_saving else Res.string.failure_local_reading)

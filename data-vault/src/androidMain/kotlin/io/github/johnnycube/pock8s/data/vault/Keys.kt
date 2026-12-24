@@ -2,9 +2,12 @@ package io.github.johnnycube.pock8s.data.vault
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.os.SystemClock
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.security.UnrecoverableKeyException
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 
@@ -91,8 +94,9 @@ class InsecureKeystoreException(message: String) : GeneralSecurityException(mess
 class NoScreenLockException(message: String, cause: Throwable? = null) : GeneralSecurityException(message, cause)
 
 /**
- * The Keystore gave no answer, or one that proves no loss: a service that is down or busy, a locked device, an error it
- * did not explain. It says nothing about the key, so nothing is deleted or replaced for it, and the same call can be tried
+ * The Keystore gave no answer, or one that proves no loss: a service that is down or busy, a locked device, a phone
+ * last unlocked in a weak way (Android 12 to 14 then refuses an intact key at `Cipher.init`), an error it did not explain.
+ * It says nothing about the key, so nothing is deleted or replaced for it, and the same call can be tried
  * again. The vault reports `KeystoreUnavailable`.
  */
 class KeystoreUnavailableException(message: String, cause: Throwable? = null) : GeneralSecurityException(message, cause)
@@ -115,3 +119,39 @@ internal fun <T> keystoreAnswer(block: () -> T): T = try {
         else -> e
     }
 }
+
+/**
+ * Reads a key by its alias. Android throws the same type for an invalidated key and for an error of its service. The error
+ * carries the service's exception (a `KeyStoreException`) as its cause; the invalidation has none, only the message of the
+ * exception it replaces (`AndroidKeyStoreSpi.engineGetKey`, the same in API 30 and 37). An answer without a cause in other
+ * words proves nothing either, so only that message is a loss.
+ */
+internal fun <T> loadedKey(load: () -> T?): T? = try {
+    load()
+} catch (e: UnrecoverableKeyException) {
+    throw if (e.cause == null && e.message == INVALIDATED) WrappingKeyInvalidatedException("the key was invalidated", e) else e
+}
+
+/**
+ * What to make of a key that is not there. On API 30 `KeyStore.contains` answers false when its service is gone, so there
+ * ([mayBeNoAnswer]) the key is looked for again after a [pause]. Since API 31 null means "no such key".
+ */
+internal class MissingKeys(
+    val mayBeNoAnswer: Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S,
+    private val pause: () -> Unit = { SystemClock.sleep(PAUSE_MILLIS) },
+) {
+    /** The key that [load] finds, at the second look if need be; null when there is none. */
+    fun <T> look(load: () -> T?): T? {
+        loadedKey(load)?.let { return it }
+        if (!mayBeNoAnswer) return null
+        pause()
+        return loadedKey(load)
+    }
+
+    private companion object {
+        const val PAUSE_MILLIS = 500L
+    }
+}
+
+/** The message of Android's own invalidation when `KeyStore.getKey` rethrows it. */
+private const val INVALIDATED = "User changed or deleted their auth credentials"

@@ -47,7 +47,15 @@ data class ClusterLoginState(
     val interrupted: Boolean = false,
     /** A login was waiting when the app's last process ended; see [IdentityStatus.Lost]. */
     val lost: Boolean = false,
+    /** The system dialog or the app's settings are open for the local network permission. */
+    val networkBusy: Boolean = false,
 ) {
+    /**
+     * The identity provider is on the LAN and Android has not allowed the app there (Android 17). Not a failed login: the
+     * browser never opened or its result could not be exchanged, and the screen offers the permission instead.
+     */
+    val localNetwork: KubeFailure.LocalNetworkDenied? get() = lastFailure as? KubeFailure.LocalNetworkDenied
+
     val status: IdentityStatus?
         get() {
             val session = identity?.session ?: return null
@@ -56,7 +64,7 @@ data class ClusterLoginState(
             return when (session) {
                 is IdentitySession.Active -> IdentityStatus.LoggedIn(session.account, session.expiresAt)
                 IdentitySession.LoggedOut, IdentitySession.LoginRequired ->
-                    lastFailure?.let(IdentityStatus::Rejected) ?: IdentityStatus.LoginRequired
+                    lastFailure.takeIf { localNetwork == null }?.let(IdentityStatus::Rejected) ?: IdentityStatus.LoginRequired
             }
         }
 
@@ -65,7 +73,7 @@ data class ClusterLoginState(
      * login failed and why. Nothing is hidden silently, also when the old session keeps working.
      */
     val reloginFailure: KubeFailure?
-        get() = lastFailure.takeIf { !interrupted && identity?.session is IdentitySession.Active }
+        get() = lastFailure.takeIf { !interrupted && localNetwork == null && identity?.session is IdentitySession.Active }
 
     /**
      * A login was lost with the process while a session is active: the older one, or a login that finished just before
@@ -79,6 +87,9 @@ data class ClusterLoginState(
 
 sealed interface ClusterLoginIntent {
     data object Login : ClusterLoginIntent
+
+    /** Asks for the local network permission the identity provider needs, then starts the login. */
+    data object GrantLocalNetwork : ClusterLoginIntent
 
     data object CancelLogin : ClusterLoginIntent
 

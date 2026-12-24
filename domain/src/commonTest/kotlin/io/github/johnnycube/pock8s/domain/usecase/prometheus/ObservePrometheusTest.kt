@@ -303,6 +303,45 @@ class ObservePrometheusTest {
         }
     }
 
+    /** As for usage: the client key, the credential and the Keystore are told as themselves, never as an unreachable Prometheus. */
+    @Test
+    fun aFailureOfTheCredentialIsToldAsItselfAndTheReadsGoOn() = runTest {
+        on()
+        val observe = observe()
+        val failures =
+            listOf(KubeFailure.ClientKeyNeedsAuthentication, KubeFailure.CredentialMissing, KubeFailure.KeystoreUnavailable)
+        for (failure in failures) {
+            prometheus.answer = { PrometheusAnswer.Failed(failure) }
+            observe(cluster, pod).test {
+                assertEquals(PrometheusState.Loading, awaitItem())
+                assertEquals(PrometheusState.Failed(failure), awaitItem())
+                prometheus.answer = { PrometheusAnswer.Body(FakePrometheus.series(1_000L to 1.0)) }
+                assertIs<PrometheusState.Ready>(awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    /** The detection asks once; the renewal after "Confirm it is you" or a credential added again asks anew. */
+    @Test
+    fun theDetectionRunsAgainOnceTheCredentialIsResolved() = runTest {
+        on(chosen = null)
+        val first = PrometheusLimits.SELECTORS.first()
+        prometheus.services[first] = Outcome.Failure(KubeFailure.ClientKeyNeedsAuthentication)
+        observe()(cluster, pod).test {
+            assertEquals(PrometheusState.Loading, awaitItem())
+            assertEquals(PrometheusState.Failed(KubeFailure.ClientKeyNeedsAuthentication), awaitItem())
+            sessions.scriptNew = { renewed ->
+                renewed.access.decide = { _, _ -> true }
+                val found = FakePrometheus.service("monitoring", "prometheus", "web" to 9090)
+                renewed.prometheus.services[first] = Outcome.Success(listOf(found))
+            }
+            sessions.renew(listOf(cluster), resolved = true)
+            assertEquals(PrometheusState.Choose(listOf(source)), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun eachChartHasItsOwnQueryErrorRefusalOrSkippedValues() = runTest {
         on()

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextReplacement
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
@@ -35,6 +36,8 @@ import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
 import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterTags
+import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginIntent
+import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.LoginTags
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsTags
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustTags
@@ -120,6 +123,30 @@ class ClustersUiTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    /** The one login of two clusters is named, not offered, and a provider that needs the permission asks for it on a tap. */
+    @Test
+    fun `the review and the login screen say who uses a login`() {
+        live(content = { AddClusterScreen(ClustersSamples.addReviewSameLogin(), onIntent = {}) }) {
+            onNodeWithTag(AddTags.sameLogin("prod-eu")).performScrollTo()
+                .assert(hasText("Uses the same login as dev-frankfurt, staging: the provider, client and scopes are the same."))
+            onNodeWithTag(AddTags.share("prod-eu")).assertIsOff()
+        }
+        live(content = { ClusterLoginScreen(ClustersSamples.loginActive(), onIntent = {}) }) {
+            onNodeWithTag(LoginTags.SHARED).performScrollTo().assert(hasText("1 other cluster uses this login."))
+        }
+    }
+
+    @Test
+    fun `the login screen explains the local network and asks on the tap`() {
+        val intents = mutableListOf<ClusterLoginIntent>()
+        val state = ClustersSamples.loginLocalNetwork(LocalNetworkPermission.NOT_ASKED)
+        live(content = { ClusterLoginScreen(state, onIntent = { intents += it }) }) {
+            onNodeWithText("login.example.com is on your local network.", substring = true).performScrollTo().assertIsDisplayed()
+            onNodeWithTag(LoginTags.GRANT).performScrollTo().performClick()
+        }
+        assertEquals(listOf<ClusterLoginIntent>(ClusterLoginIntent.GrantLocalNetwork), intents)
     }
 
     /** A file that did not arrive, one a lock cut off and one beyond the reads allowed at once each say so, in words. */

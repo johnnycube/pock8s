@@ -34,13 +34,15 @@ internal sealed interface Phase<out T> {
 
 internal object Phases {
     /**
-     * Failures that no retry fixes: the user has to act (log in, unlock, confirm a CA). They replace the data instead
+     * Failures that no retry fixes: the user has to act (log in, unlock, confirm a CA, grant access). They replace the data instead
      * of showing it as stale, because the prompt is the point.
      */
     private fun needsUser(failure: KubeFailure): Boolean = when (failure) {
         is KubeFailure.CaChanged, is KubeFailure.TlsUntrusted, KubeFailure.Unauthorized, is KubeFailure.LoginRequired,
         KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated, KubeFailure.VaultDamaged, is KubeFailure.CredentialUnsupported,
-        is KubeFailure.ConsentRequired, KubeFailure.SessionClosed,
+        is KubeFailure.ConsentRequired, KubeFailure.SessionClosed, KubeFailure.ClientKeyNeedsAuthentication, KubeFailure.CredentialMissing,
+        // Of the login's refresh: the session gate has let the cluster's own server through.
+        is KubeFailure.LocalNetworkDenied,
         -> true
         else -> false
     }

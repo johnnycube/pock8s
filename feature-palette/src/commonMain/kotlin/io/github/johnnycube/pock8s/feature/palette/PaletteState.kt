@@ -181,8 +181,9 @@ sealed interface PaletteRow {
 
     /**
      * One cluster's result in the search across clusters, above its hits: how far the search got there and why it found
-     * nothing when it did not. [SearchStatus.SIGN_IN], [SearchStatus.REVIEW_SERVER] and [SearchStatus.NOT_TRUSTED_YET] act
-     * on a tap, and only on a tap: the search itself never opens a login or a trust screen.
+     * nothing when it did not. [SearchStatus.SIGN_IN], [SearchStatus.REVIEW_SERVER], [SearchStatus.NOT_TRUSTED_YET],
+     * [SearchStatus.CONFIRM_IDENTITY] and [SearchStatus.ADD_CREDENTIAL] act on a tap, and only on a tap: the search itself
+     * never opens their screens.
      */
     data class ClusterResult(
         val cluster: ClusterBadge,

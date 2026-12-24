@@ -28,6 +28,10 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
         is ReauthPurpose.OpenWriteWindow -> AuthPrompt(context.getString(R.string.prompt_write_window_title))
         is ReauthPurpose.ChangeSecuritySettings -> AuthPrompt(context.getString(R.string.prompt_security_settings_title))
         is ReauthPurpose.LengthenLockTimeout -> AuthPrompt(context.getString(R.string.prompt_lock_timeout_title))
+        is ReauthPurpose.UseClientKey -> AuthPrompt(
+            context.getString(R.string.prompt_client_key_title),
+            subtitle = clusterNamed(purpose.cluster),
+        )
         is ReauthPurpose.RevealSecretValues -> AuthPrompt(
             // A manifest's sealed Secret (A6): the values are the text the user entered, not the cluster's object.
             title = context.getString(

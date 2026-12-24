@@ -65,6 +65,7 @@ import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.home_active
 import io.github.johnnycube.pock8s.feature.shell.resources.home_add_cluster
+import io.github.johnnycube.pock8s.feature.shell.resources.home_add_credential
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_as_of
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_count
@@ -84,6 +85,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_column_health
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_latency
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_nodes
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_version
+import io.github.johnnycube.pock8s.feature.shell.resources.home_confirm_identity
 import io.github.johnnycube.pock8s.feature.shell.resources.home_empty_body
 import io.github.johnnycube.pock8s.feature.shell.resources.home_empty_title
 import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_failed
@@ -94,6 +96,8 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_truncated
 import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_truncated_unknown
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_ca_changed
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_checking
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_confirm
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_credential_missing
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_failed
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_healthy
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_lists_not_read
@@ -683,6 +687,8 @@ private fun healthWord(word: HealthWord): String = when (word) {
     HealthWord.Unreachable -> stringResource(Res.string.home_health_unreachable)
     HealthWord.TimedOut -> stringResource(Res.string.home_health_timed_out)
     HealthWord.LoginNeeded -> stringResource(Res.string.home_health_login)
+    HealthWord.ConfirmationNeeded -> stringResource(Res.string.home_health_confirm)
+    HealthWord.CredentialMissing -> stringResource(Res.string.home_health_credential_missing)
     HealthWord.CertificateChanged -> stringResource(Res.string.home_health_ca_changed)
     HealthWord.CertificateUntrusted -> stringResource(Res.string.home_health_untrusted)
     HealthWord.NotTrustedYet -> stringResource(Res.string.home_health_not_trusted_yet)
@@ -744,6 +750,8 @@ private fun Resolve(
     val (label, route) = when (health.resolution) {
         FailureResolution.LOGIN -> stringResource(Res.string.home_log_in) to Route.ClusterLogin(cluster)
         FailureResolution.SERVER_TRUST -> stringResource(Res.string.home_review_server) to Route.ServerTrust(cluster)
+        FailureResolution.CONFIRM_IDENTITY -> stringResource(Res.string.home_confirm_identity) to Route.ConfirmIdentity(cluster)
+        FailureResolution.ADD_CREDENTIAL -> stringResource(Res.string.home_add_credential) to Route.ClusterCredential(cluster)
         FailureResolution.LOCAL_NETWORK, null -> return
     }
     RowAction(

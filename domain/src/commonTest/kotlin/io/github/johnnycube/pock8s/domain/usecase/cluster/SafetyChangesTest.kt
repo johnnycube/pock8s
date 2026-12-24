@@ -169,6 +169,27 @@ class AcceptCaChangeTest {
         )
     }
 
+    /** Two clusters at one address with different CAs share a login: what was allowed for the other's CA is not this one's. */
+    @Test
+    fun aConsentForAnotherCaStaysWithIt() = runTest {
+        clusters.save(cluster)
+        val others = ServerBinding(cluster.endpoint.origin, CaFingerprint("cc".repeat(32)))
+        consent.allow(identity, others)
+        val required = assertIs<SettingsDecision.RequiresReauth>((accept(cluster.id, newPin) as Outcome.Success).value)
+        assertIs<SettingsDecision.Allowed>((accept(cluster.id, newPin, verifier.issue(required.purpose)) as Outcome.Success).value)
+        assertEquals(newPin, clusters[cluster.id]?.endpoint?.pin)
+        assertEquals(setOf(others), consent.allowed(identity))
+    }
+
+    @Test
+    fun aConsentWithoutACaIsBoundToTheAcceptedOne() = runTest {
+        clusters.save(cluster)
+        consent.allow(identity, ServerBinding(cluster.endpoint.origin))
+        val required = assertIs<SettingsDecision.RequiresReauth>((accept(cluster.id, newPin) as Outcome.Success).value)
+        accept(cluster.id, newPin, verifier.issue(required.purpose))
+        assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
+    }
+
     @Test
     fun aProofForAnotherClusterDoesNotCount() = runTest {
         clusters.save(cluster)

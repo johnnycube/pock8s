@@ -58,6 +58,19 @@ sealed interface KubeFailure {
      */
     data class LoginFailed(val stage: LoginStage, val providerError: String? = null) : KubeFailure
 
+    /**
+     * The key of the cluster's client certificate signs only for a while after the user proved who they are, and that time
+     * is over (decision 0001). Nothing is wrong with the server or the key: once the user passes the phone's prompt again
+     * (`ConfirmIdentity`), the same request works. Never folded into [TlsUntrusted], though the handshake is what failed.
+     */
+    data object ClientKeyNeedsAuthentication : KubeFailure
+
+    /**
+     * The vault has no credential for the cluster, or its certificate's key is gone from the Keystore: after a reset of the
+     * vault, above all. The cluster stays, and its credential can be added again (`RestoreCredential`).
+     */
+    data object CredentialMissing : KubeFailure
+
     /** The vault key is gone, typically because the screen lock was removed. Credentials must be imported again. */
     data object VaultKeyInvalidated : KubeFailure
 
@@ -72,7 +85,9 @@ sealed interface KubeFailure {
 
     /**
      * Android's Keystore gave no answer, or one that proves no loss: a service that is down or busy, an error it did not
-     * explain. The key may well work on the next try. If it never does, the lock screen offers a reset beside Unlock.
+     * explain, or a key it withholds because the phone was last unlocked in a weak way (Android 12 to 14, face unlock on
+     * many phones). The key works again once the phone is locked and unlocked with its PIN, pattern, password or a
+     * fingerprint, so the screens say that first. A reset is offered only when it keeps failing across a lock of the phone.
      */
     data object KeystoreUnavailable : KubeFailure
 
@@ -136,7 +151,7 @@ sealed interface KubeFailure {
     /** The cluster's credential cannot be used in this version, for example a cloud login before M8. */
     data class CredentialUnsupported(val reason: UnsupportedAuth) : KubeFailure
 
-    /** Any other status from the API server. [message] is the server's `Status.message`, already length-capped. */
+    /** Any other status from the API server. [message] is the server's `Status.message`, cut to [MAX_SERVER_TEXT]. */
     data class Server(val code: Int, val message: String?) : KubeFailure
 
     /**
@@ -242,6 +257,8 @@ sealed interface KubeFailure {
             is LoginRequired, is ConsentRequired -> FailureResolution.LOGIN
             is TlsUntrusted, is CaChanged -> FailureResolution.SERVER_TRUST
             is LocalNetworkDenied -> FailureResolution.LOCAL_NETWORK
+            ClientKeyNeedsAuthentication -> FailureResolution.CONFIRM_IDENTITY
+            CredentialMissing -> FailureResolution.ADD_CREDENTIAL
             else -> null
         }
 }
@@ -331,6 +348,19 @@ enum class LoginStage {
     TOKENS_REJECTED,
 }
 
+/**
+ * The longest message of a server that a failure carries, in characters: the gateway and the write channel cut a longer
+ * one (`serverText`), so an error answer of megabytes never reaches a screen (review finding M16).
+ */
+const val MAX_SERVER_TEXT: Int = 1024
+
+/** This text of a server, cut to [MAX_SERVER_TEXT] with an ellipsis, never inside a surrogate pair. */
+fun String.serverText(): String {
+    if (length <= MAX_SERVER_TEXT) return this
+    val end = MAX_SERVER_TEXT - 1
+    return take(if (this[end - 1].isHighSurrogate()) end - 1 else end) + "\u2026"
+}
+
 /** What the user does about a [KubeFailure.resolution]. */
 enum class FailureResolution {
     /** Log in to the cluster's OIDC identity, or allow this server for it. */
@@ -345,6 +375,15 @@ enum class FailureResolution {
      * nothing opens by itself and the system dialog only follows the user's tap.
      */
     LOCAL_NETWORK,
+
+    /**
+     * Pass the phone's prompt again, so that the cluster's client key signs (`ConfirmIdentity`). It has a screen, which asks
+     * at once, but only the user's tap opens it: a prompt never comes up by itself.
+     */
+    CONFIRM_IDENTITY,
+
+    /** Give the cluster the credential the vault no longer has (`RestoreCredential`). */
+    ADD_CREDENTIAL,
 }
 
 /**

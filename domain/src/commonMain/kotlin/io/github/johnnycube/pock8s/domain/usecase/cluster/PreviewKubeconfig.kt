@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.IdentityReuse
 import io.github.johnnycube.pock8s.domain.model.ImportCandidate
+import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportReview
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
@@ -40,35 +41,47 @@ class PreviewKubeconfig(
         val takenCodes = existing.map { it.profile.code }.toMutableSet()
         val knownIdentities = identities.observeAll().first().filter { it.origin == IdentityOrigin.LOGIN }
         val candidates = preview.contexts.mapIndexed { index, context ->
+            val stored = storedLogin(context, knownIdentities)
             val name = uniqueName(context.contextName, taken).also { taken += it.lowercase() }
             ImportCandidate(
                 context = context,
                 suggestedName = name,
                 suggestedCode = uniqueCode(ClusterProfile.defaultCode(name), takenCodes).also { takenCodes += it },
                 suggestedEnvironment = Environment.suggestFor(context.contextName),
-                blockers = blockersOf(context),
+                blockers = blockersOf(context) + listOfNotNull(issuerDiffers(context, stored)),
                 requiredOptIns = optInsFor(context),
-                identityReuse = identityReuse(context, preview.contexts.take(index), knownIdentities, existing),
+                identityReuse = identityReuse(context, preview.contexts.take(index), stored, existing),
             )
         }
         return Outcome.Success(ImportReview(candidates, preview.fileIssues))
     }
 
+    /** The login the import would use, as `ImportKubeconfig` picks it: one with the issuer written the same way first. */
+    private fun storedLogin(context: ContextPreview, known: List<OidcIdentity>): OidcIdentity? {
+        val auth = context.auth as? AuthPreview.Oidc ?: return null
+        if (auth.hasEmbeddedTokens) return null
+        val same = known.filter { it.settings == auth.settings }
+        return same.firstOrNull { it.issuer == auth.issuer } ?: same.firstOrNull()
+    }
+
+    private fun issuerDiffers(context: ContextPreview, stored: OidcIdentity?): ImportIssue? =
+        stored?.issuer?.takeIf { it != (context.auth as? AuthPreview.Oidc)?.issuer }?.let { ImportIssue.LoginIssuerDiffers(it) }
+
     private fun identityReuse(
         context: ContextPreview,
         earlier: List<ContextPreview>,
-        known: List<OidcIdentity>,
+        existing: OidcIdentity?,
         clusters: List<ClusterConfig>,
     ): IdentityReuse? {
         val auth = context.auth as? AuthPreview.Oidc ?: return null
         if (auth.hasEmbeddedTokens) return null
-        val existing = known.firstOrNull { it.sameSettingsAs(auth.issuer, auth.clientId, auth.scopes) }
         val mates = earlier.filter { other ->
             val otherAuth = other.auth as? AuthPreview.Oidc ?: return@filter false
-            !otherAuth.hasEmbeddedTokens && sameSettings(otherAuth, auth)
+            // One with the issuer written another way is refused by the import, so it shares nothing.
+            !otherAuth.hasEmbeddedTokens && otherAuth.settings == auth.settings && otherAuth.issuer == auth.issuer
         }.map { it.contextName }
         if (existing == null && mates.isEmpty()) return null
-        val using = existing?.let { identity -> clusters.count { it.auth == AuthRef.Oidc(identity.id) } } ?: 0
+        val using = existing?.let { identity -> clusters.filter { it.auth == AuthRef.Oidc(identity.id) }.map { it.name } }.orEmpty()
         return IdentityReuse(existing?.id, mates, using)
     }
 

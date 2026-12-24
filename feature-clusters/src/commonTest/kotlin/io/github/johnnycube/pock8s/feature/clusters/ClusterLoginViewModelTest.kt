@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -118,6 +119,54 @@ class ClusterLoginViewModelTest {
             viewModel.onIntent(ClusterLoginIntent.AllowServer)
             assertEquals(Route.ClusterSettings(lab.id), harness.navigator.stack.value.top)
         }
+    }
+
+    /** Review finding M15: Keycloak at home, Android 17, and the user has not been asked yet. */
+    @Test
+    fun `a provider on the local network offers the permission and logs in once it is given`() {
+        val fake = FakeOidcLogin()
+        loginTest(fake) { harness, viewModel ->
+            harness.localNetwork.permission = LocalNetworkPermission.NOT_ASKED
+            harness.localNetwork.localNames += "login.example.com"
+            harness.localNetwork.onRequest = LocalNetworkPermission.DENIED
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(LocalNetworkPermission.NOT_ASKED, viewModel.state.value.localNetwork?.permission)
+            assertEquals("login.example.com", viewModel.state.value.localNetwork?.server?.host)
+            assertEquals(IdentityStatus.LoginRequired, viewModel.state.value.status, "no login failed")
+
+            viewModel.onIntent(ClusterLoginIntent.GrantLocalNetwork)
+            assertEquals(LocalNetworkPermission.DENIED, viewModel.state.value.localNetwork?.permission)
+            assertTrue(fake.logins.isEmpty())
+
+            harness.localNetwork.onRequest = LocalNetworkPermission.GRANTED
+            viewModel.onIntent(ClusterLoginIntent.GrantLocalNetwork)
+            assertNull(viewModel.state.value.localNetwork)
+            assertEquals(listOf(identity.id), fake.logins)
+            assertEquals(2, harness.localNetwork.requests)
+        }
+    }
+
+    @Test
+    fun `a session that is active stays the status while the provider needs the permission`() {
+        val fake = FakeOidcLogin()
+        fake.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
+        loginTest(fake) { harness, viewModel ->
+            harness.localNetwork.permission = LocalNetworkPermission.DENIED_PERMANENTLY
+            harness.localNetwork.localNames += "login.example.com"
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(IdentityStatus.LoggedIn("ada@example.com", null), viewModel.state.value.status)
+            assertNull(viewModel.state.value.reloginFailure)
+            assertNotNull(viewModel.state.value.localNetwork)
+            viewModel.onIntent(ClusterLoginIntent.GrantLocalNetwork)
+            assertEquals(1, harness.localNetwork.settingsOpened)
+            assertEquals(listOf(identity.id), fake.logins)
+        }
+    }
+
+    @Test
+    fun `granting without a denial does nothing`() = loginTest { harness, viewModel ->
+        viewModel.onIntent(ClusterLoginIntent.GrantLocalNetwork)
+        assertEquals(0, harness.localNetwork.requests)
     }
 
     @Test

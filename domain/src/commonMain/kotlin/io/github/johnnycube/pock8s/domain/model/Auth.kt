@@ -118,6 +118,26 @@ enum class IdentityOrigin {
     IMPORTED_TOKENS,
 }
 
+/**
+ * What makes two logins the same login: issuer, client and scopes, written the one way the provider reads them. The host's
+ * case, a port that is the default, a slash at the end, the order of the scopes and an `openid` left out change nothing. It
+ * draws the line where kube-kmp draws it for its sessions (`SameSettingsLoginsTest` compares them).
+ *
+ * The provider itself accepts only one way of writing the issuer: discovery and every ID token must name it byte for byte.
+ * So two logins with equal settings and another [OidcIdentity.issuer] text cannot both work, and none takes the other's
+ * place unasked: the import refuses the second one, and `ClusterStore.sameLogins` keeps the one that has logged in.
+ */
+data class LoginSettings private constructor(val issuer: String, val clientId: String, val scopes: Set<String>) {
+    companion object {
+        fun of(issuer: String, clientId: String, scopes: Collection<String>): LoginSettings {
+            val address = (ServerAddress.parse(issuer) as? ServerAddress.Parsed.Valid)?.address
+            return LoginSettings(address?.url ?: issuer.trimEnd('/'), clientId, scopes.toSet() + OPENID)
+        }
+
+        private const val OPENID = "openid"
+    }
+}
+
 /** OIDC settings without tokens. Tokens and the client secret live in the vault under refs of this identity. */
 data class OidcIdentity(
     val id: IdentityId,
@@ -128,9 +148,11 @@ data class OidcIdentity(
     val origin: IdentityOrigin = IdentityOrigin.LOGIN,
     val hasClientSecret: Boolean = false,
 ) {
-    /** Clusters with the same issuer, client and scopes may share one login, but only after consent per server. */
-    fun sameSettingsAs(issuer: String, clientId: String, scopes: List<String>): Boolean =
-        this.issuer.trimEnd('/') == issuer.trimEnd('/') && this.clientId == clientId && this.scopes.toSet() == scopes.toSet()
+    /** Clusters with the same settings use one login, and each of their servers needs the user's consent. */
+    val settings: LoginSettings get() = LoginSettings.of(issuer, clientId, scopes)
+
+    /** Where the provider is, for the check of the local network; null for an issuer that is no valid address. */
+    val provider: ServerOrigin? get() = (ServerAddress.parse(issuer) as? ServerAddress.Parsed.Valid)?.address?.origin
 }
 
 /**

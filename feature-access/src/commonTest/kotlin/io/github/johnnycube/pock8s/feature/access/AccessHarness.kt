@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.actAs
@@ -67,7 +68,7 @@ class AccessHarness(role: AccessRole? = null) {
     ): AccessViewModel = AccessUseCases(
         observeAccess = ObserveAccess(sessions),
         invalidateAccess = InvalidateAccess(sessions),
-        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
+        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
     ).viewModel(AccessArgs(cluster, namespace, clusterLabel = "homelab"), navigator, computation, viewModelScope)
 
     companion object {

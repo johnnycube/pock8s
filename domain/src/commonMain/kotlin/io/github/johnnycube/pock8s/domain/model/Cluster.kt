@@ -157,6 +157,12 @@ enum class ClusterViolation {
     /** Credentials are never sent over `http://`. Only anonymous access may use it. */
     CREDENTIALS_OVER_PLAIN_HTTP,
 
+    /**
+     * An OIDC login goes only to a server whose certificate authority is verified and pinned. Without that the login would be
+     * refused at every connection, so such a cluster is not added.
+     */
+    LOGIN_NEEDS_VERIFIED_TLS,
+
     /** The TLS mode does not fit the scheme, for example verified TLS on an `http://` URL. */
     SCHEME_MISMATCH,
 }
@@ -174,5 +180,6 @@ object ClusterRules {
         val http = config.endpoint.server.origin.scheme == ServerScheme.HTTP
         if (http != (tls is TlsMode.PlainHttp)) add(ClusterViolation.SCHEME_MISMATCH)
         if (http && config.auth.sendsCredentials) add(ClusterViolation.CREDENTIALS_OVER_PLAIN_HTTP)
+        if (tls is TlsMode.InsecureSkipVerify && config.auth is AuthRef.Oidc) add(ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS)
     }
 }

@@ -284,6 +284,7 @@ class LogsViewModelTest {
         viewModel.onIntent(LogsIntent.Resolve)
         settle()
         assertEquals(1, harness.localNetwork.requests)
+        assertEquals(listOf(harness.cluster), harness.sessions.renewed, "the live session opens again")
         assertTrue(harness.navigator.drilled.isEmpty())
     }
 

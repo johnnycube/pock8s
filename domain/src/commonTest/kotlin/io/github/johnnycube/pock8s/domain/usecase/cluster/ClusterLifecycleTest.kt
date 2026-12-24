@@ -10,6 +10,8 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -19,6 +21,8 @@ import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
@@ -30,6 +34,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
@@ -288,7 +293,11 @@ class LoginIdentityTest {
     private val oidc = FakeOidcLogin()
     private val sessions = FakeClusterSessions()
     private val pending = PendingLogins()
-    private val loginIdentity = LoginIdentity(identities, clusters, vault, oidc, sessions, pending)
+    private val network = FakeLocalNetworkAccess()
+    private val loginIdentity = login(oidc)
+
+    private fun login(oidc: OidcLogin) =
+        LoginIdentity(identities, clusters, vault, oidc, sessions, pending, CheckLocalNetwork(network))
 
     @Test
     fun logsInThroughTheProvider() = runTest {
@@ -325,7 +334,7 @@ class LoginIdentityTest {
                 return Outcome.Failure(KubeFailure.AuthenticationCancelled)
             }
         }
-        LoginIdentity(identities, clusters, vault, watching, sessions, pending)(login.id, RedirectStyle.LOOPBACK)
+        login(watching)(login.id, RedirectStyle.LOOPBACK)
         assertEquals(1, pendingDuringLogin)
         assertEquals(0, pending.count.value)
     }
@@ -346,10 +355,55 @@ class LoginIdentityTest {
                 return Outcome.Success(Unit)
             }
         }
-        val result = LoginIdentity(identities, clusters, vault, slow, sessions, pending)(login.id, RedirectStyle.LOOPBACK)
+        val result = login(slow)(login.id, RedirectStyle.LOOPBACK)
         assertTrue(result is Outcome.Failure)
         assertTrue(vault.entries.isEmpty())
         assertTrue(sessions.renewed.isEmpty())
+    }
+
+    /** Review finding M15: Android 17 blocks the provider on the LAN as it does a cluster there, and it looks like a timeout. */
+    @Test
+    fun aProviderOnTheLocalNetworkNeedsThePermissionBeforeTheBrowserOpens() = runTest {
+        network.permission = LocalNetworkPermission.NOT_ASKED
+        network.localNames += "login.example.com"
+        val denied = KubeFailure.LocalNetworkDenied(
+            ServerOrigin(ServerScheme.HTTPS, "login.example.com", 443),
+            LocalNetworkPermission.NOT_ASKED,
+        )
+        assertEquals(Outcome.Failure(denied), loginIdentity(login.id, RedirectStyle.LOOPBACK))
+        assertTrue(oidc.logins.isEmpty())
+
+        network.permission = LocalNetworkPermission.GRANTED
+        assertEquals(Outcome.Success(Unit), loginIdentity(login.id, RedirectStyle.LOOPBACK))
+    }
+
+    @Test
+    fun aProviderOnTheInternetNeedsNoPermission() = runTest {
+        network.permission = LocalNetworkPermission.NOT_ASKED
+        assertEquals(Outcome.Success(Unit), loginIdentity(login.id, RedirectStyle.LOOPBACK))
+    }
+
+    /** The name did not resolve for the check and resolved to a LAN address for the connection. */
+    @Test
+    fun aProviderThatWasNotReachedIsCheckedOnceMore() = runTest {
+        network.permission = LocalNetworkPermission.DENIED
+        for (failure in listOf(
+            KubeFailure.LoginFailed(LoginStage.PROVIDER),
+            KubeFailure.LoginFailed(LoginStage.EXCHANGE_UNREACHABLE),
+            KubeFailure.Timeout,
+            KubeFailure.LoginFailed(LoginStage.TOKENS_REJECTED),
+        )) {
+            network.localNames.clear()
+            val failing = object : OidcLogin by oidc {
+                override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
+                    network.localNames += "login.example.com"
+                    return Outcome.Failure(failure)
+                }
+            }
+            val shown = (login(failing)(login.id, RedirectStyle.LOOPBACK) as Outcome.Failure).failure
+            val reached = failure == KubeFailure.LoginFailed(LoginStage.TOKENS_REJECTED)
+            assertEquals(!reached, shown is KubeFailure.LocalNetworkDenied, "$failure")
+        }
     }
 
     @Test

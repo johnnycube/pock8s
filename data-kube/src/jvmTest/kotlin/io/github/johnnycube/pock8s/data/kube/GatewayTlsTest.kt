@@ -11,6 +11,9 @@ import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LogEvent
+import io.github.johnnycube.pock8s.domain.model.LogRequest
+import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -33,6 +36,7 @@ import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttpEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -45,7 +49,11 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import java.net.InetAddress
 import java.security.MessageDigest
+import java.security.PrivateKey
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.X509KeyManager
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,6 +80,17 @@ private fun leaf(issuer: HeldCertificate, name: String): HeldCertificate =
 private fun pinOf(certificate: HeldCertificate): CaFingerprint =
     CaFingerprint(MessageDigest.getInstance("SHA-256").digest(certificate.certificate.publicKey.encoded).toHexString())
 
+/** An EC key no provider can use: its signature fails inside the handshake. */
+private object RefusedKey : PrivateKey {
+    private fun readResolve(): Any = RefusedKey
+
+    override fun getAlgorithm(): String = "EC"
+
+    override fun getFormat(): String? = null
+
+    override fun getEncoded(): ByteArray? = null
+}
+
 /**
  * The gateway against a local TLS server with real certificates: the trust-on-first-use probe, token and client
  * certificate sessions, and the OIDC wiring up to the point where a provider would be needed.
@@ -86,12 +105,27 @@ class GatewayTlsTest {
     private val clusters = FakeClusterRepository()
     private val browser = FakeLoginBrowser()
     private var clientKey: HeldCertificate? = null
+
+    /** Set, the client's key refuses to sign, as a Keystore key whose authentication ran out does. */
+    private var clientKeyFailure: KubeFailure? = null
+
+    /** The threads that asked the key why it does not sign. */
+    private val askedOn = CopyOnWriteArrayList<Thread>()
     private val gateway = KubeGateway.create(
         GatewayPorts(vault, identities, consent, clusters, browser),
         clientKeys = { ref ->
             val key = clientKey ?: return@create Outcome.Failure(KubeFailure.NotFound(null))
             val keyManager = HandshakeCertificates.Builder().heldCertificate(key).build().keyManager
-            Outcome.Success(ClientKeyManager("client-${ref.value}", keyManager))
+            val signs = object : X509KeyManager by keyManager {
+                override fun getPrivateKey(alias: String?): PrivateKey? =
+                    if (clientKeyFailure == null) keyManager.getPrivateKey(alias) else RefusedKey
+            }
+            Outcome.Success(
+                ClientKeyManager("client-${ref.value}", signs) {
+                    askedOn += Thread.currentThread()
+                    clientKeyFailure
+                },
+            )
         },
         channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
         masking = KubeFixtures.editMasking(),
@@ -220,6 +254,88 @@ class GatewayTlsTest {
         }
     }
 
+    private suspend fun failureOf(cluster: ClusterConfig): KubeFailure {
+        val session = gateway.sessionFactory.create(cluster)
+        try {
+            return assertFailsWith<KubeFailureException> { session.access.canI(null, AccessQuery("list", "", "nodes")) }.failure
+        } finally {
+            session.close()
+        }
+    }
+
+    /** H2 of the 1.0 review: after 15 minutes the key does not sign, and the app told the user not to trust the server. */
+    @Test
+    fun aClientKeyThatNeedsAuthenticationIsNoUntrustedServer() = runBlocking<Unit> {
+        val clientCa = ca("client-ca")
+        clientKey = HeldCertificate.Builder().commonName("system:admin").signedBy(clientCa).ecdsa256().build()
+        val server = server(clientCa = clientCa)
+        val ref = VaultRef.forCluster(Fixtures.cluster().id, VaultRef.Purpose.CLIENT_CERTIFICATE)
+        val cluster = Fixtures.cluster(endpoint = pinned(server), auth = AuthRef.ClientCertificate(ref))
+        clientKeyFailure = KubeFailure.ClientKeyNeedsAuthentication
+        assertEquals(KubeFailure.ClientKeyNeedsAuthentication, failureOf(cluster))
+
+        // The prompt passed: a new session gets through.
+        clientKeyFailure = null
+        server.answer(ALLOWED)
+        val session = gateway.sessionFactory.create(cluster)
+        assertTrue(session.access.canI(null, AccessQuery("list", "", "nodes")))
+        session.close()
+
+        // A key that signs leaves a server that really is another one what it is.
+        val stranger = server(otherRoot, clientCa)
+        assertIs<KubeFailure.TlsUntrusted>(failureOf(cluster.copy(endpoint = pinned(stranger))))
+    }
+
+    /**
+     * The key's answer takes the Keystore a moment, and several calls of a screen fail at once: whichever port asks, the
+     * thread it was called on, often the main one, does not wait for it.
+     */
+    @Test
+    fun noPortAsksTheClientKeyOnItsCallersThread() = runBlocking<Unit> {
+        val clientCa = ca("client-ca")
+        clientKey = HeldCertificate.Builder().commonName("system:admin").signedBy(clientCa).ecdsa256().build()
+        clientKeyFailure = KubeFailure.ClientKeyNeedsAuthentication
+        val server = server(clientCa = clientCa)
+        val ref = VaultRef.forCluster(Fixtures.cluster().id, VaultRef.Purpose.CLIENT_CERTIFICATE)
+        val session = gateway.sessionFactory.create(Fixtures.cluster(endpoint = pinned(server), auth = AuthRef.ClientCertificate(ref)))
+        val source = LogSource("team-a", "web", "app")
+        try {
+            Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { main ->
+                withContext(main) {
+                    val caller = Thread.currentThread()
+                    val ports = mapOf<String, suspend () -> Unit>(
+                        "access" to
+                            { assertFailsWith<KubeFailureException> { session.access.canI(null, AccessQuery("list", "", "nodes")) } },
+                        "who am I" to { session.access.subject() },
+                        "logs" to { session.logs.stream(source, LogRequest(follow = false)).first { it is LogEvent.Failed } },
+                        "discovery" to { session.discovery.refresh() },
+                        "summary" to { session.summary.serverVersion() },
+                    )
+                    for ((port, call) in ports) {
+                        askedOn.clear()
+                        call()
+                        assertTrue(askedOn.isNotEmpty(), port)
+                        assertTrue(caller !in askedOn, port)
+                    }
+                }
+            }
+        } finally {
+            session.close()
+        }
+    }
+
+    /** M1: after a reset of the vault the cluster is still there; its missing credential is no missing object. */
+    @Test
+    fun aMissingVaultEntryIsAMissingCredential() = runBlocking<Unit> {
+        val server = server()
+        val id = Fixtures.cluster().id
+        val token = AuthRef.Token(VaultRef.forCluster(id, VaultRef.Purpose.TOKEN))
+        assertEquals(KubeFailure.CredentialMissing, failureOf(Fixtures.cluster(endpoint = pinned(server), auth = token)))
+        val certificate = AuthRef.ClientCertificate(VaultRef.forCluster(id, VaultRef.Purpose.CLIENT_CERTIFICATE))
+        assertEquals(KubeFailure.CredentialMissing, failureOf(Fixtures.cluster(endpoint = pinned(server), auth = certificate)))
+        assertEquals(0, server.requestCount)
+    }
+
     private val identity = OidcIdentity(IdentityId("ops"), "https://127.0.0.1:1/realms/ops", "kubernetes", listOf("openid"))
 
     private fun oidcCluster(endpoint: Endpoint): ClusterConfig = Fixtures.cluster(endpoint = endpoint, auth = AuthRef.Oidc(identity.id))
@@ -250,7 +366,8 @@ class GatewayTlsTest {
         val server = server()
         val session = gateway.sessionFactory.create(oidcCluster(endpoint(server)))
         val failure = assertFailsWith<KubeFailureException> { session.access.canI(null, AccessQuery("list", "", "pods")) }
-        assertIs<KubeFailure.Unexpected>(failure.failure)
+        assertEquals(KubeFailure.TlsUntrusted(notPinnedYet = true), failure.failure)
+        assertEquals(0, server.requestCount)
         session.close()
     }
 

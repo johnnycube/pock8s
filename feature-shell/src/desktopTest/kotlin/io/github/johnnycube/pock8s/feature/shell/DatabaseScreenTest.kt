@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.shell
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseFailure
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseIntent
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreen
@@ -26,6 +27,23 @@ class DatabaseScreenTest {
     }
 
     @Test fun `a failure that may pass`() = capture("passing", DatabaseScreenState(failure = DatabaseFailure.PASSING))
+
+    @Test fun `a key the Keystore does not give`() =
+        capture("keystore", DatabaseScreenState(failure = DatabaseFailure.KEYSTORE_SILENT))
+
+    @Test fun `a key the Keystore still does not give`() =
+        capture("keystore-again", DatabaseScreenState(failure = DatabaseFailure.KEYSTORE_STILL_SILENT))
+
+    /** H5: the reset waits for three tries and a lock of the phone. */
+    @Test
+    fun `a withheld key is told apart, and its reset waits for a lock of the phone`() {
+        fun of(inARow: Int, locked: Boolean) =
+            DatabaseFailure.of(DatabaseState.Failed(mayPass = true, inARow = inARow, keystore = true, acrossDeviceLock = locked))
+        assertEquals(DatabaseFailure.KEYSTORE_SILENT, of(1, locked = true))
+        assertEquals(DatabaseFailure.KEYSTORE_SILENT, of(9, locked = false))
+        assertEquals(DatabaseFailure.KEYSTORE_STILL_SILENT, of(3, locked = true))
+        assertEquals(DatabaseFailure.PASSING_AGAIN, DatabaseFailure.of(DatabaseState.Failed(mayPass = true, inARow = 3)))
+    }
 
     @Test fun `a lasting failure`() = capture("lasting", DatabaseScreenState(failure = DatabaseFailure.LASTING))
 

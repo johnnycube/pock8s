@@ -4,7 +4,6 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
@@ -12,7 +11,6 @@ import android.security.keystore.StrongBoxUnavailableException
 import java.security.Key
 import java.security.KeyStore
 import java.security.ProviderException
-import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -116,8 +114,7 @@ class KeystoreWrappingKey internal constructor(
     private val entry: KeystoreEntry,
     private val userAuthentication: Boolean,
     private val softwareKeys: SoftwareKeyPolicy,
-    private val missingMayBeNoAnswer: Boolean,
-    private val pause: () -> Unit,
+    private val missing: MissingKeys,
 ) : WrappingKey {
     constructor(
         context: Context,
@@ -128,9 +125,7 @@ class KeystoreWrappingKey internal constructor(
         AndroidKeystoreEntry(context, alias, userAuthentication),
         userAuthentication,
         softwareKeys,
-        // On API 30 `KeyStore.contains` answers false when its service is gone. Since API 31 null means "no such key".
-        missingMayBeNoAnswer = Build.VERSION.SDK_INT < Build.VERSION_CODES.S,
-        pause = { SystemClock.sleep(PAUSE_MILLIS) },
+        MissingKeys(),
     )
 
     @Synchronized
@@ -157,26 +152,10 @@ class KeystoreWrappingKey internal constructor(
     @Synchronized
     override fun delete(): Unit = keystoreAnswer { entry.delete() }
 
-    private fun existingKey(): SecretKey {
-        load()?.let { return it }
-        if (missingMayBeNoAnswer) {
-            pause()
-            load()?.let { return it }
-        }
-        throw WrappingKeyInvalidatedException("the key does not exist")
-    }
+    private fun existingKey(): SecretKey =
+        missing.look(entry::load) ?: throw WrappingKeyInvalidatedException("the key does not exist")
 
-    /**
-     * Android throws the same type for an invalidated key and for an error of its service. The error carries the
-     * service's exception (a `KeyStoreException`) as its cause; the invalidation has none, only the message of the
-     * exception it replaces (`AndroidKeyStoreSpi.engineGetKey`, the same in API 30 and 37). An answer without a cause in
-     * other words proves nothing either, so only that message is a loss.
-     */
-    private fun load(): SecretKey? = try {
-        entry.load()
-    } catch (e: UnrecoverableKeyException) {
-        throw if (e.cause == null && e.message == INVALIDATED) WrappingKeyInvalidatedException("the key was invalidated", e) else e
-    }
+    private fun load(): SecretKey? = loadedKey(entry::load)
 
     private fun generate(): SecretKey = try {
         if (entry.strongBoxAvailable) generateInStrongBox() else entry.generate(strongBox = false)
@@ -214,10 +193,7 @@ class KeystoreWrappingKey internal constructor(
         /** Strong biometrics or the device PIN, pattern or password; weak (class 2) biometrics never count. */
         const val AUTHENTICATORS: Int = KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
 
-        /** The message of Android's own invalidation when `KeyStore.getKey` rethrows it. */
-        private const val INVALIDATED = "User changed or deleted their auth credentials"
         private const val STRONGBOX_TRIES = 2
-        private const val PAUSE_MILLIS = 500L
 
         /** The security level of any AndroidKeyStore key, or null for a level this code does not know. */
         fun levelOf(key: Key): KeySecurityLevel? {

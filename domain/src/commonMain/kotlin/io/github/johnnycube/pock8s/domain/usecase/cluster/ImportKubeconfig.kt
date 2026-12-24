@@ -22,8 +22,10 @@ import io.github.johnnycube.pock8s.domain.model.ImportResult
 import io.github.johnnycube.pock8s.domain.model.ImportReview
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LoginSettings
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
@@ -56,8 +58,10 @@ import kotlin.time.Instant
  * - insecure TLS and `http://` only with the matching opt-in, never on production, never with credentials over http,
  * - credentials go to the vault and nowhere else; a context whose vault or database write fails leaves nothing behind
  *   ([ClusterStore]), and no later context uses its identity,
- * - an OIDC login is shared with another server only with explicit consent; tokens found in the file always form a
- *   separate identity and never overwrite an existing session,
+ * - contexts with the same issuer, client and scopes use one login, and it goes to a further server only with the user's
+ *   consent, given here or asked for before the first connection; tokens found in the file always form a separate identity
+ *   and never overwrite an existing session,
+ * - trust the user gives here is in the security log before it is stored, or not given,
  * - no network call: the CA is pinned on first connection by the session gate.
  */
 @Inject
@@ -73,17 +77,11 @@ class ImportKubeconfig(
     /** Whether the import stores through [store]; for the app's graph test. */
     fun storesThrough(store: ClusterStore): Boolean = this.store === store
 
-    /** What this import stored so far: the names that are taken, and the logins a later context may share. */
-    private class Batch(val names: MutableSet<String>) {
-        private val logins = mutableListOf<OidcIdentity>()
-
-        fun add(identity: OidcIdentity) {
-            if (identity.origin == IdentityOrigin.LOGIN) logins += identity
-        }
-
-        fun find(auth: AuthPreview.Oidc): IdentityId? =
-            logins.firstOrNull { it.sameSettingsAs(auth.issuer, auth.clientId, auth.scopes) }?.id
-    }
+    /**
+     * [names] that are taken, also by what this import stored so far, and the settings of the logins its earlier contexts
+     * asked for, stored or not: a later context with the same was reviewed as one that shares the login.
+     */
+    private class Batch(val names: MutableSet<String>, val logins: MutableSet<LoginSettings> = mutableSetOf())
 
     suspend operator fun invoke(review: ImportReview, decisions: List<ImportDecision>): Outcome<ImportResult> =
         run(review, decisions, typed = null)
@@ -122,6 +120,7 @@ class ImportKubeconfig(
                 is Step.Imported -> imported += step.id
                 is Step.Rejected -> rejected[decision.contextName] = step.rejection
             }
+            (candidate?.context?.auth as? AuthPreview.Oidc)?.takeUnless { it.hasEmbeddedTokens }?.let { batch.logins += it.settings }
         }
         return Outcome.Success(ImportResult(imported, rejected))
     }
@@ -165,25 +164,25 @@ class ImportKubeconfig(
             sourceContext = if (typed == null) context.contextName else null,
             addedAt = now,
         )
+        plan.rejection?.let { return reject(it) }
         val violations = ClusterRules.violations(config).toMutableList()
         if (config.name.lowercase() in batch.names) violations += ClusterViolation.DUPLICATE_NAME
         if (violations.isNotEmpty()) return reject(ImportRejection.Invalid(violations))
 
+        val trust = buildList {
+            val consent = plan.login.takeIf { it is ClusterStore.Login.Shared }?.binding
+            consent?.let { add(SecurityEvent(now, SecurityEventKind.SERVER_CONSENT_GRANTED, id, it.origin.toString())) }
+            endpoint.pin?.let { add(SecurityEvent(now, SecurityEventKind.CA_PINNED, id, "${it.display} (entered by hand)")) }
+            endpoint.tls.acceptedInsecurity?.let { add(SecurityEvent(now, SecurityEventKind.INSECURE_TLS_ACCEPTED, id, it)) }
+        }
+        // Logged before it is stored, as GrantServerConsent and PinServerCa do: trust that cannot be logged is not given.
+        if (!trust.all { log.tryRecord(it) }) {
+            return reject(ImportRejection.Failed(KubeFailure.Unexpected("The change could not be written to the security log")))
+        }
         val stored = store.store(config, plan.secrets, plan.login)
         if (stored is Outcome.Failure) return reject(ImportRejection.Failed(stored.failure))
         batch.names += config.name.lowercase()
-        when (val login = plan.login) {
-            // Only now: no later context may use an identity that was taken back.
-            is ClusterStore.Login.New -> batch.add(login.identity)
-            is ClusterStore.Login.Shared ->
-                log.tryRecord(SecurityEvent(now, SecurityEventKind.SERVER_CONSENT_GRANTED, id, endpoint.origin.toString()))
-            null -> Unit
-        }
         log.tryRecord(SecurityEvent(now, SecurityEventKind.CLUSTER_IMPORTED, id, "context ${context.contextName}"))
-        endpoint.pin?.let { pin -> log.tryRecord(SecurityEvent(now, SecurityEventKind.CA_PINNED, id, "${pin.display} (entered by hand)")) }
-        if (endpoint.tls.isInsecure) {
-            log.tryRecord(SecurityEvent(now, SecurityEventKind.INSECURE_TLS_ACCEPTED, id, insecureWord(endpoint.tls)))
-        }
         return Step.Imported(id)
     }
 
@@ -192,6 +191,7 @@ class ImportKubeconfig(
         val auth: AuthRef,
         val secrets: Map<VaultRef, VaultSecret> = emptyMap(),
         val login: ClusterStore.Login? = null,
+        val rejection: ImportRejection? = null,
     )
 
     private suspend fun authPlan(
@@ -239,10 +239,11 @@ class ImportKubeconfig(
         binding: ServerBinding,
         batch: Batch,
     ): AuthPlan {
-        if (!auth.hasEmbeddedTokens && decision.shareIdentity) {
-            val shared = batch.find(auth) ?: storedIdentity(auth)
-            if (shared != null) return AuthPlan(AuthRef.Oidc(shared), login = ClusterStore.Login.Shared(shared, binding))
+        val known = if (auth.hasEmbeddedTokens) null else storedIdentity(auth)
+        if (known != null && known.issuer != auth.issuer) {
+            return AuthPlan(AuthRef.Oidc(known.id), rejection = ImportRejection.IssuerDiffers(known.issuer))
         }
+        if (known != null) return sharedPlan(known, credential?.clientSecret, binding.takeIf { decision.shareIdentity })
         val identity = OidcIdentity(
             id = IdentityId(ids.newId()),
             issuer = auth.issuer,
@@ -260,16 +261,52 @@ class ImportKubeconfig(
                 put(VaultRef.forIdentity(identity.id, VaultRef.Purpose.OIDC_TOKENS), tokens)
             }
         }
-        return AuthPlan(AuthRef.Oidc(identity.id), secrets, ClusterStore.Login.New(identity, binding))
+        // The review asked for this server's consent when an earlier context was to share the login. That one was not stored,
+        // but the answer holds: without it the gate asks.
+        val asked = !auth.hasEmbeddedTokens && auth.settings in batch.logins
+        val consent = binding.takeIf { !asked || decision.shareIdentity }
+        return AuthPlan(AuthRef.Oidc(identity.id), secrets, ClusterStore.Login.New(identity, consent))
     }
 
-    /** A login with these settings that the app has. Not one whose client secret is gone, as a failed import left it up to 0.4.0. */
-    private suspend fun storedIdentity(auth: AuthPreview.Oidc): IdentityId? {
-        val same = identities.observeAll().first().filter {
-            it.origin == IdentityOrigin.LOGIN && it.sameSettingsAs(auth.issuer, auth.clientId, auth.scopes)
-        }
+    /**
+     * The login with these settings that the app has, also from an earlier context: one with the issuer written the same way,
+     * then one whose client secret is there, if any.
+     */
+    private suspend fun storedIdentity(auth: AuthPreview.Oidc): OidcIdentity? {
+        val same = identities.observeAll().first()
+            .filter { it.origin == IdentityOrigin.LOGIN && it.settings == auth.settings }
+            .sortedByDescending { it.issuer == auth.issuer }
+            .let { all -> all.filter { it.issuer == all.first().issuer } }
         val entries = if (same.any { it.hasClientSecret }) vault.refs() else emptySet()
-        return same.firstOrNull { !it.hasClientSecret || VaultRef.forIdentity(it.id, VaultRef.Purpose.CLIENT_SECRET) in entries }?.id
+        return same.firstOrNull { !it.hasClientSecret || VaultRef.forIdentity(it.id, VaultRef.Purpose.CLIENT_SECRET) in entries }
+            ?: same.firstOrNull()
+    }
+
+    /**
+     * The cluster logs in with [known]. A [clientSecret] fills one the vault has lost; another one is refused, as the provider
+     * takes only one of them and the clusters that use the login must not lose theirs to an import. One that is lost and not
+     * brought is refused too: the cluster could never log in.
+     */
+    private suspend fun sharedPlan(known: OidcIdentity, clientSecret: SecretValue?, consent: ServerBinding?): AuthPlan {
+        val auth = AuthRef.Oidc(known.id)
+        val login = ClusterStore.Login.Shared(known.id, consent)
+        val ref = VaultRef.forIdentity(known.id, VaultRef.Purpose.CLIENT_SECRET)
+        if (clientSecret == null) {
+            // Only when the vault says so for certain: what it cannot tell now it may have after the next unlock.
+            val lost = known.hasClientSecret && (vault.holds(ref) as? Outcome.Success)?.value == false
+            return AuthPlan(auth, login = login, rejection = if (lost) ImportRejection.ClientSecretLost else null)
+        }
+        val differs = AuthPlan(auth, rejection = ImportRejection.ClientSecretDiffers)
+        if (!known.hasClientSecret) return differs
+        val given = VaultSecret.ClientSecret(clientSecret)
+        return when (val held = vault.holds(ref)) {
+            is Outcome.Failure -> AuthPlan(auth, rejection = ImportRejection.Failed(held.failure))
+            is Outcome.Success -> when {
+                !held.value -> AuthPlan(auth, mapOf(ref to given), login)
+                (vault.get(ref) as? Outcome.Success)?.value == given -> AuthPlan(auth, login = login)
+                else -> differs
+            }
+        }
     }
 
     private fun tlsFor(context: ContextPreview, now: Instant): TlsMode = when (context.tls.mode) {
@@ -280,15 +317,5 @@ class ImportKubeconfig(
         )
         TlsPreviewMode.INSECURE_SKIP_VERIFY -> TlsMode.InsecureSkipVerify(now)
         TlsPreviewMode.PLAIN_HTTP -> TlsMode.PlainHttp(now)
-    }
-
-    /**
-     * The security log's word for an insecure TLS mode: fixed words, the ones debug builds wrote from the class names,
-     * since R8 renames the classes in the release.
-     */
-    private fun insecureWord(tls: TlsMode): String = when (tls) {
-        is TlsMode.InsecureSkipVerify -> "InsecureSkipVerify"
-        is TlsMode.PlainHttp -> "PlainHttp"
-        is TlsMode.Verified -> "Verified"
     }
 }

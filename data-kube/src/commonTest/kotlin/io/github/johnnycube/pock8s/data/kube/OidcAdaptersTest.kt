@@ -53,8 +53,8 @@ class OidcAdaptersTest {
         assertEquals(IdentityId("i-1"), keys.idOf(fromLogin.key))
         assertEquals(IdentityId("i-2"), keys.idOf(imported.key))
         // Short and long ids both give a session id the library accepts.
-        assertEquals(16, IdentityKeys.importedSessionId(IdentityId("a")).length)
-        assertTrue(IdentityKeys.importedSessionId(IdentityId("x".repeat(300))).length <= 128)
+        assertEquals(16, IdentityKeys.sessionId(IdentityId("a")).length)
+        assertTrue(IdentityKeys.sessionId(IdentityId("x".repeat(300))).length <= 128)
     }
 
     @Test

@@ -75,7 +75,7 @@ class ServerTrustViewModel(
         if ((local.value.phase as? TrustPhase.Failed)?.failure !is KubeFailure.LocalNetworkDenied || local.value.busy) return
         local.update { it.copy(busy = true) }
         viewModelScope.launch {
-            useCases.requestLocalNetworkAccess()
+            useCases.requestLocalNetworkAccess(cluster)
             check()
         }
     }

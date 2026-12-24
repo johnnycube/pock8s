@@ -84,6 +84,7 @@ class ReauthPromptsTest {
     @Test
     fun `the other purposes keep their prompts`(): Unit = runBlocking {
         assertEquals("Open a write window", prompts.promptFor(ReauthPurpose.OpenWriteWindow(prod.id)).title)
+        assertEquals("Confirm it is you", prompts.promptFor(ReauthPurpose.UseClientKey(prod.id)).title)
     }
 
     @Test

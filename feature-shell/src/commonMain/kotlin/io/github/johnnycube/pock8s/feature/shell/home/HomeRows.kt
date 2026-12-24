@@ -33,6 +33,12 @@ sealed interface HealthWord {
 
     data object LoginNeeded : HealthWord
 
+    /** The client certificate needs the phone\'s prompt again before its key signs. */
+    data object ConfirmationNeeded : HealthWord
+
+    /** The vault has no credential for the cluster. */
+    data object CredentialMissing : HealthWord
+
     data object CertificateChanged : HealthWord
 
     data object CertificateUntrusted : HealthWord
@@ -132,6 +138,8 @@ data class ClusterHealth(
             is KubeFailure.Unreachable -> HealthWord.Unreachable
             KubeFailure.Timeout -> HealthWord.TimedOut
             is KubeFailure.LoginRequired, is KubeFailure.ConsentRequired -> HealthWord.LoginNeeded
+            KubeFailure.ClientKeyNeedsAuthentication -> HealthWord.ConfirmationNeeded
+            KubeFailure.CredentialMissing -> HealthWord.CredentialMissing
             is KubeFailure.CaChanged -> HealthWord.CertificateChanged
             is KubeFailure.TlsUntrusted -> if (failure.notPinnedYet) HealthWord.NotTrustedYet else HealthWord.CertificateUntrusted
             is KubeFailure.LocalNetworkDenied -> HealthWord.LocalNetwork

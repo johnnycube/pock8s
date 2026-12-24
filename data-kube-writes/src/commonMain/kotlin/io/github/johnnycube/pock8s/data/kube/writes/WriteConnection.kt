@@ -27,8 +27,11 @@ interface WriteConnection {
      */
     suspend fun client(): KubeClient
 
-    /** The domain's failure for [error], in the words of [subject] (gateway's `KubeFailures`). */
-    fun failure(error: Throwable, subject: RequestSubject?): KubeFailure
+    /**
+     * The domain's failure for [error], in the words of [subject] (gateway's `KubeFailures`). It suspends: a failed handshake
+     * asks the Keystore for the client's own key.
+     */
+    suspend fun failure(error: Throwable, subject: RequestSubject?): KubeFailure
 }
 
 /**

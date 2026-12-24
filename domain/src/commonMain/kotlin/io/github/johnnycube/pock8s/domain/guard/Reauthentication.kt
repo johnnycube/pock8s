@@ -22,6 +22,12 @@ sealed interface ReauthPurpose {
     data class LengthenLockTimeout(val from: LockTimeout, val to: LockTimeout) : ReauthPurpose
 
     /**
+     * Lets the key of [cluster]'s client certificate sign again (`ConfirmIdentity`). The Keystore counts the prompt itself;
+     * the proof opens nothing and is redeemed by nobody.
+     */
+    data class UseClientKey(val cluster: ClusterId) : ReauthPurpose
+
+    /**
      * Shows the values of one Secret for a while (backlog M4-12): [ref] and [uid] name
      * the object the screen read, so a proof for one Secret opens no reveal of another, nor of a Secret made again under
      * the same name. The prompt names the Secret, its namespace and the cluster; the uid is no text for people.

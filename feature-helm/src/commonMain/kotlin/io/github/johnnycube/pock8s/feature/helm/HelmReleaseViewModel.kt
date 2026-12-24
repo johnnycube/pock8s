@@ -216,7 +216,7 @@ class HelmReleaseViewModel(
     private fun resolve(failure: KubeFailure) {
         if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
             viewModelScope.launch {
-                useCases.requestLocalNetworkAccess()
+                useCases.requestLocalNetworkAccess(args.cluster)
                 load()
             }
         } else {

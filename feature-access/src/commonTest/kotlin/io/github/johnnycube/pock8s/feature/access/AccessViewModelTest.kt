@@ -178,6 +178,23 @@ class AccessViewModelTest {
         assertEquals(1, harness.localNetwork.requests)
     }
 
+    /** The session is live: only the refresh of its login was refused, by a token endpoint on the LAN of a public issuer. */
+    @Test
+    fun aLiveSessionWhoseLoginWasRefusedLoadsAgainOnceAccessIsGranted() = runTest(dispatcher) {
+        val harness = AccessHarness(AccessRoles.namespaceViewer)
+        val tokenEndpoint = ServerOrigin(ServerScheme.HTTPS, "192.168.10.20", 8443)
+        val refused = KubeFailure.LocalNetworkDenied(tokenEndpoint, LocalNetworkPermission.DENIED)
+        harness.localNetwork.permission = LocalNetworkPermission.DENIED
+        harness.session.access.failure = KubeFailureException(refused)
+        val viewModel = access(harness)
+        assertEquals(AccessPhase.Failed(refused), viewModel.state.value.phase)
+
+        harness.sessions.scriptNew = { it.actAs(AccessRoles.namespaceViewer, AccessHarness.NAMESPACE) }
+        viewModel.onIntent(AccessIntent.Resolve)
+
+        assertEquals(AccessPhase.Ready, viewModel.state.value.phase)
+    }
+
     @Test
     fun aNamespaceThatIsNoValidNameHasNoCommandToCopy() = runTest(dispatcher) {
         val harness = AccessHarness()

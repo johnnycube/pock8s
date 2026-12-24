@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.app.clipboard.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
 import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.database.LocalDataReset
+import io.github.johnnycube.pock8s.app.descriptor.DescriptorStartup
 import io.github.johnnycube.pock8s.app.lock.AndroidScreenState
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.LockState
@@ -141,6 +142,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ConfirmIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -158,6 +160,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RestoreCredential
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ImportDescriptorFile
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.LoadDescriptors
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
@@ -381,6 +384,9 @@ interface AppGraph {
 
     /** Loads the packs and the user's trusted files (M6-4): at start and after every trust or removal. */
     val reloadDescriptors: ReloadDescriptors
+
+    /** Runs those loads at start and after every open of [localDatabase]; the application starts it, the gate waits for it. */
+    val descriptorStartup: DescriptorStartup
     val descriptorsUseCases: DescriptorsUseCases
     val observeKindComfort: ObserveKindComfort
     val descriptorRuntime: DescriptorRuntime
@@ -470,6 +476,8 @@ interface AppGraph {
         observeVaultState: ObserveVaultState,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
         changeLoginRedirect: ChangeLoginRedirect,
+        confirmIdentity: ConfirmIdentity,
+        restoreCredential: RestoreCredential,
         observePrometheusSetting: ObservePrometheusSetting,
         changePrometheusEnabled: ChangePrometheusEnabled,
         choosePrometheusSource: ChoosePrometheusSource,
@@ -477,6 +485,7 @@ interface AppGraph {
         observeClusters, previewKubeconfig, importKubeconfig, addCluster, probeServer, pinServerCa, acceptCaChange,
         observeClusterIdentity, grantServerConsent, loginIdentity, renameCluster, changeClusterSafety, reauthenticate,
         removeCluster, observeVaultState, requestLocalNetworkAccess, changeLoginRedirect,
+        confirmIdentity, restoreCredential,
         prometheus = PrometheusSettingUseCases(observePrometheusSetting, changePrometheusEnabled, choosePrometheusSource),
     )
 
@@ -566,6 +575,11 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideReloadDescriptors(store: UserDescriptorStore, load: LoadDescriptors): ReloadDescriptors =
         ReloadDescriptors(store, load, Dispatchers.Default)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDescriptorStartup(reload: ReloadDescriptors, database: LocalDatabase, scope: CoroutineScope): DescriptorStartup =
+        DescriptorStartup(reload, database, scope)
 
     @Provides
     fun provideDescriptorsUseCases(
@@ -1013,6 +1027,7 @@ interface AppGraph {
         clusters: ClusterRepository,
         httpCache: SqlHttpCache,
         activities: ForegroundActivities,
+        localNetwork: LocalNetworkAccess,
         clock: Clock,
         timeSource: TimeSource.WithComparableMarks,
         channels: KubeWriteChannels,
@@ -1030,8 +1045,8 @@ interface AppGraph {
         }
         val browser = CustomTabsLoginBrowser(application, activities)
         return KubeGateway.create(
-            GatewayPorts(vault, identities, consent, clusters, browser, cache),
-            clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
+            GatewayPorts(vault, identities, consent, clusters, browser, cache, localNetwork),
+            clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager(), it::failure) } },
             // The graph's one write channel: the sessions' write, exec and port-forward ports, bound to the graph's guard.
             channels = channels,
             // The graph's one fingerprint key: every session's edit port and its write channel's answers mask with it (M4-1).
@@ -1093,6 +1108,7 @@ interface AppGraph {
         clusterOpens: ClusterOpenRequests,
         sweepAfterUnlock: SweepAfterUnlock,
         resetVault: ResetVault,
+        database: LocalDatabase,
     ): AppLock = AppLock(
         unlockApp,
         lockApp,
@@ -1112,6 +1128,7 @@ interface AppGraph {
         onBackgrounded = clusterOpens::wentToBackground,
         onPromptClosed = clipboard::retryDueClear,
         afterUnlock = sweepAfterUnlock::invoke,
+        onDeviceLocked = database::deviceLocked,
         resetVaultUseCase = resetVault::invoke,
     )
 }

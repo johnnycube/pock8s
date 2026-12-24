@@ -434,13 +434,15 @@ class PaletteViewModel(
     }
 
     /**
-     * A tap on a cluster's result opens the screen that resolves why it could not be searched: its login or the review of
-     * its server. This is the only way from the search to those screens; the search never goes there by itself.
+     * A tap on a cluster's result opens the screen that resolves why it could not be searched: its login, the review
+     * of its server, the phone's prompt or its missing credential. This is the only way from the search to those screens; the search never goes there by itself.
      */
     private suspend fun resolve(row: PaletteRow.ClusterResult) {
         val route = when (row.status) {
             SearchStatus.SIGN_IN -> Route.ClusterLogin(row.cluster.id)
             SearchStatus.REVIEW_SERVER, SearchStatus.NOT_TRUSTED_YET -> Route.ServerTrust(row.cluster.id)
+            SearchStatus.CONFIRM_IDENTITY -> Route.ConfirmIdentity(row.cluster.id)
+            SearchStatus.ADD_CREDENTIAL -> Route.ClusterCredential(row.cluster.id)
             else -> return
         }
         navigator.drill(route)

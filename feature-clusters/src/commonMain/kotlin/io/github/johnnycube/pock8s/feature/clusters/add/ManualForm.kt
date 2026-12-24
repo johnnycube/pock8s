@@ -94,6 +94,8 @@ data class ManualForm(
 
     val sendsCredentials: Boolean get() = auth != ManualAuth.NONE
 
+    val login: Boolean get() = auth == ManualAuth.OIDC
+
     val optIn: InsecureOptIn?
         get() = when (tls) {
             ManualTls.VERIFIED -> null
@@ -115,7 +117,7 @@ data class ManualForm(
     /** A homelab choice that the new environment or credential rules out is withdrawn, with its acknowledgement. */
     fun normalised(): ManualForm {
         val optIn = optIn ?: return this
-        val blocked = HomelabRules.block(optIn, environment, sendsCredentials) != null
+        val blocked = HomelabRules.block(optIn, environment, sendsCredentials, login) != null
         return if (blocked) copy(tls = ManualTls.VERIFIED, homelabAcknowledged = false) else this
     }
 

@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.MAX_SERVER_TEXT
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -134,6 +135,14 @@ class UnwatchableKindsTest {
             advanceTimeBy(30.seconds)
             val lost = assertIs<ListState.Unreachable>(awaitItem())
             assertEquals(table, lost.stale)
+            advanceTimeBy(30.seconds)
+            assertIs<ListState.Ready>(awaitItem())
+
+            rig.client.failNext(Verb.LIST_TABLE, KubeFailureException(KubeFailure.KeystoreUnavailable))
+            advanceTimeBy(30.seconds)
+            val silent = assertIs<ListState.Unreachable>(awaitItem())
+            assertEquals(KubeFailure.KeystoreUnavailable, silent.cause)
+            assertEquals(table, silent.stale)
             advanceTimeBy(30.seconds)
             assertIs<ListState.Ready>(awaitItem())
 
@@ -315,7 +324,7 @@ class UnwatchableKindsTest {
 
     /** Any request answered with 405: its own failure, naming verb and resource, never a connection's. */
     @Test
-    fun a405IsNotAllowedWithTheVerbAndTheResource() {
+    fun a405IsNotAllowedWithTheVerbAndTheResource() = runTest {
         val watch = RequestSubject("watch", "metrics.k8s.io", "pods", "team-a")
         val failure = KubeFailures.of(METHOD_NOT_ALLOWED, watch)
         assertEquals(KubeFailure.NotAllowed("watch", "pods.metrics.k8s.io", MESSAGE), failure)
@@ -325,6 +334,9 @@ class UnwatchableKindsTest {
             KubeFailure.NotAllowed("list", "componentstatuses", MESSAGE),
             KubeFailures.of(METHOD_NOT_ALLOWED, RequestSubject("list", "", "componentstatuses", null)),
         )
+        // The server's words are cut like those of every other answer.
+        val long = assertIs<KubeFailure.NotAllowed>(KubeFailures.of(KubeFixtures.apiError(405, message = "x".repeat(5000)), watch))
+        assertEquals(MAX_SERVER_TEXT, long.message?.length)
         // Without a subject, or for a write, a 405 keeps the server's own words and audit code (review F7).
         assertEquals(KubeFailure.Server(405, MESSAGE), KubeFailures.of(METHOD_NOT_ALLOWED))
         assertEquals(KubeFailure.Server(405, MESSAGE), KubeFailures.of(METHOD_NOT_ALLOWED, RequestSubject("create", "", "pods", "team-a")))

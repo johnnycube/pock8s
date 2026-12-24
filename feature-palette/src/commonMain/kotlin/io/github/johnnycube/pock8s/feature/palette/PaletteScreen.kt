@@ -73,7 +73,9 @@ import io.github.johnnycube.pock8s.domain.model.SearchScope
 import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.feature.palette.resources.Res
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_add_credential
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_all_namespaces
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_confirm_identity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_current
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_empty
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_footer_close
@@ -96,6 +98,8 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_select
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pin
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted_description
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_confirm_identity
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_credential_missing
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_cut
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_forbidden
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_found
@@ -454,6 +458,8 @@ private fun ResolveButton(row: PaletteRow.ClusterResult, highlighted: Boolean, o
     val label = when (row.status) {
         SearchStatus.SIGN_IN -> Res.string.palette_sign_in
         SearchStatus.REVIEW_SERVER, SearchStatus.NOT_TRUSTED_YET -> Res.string.palette_review_server
+        SearchStatus.CONFIRM_IDENTITY -> Res.string.palette_confirm_identity
+        SearchStatus.ADD_CREDENTIAL -> Res.string.palette_add_credential
         else -> return NoAction()
     }
     RowAction(
@@ -667,6 +673,8 @@ private fun resultText(row: PaletteRow.ClusterResult): String {
             SearchStatus.SIGN_IN -> add(stringResource(Res.string.palette_result_sign_in))
             SearchStatus.REVIEW_SERVER -> add(stringResource(Res.string.palette_result_review_server))
             SearchStatus.NOT_TRUSTED_YET -> add(stringResource(Res.string.palette_result_not_trusted_yet))
+            SearchStatus.CONFIRM_IDENTITY -> add(stringResource(Res.string.palette_result_confirm_identity))
+            SearchStatus.ADD_CREDENTIAL -> add(stringResource(Res.string.palette_result_credential_missing))
             SearchStatus.LOCKED -> add(stringResource(Res.string.palette_result_locked))
             SearchStatus.UNREACHABLE -> add(stringResource(Res.string.palette_result_unreachable))
         }

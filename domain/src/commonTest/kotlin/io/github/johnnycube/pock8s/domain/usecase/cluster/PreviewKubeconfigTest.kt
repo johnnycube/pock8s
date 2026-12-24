@@ -98,6 +98,16 @@ class PreviewKubeconfigTest {
         assertEquals(listOf(ImportIssue.IssuerNotHttps), candidate.blockers)
     }
 
+    /** The gateway never sends a login to such a server, so the cluster could be added and never opened. */
+    @Test
+    fun anOidcLoginWithSkipVerifyBlocks() = runTest {
+        val context = Fixtures.oidcContext("a", "https://a.example").copy(
+            tls = TlsPreview(TlsPreviewMode.INSECURE_SKIP_VERIFY),
+            issues = listOf(ImportIssue.InsecureSkipVerify),
+        )
+        assertEquals(listOf(ImportIssue.LoginNeedsVerifiedTls), review(context).candidates.single().blockers)
+    }
+
     @Test
     fun offersToShareALoginBetweenContextsWithTheSameSettings() = runTest {
         val candidates = review(
@@ -106,7 +116,7 @@ class PreviewKubeconfigTest {
             Fixtures.oidcContext("c", "https://c.example", clientId = "other"),
         ).candidates
         assertNull(candidates[0].identityReuse)
-        assertEquals(IdentityReuse(null, listOf("a"), 0), candidates[1].identityReuse)
+        assertEquals(IdentityReuse(null, listOf("a"), emptyList()), candidates[1].identityReuse)
         assertNull(candidates[2].identityReuse)
     }
 
@@ -121,7 +131,7 @@ class PreviewKubeconfigTest {
             Fixtures.oidcContext("t", "https://t.example", embeddedTokens = true),
         )
             .candidates
-        assertEquals(IdentityReuse(login.id, emptyList(), 1), candidates[0].identityReuse)
+        assertEquals(IdentityReuse(login.id, emptyList(), listOf("other")), candidates[0].identityReuse)
         // Tokens from a file are an unverified identity of their own (decision 0001).
         assertNull(candidates[1].identityReuse)
     }

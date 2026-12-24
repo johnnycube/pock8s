@@ -167,7 +167,7 @@ private fun TlsSection(
 ) {
     Section(stringResource(Res.string.manual_section_tls)) {
         val blockOf = { tls: ManualTls ->
-            form.copy(tls = tls).optIn?.let { HomelabRules.block(it, form.environment, form.sendsCredentials) }
+            form.copy(tls = tls).optIn?.let { HomelabRules.block(it, form.environment, form.sendsCredentials, form.login) }
         }
         ChoiceChips(
             options = ManualTls.entries,

@@ -54,6 +54,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.review_kept
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_namespace
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_nothing
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_same_login
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_same_login_stored
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_scanned
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_select
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_share
@@ -209,10 +211,23 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
         )
     }
     row.identityReuse?.let { reuse ->
+        // Said, not asked: contexts with the same settings use one login. The choice is only when this server gets it.
+        val users = (reuse.clustersUsingIdentity + reuse.sharedWithContexts).distinct().joinToString(", ")
+        UntrustedText(
+            if (users.isEmpty()) {
+                stringResource(Res.string.review_same_login_stored)
+            } else {
+                stringResource(Res.string.review_same_login, users)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 6,
+            maxLength = 600,
+            modifier = Modifier.testTag(AddTags.sameLogin(context)),
+        )
         LabelledCheckbox(
             checked = choice.share,
             onChange = { onIntent(AddClusterIntent.Share(context, it)) },
-            text = stringResource(Res.string.review_share, reuse.sharedWithContexts.joinToString(", ")),
+            text = stringResource(Res.string.review_share),
             tag = AddTags.share(context),
         )
         Text(stringResource(Res.string.review_share_body), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
@@ -231,7 +246,7 @@ private fun IssueLine(issue: ImportIssue) {
         UntrustedText(
             issueText(issue),
             style = MaterialTheme.typography.bodySmall,
-            maxLines = 4,
+            maxLines = 6,
             allowLineBreaks = false,
         )
     }

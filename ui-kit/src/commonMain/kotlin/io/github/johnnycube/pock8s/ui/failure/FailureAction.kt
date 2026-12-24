@@ -13,6 +13,8 @@ import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.failure_action_add_credential
+import io.github.johnnycube.pock8s.ui.resources.failure_action_confirm_identity
 import io.github.johnnycube.pock8s.ui.resources.failure_action_grant_access
 import io.github.johnnycube.pock8s.ui.resources.failure_action_log_in
 import io.github.johnnycube.pock8s.ui.resources.failure_action_open_settings
@@ -25,7 +27,7 @@ import org.jetbrains.compose.resources.stringResource
  * retry would fail the same way, else a retry. The same words on every screen.
  *
  * Only the retry waits in place: while it runs ([retrying], from `rememberRetryHold`) it keeps its size and shows its
- * progress inside (spec, "Loading and waiting"). "Log in" and "Review server" open another screen and need no progress.
+ * progress inside (spec, "Loading and waiting"). "Log in", "Review server", "Confirm it is you" and "Add credential" open another screen and need no progress.
  * "Grant access" shows the system dialog in place, or "Open settings" once Android no longer shows it; the screen
  * reconnects by itself afterwards (`RequestLocalNetworkAccess`).
  */
@@ -45,6 +47,12 @@ fun FailureAction(
         }
         FailureResolution.SERVER_TRUST -> OutlinedButton(onClick = onResolve, modifier = modifier) {
             Text(stringResource(Res.string.failure_action_review_server))
+        }
+        FailureResolution.CONFIRM_IDENTITY -> OutlinedButton(onClick = onResolve, modifier = modifier) {
+            Text(stringResource(Res.string.failure_action_confirm_identity))
+        }
+        FailureResolution.ADD_CREDENTIAL -> OutlinedButton(onClick = onResolve, modifier = modifier) {
+            Text(stringResource(Res.string.failure_action_add_credential))
         }
         // The one filled button: the explanation above it is the rationale, the tap shows the system dialog.
         FailureResolution.LOCAL_NETWORK -> Button(onClick = onResolve, modifier = modifier) {

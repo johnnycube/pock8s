@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.core.InvalidPathException
+import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.Sha256Fingerprint
@@ -10,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.serverText
 import kotlin.coroutines.cancellation.CancellationException
 import io.github.johnnycube.pock8s.data.kube.writes.RequestSubject as ChannelRequestSubject
 
@@ -36,6 +38,14 @@ internal data class AuthContext(
     val pin: CaFingerprint? = null,
     /** The failure the credential source recorded when it could not produce credentials, for example a locked vault. */
     val credentialFailure: () -> KubeFailure? = { null },
+    /**
+     * Asks the client certificate's key whether it signs, and says why not (`ClientKeyManager.failure`); null when it does
+     * and for a session without one. It asks the Keystore, so it takes a moment: only a failed handshake calls it. It
+     * suspends, so that no caller of [KubeFailures.of] waits for the Keystore on its own thread, often the main one.
+     */
+    val clientKeyFailure: (suspend () -> KubeFailure?)? = null,
+    /** Whether the session was closed: only then is a fault without a type of its own the close's doing. */
+    val sessionClosed: () -> Boolean = { false },
 ) {
     companion object {
         val None: AuthContext = AuthContext()
@@ -53,7 +63,7 @@ internal object KubeFailures {
         "kube-kmp refused to send the request, a fault of the library; nothing was sent",
     )
 
-    fun of(error: Throwable, subject: RequestSubject? = null, auth: AuthContext = AuthContext.None): KubeFailure {
+    suspend fun of(error: Throwable, subject: RequestSubject? = null, auth: AuthContext = AuthContext.None): KubeFailure {
         if (error is CancellationException) throw error
         return when (error) {
             is KubeFailureException -> error.failure
@@ -64,9 +74,11 @@ internal object KubeFailures {
             is InvalidPathException -> KubeFailure.InvalidName(error.reason)
             // kube-kmp's run-time fence refused a request: a fault of the library, not the session's end.
             is KubeFenceRefusedException -> FENCE_REFUSED
-            // A call on a closed client: the session was disposed while a flow or call was still running. Its typed
-            // form, KubeClientClosedException, is an IllegalStateException too.
-            is IllegalStateException -> KubeFailure.SessionClosed
+            // A call on a closed client: the session was disposed while a flow or call was still running.
+            is KubeClientClosedException -> KubeFailure.SessionClosed
+            // An engine closed under the call says it untyped. In a session that is open it is a fault of the app or the
+            // library, which must not pass for a close (Phases would end the watch for it).
+            is IllegalStateException if auth.sessionClosed() -> KubeFailure.SessionClosed
             // A fixed text: the exception's class is renamed by R8 in the release, and its message may quote what was sent.
             else -> KubeFailure.Unexpected("The request failed in a way pock8s does not know")
         }
@@ -89,9 +101,9 @@ internal object KubeFailures {
         error.code == METHOD_NOT_ALLOWED && subject != null && subject.verb in READS -> KubeFailure.NotAllowed(
             subject.verb,
             if (subject.group.isEmpty()) subject.resource else "${subject.resource}.${subject.group}",
-            error.status.message,
+            error.status.message?.serverText(),
         )
-        else -> KubeFailure.Server(error.code, error.status.message)
+        else -> KubeFailure.Server(error.code, error.status.message?.serverText())
     }
 
     private const val METHOD_NOT_ALLOWED = 405
@@ -108,8 +120,9 @@ internal object KubeFailures {
         UnauthenticatedReason.REJECTED -> if (error.credentialsRenewed) KubeFailure.SignInRenewed else KubeFailure.Unauthorized
     }
 
-    private fun transport(failure: TransportFailure, auth: AuthContext): KubeFailure = when (failure) {
-        TransportFailure.Tls -> KubeFailure.TlsUntrusted()
+    private suspend fun transport(failure: TransportFailure, auth: AuthContext): KubeFailure = when (failure) {
+        // A handshake fails the same way when our own key does not sign, which says nothing about the server.
+        TransportFailure.Tls -> auth.clientKeyFailure?.invoke() ?: KubeFailure.TlsUntrusted()
         is TransportFailure.CaChanged -> {
             val presented = presentedCa(failure.presentedSpkiSha256)
             val pinned = auth.pin ?: failure.pinnedSpkiSha256.firstOrNull()?.let { CaFingerprint(it.hex) }

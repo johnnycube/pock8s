@@ -222,7 +222,7 @@ class LiveHelmScreensTest {
             DiffHelmRevisions(read),
             RequestSecretReveal({ purpose -> Outcome.Success(verifier.issue(purpose)) }, authority.openSecretReveal),
             RevealHelmValues(authority.revealSecretValue(sessions, FakeSecurityLog(), time), decoder),
-            RequestLocalNetworkAccess(FakeLocalNetworkAccess(), sessions, authority.clusters),
+            RequestLocalNetworkAccess(FakeLocalNetworkAccess(), sessions, authority.clusters, FakeIdentityRepository()),
         )
         val navigator = PlainNavigator()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

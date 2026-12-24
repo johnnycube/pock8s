@@ -238,7 +238,7 @@ internal class KubePortForwardPort(
             if (first) job?.cancel()
         }
 
-        private fun failureOf(error: Exception): PortForwardFailure = when ((error as? KubeException)?.portForwardFailureReason) {
+        private suspend fun failureOf(error: Exception): PortForwardFailure = when ((error as? KubeException)?.portForwardFailureReason) {
             PortForwardFailureReason.POD_NOT_RUNNING -> PortForwardFailure.PodNotRunning
             PortForwardFailureReason.PROTOCOL_NOT_SUPPORTED -> PortForwardFailure.ProtocolNotSupported
             PortForwardFailureReason.FORBIDDEN, PortForwardFailureReason.POD_NOT_FOUND, PortForwardFailureReason.PORT_NOT_LISTENING,

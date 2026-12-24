@@ -1,12 +1,15 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
+import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
@@ -16,8 +19,13 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
+import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.TlsPreview
+import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
+import io.github.johnnycube.pock8s.domain.model.VaultRef
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
@@ -27,6 +35,9 @@ import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualTls
 import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
 import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialIntent
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialState
+import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityState
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListState
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginIntent
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginState
@@ -182,6 +193,34 @@ object ClustersSamples {
         loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.EXCHANGE_REFUSED, "invalid_grant")),
     )
 
+    /** Keycloak on the LAN, on Android 17 without the permission. */
+    fun loginLocalNetwork(permission: LocalNetworkPermission): ClusterLoginState = login(
+        allowed = true,
+        loginResult = Outcome.Success(Unit),
+        network = FakeLocalNetworkAccess(permission, localNames = mutableSetOf("login.example.com")),
+    )
+
+    /** A context whose settings are those of a login two stored clusters use. */
+    fun addReviewSameLogin(): AddClusterState = add { harness ->
+        harness.seed(identity.copy(scopes = listOf("openid", "email")))
+        harness.seed(oidcCluster)
+        harness.seed(Fixtures.cluster(id = "stg", name = "staging", code = "STG", auth = AuthRef.Oidc(identity.id)))
+        val skip = Fixtures.oidcContext("homelab", "https://192.168.1.10:6443")
+            .copy(tls = TlsPreview(TlsPreviewMode.INSECURE_SKIP_VERIFY), issues = listOf(ImportIssue.InsecureSkipVerify))
+        harness.file(Fixtures.oidcContext("prod-eu", "https://prod-eu.example.com:6443"), skip)
+        onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
+    }
+
+    /** The stored login's issuer has a slash at the end, as Authentik writes it, and the file's has none. */
+    fun addReviewIssuerDiffers(): AddClusterState = add { harness ->
+        harness.seed(identity.copy(issuer = "https://auth.example.com/application/o/k8s/", scopes = listOf("openid", "email")))
+        harness.seed(oidcCluster)
+        harness.file(
+            Fixtures.oidcContext("prod-eu", "https://prod-eu.example.com:6443", issuer = "https://auth.example.com/application/o/k8s"),
+        )
+        onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
+    }
+
     fun loginFailed(): ClusterLoginState =
         login(allowed = true, loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NOT_RETURNED)))
 
@@ -210,6 +249,78 @@ object ClustersSamples {
         return drive { scope ->
             val viewModel = harness.settings(scope, oidcCluster.id)
             viewModel.state to { if (confirmRemove) viewModel.onIntent(ClusterSettingsIntent.AskRemove) }
+        }
+    }
+
+    private val certificateCluster = Fixtures.cluster(
+        id = "prod",
+        name = "prod-frankfurt",
+        code = "PRD",
+        environment = Environment.PRODUCTION,
+        auth = AuthRef.ClientCertificate(VaultRef.forCluster(ClusterId("prod"), VaultRef.Purpose.CLIENT_CERTIFICATE)),
+    )
+
+    /** The prompt was dismissed, or did not pass: the screen under it. */
+    fun confirmIdentity(failure: KubeFailure = KubeFailure.AuthenticationCancelled): ConfirmIdentityState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(certificateCluster)
+        harness.prompt.failure = failure
+        return drive { scope -> harness.confirm(scope, certificateCluster.id).state to {} }
+    }
+
+    fun credentialToken(): ClusterCredentialState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val cluster = Fixtures.cluster()
+        harness.seed(cluster)
+        return drive { scope -> harness.credential(scope, cluster.id).state to {} }
+    }
+
+    /** A certificate cluster and a kubeconfig with two users of its server. */
+    fun credentialSeveral(): ClusterCredentialState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(certificateCluster)
+        fun context(name: String) = ClustersHarness.context(
+            name,
+            certificateCluster.endpoint.server.url,
+            AuthPreview.ClientCertificate,
+            ImportedCredential.ClientCertificate("-----BEGIN CERTIFICATE----- $name", SecretValue("key-of-$name")),
+        )
+        harness.file(context("prod-admin"), context("prod-reader"))
+        return drive { scope ->
+            val viewModel = harness.credential(scope, certificateCluster.id)
+            viewModel.state to {
+                viewModel.onIntent(ClusterCredentialIntent.Paste(ClustersHarness.FILE_TEXT.reveal()))
+                viewModel.onIntent(ClusterCredentialIntent.SubmitPaste)
+            }
+        }
+    }
+
+    /** A kubeconfig with one context of the server, which is not the one the cluster came from. */
+    fun credentialOne(): ClusterCredentialState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val cluster = Fixtures.cluster()
+        harness.seed(cluster)
+        harness.file(Fixtures.tokenContext("lab-admin"))
+        return drive { scope ->
+            val viewModel = harness.credential(scope, cluster.id)
+            viewModel.state to {
+                viewModel.onIntent(ClusterCredentialIntent.Paste(ClustersHarness.FILE_TEXT.reveal()))
+                viewModel.onIntent(ClusterCredentialIntent.SubmitPaste)
+            }
+        }
+    }
+
+    /** A kubeconfig of another server. */
+    fun credentialNoMatch(): ClusterCredentialState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(certificateCluster)
+        harness.file(Fixtures.tokenContext("other"))
+        return drive { scope ->
+            val viewModel = harness.credential(scope, certificateCluster.id)
+            viewModel.state to {
+                viewModel.onIntent(ClusterCredentialIntent.Paste(ClustersHarness.FILE_TEXT.reveal()))
+                viewModel.onIntent(ClusterCredentialIntent.SubmitPaste)
+            }
         }
     }
 
@@ -250,11 +361,12 @@ object ClustersSamples {
         loginResult: Outcome<Unit>? = null,
         saved: SavedStateHandle = SavedStateHandle(),
         redirect: RedirectStyle = RedirectStyle.LOOPBACK,
+        network: FakeLocalNetworkAccess = FakeLocalNetworkAccess(),
     ): ClusterLoginState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = session
         loginResult?.let { oidc.loginResult = it }
-        val harness = ClustersHarness(oidc, root = Route.Clusters)
+        val harness = ClustersHarness(oidc, root = Route.Clusters, localNetwork = network)
         harness.seed(oidcCluster.copy(loginRedirect = redirect))
         harness.seed(Fixtures.cluster(id = "stg", name = "staging", code = "STG", auth = AuthRef.Oidc(identity.id)))
         harness.seed(identity)

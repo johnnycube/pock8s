@@ -98,4 +98,16 @@ class FailurePromptTest {
         assertEquals(emptyList<Route>(), other.drilled)
         assertEquals(listOf<Route>(Route.ClusterSettings(lab)), settings.drilled)
     }
+
+    /** The phone's prompt comes only on a tap; the missing credential has a screen like the login. */
+    @Test
+    fun theMissingCredentialOpensItsScreenAndThePromptNever() {
+        val navigator = StackNavigator(list)
+        val prompt = FailurePrompt(navigator)
+        assertEquals(Route.ConfirmIdentity(lab), Route.resolving(lab, KubeFailure.ClientKeyNeedsAuthentication))
+        prompt.failed(lab, KubeFailure.ClientKeyNeedsAuthentication)
+        assertEquals(emptyList<Route>(), navigator.drilled)
+        prompt.failed(lab, KubeFailure.CredentialMissing)
+        assertEquals(listOf<Route>(Route.ClusterCredential(lab)), navigator.drilled)
+    }
 }

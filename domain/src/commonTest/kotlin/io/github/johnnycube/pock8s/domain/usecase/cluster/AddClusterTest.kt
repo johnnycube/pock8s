@@ -145,7 +145,8 @@ class AddClusterTest {
         assertTrue(identities.identities.value.isEmpty())
         assertTrue(consent.bindings.isEmpty())
         assertTrue(vault.entries.isEmpty())
-        assertTrue(log.events.none { it.kind == SecurityEventKind.CA_PINNED })
+        // The pin is in the log before the save is tried, as on the trust screen; the import is not.
+        assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
     }
 
     @Test

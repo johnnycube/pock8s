@@ -25,10 +25,15 @@ class KeystoreWrappingKeyTest {
     private var pauses = 0
 
     private fun key(userAuthentication: Boolean = true, api30: Boolean = false, afterPause: () -> Unit = {}) =
-        KeystoreWrappingKey(entry, userAuthentication, SoftwareKeyPolicy.REFUSE, missingMayBeNoAnswer = api30) {
-            pauses++
-            afterPause()
-        }
+        KeystoreWrappingKey(
+            entry,
+            userAuthentication,
+            SoftwareKeyPolicy.REFUSE,
+            MissingKeys(mayBeNoAnswer = api30) {
+                pauses++
+                afterPause()
+            },
+        )
 
     /** Both uses of a key that is there. */
     private fun uses(key: KeystoreWrappingKey): List<() -> Cipher> = listOf({ key.encryptCipher() }, { key.decryptCipher(ByteArray(12)) })

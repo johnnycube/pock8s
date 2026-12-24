@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeHelmDecoder
 import io.github.johnnycube.pock8s.domain.testing.FakeHelmStoragePort
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecretValuePort
@@ -107,7 +108,7 @@ class HelmHarness(val time: TestTime = TestTime()) {
         DiffHelmRevisions(readHelmRelease),
         RequestSecretReveal({ purpose -> prompt.authenticate(purpose) }, authority.openSecretReveal),
         RevealHelmValues(authority.revealSecretValue(sessions, securityLog, time), decoder),
-        RequestLocalNetworkAccess(localNetwork, sessions, clusters),
+        RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
     )
 
     /** Revisions 1 to [count] of `web` in `team-a`, the newest deployed; each GET decodes to its revision with [manifest]. */

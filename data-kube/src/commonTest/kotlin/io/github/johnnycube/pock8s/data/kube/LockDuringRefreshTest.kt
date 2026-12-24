@@ -25,10 +25,12 @@ import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.ktor.client.engine.mock.MockEngine
@@ -124,6 +126,7 @@ class LockDuringRefreshTest {
             consent = consent,
             clusters = FakeClusterRepository(),
             browser = FakeLoginBrowser(),
+            checkLocalNetwork = CheckLocalNetwork(FakeLocalNetworkAccess()),
             receivers = RedirectReceiverFactory { error("no interactive login in this test") },
             appLinks = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
             clock = object : Clock {

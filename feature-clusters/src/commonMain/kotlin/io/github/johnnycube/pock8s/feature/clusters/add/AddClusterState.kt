@@ -58,6 +58,12 @@ sealed interface AddNotice {
     /** The manual cluster was refused by the import rules. */
     data class Rejected(val rejection: ImportRejection) : AddNotice
 
+    /** Adding a credential again: the kubeconfig has none of the cluster's kind for its server. */
+    data object NoMatchingContext : AddNotice
+
+    /** Adding a credential again: the vault has one that can be used, and it stays. */
+    data object CredentialStillThere : AddNotice
+
     data class Failed(val failure: KubeFailure) : AddNotice
 }
 

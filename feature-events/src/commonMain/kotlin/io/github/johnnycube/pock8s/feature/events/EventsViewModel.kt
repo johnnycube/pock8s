@@ -118,7 +118,7 @@ class EventsViewModel(
     /** The login or server trust screen, or local network access in place; the screen reconnects by itself after it. */
     private fun resolve(failure: KubeFailure) {
         if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
-            viewModelScope.launch { requestLocalNetworkAccess() }
+            viewModelScope.launch { requestLocalNetworkAccess(args.cluster) }
         } else {
             Route.resolving(args.cluster, failure)?.let(navigator::drill)
         }

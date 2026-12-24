@@ -16,28 +16,40 @@ import io.github.johnnycube.pock8s.feature.shell.database.DatabaseFailure
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseIntent
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreen
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreenState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Opens [database] after the unlock and shows [content] only once that worked (gap item 3d). The shell and every screen
- * behind it read the database; a failure to open it gets this screen instead of a crash in one of them, and the same crash
- * after every unlock. It is composed anew with every unlock (`LockGate` drops it while locked), so each unlock after a
- * failure tries again by itself, once: the sweep after the unlock (`SweepAfterUnlock`) waits for this open and makes no try
- * of its own. Once open, the database stays open until the process ends, and later unlocks find [content] at once.
+ * Opens [database] after the unlock and shows [content] only once that worked (gap item 3d) and the user's descriptors in
+ * it are loaded: [descriptorsLoadedFor] is the opening they were read from (`DescriptorStartup.loadedFor`). The shell and
+ * every screen behind it read the database; a failure to open it gets this screen instead of a crash in one of them, and
+ * the same crash after every unlock. It is composed anew with every unlock (`LockGate` drops it while locked), so each
+ * unlock after a failure tries again by itself, once: the sweep after the unlock (`SweepAfterUnlock`) waits for this open
+ * and makes no try of its own. Once open, the database stays open until the process ends, and later unlocks find
+ * [content] at once.
  *
  * A list lost with its key is told here once, before the shell, until the user taps Continue; a later process tells it again
  * until then.
  */
 @Composable
-fun DatabaseGate(database: LocalDatabase, reset: LocalDataReset, content: @Composable () -> Unit) {
+fun DatabaseGate(
+    database: LocalDatabase,
+    reset: LocalDataReset,
+    descriptorsLoadedFor: StateFlow<Int>,
+    content: @Composable () -> Unit,
+) {
     val state by database.state.collectAsStateWithLifecycle()
     val listLost by database.listLost.collectAsStateWithLifecycle()
+    val ready by remember(database, descriptorsLoadedFor) { shellReady(database, descriptorsLoadedFor) }
+        .collectAsStateWithLifecycle(initialValue = isShellReady(database, descriptorsLoadedFor))
     LaunchedEffect(database) {
         database.open()
         // A reset moves the database aside after its vault part has locked the app; an unlock in between opened the old one.
         database.state.collect { if (it == DatabaseState.Closed) database.open() }
     }
-    if (state == DatabaseState.Open && !listLost) {
+    if (ready) {
         content()
         return
     }
@@ -68,6 +80,21 @@ fun DatabaseGate(database: LocalDatabase, reset: LocalDataReset, content: @Compo
         },
     )
 }
+
+/**
+ * Whether the shell may be composed, as one value: collected each on its own, the open state can reach a frame before the
+ * opening and the lost list that belong to it (review finding dbgate-new-1).
+ */
+private fun shellReady(database: LocalDatabase, descriptorsLoadedFor: StateFlow<Int>): Flow<Boolean> =
+    combine(database.state, database.openings, database.listLost, descriptorsLoadedFor) { _, _, _, _ ->
+        isShellReady(database, descriptorsLoadedFor)
+    }
+
+/** Reads the state first: [LocalDatabase] sets the others before it says open, so they are of that opening or a later one. */
+private fun isShellReady(database: LocalDatabase, descriptorsLoadedFor: StateFlow<Int>): Boolean =
+    database.state.value == DatabaseState.Open &&
+        !database.listLost.value &&
+        descriptorsLoadedFor.value == database.openings.value
 
 /** What the database screen shows. [lastFailure] is the failure of the last try, kept while the next one runs. */
 internal fun databaseScreenState(

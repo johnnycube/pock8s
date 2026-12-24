@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NotificationPermission
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PortForwardFailure
@@ -144,6 +145,9 @@ sealed interface PortForwardIntent {
     data object ShowActivity : PortForwardIntent
 
     data object Retry : PortForwardIntent
+
+    /** Opens the screen that resolves [failure]: the phone's prompt or the missing credential. */
+    data class Resolve(val failure: KubeFailure) : PortForwardIntent
 
     data object Back : PortForwardIntent
 }

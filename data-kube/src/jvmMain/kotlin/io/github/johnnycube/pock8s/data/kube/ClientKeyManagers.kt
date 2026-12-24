@@ -1,16 +1,17 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.auth.http.LoopbackRedirectReceiver
-import io.github.johnnycube.kubekmp.transport.ClientIdentity
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.OkHttpEngineFactory
 import io.github.johnnycube.kubekmp.transport.PlainHttpEngineFactory
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.guard.SecretReveals
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.map
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.net.ssl.X509KeyManager
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
@@ -20,8 +21,11 @@ import kotlin.time.TimeSource
  * A client certificate as JSSE uses it: a key manager that presents one chain and signs with a key that may never leave
  * the Keystore. [id] is stable and not secret (the Keystore alias); engines are keyed by it, so the certificate is only
  * ever presented to its own cluster.
+ *
+ * [failure] asks the key for a signature and says why it gives none, or null when it does. A handshake that failed is not
+ * the server's fault then. It blocks while the Keystore answers; the gateway calls it on an I/O thread.
  */
-class ClientKeyManager(val id: String, val keyManager: X509KeyManager)
+class ClientKeyManager(val id: String, val keyManager: X509KeyManager, val failure: () -> KubeFailure? = { null })
 
 /**
  * Where client certificates come from. The app adapts the vault's Keystore-backed identities to it; `data-kube` turns
@@ -32,12 +36,13 @@ fun interface ClientKeyManagers {
 }
 
 internal class JvmClientIdentitySource(private val keyManagers: ClientKeyManagers) : ClientIdentitySource {
-    override suspend fun identity(ref: VaultRef): Outcome<ClientIdentity> = keyManagers.keyManager(ref).map { key ->
-        object : JvmClientIdentity {
+    override suspend fun identity(ref: VaultRef): Outcome<ClientKey> = keyManagers.keyManager(ref).map { key ->
+        val identity = object : JvmClientIdentity {
             override val id: String = key.id
 
             override fun keyManager(): X509KeyManager = key.keyManager
         }
+        ClientKey(identity) { withContext(Dispatchers.IO) { key.failure() } }
     }
 }
 

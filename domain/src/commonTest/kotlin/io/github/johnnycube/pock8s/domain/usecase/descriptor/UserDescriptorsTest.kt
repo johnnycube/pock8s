@@ -380,5 +380,30 @@ class UserDescriptorsTest {
         assertEquals(2, runtime.loads.size)
     }
 
+    /** The shell waits for the load after the open, so one that would give the packs alone again does not parse them again. */
+    @Test
+    fun thePacksAloneLoadOnceUntilAFileOrAFailureChangesThem() = runTest {
+        reload.packsOnly()
+        assertEquals(true, reload())
+        assertEquals(1, runtime.loads.size)
+        assertEquals(ReloadDescriptors.UserFiles.LOADED, reload.userFiles.value)
+
+        val review = imported("widget")
+        trust(review)
+        remove(review.id)
+        assertEquals(listOf(emptyList(), listOf(sourceOf(review)), emptyList()), userLoads())
+        reload()
+        assertEquals(3, runtime.loads.size)
+    }
+
+    @Test
+    fun packsThatDidNotLoadAreTriedAgain() = runTest {
+        runtime.loadThrows = IllegalStateException("the engine failed")
+        reload.packsOnly()
+        runtime.loadThrows = null
+        reload()
+        assertEquals(2, runtime.loads.size)
+    }
+
     private fun hexBytes(hex: String): ByteArray = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }

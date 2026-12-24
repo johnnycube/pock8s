@@ -55,7 +55,7 @@ public final class io/github/johnnycube/pock8s/data/kube/writes/RequestSubject {
 
 public abstract interface class io/github/johnnycube/pock8s/data/kube/writes/WriteConnection {
 	public abstract fun client (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun failure (Ljava/lang/Throwable;Lio/github/johnnycube/pock8s/data/kube/writes/RequestSubject;)Lio/github/johnnycube/pock8s/domain/model/KubeFailure;
+	public abstract fun failure (Ljava/lang/Throwable;Lio/github/johnnycube/pock8s/data/kube/writes/RequestSubject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getClosed ()Lkotlinx/coroutines/flow/StateFlow;
 }
 

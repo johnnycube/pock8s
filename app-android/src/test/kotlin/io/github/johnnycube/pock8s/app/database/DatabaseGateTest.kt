@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.port.LocalDatabase
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalDatabase
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseFailure
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreenState
@@ -21,7 +22,13 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +51,9 @@ class DatabaseGateTest {
 
     private val database = FakeLocalDatabase()
     private var resets = 0
+
+    /** The descriptors of every opening load at once, but where a test says otherwise. */
+    private var loadedFor: StateFlow<Int> = database.openings
     private val reset = LocalDataReset(
         reset = {
             resets++
@@ -53,9 +63,9 @@ class DatabaseGateTest {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     )
 
-    private fun gate() = compose.setContent {
+    private fun gate(database: LocalDatabase = this.database) = compose.setContent {
         Pock8sTheme(ThemeVariant.DARK) {
-            DatabaseGate(database, reset) { BasicText("shell", Modifier.testTag(SHELL)) }
+            DatabaseGate(database, reset, loadedFor) { BasicText("shell", Modifier.testTag(SHELL)) }
         }
     }
 
@@ -64,6 +74,90 @@ class DatabaseGateTest {
         gate()
         compose.onNodeWithTag(SHELL).assertExists()
         compose.onNodeWithTag(DatabaseTags.SCREEN).assertDoesNotExist()
+    }
+
+    /** Review finding dbgate-1: before the user's files are read, the catalog offers the actions of a pack they replaced. */
+    @Test
+    fun `the shell waits until the user's descriptors of this opening are loaded, after a reset too`() {
+        val loaded = MutableStateFlow(0)
+        loadedFor = loaded
+        gate()
+        assertEquals(DatabaseState.Open, database.state.value)
+        compose.onNodeWithTag(SHELL).assertDoesNotExist()
+        compose.onNodeWithTag(DatabaseTags.RESET).assertDoesNotExist()
+
+        loaded.value = 1
+        compose.waitForIdle()
+        compose.onNodeWithTag(SHELL).assertExists()
+
+        runBlocking { database.moveAside() }
+        compose.waitForIdle()
+        assertEquals(DatabaseState.Open, database.state.value, "the gate opened the new one")
+        compose.onNodeWithTag(SHELL).assertDoesNotExist()
+        loaded.value = 2
+        compose.waitForIdle()
+        compose.onNodeWithTag(SHELL).assertExists()
+    }
+
+    /**
+     * Review finding dbgate-new-1: each flow resumes its own collector on the main thread, so a frame can see the open state
+     * and still the opening before it, which equals the one last loaded.
+     */
+    @Test
+    fun `no shell while the gate has the open state but not yet its opening, after a reset too`() {
+        val loaded = MutableStateFlow(0)
+        val lateOpenings = LateFlow(database.openings)
+        val mayOpen = MutableStateFlow(true)
+        loadedFor = loaded
+        gate(object : LocalDatabase by database {
+            override val openings: StateFlow<Int> = lateOpenings
+
+            override suspend fun open() {
+                mayOpen.first { it }
+                database.open()
+            }
+        })
+        compose.waitForIdle()
+        assertEquals(DatabaseState.Open, database.state.value)
+        compose.onNodeWithTag(SHELL).assertDoesNotExist()
+
+        lateOpenings.delivered.value = 1
+        loaded.value = 1
+        compose.waitForIdle()
+        compose.onNodeWithTag(SHELL).assertExists()
+
+        mayOpen.value = false
+        runBlocking { database.moveAside() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SHELL).assertDoesNotExist()
+        mayOpen.value = true
+        compose.waitForIdle()
+        assertEquals(DatabaseState.Open, database.state.value, "the gate opened the new one")
+        compose.onNodeWithTag(SHELL).assertDoesNotExist()
+        loaded.value = 2
+        compose.waitForIdle()
+        compose.onNodeWithTag(SHELL).assertExists()
+    }
+
+    @Test
+    fun `no shell while the gate has the open state but not yet the lost list`() {
+        val lost = MutableStateFlow(false)
+        val lateLost = LateFlow(lost)
+        gate(object : LocalDatabase by database {
+            override val listLost: StateFlow<Boolean> = lateLost
+
+            override suspend fun open() {
+                lost.value = true
+                database.open()
+            }
+        })
+        compose.waitForIdle()
+        assertEquals(DatabaseState.Open, database.state.value)
+        compose.onNodeWithTag(SHELL).assertDoesNotExist()
+
+        lateLost.delivered.value = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(DatabaseTags.CONTINUE).assertExists()
     }
 
     @Test
@@ -110,7 +204,7 @@ class DatabaseGateTest {
     fun `a lost list is told before the shell until Continue`() {
         val lost = FakeLocalDatabase(lost = true)
         compose.setContent {
-            Pock8sTheme(ThemeVariant.DARK) { DatabaseGate(lost, reset) { BasicText("shell", Modifier.testTag(SHELL)) } }
+            Pock8sTheme(ThemeVariant.DARK) { DatabaseGate(lost, reset, lost.openings) { BasicText("shell", Modifier.testTag(SHELL)) } }
         }
         compose.onNodeWithTag(SHELL).assertDoesNotExist()
         compose.onNodeWithTag(DatabaseTags.CONTINUE).performClick()
@@ -144,6 +238,14 @@ class DatabaseGateTest {
         assertEquals(LocalDataReset.State.INCOMPLETE, failing.state.value)
         failing.forget()
         assertEquals(LocalDataReset.State.IDLE, failing.state.value)
+    }
+
+    /** Has the [value] of [source] at once, but its collectors get only what the test has [delivered]. */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class LateFlow<T>(source: StateFlow<T>) : StateFlow<T> by source {
+        val delivered = MutableStateFlow(source.value)
+
+        override suspend fun collect(collector: FlowCollector<T>): Nothing = delivered.collect(collector)
     }
 
     private companion object {

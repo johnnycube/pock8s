@@ -139,7 +139,7 @@ class LogPortTest {
      * gets its row.
      */
     @Test
-    fun everyLogReasonIsMappedOnPurposeAndUnknownOnesAreGeneric() {
+    fun everyLogReasonIsMappedOnPurposeAndUnknownOnesAreGeneric() = runTest {
         val subject = RequestSubject("get", "", "pods", "shop", "web-1", subresource = "log")
         val examples = mapOf(
             LogUnavailableReason.CONTAINER_NOT_STARTED to FakeLogErrors.containerNotStarted("web-1", "nginx"),
@@ -149,7 +149,7 @@ class LogPortTest {
             LogUnavailableReason.LOG_NOT_RETRIEVABLE to FakeLogErrors.logNotRetrievable(),
         )
         examples.forEach { (reason, error) -> assertEquals(reason, error.logUnavailableReason) }
-        fun failureOf(reason: LogUnavailableReason, previous: Boolean): LogFailure =
+        suspend fun failureOf(reason: LogUnavailableReason, previous: Boolean): LogFailure =
             KubeLogPort.failure(examples.getValue(reason), source, subject, previous = previous)
         val generic = LogFailure.Other(KubeFailures.of(examples.getValue(LogUnavailableReason.CONTAINER_NAME_REQUIRED), subject))
         val expected = mapOf(

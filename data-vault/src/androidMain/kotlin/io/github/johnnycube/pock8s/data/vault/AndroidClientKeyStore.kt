@@ -9,6 +9,7 @@ import java.security.KeyStoreException
 import java.security.PrivateKey
 import java.security.ProviderException
 import java.security.cert.X509Certificate
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -17,12 +18,18 @@ import kotlin.time.Duration.Companion.minutes
  * Unlike the vault key, these keys are used inside TLS handshakes, where no prompt can be shown, so they cannot need
  * authentication per use. They need an unlocked device and an authentication within the last [AUTH_VALIDITY]
  * (any BiometricPrompt of this app counts, and so does unlocking the device); the app lock asks for one at every
- * unlock. A handshake after that window fails in the Keystore, which the connection layer reports as `VaultLocked`.
+ * unlock. Nothing renews it while the app stays in front, so in a longer session the Keystore refuses to sign and the
+ * handshake fails like one with an untrusted server. The connection layer then asks the key itself ([state]) and reports
+ * `ClientKeyNeedsAuthentication`, whose screen shows the prompt again (`ConfirmIdentity`).
  * StrongBox first, TEE otherwise, software refused unless [softwareKeys] allows it, as for every key of the vault.
  */
 class AndroidClientKeyStore(
     context: Context,
     private val softwareKeys: SoftwareKeyPolicy = SoftwareKeyPolicy.REFUSE,
+    /** Shorter only in a device test, which cannot wait for the end of [AUTH_VALIDITY]. */
+    private val authValidity: Duration = AUTH_VALIDITY,
+    /** The key that is there whenever a client key is asked for; see [existingClientKey]. */
+    private val vaultAlias: String = KeystoreWrappingKey.VAULT_ALIAS,
 ) : ClientKeyStore {
     private val strongBoxAvailable = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
 
@@ -54,6 +61,9 @@ class AndroidClientKeyStore(
 
     override fun privateKey(alias: String): PrivateKey? = keyStore().getKey(alias, null) as? PrivateKey
 
+    override fun existingKey(alias: String): PrivateKey? =
+        existingClientKey(MissingKeys(), { keyStore().containsAlias(vaultAlias) }) { privateKey(alias) }
+
     override fun delete(alias: String) {
         val store = keyStore()
         if (store.containsAlias(alias)) store.deleteEntry(alias)
@@ -73,7 +83,7 @@ class AndroidClientKeyStore(
                 }
             }
             .setUserAuthenticationRequired(true)
-            .setUserAuthenticationParameters(AUTH_VALIDITY.inWholeSeconds.toInt(), KeystoreWrappingKey.AUTHENTICATORS)
+            .setUserAuthenticationParameters(authValidity.inWholeSeconds.toInt(), KeystoreWrappingKey.AUTHENTICATORS)
             .setUnlockedDeviceRequired(true)
             .setIsStrongBoxBacked(strongBox)
             .build()

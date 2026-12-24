@@ -5,13 +5,16 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
@@ -44,13 +47,14 @@ class ClusterStore(
 ) {
     /** The identity a new OIDC cluster logs in with, and the server it is allowed for. */
     sealed interface Login {
-        val binding: ServerBinding
+        /** Null when the user has not allowed the server for the login yet: the session gate asks before anything goes there. */
+        val binding: ServerBinding?
 
         /** Made for this cluster, and goes with it when the cluster cannot be stored. */
-        class New(val identity: OidcIdentity, override val binding: ServerBinding) : Login
+        class New(val identity: OidcIdentity, override val binding: ServerBinding?) : Login
 
         /** Other clusters use it already: only the consent is this cluster's. */
-        class Shared(val identity: IdentityId, override val binding: ServerBinding) : Login
+        class Shared(val identity: IdentityId, override val binding: ServerBinding?) : Login
     }
 
     private val mutex = Mutex()
@@ -62,7 +66,8 @@ class ClusterStore(
     /**
      * Stores [cluster] whole or not at all, also for a caller that is cancelled meanwhile: first [secrets], then [login],
      * then the row, so a row never stands without its credential. A shared login must still be there, as its last cluster may
-     * have been removed since the caller looked. An exception is a failure without its text, which may quote the row.
+     * have been removed since the caller looked, and a new one is refused when there is one with its settings (spec, "OIDC
+     * session rules", rule 10). An exception is a failure without its text, which may quote the row.
      */
     suspend fun store(cluster: ClusterConfig, secrets: Map<VaultRef, VaultSecret>, login: Login? = null): Outcome<Unit> =
         withContext(NonCancellable) {
@@ -102,31 +107,66 @@ class ClusterStore(
         return Outcome.Success(Unit)
     }
 
+    /**
+     * Gives [cluster] the [secret] its row names under [ref], when the vault has none there that can be used: false, and
+     * nothing written, when it does. Under the lock and only while the row is there with that ref, so no credential comes to
+     * stand without its cluster.
+     */
+    suspend fun putMissingCredential(
+        cluster: ClusterId,
+        ref: VaultRef,
+        secret: VaultSecret,
+    ): Outcome<Boolean> = withContext(NonCancellable) {
+        mutex.withLock {
+            val row = clusters.find(cluster) ?: return@withLock Outcome.Failure(KubeFailure.UnknownCluster(cluster))
+            if (ref !in row.auth.vaultRefs) return@withLock Outcome.Failure(KubeFailure.Unexpected("the cluster has another credential"))
+            when (val held = vault.holds(ref)) {
+                is Outcome.Failure -> held
+                is Outcome.Success -> if (held.value) Outcome.Success(false) else vault.put(ref, secret).map { true }
+            }
+        }
+    }
+
     private fun failed() = Outcome.Failure(KubeFailure.LocalData(saving = true))
 
     private suspend fun save(login: Login, bindingBefore: ServerBinding?) {
         when (login) {
             is Login.New -> {
                 identities.save(login.identity)
-                consent.allow(login.identity.id, login.binding)
+                login.binding?.let { consent.allow(login.identity.id, it) }
             }
             // A consent the login has for this server stays as it is: it may be bound to a CA, and the new one is not yet.
-            is Login.Shared -> if (bindingBefore == null) consent.allow(login.identity, login.binding)
+            is Login.Shared -> login.binding?.let { if (bindingBefore == null) consent.allow(login.identity, it) }
         }
     }
 
-    /** The consent a shared login already has for the server; a failure when the login is gone or that cannot be read. */
+    /**
+     * The consent a shared login already has for the server; a failure when the login is gone or that cannot be read, or when
+     * a new login has the settings of one that is stored.
+     */
     private suspend fun bindingBefore(login: Login?): Outcome<ServerBinding?> = try {
-        when {
-            login !is Login.Shared -> Outcome.Success(null)
-            identities.find(login.identity) == null -> Outcome.Failure(KubeFailure.Unexpected("The shared login is gone"))
-            else -> Outcome.Success(consent.allowed(login.identity).firstOrNull { it.origin == login.binding.origin })
+        when (login) {
+            null -> Outcome.Success(null)
+            is Login.New -> if (hasAnotherLike(login.identity)) {
+                Outcome.Failure(KubeFailure.Unexpected("There is a login with these settings"))
+            } else {
+                Outcome.Success(null)
+            }
+            is Login.Shared -> if (identities.find(login.identity) == null) {
+                Outcome.Failure(KubeFailure.Unexpected("The shared login is gone"))
+            } else {
+                val origin = login.binding?.origin
+                Outcome.Success(consent.allowed(login.identity).firstOrNull { it.origin == origin })
+            }
         }
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
         failed()
     }
+
+    private suspend fun hasAnotherLike(new: OidcIdentity): Boolean = new.origin == IdentityOrigin.LOGIN &&
+        identities.observeAll().first().any { it.origin == IdentityOrigin.LOGIN && it.id != new.id && it.settings == new.settings }
 
     /**
      * The rows first, the cluster's before its identity's, and the secrets only once there is no row: the save may have
@@ -139,7 +179,9 @@ class ClusterStore(
             is Login.New -> {
                 if (!removeIdentity(login.identity.id)) return
             }
-            is Login.Shared -> if (bindingBefore == null) quietly { consent.revoke(login.identity, login.binding.origin) }
+            is Login.Shared -> login.binding?.let {
+                if (bindingBefore == null) quietly { consent.revoke(login.identity, it.origin) }
+            }
             null -> Unit
         }
         secrets.forEach { quietly { vault.delete(it) } }
@@ -185,6 +227,80 @@ class ClusterStore(
             } catch (_: Exception) {
                 Outcome.Failure(KubeFailure.LocalData(saving = true))
             }
+        }
+    }
+
+    /** Logins with the same settings that clusters use side by side, as versions up to 0.4.0 stored them. */
+    class SameLogins(
+        val kept: OidcIdentity,
+        val others: Set<IdentityId>,
+        /** The clusters of [kept]. */
+        val staying: List<ClusterConfig>,
+        /** The clusters of [others]. */
+        val moving: List<ClusterConfig>,
+    ) {
+        val identities: Set<IdentityId> get() = others + kept.id
+    }
+
+    /**
+     * The logins [join] would make one. Of each group it keeps one that has logged in and still can, then one whose client
+     * secret is there, then one with tokens, then the one most clusters use.
+     *
+     * The issuer may be written in two ways, and the provider accepts one. A login that names its account has proved its own;
+     * tokens alone have not ([accountOf]). Where the kept one has not logged in, nobody can tell, and the group stays apart
+     * until the user has logged in with one of them. That is safe, as sessions are kept apart by identity. So is a login that
+     * only a damaged row names, which cannot be moved.
+     */
+    suspend fun sameLogins(): List<SameLogins> = mutex.withLock {
+        val users = clusters.observeAll().first()
+            .mapNotNull { cluster -> (cluster.auth as? AuthRef.Oidc)?.let { it.identity to cluster } }
+            .groupBy({ it.first }, { it.second })
+        val groups = identities.observeAll().first().filter { it.origin == IdentityOrigin.LOGIN && it.id in users }
+            .groupBy { it.settings }.values.filter { it.size > 1 }
+        if (groups.isEmpty()) return@withLock emptyList()
+        val entries = vault.refs()
+        groups.mapNotNull { group ->
+            val withSecret = group.filter { VaultRef.forIdentity(it.id, VaultRef.Purpose.CLIENT_SECRET) in entries }.toSet()
+            val withTokens = group.filter { VaultRef.forIdentity(it.id, VaultRef.Purpose.OIDC_TOKENS) in entries }.toSet()
+            val loggedIn = withTokens.filter { (!it.hasClientSecret || it in withSecret) && accountOf(it.id) != null }.toSet()
+            val ranked = group.sortedWith(
+                compareByDescending<OidcIdentity> { it in loggedIn }
+                    .thenByDescending { it.hasClientSecret && it in withSecret }
+                    .thenByDescending { it in withTokens }
+                    .thenByDescending { users.getValue(it.id).size }
+                    .thenBy { it.id.value },
+            )
+            val kept = ranked.first()
+            val others = ranked.drop(1).map { it.id }
+            if (group.any { it.issuer != kept.issuer } && kept !in loggedIn) return@mapNotNull null
+            SameLogins(kept, others.toSet(), users.getValue(kept.id), others.flatMap(users::getValue))
+        }
+    }
+
+    /**
+     * Who logged in, which only a login in this app stores. Tokens alone may be those of a login with the same settings: up
+     * to 0.4.0 the two shared one session, whose tokens were saved for the one used last.
+     */
+    private suspend fun accountOf(id: IdentityId): String? =
+        ((vault.get(VaultRef.forIdentity(id, VaultRef.Purpose.OIDC_TOKENS)) as? Outcome.Success)?.value as? VaultSecret.OidcTokens)?.account
+
+    /** Whether the vault says for certain that none of [same] has tokens. One that cannot be read may have some. */
+    suspend fun allLoggedOut(same: SameLogins): Boolean = same.identities.all { id ->
+        val tokens = vault.get(VaultRef.forIdentity(id, VaultRef.Purpose.OIDC_TOKENS))
+        tokens is Outcome.Failure && tokens.failure is KubeFailure.NotFound
+    }
+
+    /**
+     * Moves the clusters of the other logins to the kept one. The consents are not joined: a server that was allowed for
+     * another login is not on the kept one's list, so the user is asked before the login goes there. The next
+     * [removeLeftBehind] takes the logins nobody uses any more, with their consents and their tokens.
+     */
+    suspend fun join(same: SameLogins) = withContext(NonCancellable) {
+        mutex.withLock {
+            if (identities.find(same.kept.id) == null) return@withLock
+            clusters.observeAll().first()
+                .filter { (it.auth as? AuthRef.Oidc)?.identity in same.others }
+                .forEach { clusters.save(it.copy(auth = AuthRef.Oidc(same.kept.id))) }
         }
     }
 

@@ -86,6 +86,18 @@ class ClusterModelTest {
     }
 
     @Test
+    fun anOidcLoginNeedsVerifiedTls() {
+        val skip = Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(Instant.parse("2026-12-05T00:00:00Z")))
+        val login = AuthRef.Oidc(IdentityId("i1"))
+        assertEquals(
+            listOf(ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS),
+            ClusterRules.violations(Fixtures.cluster(endpoint = skip, auth = login)),
+        )
+        assertEquals(emptyList(), ClusterRules.violations(Fixtures.cluster(endpoint = skip)))
+        assertEquals(emptyList(), ClusterRules.violations(Fixtures.cluster(auth = login)))
+    }
+
+    @Test
     fun defaultNamespaceMustBeADnsLabel() {
         assertEquals(
             listOf(ClusterViolation.INVALID_DEFAULT_NAMESPACE),

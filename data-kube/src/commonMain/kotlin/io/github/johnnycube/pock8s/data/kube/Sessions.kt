@@ -44,13 +44,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
-/** The mTLS identity of a client certificate entry, in the form the platform's engine expects. */
+/**
+ * The mTLS identity of a client certificate entry, in the form the platform's engine expects. [failure] says why its key
+ * does not sign now, or null when it does; it never blocks its caller's thread.
+ */
+internal class ClientKey(val identity: ClientIdentity, val failure: suspend () -> KubeFailure? = { null })
+
 internal fun interface ClientIdentitySource {
-    suspend fun identity(ref: VaultRef): Outcome<ClientIdentity>
+    suspend fun identity(ref: VaultRef): Outcome<ClientKey>
 
     companion object {
         /** For platforms or tests without client certificates. */
@@ -102,8 +108,15 @@ internal class KubeClusterSessionFactory(
 ) : ClusterSessionFactory {
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
         val failures = CredentialFailures()
-        val auth = AuthContext(identity = (config.auth as? AuthRef.Oidc)?.identity, pin = config.endpoint.pin) { failures.last }
-        val holder = ClientHolder { open(config, failures) }
+        val keys = OpenedClientKey()
+        val holder = ClientHolder { open(config, failures, keys) }
+        val auth = AuthContext(
+            identity = (config.auth as? AuthRef.Oidc)?.identity,
+            pin = config.endpoint.pin,
+            credentialFailure = { failures.last },
+            clientKeyFailure = if (config.auth is AuthRef.ClientCertificate) ({ keys.key?.failure?.invoke() }) else null,
+            sessionClosed = { holder.closed.value },
+        )
         val scope = CoroutineScope(SupervisorJob() + context)
         return KubeClusterSession(
             config.id, holder, cache, clock, auth, scope, channels, timeSource, masking = masking, reveals = reveals,
@@ -111,15 +124,23 @@ internal class KubeClusterSessionFactory(
         )
     }
 
-    private suspend fun open(config: ClusterConfig, failures: CredentialFailures): KubeClient {
+    /** The client key the session's client was opened with, for the failures of its handshakes. */
+    private class OpenedClientKey {
+        @Volatile
+        var key: ClientKey? = null
+    }
+
+    private suspend fun open(config: ClusterConfig, failures: CredentialFailures, keys: OpenedClientKey): KubeClient {
         val auth = config.auth
         if (auth.sendsCredentials && config.endpoint.tls is io.github.johnnycube.pock8s.domain.model.TlsMode.PlainHttp) {
             throw KubeFailureException(KubeFailure.Unexpected("Credentials are never sent over http"))
         }
         return when (auth) {
             is AuthRef.Token -> connections.client(config.endpoint, StaticTokenCredentialSource(Secret(token(auth.vault))))
-            is AuthRef.ClientCertificate ->
-                connections.client(config.endpoint, NoCredentialSource, identity = required(identities.identity(auth.vault)))
+            is AuthRef.ClientCertificate -> {
+                val key = stored(identities.identity(auth.vault)).also { keys.key = it }
+                connections.client(config.endpoint, NoCredentialSource, identity = key.identity)
+            }
             is AuthRef.Oidc -> connections.client(config.endpoint, required(oidc.source(auth.identity, config, failures)))
             AuthRef.Anonymous -> connections.client(config.endpoint, NoCredentialSource)
             is AuthRef.Unsupported -> throw KubeFailureException(KubeFailure.CredentialUnsupported(auth.reason))
@@ -127,10 +148,16 @@ internal class KubeClusterSessionFactory(
     }
 
     private suspend fun token(ref: VaultRef): String {
-        val secret = required(vault.get(ref))
+        val secret = stored(vault.get(ref))
         val token = (secret as? VaultSecret.BearerToken)?.token
             ?: throw KubeFailureException(KubeFailure.Unexpected("the vault entry is not a token"))
         return token.reveal()
+    }
+
+    /** [required] of the vault's own answer: an entry it does not have is the cluster's missing credential, no missing object. */
+    private fun <T> stored(outcome: Outcome<T>): T {
+        if (outcome.failureOrNull() is KubeFailure.NotFound) throw KubeFailureException(KubeFailure.CredentialMissing)
+        return required(outcome)
     }
 
     private fun <T> required(outcome: Outcome<T>): T = when (outcome) {

@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ConfirmIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -17,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RestoreCredential
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusEnabled
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChoosePrometheusSource
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusSetting
@@ -44,6 +46,8 @@ class ClustersUseCases(
     val observeVaultState: ObserveVaultState,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     val changeLoginRedirect: ChangeLoginRedirect,
+    val confirmIdentity: ConfirmIdentity,
+    val restoreCredential: RestoreCredential,
     /** The Prometheus charts' opt-in and the Service chosen (M7-4); null where none is wired, and then no section shows. */
     val prometheus: PrometheusSettingUseCases? = null,
 )

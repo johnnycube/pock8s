@@ -104,8 +104,12 @@
     <string name="palette_result_sign_in">Sign in to search this cluster</string>
     <string name="palette_result_review_server">The server needs a review</string>
     <string name="palette_result_not_trusted_yet">Not trusted yet</string>
+    <string name="palette_result_confirm_identity">Confirm it is you to search this cluster</string>
+    <string name="palette_result_credential_missing">The credential is missing</string>
     <string name="palette_result_locked">Locked</string>
     <string name="palette_result_unreachable">Not reachable</string>
     <string name="palette_sign_in">Sign in</string>
+    <string name="palette_confirm_identity">Confirm it is you</string>
+    <string name="palette_add_credential">Add credential</string>
     <string name="palette_review_server">Review server</string>
 </resources>

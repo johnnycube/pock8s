@@ -1,7 +1,9 @@
 package io.github.johnnycube.pock8s.app
 
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.ClusterSummary
+import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
@@ -19,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
@@ -32,6 +35,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSummaryStore
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalDatabase
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -40,8 +44,12 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -75,6 +83,28 @@ class DemoClustersTest {
         val real = FakeClusterRepository(listOf(Fixtures.cluster()))
         assertFalse(DemoClusters.seedIfEmpty(real, FakeNavigationStateStore()))
         assertEquals(listOf(Fixtures.cluster().id), real.observeAll().first().map { it.id })
+    }
+
+    /** Review finding dbgate-3: a database that does not open is the gate's screen, never a crash of the seed. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `the demo clusters wait for the gate's open and make no statement before it`() = runTest {
+        val database = FakeLocalDatabase().apply { opens += true }
+        val guarded = object : ClusterRepository by clusters {
+            override fun observeAll(): Flow<List<ClusterConfig>> {
+                check(database.state.value == DatabaseState.Open) { "a statement before the open" }
+                return clusters.observeAll()
+            }
+        }
+        val seeding = launch { DemoClusters.seedOnceOpen(database, guarded, navigation) }
+        runCurrent()
+        database.open()
+        runCurrent()
+        assertTrue(seeding.isActive, "the open failed")
+
+        database.open()
+        seeding.join()
+        assertEquals(DemoClusters.all.size, clusters.observeAll().first().size)
     }
 
     /** Backlog M7-1: Home's feed and counts of the demo clusters agree with their lists, and the roles narrow them visibly. */

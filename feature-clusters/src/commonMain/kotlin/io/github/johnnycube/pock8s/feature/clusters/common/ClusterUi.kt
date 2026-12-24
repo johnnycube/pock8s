@@ -63,7 +63,9 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.cluster_gone
 import io.github.johnnycube.pock8s.feature.clusters.resources.dismiss
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_cancelled
+import io.github.johnnycube.pock8s.feature.clusters.resources.failure_client_key
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_consent_required
+import io.github.johnnycube.pock8s.feature.clusters.resources.failure_credential_missing
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_keystore
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_local_reading
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_local_saving
@@ -88,7 +90,9 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.issue_invalid_ca
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_invalid_credential
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_invalid_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_invalid_server_name
+import io.github.johnnycube.pock8s.feature.clusters.resources.issue_issuer_differs
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_issuer_not_https
+import io.github.johnnycube.pock8s.feature.clusters.resources.issue_login_needs_tls
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_loopback
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_missing_entry
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_namespace_dropped
@@ -98,6 +102,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.issue_skip_verify
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_skip_verify_with_ca
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_skipped_entry
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_credentials
+import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_login
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_production
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_plain_http
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_skip_verify
@@ -110,6 +115,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.violation_credenti
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_duplicate_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_invalid_code
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_invalid_namespace
+import io.github.johnnycube.pock8s.feature.clusters.resources.violation_login_needs_tls
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_production_insecure
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_scheme_mismatch
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
@@ -386,6 +392,8 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.VaultDamaged -> stringResource(Res.string.failure_vault_damaged)
     KubeFailure.VaultFileUnavailable -> stringResource(Res.string.failure_vault_file)
     KubeFailure.KeystoreUnavailable -> stringResource(Res.string.failure_keystore)
+    KubeFailure.ClientKeyNeedsAuthentication -> stringResource(Res.string.failure_client_key)
+    KubeFailure.CredentialMissing -> stringResource(Res.string.failure_credential_missing)
     KubeFailure.Unauthorized -> stringResource(Res.string.failure_unauthorized)
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_cancelled)
     is KubeFailure.Server -> stringResource(Res.string.failure_server, failure.code)
@@ -410,6 +418,7 @@ fun violationText(violation: ClusterViolation): String = stringResource(
         ClusterViolation.INVALID_DEFAULT_NAMESPACE -> Res.string.violation_invalid_namespace
         ClusterViolation.PRODUCTION_INSECURE_TLS -> Res.string.violation_production_insecure
         ClusterViolation.CREDENTIALS_OVER_PLAIN_HTTP -> Res.string.violation_credentials_http
+        ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS -> Res.string.violation_login_needs_tls
         ClusterViolation.SCHEME_MISMATCH -> Res.string.violation_scheme_mismatch
     },
 )
@@ -428,6 +437,8 @@ fun issueText(issue: ImportIssue): String = when (issue) {
     is ImportIssue.DuplicateName -> stringResource(Res.string.issue_duplicate_name, issue.name)
     is ImportIssue.AuthUnsupported -> stringResource(Res.string.issue_auth_unsupported, unsupportedText(issue.reason))
     ImportIssue.CredentialsOverPlainHttp -> stringResource(Res.string.issue_credentials_http)
+    ImportIssue.LoginNeedsVerifiedTls -> stringResource(Res.string.issue_login_needs_tls)
+    is ImportIssue.LoginIssuerDiffers -> stringResource(Res.string.issue_issuer_differs, issue.stored)
     ImportIssue.EmbeddedOidcTokens -> stringResource(Res.string.issue_embedded_tokens)
     ImportIssue.InvalidCaData -> stringResource(Res.string.issue_invalid_ca)
     ImportIssue.InvalidTlsServerName -> stringResource(Res.string.issue_invalid_server_name)
@@ -503,5 +514,6 @@ fun optInBlockText(block: OptInBlock): String = stringResource(
     when (block) {
         OptInBlock.PRODUCTION -> Res.string.optin_blocked_production
         OptInBlock.CREDENTIALS -> Res.string.optin_blocked_credentials
+        OptInBlock.LOGIN -> Res.string.optin_blocked_login
     },
 )

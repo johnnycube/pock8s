@@ -80,7 +80,9 @@ data class ReviewRow(
     val sendsCredentials: Boolean
         get() = auth == AuthPreview.Token || auth == AuthPreview.ClientCertificate || auth is AuthPreview.Oidc
 
-    fun optInBlock(optIn: InsecureOptIn): OptInBlock? = HomelabRules.block(optIn, choice.environment, sendsCredentials)
+    val login: Boolean get() = auth is AuthPreview.Oidc
+
+    fun optInBlock(optIn: InsecureOptIn): OptInBlock? = HomelabRules.block(optIn, choice.environment, sendsCredentials, login)
 }
 
 @Immutable
@@ -101,6 +103,8 @@ object ReviewRows {
         val names = chosen.filter { (candidate, choice) -> candidate.importable && choice.selected }
             .groupingBy { (_, choice) -> choice.name.trim().lowercase() }
             .eachCount()
+        val added = chosen.filter { (candidate, choice) -> candidate.importable && choice.selected }
+            .map { (candidate, _) -> candidate.context.contextName }.toSet()
         val rows = chosen.map { (candidate, choice) ->
             val context = candidate.context
             val name = choice.name.trim()
@@ -120,13 +124,20 @@ object ReviewRows {
                 blockers = candidate.blockers,
                 notes = context.issues.filter { it.severity != IssueSeverity.BLOCKING },
                 requiredOptIns = candidate.requiredOptIns,
-                identityReuse = candidate.identityReuse,
+                identityReuse = candidate.identityReuse?.among(added),
                 choice = choice,
                 errors = errors,
             )
         }
         return ReviewState(rows, review.fileIssues)
     }
+
+    /** Only contexts that are added share a login: with none of them and no stored login, this context's is its own. */
+    private fun IdentityReuse.among(added: Set<String>): IdentityReuse? =
+        copy(sharedWithContexts = sharedWithContexts.filter { it in added }).takeIf {
+            it.identity != null ||
+                it.sharedWithContexts.isNotEmpty()
+        }
 
     fun decisions(state: ReviewState): List<ImportDecision> = state.rows.filter { it.willImport }.map { row ->
         val choice = row.choice

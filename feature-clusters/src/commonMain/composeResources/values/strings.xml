@@ -27,7 +27,9 @@
     <string name="failure_vault_locked">The vault is locked. Unlock the app and try again.</string>
     <string name="failure_vault_damaged">The vault file is damaged and the stored credentials are lost. Lock pock8s: the lock screen offers Reset vault.</string>
     <string name="failure_vault_file">pock8s could not read its vault file just now. Try again.</string>
-    <string name="failure_keystore">Android's keystore did not answer. Try again.</string>
+    <string name="failure_keystore">Android’s keystore did not answer. Lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again.</string>
+    <string name="failure_client_key">The phone must confirm that it is you before pock8s can use this cluster’s certificate key again. Open the cluster and tap Confirm it is you.</string>
+    <string name="failure_credential_missing">This phone no longer holds this cluster’s credential. Open the cluster to add it again.</string>
     <string name="failure_unauthorized">The server or the identity provider refused the credentials.</string>
     <string name="failure_cancelled">Cancelled.</string>
     <string name="failure_server">The server answered with status %1$d.</string>
@@ -42,11 +44,13 @@
     <string name="violation_invalid_namespace">Not a valid namespace name.</string>
     <string name="violation_production_insecure">Production clusters always verify TLS.</string>
     <string name="violation_credentials_http">Credentials are never sent over plain http.</string>
+    <string name="violation_login_needs_tls">An OIDC login is only sent to a server whose TLS certificate is verified.</string>
     <string name="violation_scheme_mismatch">The TLS choice does not fit the server URL.</string>
     <string name="optin_skip_verify">Skip TLS verification (homelab)</string>
     <string name="optin_plain_http">Use plain http (homelab)</string>
     <string name="optin_blocked_production">Not available for production clusters. Choose Lab or Development to allow it.</string>
     <string name="optin_blocked_credentials">Plain http is only for clusters without credentials.</string>
+    <string name="optin_blocked_login">An OIDC login is only sent to a server whose TLS certificate is verified.</string>
     <string name="homelab_warning">Homelab only. Without TLS verification anyone on the network path can read and change this cluster’s traffic. The cluster keeps an insecure badge.</string>
 
     <!-- Add: choose -->
@@ -120,7 +124,7 @@
     <string name="manual_client_id">Client ID</string>
     <string name="manual_client_secret">Client secret (optional)</string>
     <string name="manual_scopes">Scopes</string>
-    <string name="manual_oidc_hint">After adding, you allow this server for the login and log in through the browser.</string>
+    <string name="manual_oidc_hint">After adding, you log in through the browser. Clusters with the same issuer, client and scopes use one login; pock8s asks before it goes to another server.</string>
     <string name="manual_add">Add cluster</string>
     <string name="error_name_blank">Enter a name.</string>
     <string name="error_code_invalid">Use 2 to 4 letters or digits.</string>
@@ -151,8 +155,10 @@
     <string name="review_blocked">Cannot be added</string>
     <string name="review_name">Name</string>
     <string name="review_code">Code</string>
-    <string name="review_share">Use the same login as %1$s</string>
-    <string name="review_share_body">One login for these clusters. You still allow each server before a token is sent to it.</string>
+    <string name="review_same_login">Uses the same login as %1$s: the provider, client and scopes are the same.</string>
+    <string name="review_same_login_stored">Uses a login pock8s already has: the provider, client and scopes are the same.</string>
+    <string name="review_share">Allow this server for that login now</string>
+    <string name="review_share_body">If you leave this off, pock8s asks before the login is first sent to this server.</string>
     <string name="review_choice_blank_name">Enter a name.</string>
     <string name="review_choice_duplicate">Another cluster already has this name.</string>
     <string name="review_choice_code">Use 2 to 4 letters or digits.</string>
@@ -164,10 +170,12 @@
     <string name="issue_skip_verify_with_ca">Skips verification and names a CA at the same time.</string>
     <string name="issue_invalid_server">The server URL is invalid: %1$s</string>
     <string name="issue_issuer_not_https">The OIDC issuer is not https.</string>
+    <string name="issue_issuer_differs">pock8s already has this login with the issuer %1$s, and a provider accepts only one way of writing it. Correct this one, or remove the clusters that use that login first.</string>
     <string name="issue_missing_entry">Points at %1$s, which the file does not contain.</string>
     <string name="issue_duplicate_name">The file names %1$s twice.</string>
     <string name="issue_auth_unsupported">Added without a credential: %1$s</string>
     <string name="issue_credentials_http">Sends credentials over plain http. Never allowed.</string>
+    <string name="issue_login_needs_tls">Skips TLS verification, but logs in with OIDC. A login is only sent to a server whose certificate is verified.</string>
     <string name="issue_embedded_tokens">Carries OIDC tokens. They go to the vault for this cluster only.</string>
     <string name="issue_invalid_ca">The CA data is not a PEM certificate.</string>
     <string name="issue_invalid_server_name">The TLS server name is not a host name.</string>
@@ -190,12 +198,36 @@
     <string name="done_not_added">Not added</string>
     <string name="done_finish">Done</string>
     <string name="rejection_blocked">Blocked by the findings above.</string>
+    <string name="rejection_client_secret">pock8s already has a login with this issuer, client and scopes, and its client secret is different. Check the secret, or remove the clusters that use that login first.</string>
+    <string name="rejection_client_secret_lost">pock8s already has this login, but its client secret is no longer in the vault. Add the cluster with the client secret, or remove the clusters that use that login first.</string>
     <string name="rejection_opt_in">The homelab choice was missing.</string>
     <string name="rejection_invalid">The name or code is not allowed.</string>
     <string name="rejection_unknown">The context is not in the file.</string>
     <string name="rejection_failed">Storing it failed.</string>
 
     <!-- Server trust -->
+    <string name="confirm_title">Confirm it is you</string>
+    <string name="confirm_body">The key of this cluster’s client certificate works for 15 minutes after you unlock pock8s or the phone. Confirm it is you to use it again. The cluster itself is not the problem.</string>
+    <string name="confirm_action">Confirm it is you</string>
+    <string name="confirm_hint">If the cluster asks for this again right away, lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again.</string>
+    <string name="credential_title">Add the credential again</string>
+    <string name="credential_body">This phone no longer holds the credential of this cluster, for example after a reset of the vault. The cluster and its settings are still here.</string>
+    <string name="credential_not_needed">This cluster has no token or client certificate to add.</string>
+    <string name="credential_server">Server</string>
+    <string name="credential_kind">Credential</string>
+    <string name="credential_from_kubeconfig">From a kubeconfig</string>
+    <string name="credential_from_kubeconfig_body">pock8s takes only the credential for this server from it. The text stays hidden and is never saved.</string>
+    <string name="credential_open_file">Open a file</string>
+    <string name="credential_scan">Scan a QR code</string>
+    <string name="credential_use_kubeconfig">Use this kubeconfig</string>
+    <string name="credential_token_title">Or enter the token</string>
+    <string name="credential_token">Token</string>
+    <string name="credential_save_token">Save the token</string>
+    <string name="credential_choose">This kubeconfig has several credentials for this server. Which one belongs to this cluster?</string>
+    <string name="credential_choose_one">This cluster was not added from this context, so it may be another user with other rights. Use its credential for this cluster?</string>
+    <string name="credential_reading">Reading the kubeconfig</string>
+    <string name="notice_credential_still_there">This phone still holds this cluster’s credential. Nothing was changed. To use another one, remove the cluster and add it again.</string>
+    <string name="notice_no_matching_context">This kubeconfig has no credential of this kind for this server. The server address in it must be the same as this cluster’s.</string>
     <string name="trust_title">Server trust</string>
     <string name="trust_checking">Contacting the server without credentials…</string>
     <string name="trust_activity">Contacting the server</string>
@@ -243,6 +275,7 @@
     <string name="login_stage_exchange_unreachable">The browser finished the login, but pock8s could not reach the identity provider to complete it. Check the network, then log in again.</string>
     <string name="login_stage_exchange_refused">The identity provider refused to complete the login (%1$s), for example because pock8s was opened again too late. Log in again.</string>
     <string name="login_stage_tokens_rejected">The identity provider’s answer failed a security check, so nothing was stored. Log in again; if it keeps failing, check the cluster’s client settings at the provider.</string>
+    <string name="login_local_network">pock8s needs local network access to reach your identity provider. %1$s is on your local network.</string>
     <string name="login_consent_title">Allow this server?</string>
     <string name="login_consent_body">Your login at %1$s will be sent to %2$s. Allow it only if you trust this server with your identity.</string>
     <string name="login_consent_shared">%1$d other clusters use this login.</string>

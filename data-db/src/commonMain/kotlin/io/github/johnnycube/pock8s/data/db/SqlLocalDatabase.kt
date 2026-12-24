@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.CoroutineContext
 
 /** The files behind the database, its key and the note of a lost list, as the platform keeps them. Blocking. */
@@ -30,12 +31,16 @@ interface DatabaseFiles {
 
     /** Whether [error], thrown by [open] or by the first statement, can be gone at the next try. */
     fun mayPass(error: Throwable): Boolean
+
+    /** Whether [error] is the Keystore's, which did not give the database's key and proved no loss. */
+    fun keyWithheld(error: Throwable): Boolean = false
 }
 
 /**
- * [LocalDatabase] on [files]. The adapters share [database], whose statements open it too, but only what follows an open
- * state reads it: a failure of the open becomes [DatabaseState.Failed] here and has the database screen, not the crash of a
- * statement behind a screen that has none (gap item 3d).
+ * [LocalDatabase] on [files]. The adapters share [database], and what reads it waits for an open [state]: a failure of the
+ * open becomes [DatabaseState.Failed] here and has the database screen, not the crash of a statement behind a screen that
+ * has none (gap item 3d). A statement that comes earlier all the same opens the database by the same checks and changes no
+ * state; one that fails leaves the open to [open], which then tells the failure (review finding H1).
  */
 class SqlLocalDatabase(private val files: DatabaseFiles, private val context: CoroutineContext) : LocalDatabase {
     private val driver = LazySqlDriver(files::open)
@@ -43,11 +48,21 @@ class SqlLocalDatabase(private val files: DatabaseFiles, private val context: Co
 
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow<DatabaseState>(DatabaseState.Closed)
+    private val mutableOpenings = MutableStateFlow(0)
     private val mutableListLost = MutableStateFlow(false)
 
     override val state: StateFlow<DatabaseState> = mutableState.asStateFlow()
+    override val openings: StateFlow<Int> = mutableOpenings.asStateFlow()
     override val listLost: StateFlow<Boolean> = mutableListLost.asStateFlow()
     override val replacedInThisProcess: Boolean get() = files.replacedInThisProcess
+
+    /** Whether the phone was locked since the last failure of an open. */
+    @Volatile
+    private var lockedSinceFailure = false
+
+    override fun deviceLocked() {
+        lockedSinceFailure = true
+    }
 
     override suspend fun open() = withContext(NonCancellable) {
         mutex.withLock {
@@ -59,14 +74,21 @@ class SqlLocalDatabase(private val files: DatabaseFiles, private val context: Co
                 try {
                     driver.open()
                     mutableListLost.value = quietly(false) { files.listLost() }
+                    mutableOpenings.value++
                     DatabaseState.Open
                 } catch (e: Throwable) {
                     // The list may be gone already: after a lost key the new database can fail.
                     mutableListLost.value = quietly(false) { files.listLost() }
-                    DatabaseState.Failed(files.mayPass(e), inARow = ((before as? DatabaseState.Failed)?.inARow ?: 0) + 1)
+                    failedAgain(before as? DatabaseState.Failed, e)
                 }
             }
         }
+    }
+
+    private fun failedAgain(before: DatabaseState.Failed?, error: Throwable): DatabaseState.Failed {
+        val locked = before != null && (before.acrossDeviceLock || lockedSinceFailure)
+        lockedSinceFailure = false
+        return DatabaseState.Failed(files.mayPass(error), (before?.inARow ?: 0) + 1, files.keyWithheld(error), locked)
     }
 
     override suspend fun acknowledgeLoss() = mutex.withLock {

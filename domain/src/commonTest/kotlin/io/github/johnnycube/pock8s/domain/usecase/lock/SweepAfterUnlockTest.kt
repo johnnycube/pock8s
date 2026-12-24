@@ -4,12 +4,17 @@ import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalDatabase
+import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
+import io.github.johnnycube.pock8s.domain.usecase.cluster.JoinSameLogins
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -24,6 +29,7 @@ class SweepAfterUnlockTest {
     private val clusters = FakeClusterRepository()
     private val vault = FakeCredentialVault()
     private val store = ClusterStore(clusters, FakeIdentityRepository(), FakeIdentityConsentStore(), vault)
+    private val join = JoinSameLogins(store, FakeOidcLogin(), FakeClusterSessions(), TestTime(), FakeSecurityLog())
     private val orphan = VaultRef.forCluster(Fixtures.cluster("gone").id, VaultRef.Purpose.TOKEN)
 
     private fun givenAnOrphan() {
@@ -32,7 +38,7 @@ class SweepAfterUnlockTest {
 
     /** One unlock as the app runs it: the lock starts the sweep, then the database gate opens the database. */
     private fun TestScope.unlock(database: FakeLocalDatabase) {
-        val sweeping = launch { SweepAfterUnlock(database, store)() }
+        val sweeping = launch { SweepAfterUnlock(database, store, join)() }
         runCurrent()
         launch { database.open() }
         runCurrent()
@@ -54,7 +60,7 @@ class SweepAfterUnlockTest {
         val database = FakeLocalDatabase()
         database.open()
         givenAnOrphan()
-        val sweeping = launch { SweepAfterUnlock(database, store)() }
+        val sweeping = launch { SweepAfterUnlock(database, store, join)() }
         runCurrent()
         assertTrue(sweeping.isCompleted)
         assertTrue(vault.entries.isEmpty())
@@ -65,7 +71,7 @@ class SweepAfterUnlockTest {
     fun theSweepWaitsForTheGate() = runTest {
         givenAnOrphan()
         val database = FakeLocalDatabase()
-        val sweeping = launch { SweepAfterUnlock(database, store)() }
+        val sweeping = launch { SweepAfterUnlock(database, store, join)() }
         runCurrent()
         assertFalse(sweeping.isCompleted)
         assertEquals(0, database.openCount)

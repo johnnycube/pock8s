@@ -80,6 +80,8 @@
     <string name="home_refreshing">Checking clusters</string>
     <string name="home_check">Check %1$s now</string>
     <string name="home_log_in">Log in</string>
+    <string name="home_confirm_identity">Confirm it is you</string>
+    <string name="home_add_credential">Add credential</string>
     <string name="home_review_server">Review server</string>
     <string name="home_column_health">Health</string>
     <string name="home_column_version">Version</string>
@@ -119,6 +121,8 @@
     <string name="home_health_unreachable">Unreachable</string>
     <string name="home_health_timed_out">No answer in time</string>
     <string name="home_health_login">Login needed</string>
+    <string name="home_health_confirm">Confirmation needed</string>
+    <string name="home_health_credential_missing">Credential missing</string>
     <string name="home_health_ca_changed">Server certificate changed</string>
     <string name="home_health_untrusted">Server certificate not trusted</string>
     <string name="home_health_not_trusted_yet">Not trusted yet</string>
@@ -173,6 +177,8 @@
     <string name="lock_failed_damaged">The vault file is damaged, and the stored credentials in it are lost. Reset the vault and add the credentials again; your clusters stay.</string>
     <string name="lock_failed_file">pock8s could not read its vault file just now. Try again.</string>
     <string name="lock_failed_file_again">pock8s still cannot read its vault file. Try again first. If it never passes, Reset vault deletes the file and the stored credentials in it; your clusters stay.</string>
+    <string name="lock_failed_keystore">Android’s keystore did not give the vault’s key. Nothing was deleted. Lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again.</string>
+    <string name="lock_failed_keystore_again">Android’s keystore still does not give the vault’s key. Lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again. If it never works, Reset vault deletes the stored credentials so you can start over; your clusters stay.</string>
     <string name="lock_failed_no_screen_lock">pock8s needs a screen lock on this phone. Set a PIN, a pattern or a password in Android's settings, then unlock.</string>
     <string name="lock_failed_tries">Too many tries. Wait a minute, or lock the phone and unlock it with your PIN, pattern or password. Then tap Unlock.</string>
     <string name="lock_failed_prompt_closed">Android closed its prompt or could not show it. Tap Unlock to ask again.</string>
@@ -183,7 +189,9 @@
     <string name="lock_software_keys">This debug build keeps the vault key in software, not in secure hardware. Do not add real credentials.</string>
     <string name="database_opening">Opening the local data</string>
     <string name="database_failed_title">The local data did not open</string>
-    <string name="database_failed_passing">pock8s could not read its local database just now: the key store or the storage of the phone gave no answer. Nothing was deleted. Try again in a moment.</string>
+    <string name="database_failed_passing">pock8s could not read its local database just now: the storage of the phone gave no answer. Nothing was deleted. Try again in a moment.</string>
+    <string name="database_failed_keystore">Android’s keystore did not give the key of the local database. Nothing was deleted. Lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again.</string>
+    <string name="database_failed_keystore_again">Android’s keystore still does not give the key of the local database. Lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again. If it never works, Reset local data starts over with an empty cluster list.</string>
     <string name="database_failed_passing_again">pock8s still cannot read its local database. Try again first. If it never passes, Reset local data starts over with an empty cluster list.</string>
     <string name="database_failed_lasting">The local database cannot be read. It is damaged, or it was written by a newer version of pock8s. Nothing was deleted. Try again, or reset the local data to start over.</string>
     <string name="database_failed_reset">The reset did not finish, because something could not be moved or deleted. Reset the local data again.</string>

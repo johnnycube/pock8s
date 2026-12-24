@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.portforward.PortChoice
 import io.github.johnnycube.pock8s.feature.portforward.generated.Res
@@ -66,6 +67,7 @@ import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -124,7 +126,7 @@ fun PortForwardScreen(
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (val choices = state.choices) {
                     ChoicesState.Loading -> Unit
-                    is ChoicesState.Failed -> Failure(resolveFailureText(choices.reason), onIntent, retry = true)
+                    is ChoicesState.Failed -> Failure(resolveFailureText(choices.reason), onIntent, retry = true, toResolve(choices.reason))
                     is ChoicesState.Ready -> Ready(state, choices, onIntent, onCopy, onOpen)
                 }
             }
@@ -237,7 +239,7 @@ private fun Ready(
         }
         AccessState.Unknown -> Unit
     }
-    if (step is StartStep.Failed) Failure(startFailureText(step.failure), onIntent, retry = false)
+    if (step is StartStep.Failed) Failure(startFailureText(step.failure), onIntent, retry = false, toResolve(step.failure))
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         TextAction(onClick = { onIntent(PortForwardIntent.Back) }) { Text(stringResource(Res.string.start_back)) }
         val busy = step == StartStep.Planning || step == StartStep.Connecting
@@ -330,12 +332,13 @@ private fun Started(step: StartStep.Started, onIntent: (PortForwardIntent) -> Un
 }
 
 @Composable
-private fun Failure(text: String, onIntent: (PortForwardIntent) -> Unit, retry: Boolean) {
+private fun Failure(text: String, onIntent: (PortForwardIntent) -> Unit, retry: Boolean, resolve: KubeFailure? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusGlyph(HealthState.FAILED)
             WholeUntrustedText(text, style = MaterialTheme.typography.bodyMedium)
         }
+        if (resolve != null) FailureAction(resolve, onRetry = {}, onResolve = { onIntent(PortForwardIntent.Resolve(resolve)) })
         if (retry) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextAction(onClick = { onIntent(PortForwardIntent.Back) }) { Text(stringResource(Res.string.start_back)) }

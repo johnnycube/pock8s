@@ -202,6 +202,9 @@ class FakeCredentialVault(unlocked: Boolean = true) : CredentialVault {
         return entries[ref]?.let { Outcome.Success(it) } ?: Outcome.Failure(KubeFailure.NotFound(null))
     }
 
+    override suspend fun holds(ref: VaultRef): Outcome<Boolean> =
+        if (mutableState.value == VaultState.Locked) Outcome.Failure(KubeFailure.VaultLocked) else Outcome.Success(ref in entries)
+
     override suspend fun delete(ref: VaultRef) {
         deleted += ref
         entries.remove(ref)

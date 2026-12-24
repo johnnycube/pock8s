@@ -30,12 +30,16 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.access.AccessArgs
 import io.github.johnnycube.pock8s.feature.access.AccessRoute
 import io.github.johnnycube.pock8s.feature.clusters.AddClusterRoute
+import io.github.johnnycube.pock8s.feature.clusters.ClusterCredentialRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterListRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterLoginRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterSettingsRoute
+import io.github.johnnycube.pock8s.feature.clusters.ConfirmIdentityRoute
 import io.github.johnnycube.pock8s.feature.clusters.ServerTrustRoute
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialViewModel
+import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityViewModel
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
@@ -90,12 +94,12 @@ import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
  * The composition root of the UI. It owns what no feature may know: which ViewModels exist, that the palette drives the
  * shell's navigator, and that the app lock hides everything behind the lock screen.
  *
- * [LockGate] composes the shell only while [AppLock][io.github.johnnycube.pock8s.app.lock.AppLock] says unlocked, so
- * the shell's ViewModels are created after the first unlock and nothing of a cluster is drawn before it. [DatabaseGate] then
- * composes the shell only once the encrypted database is open, and shows its own screen when it does not open. The ViewModels
- * belong to the activity's store, so rotation, resizing and split screen keep them; what must outlive the process is in
- * their `SavedStateHandle`. [AdaptiveLayout] measures the window, not the screen, so a split-screen half gets the
- * layout of its own width.
+ * [LockGate] composes the shell only while [AppLock][io.github.johnnycube.pock8s.app.lock.AppLock] says unlocked, so the
+ * shell's ViewModels are created after the first unlock and nothing of a cluster is drawn before it. [DatabaseGate] then
+ * composes the shell only once the encrypted database is open and the user's descriptors are loaded, and shows its own
+ * screen when it does not open. The ViewModels belong to the activity's store, so rotation, resizing and split screen
+ * keep them; what must outlive the process is in their `SavedStateHandle`. [AdaptiveLayout] measures the window, not the
+ * screen, so a split-screen half gets the layout of its own width.
  *
  * The theme is the stored choice, read before the first frame and followed as it changes, so the lock screen and
  * everything behind it switch at once, without a restart. [onWindowColors] hands the palette to the activity for what
@@ -131,7 +135,9 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                                 onResetVault = lock::resetVault,
                             ) {
                                 Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) {
-                                    DatabaseGate(graph.localDatabase, graph.localDataReset) { Unlocked(graph, routes) }
+                                    DatabaseGate(graph.localDatabase, graph.localDataReset, graph.descriptorStartup.loadedFor) {
+                                        Unlocked(graph, routes)
+                                    }
                                 }
                             }
                         }
@@ -317,6 +323,16 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
         is Route.ClusterLogin -> ClusterLoginRoute(
             viewModel(key = "login:$route") {
                 ClusterLoginViewModel(route.cluster, createSavedStateHandle(), graph.clustersUseCases, shell.navigator)
+            },
+        )
+        is Route.ConfirmIdentity -> ConfirmIdentityRoute(
+            viewModel(key = "confirm:$route") {
+                ConfirmIdentityViewModel(route.cluster, createSavedStateHandle(), graph.clustersUseCases, shell.navigator)
+            },
+        )
+        is Route.ClusterCredential -> ClusterCredentialRoute(
+            viewModel(key = "credential:$route") {
+                ClusterCredentialViewModel(route.cluster, graph.clustersUseCases, shell.navigator, graph.kubeconfigPickers)
             },
         )
         is Route.ClusterSettings -> ClusterSettingsRoute(

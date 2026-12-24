@@ -1,9 +1,7 @@
 package io.github.johnnycube.pock8s.app
 
-import io.github.johnnycube.pock8s.app.lock.LockState
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -13,12 +11,11 @@ import kotlinx.coroutines.launch
 internal object BuildVariant {
     fun clusterSessionFactory(gateway: ClusterSessionFactory): ClusterSessionFactory = DemoClusterSessionFactory(fallback = gateway)
 
-    /** After the first unlock of the process, never before: the demo goes through the real lock like everything else. */
+    /** After the first unlock of the process, never before: the demo goes through the real lock and the database's gate. */
     fun onCreate(application: Pock8sApplication) {
         val graph = application.graph
         MainScope().launch {
-            graph.appLock.state.first { it == LockState.Unlocked }
-            DemoClusters.seedIfEmpty(graph.clusterRepository, graph.navigationStateStore)
+            DemoClusters.seedOnceOpen(graph.localDatabase, graph.clusterRepository, graph.navigationStateStore)
         }
     }
 }

@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
+import io.github.johnnycube.pock8s.domain.model.serverText
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -253,17 +254,30 @@ internal object EditAnswers {
         error.isConflict && versioned -> KubeFailure.Conflict(ConflictReason.Stale)
         error.isConflict -> KubeFailure.Conflict(ConflictReason.Unlisted)
         verb == ActionVerb.APPLY && error.isApplySchemaError -> KubeFailure.Invalid(
-            causes(error).ifEmpty { listOf(InvalidCause(null, null, error.status.message)) },
+            causesOf(error),
         )
-        error.code == INVALID -> KubeFailure.Invalid(causes(error))
+        error.code == INVALID -> KubeFailure.Invalid(causesOf(error))
         else -> null
     }
 
-    private fun causes(error: KubeException.Api) = error.causes.map { InvalidCause(it.field, it.reason, it.message) }
+    private fun causesOf(error: KubeException.Api): List<InvalidCause> =
+        error.causes.asInvalid().ifEmpty { listOf(InvalidCause(null, null, error.status.message?.serverText())) }
 
     private const val CONFLICT = 409
     private const val INVALID = 422
 }
+
+/** The cause as the domain carries it, each text cut to the longest a screen gets (review finding M16). */
+private fun StatusCause.asInvalid() = InvalidCause(field?.serverText(), reason?.serverText(), message?.serverText())
+
+/** At most [MAX_INVALID_CAUSES] of them, as many as a screen lists. Of a longer list the last one says how many are left out. */
+private fun List<StatusCause>.asInvalid(): List<InvalidCause> {
+    if (size <= MAX_INVALID_CAUSES) return map { it.asInvalid() }
+    val named = MAX_INVALID_CAUSES - 1
+    return take(named).map { it.asInvalid() } + InvalidCause(null, "\u2026", "and ${size - named} more")
+}
+
+internal const val MAX_INVALID_CAUSES = 50
 
 /**
  * A refusal by a webhook or an admission policy, for every write and every kind (M4-8 A4b; decided 12 December 2026):
@@ -286,8 +300,9 @@ internal object Admission {
      */
     fun denial(raw: KubeException.Api, shown: KubeException.Api = raw): KubeFailure.AdmissionDenied? {
         if (raw.code !in REFUSALS || !SecretValues.byAdmission(raw)) return null
-        val causes = shown.causes.map { InvalidCause(it.field, it.reason, it.message) }
-        return KubeFailure.AdmissionDenied(raw.code, shown.status.message.orEmpty(), causes, SecretValues.byWebhookOrPolicy(raw))
+        val causes = shown.causes.asInvalid()
+        val message = shown.status.message.orEmpty().serverText()
+        return KubeFailure.AdmissionDenied(raw.code, message, causes, SecretValues.byWebhookOrPolicy(raw))
     }
 
     /**

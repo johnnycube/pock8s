@@ -9,6 +9,7 @@ description = "Keys made for the tests of the vault (TestPems.kt says how). Of t
 targetRules = ["private-key"]
 condition = "AND"
 paths = [
+    '''^app-android/src/androidTest/kotlin/io/github/johnnycube/pock8s/app/ClientKeyPromptDeviceTest\.kt$''',
     '''^data-vault/src/androidDeviceTest/kotlin/io/github/johnnycube/pock8s/data/vault/TestPems\.kt$''',
     '''^data-vault/src/androidHostTest/kotlin/io/github/johnnycube/pock8s/data/vault/TestPems\.kt$''',
 ]

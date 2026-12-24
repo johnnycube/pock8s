@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
+import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_keystore
+import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_keystore_again
 import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_lasting
 import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_passing
 import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_passing_again
@@ -64,11 +66,17 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Why the local database did not open, as the screen tells it. */
 enum class DatabaseFailure(val offersReset: Boolean) {
-    /** The Keystore or the storage gave no answer. Nothing points at the file. */
+    /** The storage gave no answer. Nothing points at the file. */
     PASSING(offersReset = false),
 
     /** The same, [DatabaseState.Failed.TRIES_BEFORE_RESET] times in a row: a dead end must not need Android's Clear data. */
     PASSING_AGAIN(offersReset = true),
+
+    /** The Keystore did not give the key. A lock of the phone and a strong unlock often cure it, so the text says that. */
+    KEYSTORE_SILENT(offersReset = false),
+
+    /** The same, as often as [PASSING_AGAIN] and across a lock of the phone. */
+    KEYSTORE_STILL_SILENT(offersReset = true),
 
     /** The file is damaged, belongs to another key, or this version cannot convert it. */
     LASTING(offersReset = true),
@@ -80,6 +88,7 @@ enum class DatabaseFailure(val offersReset: Boolean) {
     companion object {
         fun of(failed: DatabaseState.Failed): DatabaseFailure = when {
             !failed.mayPass -> LASTING
+            failed.keystore -> if (failed.offersReset) KEYSTORE_STILL_SILENT else KEYSTORE_SILENT
             failed.offersReset -> PASSING_AGAIN
             else -> PASSING
         }
@@ -177,12 +186,14 @@ private fun Failed(failure: DatabaseFailure, state: DatabaseScreenState, onInten
             when (failure) {
                 DatabaseFailure.PASSING -> Res.string.database_failed_passing
                 DatabaseFailure.PASSING_AGAIN -> Res.string.database_failed_passing_again
+                DatabaseFailure.KEYSTORE_SILENT -> Res.string.database_failed_keystore
+                DatabaseFailure.KEYSTORE_STILL_SILENT -> Res.string.database_failed_keystore_again
                 DatabaseFailure.LASTING -> Res.string.database_failed_lasting
                 DatabaseFailure.RESET_INCOMPLETE -> Res.string.database_failed_reset
             },
         ),
         style = MaterialTheme.typography.bodyMedium,
-        color = if (failure == DatabaseFailure.PASSING) colors.text else colors.status(HealthState.FAILED),
+        color = if (failure in CURABLE) colors.text else colors.status(HealthState.FAILED),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
     if (state.listLost) {
@@ -272,5 +283,8 @@ private fun ResetQuestion(onIntent: (DatabaseIntent) -> Unit) {
         }
     }
 }
+
+/** The failures that a next try may cure: told without the alarm colour. */
+private val CURABLE = setOf(DatabaseFailure.PASSING, DatabaseFailure.KEYSTORE_SILENT)
 
 private const val NAMED_AFTER_MILLIS = 500L

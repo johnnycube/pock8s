@@ -321,6 +321,54 @@ class ObserveUsageTest {
         }
     }
 
+    /**
+     * The client key needs the phone's prompt, the vault lost the credential, or the Keystore is silent: the failure in its own
+     * words, never an unavailable metrics API or an empty usage. The reads go on, as an authentication elsewhere in the
+     * app lets the key sign again without a renewal of the session.
+     */
+    @Test
+    fun aFailureOfTheCredentialIsToldAsItselfAndTheReadsGoOn() = runTest {
+        served()
+        val (observe, _) = observe()
+        val failures =
+            listOf(KubeFailure.ClientKeyNeedsAuthentication, KubeFailure.CredentialMissing, KubeFailure.KeystoreUnavailable)
+        for (failure in failures) {
+            metrics.pods = Outcome.Failure(failure)
+            observe(cluster, UsageTarget.Pod("shop", "api")).test {
+                awaitItem()
+                assertEquals(UsageState.Failed(failure), awaitItem())
+                metrics.pods = Outcome.Success(FakeMetrics.payload(FakeMetrics.pod("shop", "api", CORE / 10, 64 * MI)))
+                assertNull(assertIs<UsageState.Ready>(awaitItem()).stale)
+                metrics.pods = Outcome.Failure(failure)
+                assertEquals(failure, assertIs<UsageState.Ready>(awaitItem()).stale)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    /** "Confirm it is you" and a credential added again renew the session: the new one is read at once, not at the interval. */
+    @Test
+    fun theRenewalAfterAConfirmationReadsAtOnce() = runTest {
+        served()
+        metrics.pods = Outcome.Failure(KubeFailure.ClientKeyNeedsAuthentication)
+        val (observe, _) = observe()
+        observe(cluster, UsageTarget.Pod("shop", "api")).test {
+            awaitItem()
+            assertEquals(UsageState.Failed(KubeFailure.ClientKeyNeedsAuthentication), awaitItem())
+            sessions.scriptNew = { renewed ->
+                renewed.discovery.ready(FakeMetrics.catalog)
+                renewed.access.decide = { _, _ -> true }
+                renewed.metrics.pods = Outcome.Success(FakeMetrics.payload(FakeMetrics.pod("shop", "api", CORE / 10, 64 * MI)))
+            }
+            val before = testScheduler.currentTime
+            sessions.renew(listOf(cluster), resolved = true)
+            assertEquals(UsageState.Loading, awaitItem())
+            assertIs<UsageState.Ready>(awaitItem())
+            assertEquals(before, testScheduler.currentTime)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun aPodWithoutMetricsYetHasNoUsageRatherThanAnUnavailableApi() = runTest {
         served()

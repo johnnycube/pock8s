@@ -15,9 +15,11 @@ import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
+import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
+import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -36,7 +38,7 @@ import kotlin.time.TimeSource
  */
 class KubeGateway internal constructor(
     private val engines: GatewayEngines,
-    ports: GatewayPorts,
+    private val ports: GatewayPorts,
     identities: ClientIdentitySource,
     receivers: RedirectReceiverFactory,
     clock: Clock,
@@ -70,6 +72,7 @@ class KubeGateway internal constructor(
         ports.consent,
         ports.clusters,
         ports.browser,
+        CheckLocalNetwork(ports.localNetwork),
         receivers,
         appLinks,
         clock,
@@ -94,6 +97,9 @@ class KubeGateway internal constructor(
 
     /** Whether every session's write, exec and port-forward ports are [channels]'; for the app's graph test. */
     fun sendsThrough(channels: KubeWriteChannels): Boolean = this.channels === channels
+
+    /** Whether a login that cannot reach its provider asks [access] for the reason; for the app's graph test. */
+    fun explainsLoginsWith(access: LocalNetworkAccess): Boolean = ports.localNetwork === access
 
     val kubeconfigReader: KubeconfigReader = KubeKubeconfigReader(context)
 
@@ -135,4 +141,6 @@ class GatewayPorts(
     val browser: LoginBrowser,
     /** Discovery and OpenAPI documents across sessions, see [ApiDocumentCache]. */
     val cache: ApiDocumentCache = ApiDocumentCache.None,
+    /** Android 17's gate on the local network, for a refresh or a code exchange that did not reach the identity provider. */
+    val localNetwork: LocalNetworkAccess = LocalNetworkAccess.NotRequired,
 )

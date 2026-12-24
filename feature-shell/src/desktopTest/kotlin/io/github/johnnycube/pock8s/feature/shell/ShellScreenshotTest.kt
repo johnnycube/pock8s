@@ -112,4 +112,13 @@ class ShellScreenshotTest {
     @Test fun `lock in a debug build with software keys`() = ScreenshotMatrix.capture("lock-software-keys") {
         LockScreen(LockScreenState(failure = LockFailure.CANCELLED, softwareKeys = true, obscured = true), onIntent = {})
     }
+
+    /** H5: the way out is a strong unlock of the phone; the reset comes only once that did not help. */
+    @Test fun `lock after a silent Keystore`() = ScreenshotMatrix.capture("lock-keystore") {
+        LockScreen(LockScreenState(failure = LockFailure.KEYSTORE_SILENT), onIntent = {})
+    }
+
+    @Test fun `lock after a Keystore that stays silent`() = ScreenshotMatrix.capture("lock-keystore-again") {
+        LockScreen(LockScreenState(failure = LockFailure.KEYSTORE_STILL_SILENT), onIntent = {})
+    }
 }

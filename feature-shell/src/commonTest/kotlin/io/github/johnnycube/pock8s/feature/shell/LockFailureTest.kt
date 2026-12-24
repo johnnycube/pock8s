@@ -19,7 +19,7 @@ class LockFailureTest {
             KubeFailure.VaultKeyInvalidated to LockFailure.KEY_INVALIDATED,
             KubeFailure.VaultDamaged to LockFailure.DAMAGED,
             KubeFailure.ResetIncomplete to LockFailure.RESET_INCOMPLETE,
-            KubeFailure.KeystoreUnavailable to LockFailure.FAILED,
+            KubeFailure.KeystoreUnavailable to LockFailure.KEYSTORE_SILENT,
             KubeFailure.Unexpected("hardware") to LockFailure.FAILED,
             KubeFailure.VaultLocked to LockFailure.FAILED,
         )
@@ -47,6 +47,7 @@ class LockFailureTest {
         assertEquals(
             setOf(
                 LockFailure.FILE_STILL_UNAVAILABLE,
+                LockFailure.KEYSTORE_STILL_SILENT,
                 LockFailure.KEY_INVALIDATED,
                 LockFailure.DAMAGED,
                 LockFailure.RESET_INCOMPLETE,
@@ -63,5 +64,18 @@ class LockFailureTest {
         assertEquals(LockFailure.FILE_UNAVAILABLE, LockFailure.of(KubeFailure.VaultFileUnavailable, inARow = tries - 1))
         assertEquals(LockFailure.FILE_STILL_UNAVAILABLE, LockFailure.of(KubeFailure.VaultFileUnavailable, inARow = tries))
         assertEquals(LockFailure.DAMAGED, LockFailure.of(KubeFailure.VaultDamaged, inARow = tries))
+    }
+
+    /**
+     * H5: Android 12 to 14 refuses an intact key after a weak face unlock until the phone is locked and unlocked in a strong
+     * way. A reset offered before that made people delete good credentials.
+     */
+    @Test
+    fun `a Keystore that does not give the key is offered the reset only across two locks of the phone`() {
+        val failure = KubeFailure.KeystoreUnavailable
+        val locks = LockFailure.DEVICE_LOCKS_BEFORE_RESET
+        assertEquals(LockFailure.KEYSTORE_SILENT, LockFailure.of(failure, inARow = 100))
+        assertEquals(LockFailure.KEYSTORE_SILENT, LockFailure.of(failure, inARow = 100, deviceLocks = locks - 1))
+        assertEquals(LockFailure.KEYSTORE_STILL_SILENT, LockFailure.of(failure, inARow = locks + 1, deviceLocks = locks))
     }
 }

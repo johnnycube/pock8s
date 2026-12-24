@@ -42,6 +42,7 @@ class KeystoreReauthVerifier(
             is ReauthPurpose.ChangeSecuritySettings -> "ChangeSecuritySettings"
             is ReauthPurpose.LengthenLockTimeout -> "LengthenLockTimeout"
             is ReauthPurpose.RevealSecretValues -> "RevealSecretValues"
+            is ReauthPurpose.UseClientKey -> "UseClientKey"
         } + ")"
     }
 

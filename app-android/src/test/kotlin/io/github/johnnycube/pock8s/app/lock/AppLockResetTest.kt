@@ -31,6 +31,7 @@ class AppLockResetTest {
     private val authority = TestWriteAuthority(time)
     private val refreshes = FakeTokenRefreshes()
     private var resets = 0
+    private var deviceLocks = 0
 
     private val gatedVault = object : CredentialVault by vault {
         override suspend fun reset() {
@@ -47,6 +48,7 @@ class AppLockResetTest {
         timeSource = time,
         scope = backgroundScope,
         onLock = {},
+        onDeviceLocked = { deviceLocks++ },
         resetVaultUseCase = {
             gate?.await()
             ResetVault(sessions, authority.window, gatedVault)()
@@ -155,7 +157,10 @@ class AppLockResetTest {
         lock.unlock()
         runCurrent()
         assertEquals(LockFailure.FILE_STILL_UNAVAILABLE, shown())
-        assertEquals(LockState.Locked(KubeFailure.VaultFileUnavailable, inARow = LockFailure.FILE_TRIES_BEFORE_RESET), lock.state.value)
+        assertEquals(
+            LockState.Locked(KubeFailure.VaultFileUnavailable, inARow = LockFailure.FILE_TRIES_BEFORE_RESET, deviceLocks = 1),
+            lock.state.value,
+        )
     }
 
     @Test
@@ -168,5 +173,37 @@ class AppLockResetTest {
         runCurrent()
         assertEquals(0, resets)
         assertEquals(LockState.Unlocked, lock.state.value)
+    }
+
+    /**
+     * H5: failures alone offer no reset for a Keystore that withholds the key, and one lock of the phone does not either: who
+     * unlocks it by face does so again by habit, and taps Unlock as often as before.
+     */
+    @Test
+    fun `a silent Keystore is offered the reset only after two locks of the phone in the row`() = runTest {
+        val lock = appLock()
+        vault.unlockResult = Outcome.Failure(KubeFailure.KeystoreUnavailable)
+        fun shown(): LockFailure? {
+            lock.unlock()
+            runCurrent()
+            return lockScreenState(lock.state.value, softwareKeys = false).failure
+        }
+        // A lock before the first failure says nothing about the ones after it.
+        lock.lockNow(false)
+        runCurrent()
+        repeat(4) { assertEquals(LockFailure.KEYSTORE_SILENT, shown()) }
+        lock.lockNow(false)
+        runCurrent()
+        assertEquals(2, deviceLocks)
+        repeat(4) { assertEquals(LockFailure.KEYSTORE_SILENT, shown()) }
+        // Two locks with no failure between them are one.
+        repeat(2) { lock.lockNow(false) }
+        runCurrent()
+        assertEquals(LockFailure.KEYSTORE_STILL_SILENT, shown())
+        assertEquals(LockFailure.KEYSTORE_STILL_SILENT, shown(), "a tap more takes nothing back")
+        vault.unlockResult = Outcome.Failure(KubeFailure.AuthenticationCancelled)
+        shown()
+        vault.unlockResult = Outcome.Failure(KubeFailure.KeystoreUnavailable)
+        repeat(3) { assertEquals(LockFailure.KEYSTORE_SILENT, shown()) }
     }
 }

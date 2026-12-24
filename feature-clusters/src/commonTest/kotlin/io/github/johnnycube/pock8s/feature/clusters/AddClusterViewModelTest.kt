@@ -16,6 +16,10 @@ import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
 import io.github.johnnycube.pock8s.feature.clusters.add.AddNotice
 import io.github.johnnycube.pock8s.feature.clusters.add.AddStep
 import io.github.johnnycube.pock8s.feature.clusters.add.ChoiceError
+import io.github.johnnycube.pock8s.feature.clusters.add.HomelabRules
+import io.github.johnnycube.pock8s.feature.clusters.add.ManualAuth
+import io.github.johnnycube.pock8s.feature.clusters.add.ManualForm
+import io.github.johnnycube.pock8s.feature.clusters.add.ManualTls
 import io.github.johnnycube.pock8s.feature.clusters.add.OptInBlock
 import io.github.johnnycube.pock8s.feature.clusters.add.ResultRow
 import io.github.johnnycube.pock8s.feature.clusters.add.ReviewRow
@@ -175,6 +179,18 @@ class AddClusterViewModelTest {
         viewModel.onIntent(AddClusterIntent.Import)
         assertEquals(listOf("lab"), harness.clusters.clusters.value.values.map { it.name })
         assertEquals(2, viewModel.state.value.dropped)
+    }
+
+    @Test
+    fun `skip-verify cannot be chosen for an OIDC login and is withdrawn when one is chosen`() {
+        assertEquals(
+            OptInBlock.LOGIN,
+            HomelabRules.block(InsecureOptIn.INSECURE_SKIP_VERIFY, Environment.LAB, sendsCredentials = true, login = true),
+        )
+        assertNull(HomelabRules.block(InsecureOptIn.INSECURE_SKIP_VERIFY, Environment.LAB, sendsCredentials = true, login = false))
+        val form = ManualForm(tls = ManualTls.SKIP_VERIFY, homelabAcknowledged = true)
+        assertEquals(form, form.normalised())
+        assertEquals(ManualTls.VERIFIED, form.copy(auth = ManualAuth.OIDC).normalised().tls)
     }
 
     @Test
@@ -552,5 +568,23 @@ class AddClusterViewModelTest {
         assertEquals(stored.getValue("a").auth, stored.getValue("b").auth)
         assertIs<AuthRef.Oidc>(stored.getValue("a").auth)
         assertIs<TlsMode.Verified>(stored.getValue("b").endpoint.tls)
+    }
+
+    @Test
+    fun `a login is shared only with contexts that are added`() = addTest { harness, viewModel ->
+        harness.file(
+            Fixtures.oidcContext("dev", "https://dev.example.com"),
+            Fixtures.oidcContext("test", "https://test.example.com"),
+            Fixtures.oidcContext("prod", "https://prod.example.com"),
+        )
+        viewModel.load()
+        assertEquals(listOf("dev", "test"), viewModel.row("prod").identityReuse?.sharedWithContexts)
+        viewModel.onIntent(AddClusterIntent.Select("dev", false))
+        assertEquals(listOf("test"), viewModel.row("prod").identityReuse?.sharedWithContexts)
+        assertNull(viewModel.row("test").identityReuse, "the first that is added has the login for itself")
+        viewModel.onIntent(AddClusterIntent.Select("test", false))
+        assertNull(viewModel.row("prod").identityReuse)
+        viewModel.onIntent(AddClusterIntent.Select("dev", true))
+        assertEquals(listOf("dev"), viewModel.row("prod").identityReuse?.sharedWithContexts)
     }
 }

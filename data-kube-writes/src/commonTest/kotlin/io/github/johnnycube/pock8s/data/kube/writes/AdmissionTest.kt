@@ -2,13 +2,19 @@ package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeStatus
+import io.github.johnnycube.kubekmp.core.StatusCause
+import io.github.johnnycube.kubekmp.core.StatusDetails
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.MAX_SERVER_TEXT
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -219,5 +225,36 @@ class AdmissionTest {
         for (message in rbac) assertNull(Admission.denial(api(403, message)), message)
         assertEquals(listOf("patch", "create", null, null), rbac.map { SecretValues.rbacVerb(api(403, it)) })
         assertEquals(listOf(false, false, true, false), rbac.map { SecretValues.escalation(api(403, it)) })
+    }
+
+    /** M16: a webhook's message reaches a sheet, so a megabyte of it is cut. */
+    @Test
+    fun aLongRefusalIsCut() {
+        val message = "admission webhook \"a.b.c\" denied the request: " + "x".repeat(1_000_000)
+        val denied = assertIs<KubeFailure.AdmissionDenied>(Admission.denial(api(403, message)))
+        assertEquals(MAX_SERVER_TEXT, denied.message.length)
+    }
+
+    /** M16: each cause is cut, so the number of them must be too. */
+    @Test
+    fun aLongListOfCausesIsCut() {
+        fun refused(code: Int, message: String, causes: Int) = KubeException.Api(
+            KubeStatus(
+                code = code,
+                message = message,
+                details = StatusDetails(causes = List(causes) { StatusCause("FieldValueInvalid", "no $it", "data.k$it") }),
+            ),
+        )
+        val webhook = "admission webhook \"a.b.c\" denied the request: no"
+        fun denied(causes: Int) = assertIs<KubeFailure.AdmissionDenied>(Admission.denial(refused(403, webhook, causes))).causes
+        fun invalid(causes: Int) =
+            assertIs<KubeFailure.Invalid>(EditAnswers.failure(refused(422, "bad", causes), ActionVerb.UPDATE, versioned = true)).causes
+        for (cut in listOf(denied(50_000), invalid(50_000))) {
+            assertEquals(MAX_INVALID_CAUSES, cut.size)
+            assertEquals(InvalidCause("data.k48", "FieldValueInvalid", "no 48"), cut[48])
+            assertEquals("and 49951 more", cut.last().message)
+        }
+        assertEquals("no 49", denied(MAX_INVALID_CAUSES).last().message)
+        assertEquals("no 49", invalid(MAX_INVALID_CAUSES).last().message)
     }
 }

@@ -85,6 +85,7 @@ class PortForwardViewModel(
             PortForwardIntent.Stop -> (mutableState.value.step as? StartStep.Started)?.let { useCases.stop(it.id) }
             PortForwardIntent.ShowActivity -> navigator.drill(Route.Activity)
             PortForwardIntent.Retry -> if (mutableState.value.choices is ChoicesState.Failed) resolve()
+            is PortForwardIntent.Resolve -> Route.resolving(route.cluster, intent.failure)?.let(navigator::drill)
             PortForwardIntent.Back -> navigator.back()
         }
     }

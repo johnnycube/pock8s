@@ -56,6 +56,7 @@ class ClusterLoginViewModel(
         val consentBusy: Boolean = false,
         val interrupted: Boolean = false,
         val lost: Boolean = false,
+        val networkBusy: Boolean = false,
     )
 
     /**
@@ -89,12 +90,14 @@ class ClusterLoginViewModel(
             consentBusy = local.consentBusy,
             interrupted = local.interrupted,
             lost = local.lost,
+            networkBusy = local.networkBusy,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ClusterLoginState())
 
     fun onIntent(intent: ClusterLoginIntent) {
         when (intent) {
             ClusterLoginIntent.Login -> startLogin()
+            ClusterLoginIntent.GrantLocalNetwork -> grantLocalNetwork()
             ClusterLoginIntent.CancelLogin -> {
                 login?.cancel()
                 login = null
@@ -134,6 +137,19 @@ class ClusterLoginViewModel(
                 )
             }
             if (outcome is Outcome.Success) returnToCaller()
+        }
+    }
+
+    private fun grantLocalNetwork() {
+        val denied = local.value.lastFailure as? KubeFailure.LocalNetworkDenied ?: return
+        if (local.value.networkBusy) return
+        local.update { it.copy(networkBusy = true) }
+        viewModelScope.launch {
+            val permission = useCases.requestLocalNetworkAccess(cluster)
+            val blocked = permission.blocksLocalNetwork
+            local.update { it.copy(networkBusy = false, lastFailure = if (blocked) denied.copy(permission = permission) else null) }
+            // The user tapped this to log in. The answer may have come after they left the screen; then the scope has ended.
+            if (!blocked) startLogin()
         }
     }
 

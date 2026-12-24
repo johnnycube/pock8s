@@ -23,17 +23,26 @@ class FakeLocalDatabase(
         private set
 
     private val mutableState = MutableStateFlow<DatabaseState>(DatabaseState.Closed)
+    private val mutableOpenings = MutableStateFlow(0)
     private val mutableListLost = MutableStateFlow(lost)
     override val state: StateFlow<DatabaseState> = mutableState.asStateFlow()
+    override val openings: StateFlow<Int> = mutableOpenings.asStateFlow()
     override val listLost: StateFlow<Boolean> = mutableListLost.asStateFlow()
     override val replacedInThisProcess: Boolean get() = replaced
+
+    var deviceLocks: Int = 0
+        private set
+
+    override fun deviceLocked() {
+        deviceLocks++
+    }
 
     override suspend fun open() {
         if (mutableState.value == DatabaseState.Open) return
         openCount++
         val previous = mutableState.value as? DatabaseState.Failed
         mutableState.value = when (val lasting = opens.removeFirstOrNull()) {
-            null -> DatabaseState.Open
+            null -> DatabaseState.Open.also { mutableOpenings.value++ }
             else -> DatabaseState.Failed(mayPass = !lasting, inARow = (previous?.inARow ?: 0) + 1)
         }
         steps += "open"

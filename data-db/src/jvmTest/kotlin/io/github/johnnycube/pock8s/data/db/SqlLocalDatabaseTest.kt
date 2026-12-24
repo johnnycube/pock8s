@@ -7,11 +7,16 @@ import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
+import io.github.johnnycube.pock8s.domain.usecase.cluster.JoinSameLogins
 import io.github.johnnycube.pock8s.domain.usecase.lock.SweepAfterUnlock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -55,6 +60,10 @@ class SqlLocalDatabaseTest {
             }
         }
 
+        var withheld = false
+
+        override fun keyWithheld(error: Throwable): Boolean = withheld
+
         override fun moveAside() {
             aside.delete()
             if (file.exists() && !file.renameTo(aside)) throw IOException("cannot move the database aside")
@@ -87,6 +96,21 @@ class SqlLocalDatabaseTest {
         assertTrue(local.state.value.let { it is DatabaseState.Failed && it.offersReset })
     }
 
+    /** H5: the Keystore gives the key again after a lock of the phone, so a reset is not offered before one. */
+    @Test
+    fun `a withheld key gets the reset only when it stays withheld across a lock of the phone`() = runTest {
+        val files = PlainFiles(failure = IOException("no key")).apply { withheld = true }
+        val local = SqlLocalDatabase(files, EmptyCoroutineContext)
+        fun failed() = local.state.value as DatabaseState.Failed
+        local.deviceLocked()
+        repeat(4) { local.open() }
+        assertFalse(failed().acrossDeviceLock, "a lock before the first failure says nothing")
+        assertFalse(failed().offersReset)
+        local.deviceLocked()
+        local.open()
+        assertTrue(failed().offersReset)
+    }
+
     @Test
     fun `a failure that may pass counts the tries in a row and the reset comes after the third`() = runTest {
         val files = PlainFiles(failure = IOException("storage busy"))
@@ -103,6 +127,7 @@ class SqlLocalDatabaseTest {
         assertEquals(DatabaseState.Open, local.state.value)
         local.open()
         assertEquals(4, files.opens, "an open database is not opened again")
+        assertEquals(1, local.openings.value, "only the one that worked")
     }
 
     @Test
@@ -112,6 +137,7 @@ class SqlLocalDatabaseTest {
         val repository = SqlClusterRepository(local.database, EmptyCoroutineContext)
         repository.save(Fixtures.cluster())
         assertEquals(1, repository.observeAll().first().size)
+        assertEquals(1, local.openings.value)
 
         local.moveAside()
         assertEquals(DatabaseState.Closed, local.state.value)
@@ -120,6 +146,7 @@ class SqlLocalDatabaseTest {
 
         local.open()
         assertEquals(DatabaseState.Open, local.state.value)
+        assertEquals(2, local.openings.value, "the new database is told from the old one")
         assertEquals(emptyList(), repository.observeAll().first())
     }
 
@@ -147,7 +174,8 @@ class SqlLocalDatabaseTest {
         val orphan = VaultRef.forCluster(Fixtures.cluster("gone").id, VaultRef.Purpose.TOKEN)
         vault.entries[orphan] = VaultSecret.BearerToken(SecretValue("t"))
         val store = ClusterStore(FakeClusterRepository(), FakeIdentityRepository(), FakeIdentityConsentStore(), vault)
-        val sweep = SweepAfterUnlock(local, store)
+        val sweep =
+            SweepAfterUnlock(local, store, JoinSameLogins(store, FakeOidcLogin(), FakeClusterSessions(), TestTime(), FakeSecurityLog()))
 
         val sweeping = launch { sweep() }
         runCurrent()

@@ -364,6 +364,13 @@ class SearchAcrossClustersTest {
     }
 
     @Test
+    fun aClientKeyAndAMissingCredentialAreNotCalledUnreachable() {
+        fun status(failure: KubeFailure) = ClusterHits.of(ClusterNames.Failed(a.id, failure), "x", policy.kinds, max = 8).status
+        assertEquals(SearchStatus.CONFIRM_IDENTITY, status(KubeFailure.ClientKeyNeedsAuthentication))
+        assertEquals(SearchStatus.ADD_CREDENTIAL, status(KubeFailure.CredentialMissing))
+    }
+
+    @Test
     fun hitsAreCappedAndTheRestCounted() {
         val names = ClusterNames.Ready(a.id, (1..12).map { pod("api-$it") })
         val row = ClusterHits.of(names, "API", policy.kinds, max = 8)

@@ -28,8 +28,10 @@ sealed interface LockState {
     /**
      * [failure] is why the last unlock did not succeed, if it did not. [inARow] counts the unlocks in a row that failed so,
      * this one included: a vault file that keeps giving no answer is offered the reset after a few (`LockFailure.of`).
+     * [deviceLocks]: after how many of them the phone was locked, or its screen went off, before the next one. Taps on
+     * Unlock between two such locks add nothing. How the phone was unlocked again, in a strong or a weak way, is not known.
      */
-    data class Locked(val failure: KubeFailure? = null, val inARow: Int = 1) : LockState
+    data class Locked(val failure: KubeFailure? = null, val inARow: Int = 1, val deviceLocks: Int = 0) : LockState
 
     data object Unlocking : LockState
 
@@ -138,6 +140,8 @@ class AppLock(
      * loses the credentials that an import the end of the process cut off left without a cluster (`SweepAfterUnlock`).
      */
     private val afterUnlock: suspend () -> Unit = {},
+    /** Told when the phone was locked or its screen went off, also while the app is locked already. */
+    private val onDeviceLocked: () -> Unit = {},
     /** Starts the vault over (`ResetVault`), for [resetVault]. */
     private val resetVaultUseCase: suspend () -> Outcome<Unit> = { Outcome.Failure(KubeFailure.Unexpected("no reset wired")) },
 ) : LockSignals {
@@ -180,6 +184,10 @@ class AppLock(
     /** The unlocks in a row that failed with the same failure, and that failure. A lock in between does not end the row. */
     private var lastFailure: KubeFailure? = null
     private var failuresInARow = 0
+
+    /** The locks of the phone within [failuresInARow] that a failure followed, and whether one came since the last failure. */
+    private var deviceLocksInRow = 0
+    private var deviceLockedSinceFailure = false
 
     init {
         scope.launch {
@@ -263,8 +271,10 @@ class AppLock(
 
     private fun failedAgain(failure: KubeFailure): LockState.Locked {
         failuresInARow = if (failure == lastFailure) failuresInARow + 1 else 1
+        deviceLocksInRow = if (failuresInARow == 1) 0 else deviceLocksInRow + (if (deviceLockedSinceFailure) 1 else 0)
+        deviceLockedSinceFailure = false
         lastFailure = failure
-        return LockState.Locked(failure, failuresInARow)
+        return LockState.Locked(failure, failuresInARow, deviceLocksInRow)
     }
 
     override fun onBackground() {
@@ -333,7 +343,12 @@ class AppLock(
         // In the same frame as the lock screen: no OIDC refresh starts from now on (M2-8). Then a lock still waiting for a
         // refresh, say a background timeout when the power button is pressed, locks the vault now.
         lockApp.begin()
-        if (!waitForRefreshes) lockApp.stopWaiting()
+        if (!waitForRefreshes) {
+            lockApp.stopWaiting()
+            // The screen went off, or the phone was found locked: what the lock of the phone can cure is tried anew after it.
+            deviceLockedSinceFailure = true
+            onDeviceLocked()
+        }
         lastLockWaits = waitForRefreshes
         epoch++
         unlockJob?.cancel()

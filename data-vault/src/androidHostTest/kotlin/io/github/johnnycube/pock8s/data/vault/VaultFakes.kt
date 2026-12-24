@@ -86,7 +86,26 @@ class FakeClientKeyStore : ClientKeyStore {
         keys[alias] = key to chain
     }
 
-    override fun privateKey(alias: String): PrivateKey? = keys[alias]?.first
+    /** Thrown by the next reads of a key. */
+    var keyFailure: Exception? = null
+
+    /** Thrown by [existingKey] alone. */
+    var existingFailure: Exception? = null
+
+    override fun existingKey(alias: String): PrivateKey? {
+        existingFailure?.let { throw it }
+        return privateKey(alias)
+    }
+
+    /** What [state] says for a key, in place of a real signature. */
+    val states: MutableMap<String, ClientKeyState> = mutableMapOf()
+
+    override fun privateKey(alias: String): PrivateKey? {
+        keyFailure?.let { throw it }
+        return keys[alias]?.first
+    }
+
+    override fun state(alias: String): ClientKeyState = states[alias] ?: super.state(alias)
 
     override fun delete(alias: String) {
         deleted += alias

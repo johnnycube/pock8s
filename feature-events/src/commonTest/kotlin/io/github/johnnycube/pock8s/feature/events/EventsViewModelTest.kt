@@ -231,6 +231,7 @@ class EventsViewModelTest {
         viewModel.onIntent(EventsIntent.Resolve)
 
         assertEquals(1, harness.localNetwork.settingsOpened)
+        assertEquals(listOf(harness.cluster), harness.sessions.renewed, "the live session opens again")
         assertEquals(0, harness.localNetwork.requests)
     }
 }

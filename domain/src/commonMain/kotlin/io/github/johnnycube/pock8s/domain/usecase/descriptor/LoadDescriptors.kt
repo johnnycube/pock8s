@@ -17,7 +17,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * load. A text that cannot be read, also one its reader throws on, is kept as one problem of its source; nothing is
  * dropped without a word.
  *
- * CPU-bound: call it off the main thread.
+ * True when the load finished, also with broken descriptors in it. CPU-bound: call it off the main thread.
  */
 @Inject
 class LoadDescriptors(
@@ -25,7 +25,7 @@ class LoadDescriptors(
     private val packs: DescriptorPacks,
     private val runtime: DescriptorRuntime,
 ) {
-    operator fun invoke(user: List<DescriptorSource> = emptyList()) {
+    operator fun invoke(user: List<DescriptorSource> = emptyList()): Boolean {
         require(user.all { it.origin == DescriptorOrigin.USER }) { "User descriptors must be loaded as USER" }
         // Nothing a pack, a reader or the engine throws may end the app's start or leave every list waiting for a catalog
         // that never comes (A2 re-review, item 3). A StackOverflowError of one deep text is caught as well: anything
@@ -34,11 +34,12 @@ class LoadDescriptors(
         val builtIn = contained { packs.sources() }
         if (builtIn == null) {
             runtime.loadFailed()
-            return
+            return false
         }
         require(builtIn.all { it.origin == DescriptorOrigin.BUILT_IN }) { "Packs must be BUILT_IN" }
         val loaded = contained { runtime.load(builtIn.flatMap(::read), user.flatMap(::read)) }
         if (loaded == null) runtime.loadFailed()
+        return loaded != null
     }
 
     /** One source's documents; a reader that throws on its text gives the source's one problem, the other sources load. */

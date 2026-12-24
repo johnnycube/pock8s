@@ -151,6 +151,12 @@ enum class SearchStatus {
      */
     NOT_TRUSTED_YET,
 
+    /** The cluster's client key needs the phone's prompt again. A tap opens the screen that asks. */
+    CONFIRM_IDENTITY,
+
+    /** The vault has no credential for the cluster. A tap opens the screen that adds it again. */
+    ADD_CREDENTIAL,
+
     /** The app locked while it searched. */
     LOCKED,
     UNREACHABLE,
@@ -219,6 +225,8 @@ data class ClusterHits(
                 names.failure.resolution == FailureResolution.LOGIN -> SearchStatus.SIGN_IN
                 (names.failure as? KubeFailure.TlsUntrusted)?.notPinnedYet == true -> SearchStatus.NOT_TRUSTED_YET
                 names.failure.resolution == FailureResolution.SERVER_TRUST -> SearchStatus.REVIEW_SERVER
+                names.failure.resolution == FailureResolution.CONFIRM_IDENTITY -> SearchStatus.CONFIRM_IDENTITY
+                names.failure.resolution == FailureResolution.ADD_CREDENTIAL -> SearchStatus.ADD_CREDENTIAL
                 names.failure is KubeFailure.Forbidden -> SearchStatus.FORBIDDEN
                 else -> SearchStatus.UNREACHABLE
             }

@@ -1477,6 +1477,6 @@ private fun PickerRow(label: String, namespace: String?, selected: Boolean, onIn
     }
 }
 
-/** The login or the server's trust: a screen of its own resolves it, which Apply opens ([ApplyIntent.Resolve]). */
+/** The login, the server's trust, the phone's prompt or a missing credential: a screen of its own resolves it, which Apply opens ([ApplyIntent.Resolve]). */
 private val KubeFailure.opensItsScreen: Boolean
-    get() = resolution == FailureResolution.LOGIN || resolution == FailureResolution.SERVER_TRUST
+    get() = resolution != null && resolution != FailureResolution.LOCAL_NETWORK

@@ -15,7 +15,8 @@ interface LocalNetworkAccess {
      * Whether the app reaches [host] over the local network, which Android gates: a literal or a resolved address in the
      * ranges of `LocalNetworkAddresses`, or a `.local` name, unless a VPN carries it. False when a name does not resolve.
      * Resolving is allowed without the permission (DNS to the configured server is exempt); a `.local` name is never
-     * resolved, because mDNS itself needs the permission. Asked only while the permission blocks, never for loopback.
+     * resolved, because mDNS itself needs the permission. Asked while the permission blocks, and right after it was granted
+     * for what it had blocked; never for loopback.
      */
     suspend fun isOnLocalNetwork(host: String): Boolean
 

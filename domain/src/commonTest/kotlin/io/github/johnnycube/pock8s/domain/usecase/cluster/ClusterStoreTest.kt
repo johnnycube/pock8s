@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -231,6 +232,28 @@ class ClusterStoreTest {
         assertIs<Outcome.Failure>(store(consent = unread).store(oidc, emptyMap(), shared))
         assertEquals(setOf(pinned), consent.allowed(dex.id))
         assertTrue(clusters.clusters.value.isEmpty())
+    }
+
+    /** The user has not allowed the server yet: the cluster is stored, and the session gate asks. */
+    @Test
+    fun aSharedLoginWithoutAConsentAllowsNothing() = runTest {
+        identities.save(dex)
+        assertEquals(Outcome.Success(Unit), store().store(oidc, emptyMap(), ClusterStore.Login.Shared(dex.id, null)))
+        assertEquals(oidc, clusters[oidc.id])
+        assertTrue(consent.allowed(dex.id).isEmpty())
+    }
+
+    /** Spec, "OIDC session rules", rule 10, held under the lock: whatever a caller looked up before, there is no second one. */
+    @Test
+    fun aSecondLoginWithTheSameSettingsIsRefused() = runTest {
+        identities.save(dex.copy(id = IdentityId("first"), issuer = "https://DEX.example.com:443/", scopes = emptyList()))
+        assertIs<Outcome.Failure>(store().store(oidc, mapOf(dexSecret to secret), newLogin))
+        assertEquals(setOf(IdentityId("first")), identities.identities.value.keys)
+        assertTrue(clusters.clusters.value.isEmpty())
+        assertTrue(vault.entries.isEmpty())
+
+        val fromFile = ClusterStore.Login.New(dex.copy(origin = IdentityOrigin.IMPORTED_TOKENS), ServerBinding(oidc.endpoint.origin))
+        assertEquals(Outcome.Success(Unit), store().store(oidc, emptyMap(), fromFile), "tokens from a file are apart")
     }
 
     /** The import knows no CA yet. The one the consent is bound to stays, or a server with another CA would get the login. */

@@ -51,14 +51,17 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.done_summary
 import io.github.johnnycube.pock8s.feature.clusters.resources.done_summary_one
 import io.github.johnnycube.pock8s.feature.clusters.resources.done_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.insecure
+import io.github.johnnycube.pock8s.feature.clusters.resources.issue_issuer_differs
 import io.github.johnnycube.pock8s.feature.clusters.resources.manual_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_denied
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_settings
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_unavailable
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_credential_still_there
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_file_busy
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_file_interrupted
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_file_timed_out
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_no_contexts
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_no_matching_context
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_not_kubeconfig
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_not_text
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_open_settings
@@ -71,6 +74,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.notice_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_unreadable
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.rejection_blocked
+import io.github.johnnycube.pock8s.feature.clusters.resources.rejection_client_secret
+import io.github.johnnycube.pock8s.feature.clusters.resources.rejection_client_secret_lost
 import io.github.johnnycube.pock8s.feature.clusters.resources.rejection_failed
 import io.github.johnnycube.pock8s.feature.clusters.resources.rejection_invalid
 import io.github.johnnycube.pock8s.feature.clusters.resources.rejection_opt_in
@@ -113,6 +118,8 @@ object AddTags {
     fun optIn(context: String): String = "add-optin-$context"
 
     fun share(context: String): String = "add-share-$context"
+
+    fun sameLogin(context: String): String = "add-same-login-$context"
 
     fun name(context: String): String = "add-name-$context"
 
@@ -315,7 +322,7 @@ internal fun LabelledCheckbox(checked: Boolean, onChange: (Boolean) -> Unit, tex
 }
 
 @Composable
-private fun noticeText(notice: AddNotice): String = when (notice) {
+internal fun noticeText(notice: AddNotice): String = when (notice) {
     AddNotice.TooLarge -> stringResource(Res.string.notice_too_large)
     AddNotice.NotText -> stringResource(Res.string.notice_not_text)
     AddNotice.Unreadable -> stringResource(Res.string.notice_unreadable)
@@ -331,12 +338,14 @@ private fun noticeText(notice: AddNotice): String = when (notice) {
     AddNotice.NotKubeconfig -> stringResource(Res.string.notice_not_kubeconfig)
     AddNotice.NoContexts -> stringResource(Res.string.notice_no_contexts)
     AddNotice.ReviewLost -> stringResource(Res.string.notice_review_lost)
+    AddNotice.NoMatchingContext -> stringResource(Res.string.notice_no_matching_context)
+    AddNotice.CredentialStillThere -> stringResource(Res.string.notice_credential_still_there)
     is AddNotice.Rejected -> stringResource(Res.string.notice_rejected) + " " + rejectionText(notice.rejection)
     is AddNotice.Failed -> failureText(notice.failure)
 }
 
-private fun noticeTone(notice: AddNotice): NoticeTone = when (notice) {
-    AddNotice.ReviewLost, AddNotice.FileInterrupted -> NoticeTone.INFO
+internal fun noticeTone(notice: AddNotice): NoticeTone = when (notice) {
+    AddNotice.ReviewLost, AddNotice.FileInterrupted, AddNotice.CredentialStillThere -> NoticeTone.INFO
     else -> NoticeTone.WARNING
 }
 
@@ -346,6 +355,9 @@ internal fun rejectionText(rejection: ImportRejection): String = when (rejection
     is ImportRejection.OptInMissing -> stringResource(Res.string.rejection_opt_in)
     is ImportRejection.Invalid -> rejection.violations.firstOrNull()?.let { violationText(it) }
         ?: stringResource(Res.string.rejection_invalid)
+    ImportRejection.ClientSecretDiffers -> stringResource(Res.string.rejection_client_secret)
+    ImportRejection.ClientSecretLost -> stringResource(Res.string.rejection_client_secret_lost)
+    is ImportRejection.IssuerDiffers -> stringResource(Res.string.issue_issuer_differs, rejection.stored)
     ImportRejection.UnknownContext -> stringResource(Res.string.rejection_unknown)
     is ImportRejection.Failed -> stringResource(Res.string.rejection_failed) + " " + failureText(rejection.failure)
 }

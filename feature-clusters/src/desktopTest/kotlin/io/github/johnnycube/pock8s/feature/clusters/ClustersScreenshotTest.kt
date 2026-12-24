@@ -1,11 +1,14 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialScreen
+import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityScreen
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.LoginPhase
@@ -172,6 +175,27 @@ class ClustersScreenshotTest {
         ScreenshotMatrix.capture("login-failed") { ClusterLoginScreen(state, onIntent = {}) }
     }
 
+    /** The identity provider is on the LAN, on Android 17: why the app asks, then the system dialog on the tap. */
+    @Test
+    fun loginLocalNetwork() {
+        val state = ClustersSamples.loginLocalNetwork(LocalNetworkPermission.NOT_ASKED)
+        ScreenshotMatrix.capture("login-local-network") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    /** "Don't ask again": only the app's settings are left. */
+    @Test
+    fun loginLocalNetworkBlocked() {
+        val state = ClustersSamples.loginLocalNetwork(LocalNetworkPermission.DENIED_PERMANENTLY)
+        ScreenshotMatrix.capture("login-local-network-blocked") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    /** Same issuer, client and scopes as a stored login: said, with the clusters that use it. And one that skips verification. */
+    @Test
+    fun addReviewSameLogin() = add("add-review-same-login", ClustersSamples.addReviewSameLogin())
+
+    @Test
+    fun addReviewIssuerDiffers() = add("add-review-issuer-differs", ClustersSamples.addReviewIssuerDiffers())
+
     /** Android ended the app while the browser was open: the next screen says the login was lost, once. */
     @Test
     fun loginLost() {
@@ -245,5 +269,40 @@ class ClustersScreenshotTest {
     fun list() {
         val state = ClustersSamples.list()
         ScreenshotMatrix.capture("cluster-list") { ClusterListScreen(state, onIntent = {}, onBack = {}) }
+    }
+
+    @Test
+    fun confirmIdentity() = ScreenshotMatrix.capture("confirm-identity") {
+        ConfirmIdentityScreen(ClustersSamples.confirmIdentity(), onIntent = {})
+    }
+
+    @Test
+    fun confirmIdentityFailedLargeFont() = ScreenshotMatrix.captureLargeFont("confirm-identity-failed", height = 2300) {
+        ConfirmIdentityScreen(ClustersSamples.confirmIdentity(KubeFailure.TooManyTries), onIntent = {})
+    }
+
+    @Test
+    fun credentialToken() = ScreenshotMatrix.capture("credential-token") {
+        ClusterCredentialScreen(ClustersSamples.credentialToken(), onIntent = {})
+    }
+
+    @Test
+    fun credentialTokenLargeFont() = ScreenshotMatrix.captureLargeFont("credential-token", height = 2600) {
+        ClusterCredentialScreen(ClustersSamples.credentialToken(), onIntent = {})
+    }
+
+    @Test
+    fun credentialSeveral() = ScreenshotMatrix.capture("credential-several") {
+        ClusterCredentialScreen(ClustersSamples.credentialSeveral(), onIntent = {})
+    }
+
+    @Test
+    fun credentialOne() = ScreenshotMatrix.capture("credential-one") {
+        ClusterCredentialScreen(ClustersSamples.credentialOne(), onIntent = {})
+    }
+
+    @Test
+    fun credentialNoMatch() = ScreenshotMatrix.capture("credential-no-match") {
+        ClusterCredentialScreen(ClustersSamples.credentialNoMatch(), onIntent = {})
     }
 }

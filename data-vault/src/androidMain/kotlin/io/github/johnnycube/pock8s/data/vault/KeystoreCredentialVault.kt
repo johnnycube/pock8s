@@ -190,6 +190,23 @@ class KeystoreCredentialVault internal constructor(
         }
     }
 
+    override suspend fun holds(ref: VaultRef): Outcome<Boolean> = when (val entry = get(ref)) {
+        is Outcome.Failure -> when (entry.failure) {
+            // An entry that does not open or decode is as good as none.
+            is KubeFailure.NotFound, is KubeFailure.Unexpected -> Outcome.Success(false)
+            else -> entry
+        }
+        is Outcome.Success -> if (entry.value is VaultSecret.ClientCertificate) {
+            when (withContext(ioContext) { clientKeys.state(ClientKeyAliases.of(ref)) }) {
+                ClientKeyState.GONE -> Outcome.Success(false)
+                ClientKeyState.SIGNS, ClientKeyState.NEEDS_AUTHENTICATION -> Outcome.Success(true)
+                ClientKeyState.NO_ANSWER, ClientKeyState.UNKNOWN -> Outcome.Failure(KubeFailure.KeystoreUnavailable)
+            }
+        } else {
+            Outcome.Success(true)
+        }
+    }
+
     override suspend fun delete(ref: VaultRef): Unit = mutex.withLock {
         withContext(ioContext) {
             try {
@@ -228,12 +245,28 @@ class KeystoreCredentialVault internal constructor(
             // detekt: the text of the parser may quote the certificate.
             return Outcome.Failure(KubeFailure.InvalidKubeconfig("the client certificate cannot be read"))
         }
-        if (withContext(ioContext) { clientKeys.privateKey(alias) } == null) return Outcome.Failure(KubeFailure.VaultKeyInvalidated)
+        val key = try {
+            withContext(ioContext) { keystoreAnswer { clientKeys.existingKey(alias) } }
+        } catch (_: WrappingKeyInvalidatedException) {
+            null
+        } catch (_: GeneralSecurityException) {
+            return Outcome.Failure(KubeFailure.KeystoreUnavailable)
+        }
+        // The entry without its key is no credential: it is added again, as an entry that is not there.
+        if (key == null) return Outcome.Failure(KubeFailure.CredentialMissing)
         return Outcome.Success(
             object : KeystoreClientIdentity {
                 override val id: String = alias
 
                 override fun keyManager() = KeystoreKeyManager(alias, chain, clientKeys)
+
+                override fun failure(): KubeFailure? = when (clientKeys.state(alias)) {
+                    // UNKNOWN proves nothing about the key, so the handshake's own failure stands.
+                    ClientKeyState.SIGNS, ClientKeyState.UNKNOWN -> null
+                    ClientKeyState.NO_ANSWER -> KubeFailure.KeystoreUnavailable
+                    ClientKeyState.NEEDS_AUTHENTICATION -> KubeFailure.ClientKeyNeedsAuthentication
+                    ClientKeyState.GONE -> KubeFailure.CredentialMissing
+                }
             },
         )
     }

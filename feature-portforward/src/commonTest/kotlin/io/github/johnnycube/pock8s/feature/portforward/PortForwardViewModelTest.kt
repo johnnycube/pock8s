@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NotificationPermission
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.PortForwardFailure
@@ -249,5 +250,20 @@ class PortForwardViewModelTest {
         assertIs<ChoicesState.Ready>(vm.state.value.choices)
         vm.onIntent(PortForwardIntent.Back)
         assertEquals(Route.Detail(h.lab, PortForwardHarness.pod), h.navigator.stack.value.top)
+    }
+
+    /** H2: the text alone was a dead end; the button beside it opens the phone's prompt. */
+    @Test
+    fun aClientKeyThatNeedsThePromptHasItsButton() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val failure = KubeFailure.ClientKeyNeedsAuthentication
+        val pod = PortForwardHarness.pod.copy(name = "far")
+        h.sessions.session(h.lab).resources.obj(pod).value = ObjectState.Failed(failure)
+        val vm = open(h, h.route(h.lab, pod))
+        runCurrent()
+        val reason = assertIs<ChoicesState.Failed>(vm.state.value.choices).reason
+        assertEquals(failure, toResolve(reason))
+        vm.onIntent(PortForwardIntent.Resolve(failure))
+        assertEquals(Route.ConfirmIdentity(h.lab), h.navigator.stack.value.top)
     }
 }

@@ -159,7 +159,7 @@ class AddClusterViewModel(
                 val row = row(intent.contextName)
                 choice.copy(
                     environment = intent.environment,
-                    optIns = HomelabRules.keep(choice.optIns, intent.environment, row?.sendsCredentials == true),
+                    optIns = HomelabRules.keep(choice.optIns, intent.environment, row?.sendsCredentials == true, row?.login == true),
                 )
             }
             is AddClusterIntent.SetOptIn -> choice(intent.contextName) { choice ->
@@ -220,21 +220,6 @@ class AddClusterViewModel(
             is PickResult.Failed -> update { it.copy(notice = noticeOf(result.reason)) }
             is PickResult.Picked -> preview(result.content, source)
         }
-    }
-
-    private fun noticeOf(reason: PickFailure): AddNotice = when (reason) {
-        PickFailure.TOO_LARGE -> AddNotice.TooLarge
-        PickFailure.NOT_TEXT -> AddNotice.NotText
-        PickFailure.UNREADABLE -> AddNotice.Unreadable
-        PickFailure.TIMED_OUT -> AddNotice.FileTimedOut
-        PickFailure.BUSY -> AddNotice.FileBusy
-        PickFailure.INTERRUPTED -> AddNotice.FileInterrupted
-        PickFailure.CAMERA_DENIED -> AddNotice.CameraDenied
-        PickFailure.CAMERA_SETTINGS -> AddNotice.CameraSettings
-        PickFailure.CAMERA_UNAVAILABLE -> AddNotice.CameraUnavailable
-        PickFailure.UNAVAILABLE -> AddNotice.SourceUnavailable
-        PickFailure.SCAN_TOO_LARGE -> AddNotice.ScanTooLarge
-        PickFailure.SCAN_NOT_KUBECONFIG -> AddNotice.ScanNotKubeconfig
     }
 
     private fun preview(content: SecretValue, source: SourceKind) {
@@ -488,4 +473,20 @@ class AddClusterViewModel(
 
         fun choiceKey(contextName: String): String = "$CHOICE_PREFIX$contextName"
     }
+}
+
+/** What the screens say about a source that gave no text. */
+internal fun noticeOf(reason: PickFailure): AddNotice = when (reason) {
+    PickFailure.TOO_LARGE -> AddNotice.TooLarge
+    PickFailure.NOT_TEXT -> AddNotice.NotText
+    PickFailure.UNREADABLE -> AddNotice.Unreadable
+    PickFailure.TIMED_OUT -> AddNotice.FileTimedOut
+    PickFailure.BUSY -> AddNotice.FileBusy
+    PickFailure.INTERRUPTED -> AddNotice.FileInterrupted
+    PickFailure.CAMERA_DENIED -> AddNotice.CameraDenied
+    PickFailure.CAMERA_SETTINGS -> AddNotice.CameraSettings
+    PickFailure.CAMERA_UNAVAILABLE -> AddNotice.CameraUnavailable
+    PickFailure.UNAVAILABLE -> AddNotice.SourceUnavailable
+    PickFailure.SCAN_TOO_LARGE -> AddNotice.ScanTooLarge
+    PickFailure.SCAN_NOT_KUBECONFIG -> AddNotice.ScanNotKubeconfig
 }

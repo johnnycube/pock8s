@@ -84,6 +84,12 @@ class WriteAuthorityWiringTest {
         assertEquals(fingerprints.of("same"), graph.maskFingerprints.of("same"))
     }
 
+    /** Else a login or a refresh at a provider on the LAN would fail on Android 17 without saying why. */
+    @Test
+    fun `the gateway asks the phone's local network permission why a provider was not reached`() {
+        assertTrue(graph.kubeGateway.explainsLoginsWith(graph.localNetworkAccess))
+    }
+
     /**
      * The port-forward port of a session the graph's gateway opens is bound to that guard too: a ticket of a second
      * authority opens nothing on it (M5-4). `PortForwardPortTest` shows that the gateway's own authority gets past the

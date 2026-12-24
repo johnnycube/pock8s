@@ -84,9 +84,13 @@ internal object Polls {
         }
     }
 
-    /** Trouble that the next list may not meet: the connection, a server that is busy or failing for now. */
+    /**
+     * Trouble that the next list may not meet: the connection, a server that is busy or failing for now, a Keystore that did
+     * not answer for the client's key (as [Phases] keeps the rows of a watched kind for it).
+     */
     private fun passing(failure: KubeFailure): Boolean =
-        failure.isConnectivity || failure is KubeFailure.TooManyRequests || (failure is KubeFailure.Server && failure.code >= SERVER_ERROR)
+        failure.isConnectivity || failure is KubeFailure.TooManyRequests || failure == KubeFailure.KeystoreUnavailable ||
+            (failure is KubeFailure.Server && failure.code >= SERVER_ERROR)
 
     private const val SERVER_ERROR = 500
 

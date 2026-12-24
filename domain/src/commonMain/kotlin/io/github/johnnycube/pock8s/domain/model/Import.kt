@@ -147,6 +147,19 @@ sealed interface ImportIssue {
         override val severity: IssueSeverity get() = IssueSeverity.BLOCKING
     }
 
+    /** Skip-verify with an OIDC login, which only goes to a server whose certificate authority is verified and pinned. */
+    data object LoginNeedsVerifiedTls : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.BLOCKING
+    }
+
+    /**
+     * The app has this login with its issuer written as [stored]: another case of the host, a port or a slash at the end. The
+     * provider accepts only one of the two, and the clusters that use the stored login must not lose theirs to an import.
+     */
+    data class LoginIssuerDiffers(val stored: String) : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.BLOCKING
+    }
+
     data object EmbeddedOidcTokens : ImportIssue {
         override val severity: IssueSeverity get() = IssueSeverity.INFO
     }
@@ -202,10 +215,15 @@ sealed interface ImportIssue {
 enum class InsecureOptIn { INSECURE_SKIP_VERIFY, PLAIN_HTTP }
 
 /**
- * An existing identity, or another context of the same file, with the same issuer, client and scopes. Sharing its
- * login with this server needs consent, and the screen names the server and how many clusters already use it.
+ * An existing identity, or another context of the same file, with the same issuer, client and scopes: this context will use
+ * that login. Its server needs consent, now or before the login first goes there, and the screen names who uses the login.
  */
-data class IdentityReuse(val identity: IdentityId?, val sharedWithContexts: List<String>, val clustersUsingIdentity: Int)
+data class IdentityReuse(
+    val identity: IdentityId?,
+    val sharedWithContexts: List<String>,
+    /** Names of the stored clusters that use the identity. [sharedWithContexts] counts only for those that are added too. */
+    val clustersUsingIdentity: List<String>,
+)
 
 /** One context as the review screen shows it, with the domain's suggestions and verdict. */
 data class ImportCandidate(
@@ -232,7 +250,10 @@ data class ImportDecision(
     val code: String,
     val environment: Environment,
     val optIns: Set<InsecureOptIn> = emptySet(),
-    /** Consent to share the matching identity's login with this server. Without it a separate identity is created. */
+    /**
+     * Consent to send the login this context shares with other clusters to its server too. Without it the cluster uses that
+     * login all the same, and the user is asked before it first goes to this server.
+     */
     val shareIdentity: Boolean = false,
 )
 
@@ -244,6 +265,15 @@ sealed interface ImportRejection {
     data class Invalid(val violations: List<ClusterViolation>) : ImportRejection
 
     data object UnknownContext : ImportRejection
+
+    /** Clusters with the same issuer, client and scopes use one login, and the one the app has has another client secret or none. */
+    data object ClientSecretDiffers : ImportRejection
+
+    /** The login the app has lost its client secret, and this context brings none, so the cluster could never log in. */
+    data object ClientSecretLost : ImportRejection
+
+    /** As [ImportIssue.LoginIssuerDiffers], for a login that an earlier context of the same import made. */
+    data class IssuerDiffers(val stored: String) : ImportRejection
 
     /** Writing to the vault or the database failed. Nothing of this context was kept. */
     data class Failed(val failure: KubeFailure) : ImportRejection

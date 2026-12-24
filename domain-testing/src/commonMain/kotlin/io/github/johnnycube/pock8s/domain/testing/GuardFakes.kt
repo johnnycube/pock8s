@@ -72,8 +72,12 @@ class FakeReauthPrompt(private val verifier: FakeReauthProofVerifier) : ReauthPr
     val asked: MutableList<ReauthPurpose> = mutableListOf()
     var cancel: Boolean = false
 
+    /** Why the prompt does not pass, when it is not a cancel. */
+    var failure: KubeFailure? = null
+
     override suspend fun authenticate(purpose: ReauthPurpose): Outcome<ReauthProof> {
         asked += purpose
+        failure?.let { return Outcome.Failure(it) }
         return if (cancel) Outcome.Failure(KubeFailure.AuthenticationCancelled) else Outcome.Success(verifier.issue(purpose))
     }
 }

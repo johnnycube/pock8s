@@ -64,6 +64,7 @@ class DatabaseFailuresTest {
     private val consent = FakeIdentityConsentStore()
     private val log = FakeSecurityLog()
     private val sessions = FakeClusterSessions()
+    private val allowed = CheckLocalNetwork(FakeLocalNetworkAccess())
 
     private class Broken : IllegalStateException("SQLITE_FULL: row 'secret-name'")
 
@@ -103,7 +104,15 @@ class DatabaseFailuresTest {
         val identities = object : IdentityRepository by FakeIdentityRepository(listOf(identity)) {
             override suspend fun find(id: IdentityId): OidcIdentity = throw Broken()
         }
-        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), FakeOidcLogin(), sessions, PendingLogins())
+        val login = LoginIdentity(
+            identities,
+            clusters,
+            FakeCredentialVault(),
+            FakeOidcLogin(),
+            sessions,
+            PendingLogins(),
+            allowed,
+        )
         assertShown("The login", login(identity.id, RedirectStyle.LOOPBACK))
     }
 
@@ -128,7 +137,8 @@ class DatabaseFailuresTest {
         val probe = ProbeServer(unreadable, FakeConnectionProbe(), CheckLocalNetwork(FakeLocalNetworkAccess()))
         assertShown("Reading the cluster", probe(oidc.id))
         val access = FakeLocalNetworkAccess(LocalNetworkPermission.NOT_ASKED)
-        assertEquals(LocalNetworkPermission.GRANTED, RequestLocalNetworkAccess(access, sessions, unreadable)())
+        val request = RequestLocalNetworkAccess(access, sessions, unreadable, FakeIdentityRepository())
+        assertEquals(LocalNetworkPermission.GRANTED, request(ClusterId("lab")))
     }
 
     /** The star of a cluster in the shell's picker. */
@@ -190,7 +200,7 @@ class DatabaseFailuresTest {
             override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = throw Unforeseen()
         }
         val identities = FakeIdentityRepository(listOf(identity))
-        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), throwing, sessions, PendingLogins())
+        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), throwing, sessions, PendingLogins(), allowed)
         assertStep(StepSentences.LOGIN, login(identity.id, RedirectStyle.LOOPBACK))
     }
 
@@ -224,7 +234,7 @@ class DatabaseFailuresTest {
         }
         val oidcLogin = FakeOidcLogin()
         val identities = FakeIdentityRepository(listOf(identity))
-        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), oidcLogin, throwing, PendingLogins())
+        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), oidcLogin, throwing, PendingLogins(), allowed)
         assertStep(StepSentences.RECONNECT_AFTER_LOGIN, login(identity.id, RedirectStyle.LOOPBACK))
         assertEquals(IdentitySession.Active(expiresAt = null), oidcLogin.sessionOf(identity.id).value)
     }

@@ -86,6 +86,7 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.state_planning
 import io.github.johnnycube.pock8s.feature.terminal.generated.state_running
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
@@ -312,6 +313,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TextAction(onClick = { onIntent(TerminalIntent.Leave) }) { Text(stringResource(Res.string.leave)) }
+                    phase.toResolve?.let { FailureAction(it, onRetry = {}, onResolve = { onIntent(TerminalIntent.Resolve) }) }
                     Button(onClick = { onIntent(TerminalIntent.Reconnect) }, modifier = Modifier.testTag(RECONNECT_TAG)) {
                         Text(stringResource(Res.string.reconnect))
                     }

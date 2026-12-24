@@ -10,6 +10,9 @@ enum class OptInBlock {
 
     /** Credentials are never sent over `http://` (decision 0001). Only anonymous clusters may use it. */
     CREDENTIALS,
+
+    /** An OIDC login only goes to a server whose certificate authority is verified and pinned. */
+    LOGIN,
 }
 
 /**
@@ -17,13 +20,18 @@ enum class OptInBlock {
  * import review); here they decide what the user may tick, so a choice the import would refuse is never offered.
  */
 object HomelabRules {
-    fun block(optIn: InsecureOptIn, environment: Environment, sendsCredentials: Boolean): OptInBlock? = when {
+    fun block(optIn: InsecureOptIn, environment: Environment, sendsCredentials: Boolean, login: Boolean): OptInBlock? = when {
         environment == Environment.PRODUCTION -> OptInBlock.PRODUCTION
         optIn == InsecureOptIn.PLAIN_HTTP && sendsCredentials -> OptInBlock.CREDENTIALS
+        optIn == InsecureOptIn.INSECURE_SKIP_VERIFY && login -> OptInBlock.LOGIN
         else -> null
     }
 
     /** The opt-ins that stay valid after a change of environment or credential. A blocked one is withdrawn, not kept. */
-    fun keep(optIns: Set<InsecureOptIn>, environment: Environment, sendsCredentials: Boolean): Set<InsecureOptIn> =
-        optIns.filterTo(mutableSetOf()) { block(it, environment, sendsCredentials) == null }
+    fun keep(
+        optIns: Set<InsecureOptIn>,
+        environment: Environment,
+        sendsCredentials: Boolean,
+        login: Boolean,
+    ): Set<InsecureOptIn> = optIns.filterTo(mutableSetOf()) { block(it, environment, sendsCredentials, login) == null }
 }

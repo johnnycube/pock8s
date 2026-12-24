@@ -226,7 +226,7 @@ class HelmListViewModel(
     private fun resolve(failure: KubeFailure) {
         if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
             viewModelScope.launch {
-                requestLocalNetworkAccess()
+                requestLocalNetworkAccess(args.cluster)
                 refresh()
             }
         } else {

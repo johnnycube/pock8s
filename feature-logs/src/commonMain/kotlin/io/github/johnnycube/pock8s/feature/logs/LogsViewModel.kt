@@ -180,7 +180,7 @@ class LogsViewModel(
     /** Local network access is asked in place; its renewal reopens the streams. Every other failure has its screen. */
     private fun resolve(failure: KubeFailure) {
         if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
-            viewModelScope.launch { requestLocalNetworkAccess() }
+            viewModelScope.launch { requestLocalNetworkAccess(args.cluster) }
         } else {
             Route.resolving(args.cluster, failure)?.let(navigator::drill)
         }

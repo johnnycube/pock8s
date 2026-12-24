@@ -179,6 +179,9 @@ class TerminalViewModel(
             }
             TerminalIntent.OpenWriteWindow -> openWindow()
             TerminalIntent.Reconnect -> if (mutableState.value.phase.ended) start()
+            TerminalIntent.Resolve -> mutableState.value.phase.toResolve?.let { failure ->
+                Route.resolving(args.route.cluster, failure)?.let(navigator::drill)
+            }
             TerminalIntent.Disconnect -> close(TerminalClosed.BY_USER)
             is TerminalIntent.Key -> send(intent.held) { modes, modifiers -> KeyEncoder.encode(intent.key, modifiers, modes) }
             is TerminalIntent.Type -> when {

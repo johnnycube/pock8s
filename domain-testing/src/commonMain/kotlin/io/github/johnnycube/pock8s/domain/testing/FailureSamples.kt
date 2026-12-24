@@ -35,6 +35,8 @@ object FailureSamples {
         KubeFailure.VaultDamaged,
         KubeFailure.VaultFileUnavailable,
         KubeFailure.KeystoreUnavailable,
+        KubeFailure.ClientKeyNeedsAuthentication,
+        KubeFailure.CredentialMissing,
         KubeFailure.NoScreenLock,
         KubeFailure.TooManyTries,
         KubeFailure.PromptClosed,
@@ -54,6 +56,7 @@ object FailureSamples {
         KubeFailure.UnknownKind("widgets"),
         KubeFailure.AmbiguousKind("widget", listOf("widgets.a.example.com", "widgets.b.example.com")),
         KubeFailure.PolicyViolation(listOf(ClusterViolation.BLANK_NAME)),
+        KubeFailure.PolicyViolation(listOf(ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS)),
         KubeFailure.InvalidName("Payments"),
         KubeFailure.InvalidKubeconfig("the text holds no kubeconfig"),
         KubeFailure.SessionClosed,
@@ -78,6 +81,7 @@ object FailureSamples {
         is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig, KubeFailure.SessionClosed,
         is KubeFailure.Changed, is KubeFailure.Conflict, is KubeFailure.Invalid, is KubeFailure.AdmissionDenied,
         is KubeFailure.LocalData, is KubeFailure.Unexpected, is KubeFailure.NotAllowed,
+        KubeFailure.ClientKeyNeedsAuthentication, KubeFailure.CredentialMissing,
         -> true
     }
 }

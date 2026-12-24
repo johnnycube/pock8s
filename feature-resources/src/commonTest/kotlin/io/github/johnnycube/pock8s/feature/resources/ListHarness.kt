@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
@@ -182,7 +183,7 @@ class ListHarness(val time: TestTime = TestTime()) {
         observeListTextChanges = ObserveListTextChanges(textChanges),
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
-        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
+        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
         checkAccess = checkAccess,
         standardActions = standardActions,
         observeUsage = usage,

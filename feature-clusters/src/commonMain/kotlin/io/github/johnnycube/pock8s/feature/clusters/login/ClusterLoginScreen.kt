@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterIdentity
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -34,6 +35,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_consent_shar
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_consent_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_deny
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_issuer
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_local_network
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_log_in
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_log_in_again
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_lost_under_session
@@ -63,6 +65,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_waiting
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_waiting_app_link
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
+import io.github.johnnycube.pock8s.ui.failure.localNetworkText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -78,6 +82,8 @@ object LoginTags {
     const val RELOGIN_FAILED = "login-relogin-failed"
     const val LOST_UNDER_SESSION = "login-lost-under-session"
     const val CONSENT = "login-consent"
+    const val SHARED = "login-shared"
+    const val GRANT = "login-grant-local-network"
 }
 
 /**
@@ -116,6 +122,7 @@ fun ClusterLoginScreen(state: ClusterLoginState, onIntent: (ClusterLoginIntent) 
                     }
                     LabelledValue(stringResource(Res.string.login_issuer), identity.identity.issuer, mono = true)
                     LabelledValue(stringResource(Res.string.login_server), identity.server.toString(), mono = true)
+                    if (!state.needsConsent) SharedLogin(identity.otherClusters)
                     state.status?.let { StatusLine(it) }
                     state.reloginFailure?.let { ReloginFailedLine(it) }
                     if (state.lostUnderSession) LostUnderSessionLine()
@@ -139,19 +146,7 @@ private fun Consent(identity: ClusterIdentity, busy: Boolean, onIntent: (Cluster
             maxLines = 6,
             maxLength = 600,
         )
-        when (identity.otherClusters) {
-            0 -> Unit
-            1 -> Text(
-                stringResource(Res.string.login_consent_shared_one),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Pock8sTheme.colors.textMuted,
-            )
-            else -> Text(
-                stringResource(Res.string.login_consent_shared, identity.otherClusters),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Pock8sTheme.colors.textMuted,
-            )
-        }
+        SharedLogin(identity.otherClusters)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton(
                 stringResource(Res.string.login_allow),
@@ -165,6 +160,42 @@ private fun Consent(identity: ClusterIdentity, busy: Boolean, onIntent: (Cluster
             ) { Text(stringResource(Res.string.login_deny)) }
         }
     }
+}
+
+/** Logging in, or out, here does so for these clusters too, so it is said also without a consent to give. */
+@Composable
+private fun SharedLogin(otherClusters: Int) {
+    if (otherClusters == 0) return
+    Text(
+        if (otherClusters == 1) {
+            stringResource(Res.string.login_consent_shared_one)
+        } else {
+            stringResource(Res.string.login_consent_shared, otherClusters)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = Pock8sTheme.colors.textMuted,
+        modifier = Modifier.testTag(LoginTags.SHARED),
+    )
+}
+
+/** The provider is on the LAN, on Android 17 without local network access: why, then the dialog or the settings on the tap. */
+@Composable
+private fun ProviderOnLocalNetwork(failure: KubeFailure.LocalNetworkDenied, busy: Boolean, onIntent: (ClusterLoginIntent) -> Unit) {
+    val asked = failure.permission != LocalNetworkPermission.NOT_ASKED
+    IconLine(Pock8sIcons.Blocked, Pock8sTheme.colors.status(if (asked) HealthState.WARNING else HealthState.UNKNOWN)) {
+        UntrustedText(
+            if (asked) localNetworkText(failure) else stringResource(Res.string.login_local_network, failure.server.host),
+            style = MaterialTheme.typography.bodyLarge,
+            allowLineBreaks = true,
+            maxLines = Int.MAX_VALUE,
+        )
+    }
+    FailureAction(
+        failure,
+        onRetry = { onIntent(ClusterLoginIntent.Login) },
+        onResolve = { if (!busy) onIntent(ClusterLoginIntent.GrantLocalNetwork) },
+        modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LoginTags.GRANT),
+    )
 }
 
 @Composable
@@ -182,9 +213,11 @@ private fun LoginActions(state: ClusterLoginState, onIntent: (ClusterLoginIntent
                 ) { Text(stringResource(Res.string.login_cancel)) }
             }
             LoginPhase.Idle -> {
+                state.localNetwork?.let { ProviderOnLocalNetwork(it, state.networkBusy, onIntent) }
                 val loggedIn = state.status is IdentityStatus.LoggedIn
                 val label = if (loggedIn) Res.string.login_log_in_again else Res.string.login_log_in
-                if (loggedIn) {
+                // Grant access is the filled button then; the login stays for a permission given in Android's settings.
+                if (loggedIn || state.localNetwork != null) {
                     OutlinedButton(
                         onClick = { onIntent(ClusterLoginIntent.Login) },
                         modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LoginTags.LOG_IN),

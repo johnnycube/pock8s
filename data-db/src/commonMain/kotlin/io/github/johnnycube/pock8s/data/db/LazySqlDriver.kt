@@ -20,19 +20,24 @@ class LazySqlDriver(private val opener: () -> SqlDriver) : SqlDriver {
     private val listeners = mutableMapOf<String, MutableSet<Query.Listener>>()
     private var opened: SqlDriver? = null
 
-    private val driver: SqlDriver
-        get() = lock.withLock { opened ?: opener().also { opened = it } }
+    /** The open driver for a statement. One that comes before [open] opens it the same way, checks included. */
+    private val driver: SqlDriver get() = openOnce()
 
     /**
-     * Opens the real driver now, unless it is open, and runs one statement on it: the drivers open their file, check the key
-     * and convert the schema only at the first one, and a failure there must come here, where it has a screen
-     * (`SqlLocalDatabase`), and not from a statement behind a screen that has none. Throws what opening threw; the next call
-     * tries again.
+     * Opens the real driver now, unless it is open. A failure must come here, where it has a screen (`SqlLocalDatabase`), and
+     * not from a statement behind a screen that has none. Throws what opening threw; the next call tries again.
      */
     fun open() {
-        lock.withLock {
-            if (opened != null) return@withLock
-            val fresh = opener()
+        openOnce()
+    }
+
+    /**
+     * The drivers open their file, check the key and convert the schema only at the first statement, so one runs before the
+     * driver is kept, whoever asks first: a statement ahead of [open] that fails leaves nothing that [open] would take for
+     * an open database (review finding H1).
+     */
+    private fun openOnce(): SqlDriver = lock.withLock {
+        opened ?: opener().also { fresh ->
             try {
                 fresh.executeQuery(null, "SELECT count(*) FROM sqlite_master", { QueryResult.Value(it.next().value) }, 0)
             } catch (e: Throwable) {

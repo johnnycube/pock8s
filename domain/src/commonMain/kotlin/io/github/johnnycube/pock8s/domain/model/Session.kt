@@ -101,6 +101,18 @@ enum class SecurityEventKind {
     SERVER_CONSENT_GRANTED,
     IDENTITY_REMOVED,
 
+    /**
+     * Clusters whose logins had the same settings now use one login, after an update from 0.4.0 or older (`JoinSameLogins`).
+     * All of them were logged out. The detail names the issuer, the clusters that moved and those whose login they use now.
+     */
+    LOGINS_JOINED,
+
+    /**
+     * A cluster got a credential again after the vault had lost it (`RestoreCredential`). The detail names its kind and
+     * the context it came from, or that it was entered by hand.
+     */
+    CREDENTIAL_ADDED,
+
     /** The app lock's background timeout changed; the detail holds before and after. */
     LOCK_TIMEOUT_CHANGED,
 

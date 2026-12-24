@@ -142,7 +142,7 @@ internal class KubeLogPort(
          * The `when` keeps an `else`, as kube-kmp asks: a reason a newer library adds is the generic failure. With the
          * `else` Kotlin no longer checks it for missing entries; `LogPortTest` lists every reason instead.
          */
-        fun failure(
+        suspend fun failure(
             error: Throwable,
             source: LogSource,
             subject: RequestSubject,

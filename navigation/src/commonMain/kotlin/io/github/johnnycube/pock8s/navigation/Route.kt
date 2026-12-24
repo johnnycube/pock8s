@@ -197,6 +197,22 @@ sealed interface Route {
     data class ClusterLogin(override val cluster: ClusterId) : ClusterRoute
 
     /**
+     * The phone's prompt for the key of the cluster's client certificate, after `ClientKeyNeedsAuthentication`. It asks as
+     * soon as it opens, so only a tap opens it, never [FailurePrompt].
+     */
+    @Serializable
+    @SerialName("confirm-identity")
+    data class ConfirmIdentity(override val cluster: ClusterId) : ClusterRoute
+
+    /**
+     * Adds the token or client certificate the vault no longer has for the cluster. Cluster screens open it on
+     * `CredentialMissing` ([FailurePrompt]).
+     */
+    @Serializable
+    @SerialName("cluster-credential")
+    data class ClusterCredential(override val cluster: ClusterId) : ClusterRoute
+
+    /**
      * My Access: what the cluster's credential may do in [namespace], as `kubectl auth can-i --list` prints it. One
      * namespace by name, because a rules review describes exactly one.
      */
@@ -228,6 +244,8 @@ sealed interface Route {
         fun resolving(cluster: ClusterId, failure: KubeFailure): Route? = when (failure.resolution) {
             FailureResolution.LOGIN -> ClusterLogin(cluster)
             FailureResolution.SERVER_TRUST -> ServerTrust(cluster)
+            FailureResolution.CONFIRM_IDENTITY -> ConfirmIdentity(cluster)
+            FailureResolution.ADD_CREDENTIAL -> ClusterCredential(cluster)
             FailureResolution.LOCAL_NETWORK, null -> null
         }
     }

@@ -6,6 +6,8 @@ import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ExecFailure
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.terminal.KeyModifiers
 import io.github.johnnycube.pock8s.terminal.TerminalKey
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
@@ -76,6 +78,11 @@ sealed interface TerminalPhase {
     data class Closed(val reason: TerminalClosed) : TerminalPhase
 
     val ended: Boolean get() = this is Exited || this is Failed || this is Closed
+
+    /** Why the shell did not open, when the phone's prompt or a credential resolves it; the screen offers it beside Reconnect. */
+    val toResolve: KubeFailure?
+        get() = (((this as? Failed)?.failure as? TerminalFailure.Exec)?.failure as? ExecFailure.Kube)?.failure
+            ?.takeIf { it.resolution == FailureResolution.CONFIRM_IDENTITY || it.resolution == FailureResolution.ADD_CREDENTIAL }
 }
 
 /**
@@ -148,6 +155,9 @@ sealed interface TerminalIntent {
 
     /** A new shell after the last one ended: a new exec through the gate. Never sent by the screen on its own. */
     data object Reconnect : TerminalIntent
+
+    /** Opens the screen that resolves why the shell did not open: the phone's prompt or the missing credential. */
+    data object Resolve : TerminalIntent
 
     /** Ends the running shell without leaving. */
     data object Disconnect : TerminalIntent

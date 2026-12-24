@@ -269,7 +269,7 @@ internal class KubeExecPort(
          * unknown too (`OpenExecSession` logs it so). Once the shell opened, a
          * status on its error channel is the session's failure, never a refusal.
          */
-        private fun failureOf(error: Exception): ExecFailure = when ((error as? KubeException)?.execFailureReason) {
+        private suspend fun failureOf(error: Exception): ExecFailure = when ((error as? KubeException)?.execFailureReason) {
             ExecFailureReason.CONTAINER_NOT_RUNNING -> ExecFailure.ContainerNotRunning
             ExecFailureReason.UNKNOWN_CONTAINER, ExecFailureReason.CONTAINER_NAME_REQUIRED -> ExecFailure.UnknownContainer
             ExecFailureReason.COMMAND_NOT_FOUND -> ExecFailure.NoShell

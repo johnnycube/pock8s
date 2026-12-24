@@ -43,6 +43,8 @@ import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_damaged
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_file
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_file_again
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_invalidated
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_keystore
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_keystore_again
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_no_screen_lock
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_prompt_closed
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_reset
@@ -81,11 +83,23 @@ enum class LockFailure(val offersReset: Boolean) {
      * (a storage fault, wrong ownership after a restore) must not be a dead end that only clearing the app's data ends.
      */
     FILE_STILL_UNAVAILABLE(offersReset = true),
+
+    /**
+     * The Keystore did not give the vault's key, which is most likely intact: Android 12 to 14 refuses it after a weak face
+     * unlock until the phone is locked and unlocked in a strong way. The text says so, and nothing suggests a reset.
+     */
+    KEYSTORE_SILENT(offersReset = false),
+
+    /**
+     * The same, in a row across [DEVICE_LOCKS_BEFORE_RESET] locks of the phone: a dead end needs a way out. The app cannot tell
+     * whether the phone was unlocked in a strong way, so the text still asks for that first.
+     */
+    KEYSTORE_STILL_SILENT(offersReset = true),
     KEY_INVALIDATED(offersReset = true),
     DAMAGED(offersReset = true),
     RESET_INCOMPLETE(offersReset = true),
 
-    /** It may pass, as a Keystore that did not answer does. If it never does, a reset is the only way back into the app. */
+    /** It may pass. If it never does, a reset is the only way back into the app. */
     FAILED(offersReset = true),
     ;
 
@@ -93,13 +107,24 @@ enum class LockFailure(val offersReset: Boolean) {
         /** How many unlocks in a row the vault file may give no answer before the lock screen offers the reset. */
         const val FILE_TRIES_BEFORE_RESET: Int = 3
 
-        /** The failure of `UnlockApp` as the lock screen tells it; [inARow] counts the same failure in a row, this one included. */
-        fun of(failure: KubeFailure, inARow: Int = 1): LockFailure = when (failure) {
+        /**
+         * How many times the phone was locked and the Keystore did not give the key after it either, before the reset is
+         * offered. One is not enough: who unlocks the phone by face does so again by habit, and the key is intact.
+         */
+        const val DEVICE_LOCKS_BEFORE_RESET: Int = 2
+
+        /**
+         * The failure of `UnlockApp` as the lock screen tells it; [inARow] counts the same failure in a row, this one included,
+         * and [deviceLocks] after how many of them the phone was locked before the next one.
+         */
+        fun of(failure: KubeFailure, inARow: Int = 1, deviceLocks: Int = 0): LockFailure = when (failure) {
             KubeFailure.AuthenticationCancelled -> CANCELLED
             KubeFailure.NoScreenLock -> NO_SCREEN_LOCK
             KubeFailure.TooManyTries -> TOO_MANY_TRIES
             KubeFailure.PromptClosed -> PROMPT_CLOSED
             KubeFailure.VaultFileUnavailable -> if (inARow >= FILE_TRIES_BEFORE_RESET) FILE_STILL_UNAVAILABLE else FILE_UNAVAILABLE
+            KubeFailure.KeystoreUnavailable ->
+                if (deviceLocks >= DEVICE_LOCKS_BEFORE_RESET) KEYSTORE_STILL_SILENT else KEYSTORE_SILENT
             KubeFailure.VaultKeyInvalidated -> KEY_INVALIDATED
             KubeFailure.VaultDamaged -> DAMAGED
             KubeFailure.ResetIncomplete -> RESET_INCOMPLETE
@@ -180,6 +205,8 @@ fun LockScreen(
                             LockFailure.PROMPT_CLOSED -> Res.string.lock_failed_prompt_closed
                             LockFailure.FILE_UNAVAILABLE -> Res.string.lock_failed_file
                             LockFailure.FILE_STILL_UNAVAILABLE -> Res.string.lock_failed_file_again
+                            LockFailure.KEYSTORE_SILENT -> Res.string.lock_failed_keystore
+                            LockFailure.KEYSTORE_STILL_SILENT -> Res.string.lock_failed_keystore_again
                             LockFailure.KEY_INVALIDATED -> Res.string.lock_failed_invalidated
                             LockFailure.DAMAGED -> Res.string.lock_failed_damaged
                             LockFailure.RESET_INCOMPLETE -> Res.string.lock_failed_reset

@@ -160,4 +160,16 @@ class ClusterHealthTest {
         assertTrue(kept.partial)
         assertEquals(emptyList(), kept.gaps)
     }
+
+    /** Findings H2 and M1: neither says the server is untrusted, and each has its own way on. */
+    @Test
+    fun aClientKeyAndAMissingCredentialAreNamedAndResolvedByTheUser() {
+        val key = ClusterHealth.of(ClusterStatus(failure = KubeFailure.ClientKeyNeedsAuthentication))
+        assertEquals(
+            Triple(HealthState.UNKNOWN, HealthWord.ConfirmationNeeded, FailureResolution.CONFIRM_IDENTITY),
+            Triple(key.state, key.word, key.resolution),
+        )
+        val missing = ClusterHealth.of(ClusterStatus(failure = KubeFailure.CredentialMissing))
+        assertEquals(HealthWord.CredentialMissing to FailureResolution.ADD_CREDENTIAL, missing.word to missing.resolution)
+    }
 }
