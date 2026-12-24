@@ -1,0 +1,44 @@
+# Draft of pock8s's file for fdroiddata (metadata/io.github.johnnycube.pock8s.yml), after F-Droid's Build Metadata
+# Reference. Nothing in this repository reads it. README.md beside it says what must be true before it is sent.
+# Before the merge request: drop these comments and put the full commit hash of the tag v1.0.0 into commit.
+Categories:
+  - Remote Access
+License: Apache-2.0
+AuthorName: Johannes Küber
+WebSite: https://pock8s.johanneskueber.com
+SourceCode: https://github.com/johnnycube/pock8s
+IssueTracker: https://github.com/johnnycube/pock8s/issues
+Changelog: https://github.com/johnnycube/pock8s/releases
+
+AutoName: pock8s
+
+RepoType: git
+Repo: https://github.com/johnnycube/pock8s.git
+Binaries: https://github.com/johnnycube/pock8s/releases/download/v%v/pock8s-%v.apk
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 10
+    commit: FULL-HASH-OF-THE-COMMIT-OF-TAG-v1.0.0
+    subdir: app-android
+    sudo:
+      - apt-get update
+      - apt-get install -y openjdk-25-jdk-headless
+      - update-alternatives --set java /usr/lib/jvm/java-25-openjdk-amd64/bin/java
+    gradle:
+      - yes
+    rm:
+      - site/_vendor
+      - data-kube/src/jvmTest/resources/openapi/api-v1.json.gz
+      - data-kube/src/jvmTest/resources/openapi/apiextensions-v1.json.gz
+      - data-kube/src/jvmTest/resources/openapi/apps-v1.json.gz
+      - data-kube/src/jvmTest/resources/openapi/gadget-v1.json.gz
+      - data-kube/src/jvmTest/resources/openapi/gadget-v1alpha1.json.gz
+      - data-kube/src/jvmTest/resources/openapi/metrics-v1beta1.json.gz
+
+AllowedAPKSigningKeys: eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d5336005e7 # gitleaks:allow (public, as in SECURITY.md)
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+CurrentVersion: 1.0.0
+CurrentVersionCode: 10

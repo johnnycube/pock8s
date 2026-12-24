@@ -1,0 +1,52 @@
+pock8s is a Kubernetes admin app for a phone or a tablet. You read your clusters with it, and change them inside a write window.
+
+pock8s can change and delete things in real clusters. You are responsible for what you do with it. Try it on a non-production cluster first, and use read-only credentials unless you need more.
+
+<b>What it does</b>
+
+* Import clusters from a kubeconfig file, pasted text, a QR code or by hand, and review them before anything is stored. Sign in with a token, a client certificate or OIDC.
+* Home lists what needs attention in all your clusters.
+* Browse every kind, custom resources included: lists with filters, details, events, YAML. A command palette ("deploy kube-system").
+* Logs of a container, a pod or a whole workload, followed live.
+* Scale, restart, undo a rollout, cordon, run a CronJob now, edit labels, delete.
+* Edit YAML and apply manifests, with the server's dry run as a diff before you confirm.
+* A shell in a container, and port-forward to the phone itself.
+* Packs for Flux, Argo CD, cert-manager, CloudNativePG and Cilium: their own columns, health and relations, and actions for all but Cilium.
+* Helm releases, read-only: history, manifest, values and the diff of two revisions.
+* CPU and memory from metrics-server and, if you turn it on, charts of the last hour from a Prometheus in the cluster.
+
+<b>How it keeps your clusters safe</b>
+
+* Every cluster is read-only until you open a 10-minute write window for it with strong biometrics or the screen lock.
+* Every change is confirmed. Small ones ask you to hold a button, risky ones to type a name or a port. A log on the phone records each.
+* One exception, off by default: outside production you can let shells and port-forwards of a cluster start without window and confirmation. A shell can change as much as an edit.
+* Credentials lie in an AES-256-GCM vault whose Keystore key needs strong biometrics or the screen lock. The local database is encrypted with SQLCipher.
+* For a cluster that verifies TLS, you compare the fingerprint of its CA before it is trusted. A changed CA blocks the connection until you accept it.
+* Skipping TLS verification, or plain http, is possible only outside production and keeps a warning badge.
+* The app starts locked, and locks again when the screen goes off and after a time in the background.
+* It talks only to your clusters and login providers. No account, no analytics, no crash upload. Screenshots are blocked.
+
+If you turn it on for a cluster, a login returns through a link to pock8s.johanneskueber.com. Android itself reads /.well-known/assetlinks.json there. If the link does not open pock8s, the browser loads it as a page of that website, with the login's code in the address, which is of no use without the app that started the login.
+
+<b>What it does not do</b>
+
+* No cloud logins (EKS, GKE, AKS) and no exec plugins but kubelogin's oidc-login, which pock8s replaces.
+* No drain, no Helm rollback, no new Secret values in Edit YAML.
+
+<b>Permissions</b>
+
+* Internet: your clusters and login providers.
+* Local network (Android 17 and newer): clusters on your LAN. Asked when you tap Grant access.
+* Network state: to see whether a VPN carries a LAN address.
+* Camera: to scan a kubeconfig QR code. Asked when you choose it.
+* Foreground service and notifications: to keep a port-forward running, with a Stop button.
+* Hide overlay windows: so no other app can cover a confirmation.
+* Biometrics and fingerprint: to unlock.
+
+pock8s needs Android 11 or newer, a screen lock, and a Keystore in secure hardware.
+
+pock8s is an unofficial app, not affiliated with or endorsed by the Kubernetes project or the other projects named here. Kubernetes is a registered trademark of The Linux Foundation.
+
+The source is under the Apache License 2.0. pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but no guarantees are given.
+
+User guide: https://pock8s.johanneskueber.com

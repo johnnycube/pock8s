@@ -1,0 +1,1 @@
+Kubernetes admin app: browse, logs, YAML and shell; writes need a write window
