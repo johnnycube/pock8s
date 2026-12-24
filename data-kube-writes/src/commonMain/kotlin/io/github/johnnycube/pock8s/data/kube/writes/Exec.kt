@@ -6,6 +6,8 @@ import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.ResourceRef
+import io.github.johnnycube.kubekmp.core.SizeLimit
+import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.stream.ExecFailureReason
 import io.github.johnnycube.kubekmp.stream.ExecOptions
 import io.github.johnnycube.kubekmp.stream.ExecSession
@@ -277,6 +279,8 @@ internal class KubeExecPort(
             ExecFailureReason.CONNECTION_LOST -> ExecFailure.ConnectionLost
             ExecFailureReason.FORBIDDEN, ExecFailureReason.POD_NOT_FOUND -> ExecFailure.Kube(connection.failure(error, subject))
             null -> when {
+                // Not the size of an answer, as everywhere else: the shell printed faster than the screen took it.
+                session != null && error.isBacklog -> ExecFailure.OutputTooFast
                 session != null -> ExecFailure.Kube(connection.failure(error, subject))
                 error is KubeException.Api && !error.isTooManyRequests && !error.isUnauthorized ->
                     if (error.code in MAYBE_PASSED_ON) ExecFailure.DidNotOpen(error.code) else ExecFailure.Refused(error.code)
@@ -287,6 +291,10 @@ internal class KubeExecPort(
     }
 
     private companion object {
+        /** kube-kmp ended the session because too much of its output waited to be read. */
+        val Exception.isBacklog: Boolean
+            get() = ((this as? KubeException.Transport)?.failure as? TransportFailure.ResponseTooLarge)?.limit == SizeLimit.STREAM_BACKLOG
+
         val PODS = ResourceRef(GroupVersionResource("", "v1", "pods"), namespaced = true)
 
         /** Opening the client; the upgrade itself is bounded by the client's own timeouts. */

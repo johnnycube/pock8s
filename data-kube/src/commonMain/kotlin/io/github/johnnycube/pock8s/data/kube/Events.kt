@@ -40,7 +40,11 @@ internal class KubeEventPort(
     private val shared = SharedFlows<Key, EventsState>(scope)
 
     override fun watch(scope: NamespaceScope, involved: ObjectRef?): Flow<EventsState> =
-        shared.get(Key(scope, involved)) { states(scope, involved) }
+        shared.get(Key(scope, involved), stale = ::isStale) { states(scope, involved) }
+
+    /** [Phases.isStale] for events; a lost connection without an event to keep counts as one without data. */
+    private fun isStale(state: EventsState): Boolean =
+        state is EventsState.Failed || (state is EventsState.Unreachable && state.stale.isEmpty())
 
     private fun states(scope: NamespaceScope, involved: ObjectRef?): Flow<EventsState> = flow {
         val namespace = involved?.namespace ?: (scope as? NamespaceScope.Named)?.name.takeIf { involved == null }

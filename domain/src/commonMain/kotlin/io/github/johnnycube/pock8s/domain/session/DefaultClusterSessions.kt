@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -83,33 +84,59 @@ class DefaultClusterSessions(
     private val mutableRevisions = MutableStateFlow(SessionRevisions())
     override val revisions: StateFlow<SessionRevisions> = mutableRevisions.asStateFlow()
 
-    override suspend fun open(id: ClusterId): Outcome<ClusterSession> = mutex.withLock {
-        if (suspended) return@withLock Outcome.Failure(KubeFailure.VaultLocked)
-        val now = timeSource.markNow()
-        close(lru.evictions(policy, now).filter { it != id })
-        sessions[id]?.let { existing ->
-            lru = lru.touch(id, now)
+    /**
+     * The gate runs outside [mutex], because it may look up the cluster's host name ([CheckLocalNetwork]) and a resolver on
+     * a bad network answers late: a lock must close the sessions and lock the vault at once, and another cluster must open
+     * meanwhile (review finding M14). What the gate found is judged again under the mutex, without the lookup: a lock, a
+     * withdrawn consent or a removed cluster in between counts, and a cluster that was changed goes through the gate anew.
+     */
+    override suspend fun open(id: ClusterId): Outcome<ClusterSession> {
+        mutex.withLock {
+            if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
+            val now = timeSource.markNow()
+            close(lru.evictions(policy, now).filter { it != id })
+            val existing = reuse(id, now)
             publish()
-            return@withLock Outcome.Success(existing)
+            existing?.let { return Outcome.Success(it) }
         }
-        val config = clusters.find(id) ?: return@withLock Outcome.Failure(KubeFailure.UnknownCluster(id))
-        val admitted = when (val gate = admit(config)) {
-            is Outcome.Failure -> return@withLock gate
-            is Outcome.Success -> gate.value
+        while (true) {
+            val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
+            val gate = admit(config)
+            if (gate is Outcome.Failure) return gate
+            mutex.withLock { opened(config) }?.let { return it }
         }
+    }
+
+    /** The session of [config], which passed the gate; null when the cluster is no longer as the gate saw it. Under [mutex]. */
+    private suspend fun opened(config: ClusterConfig): Outcome<ClusterSession>? {
+        val id = config.id
+        if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
+        val now = timeSource.markNow()
+        // Another open of the same cluster may have been first.
+        reuse(id, now)?.let { existing ->
+            publish()
+            return Outcome.Success(existing)
+        }
+        val current = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
+        if (current != config) return null
+        val gate = admit(config, lookUp = false)
+        if (gate is Outcome.Failure) return gate
         val session = try {
-            factory.create(admitted)
+            factory.create(config)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            return@withLock Outcome.Failure(KubeFailure.Unexpected(SESSION_NOT_CREATED))
+            return Outcome.Failure(KubeFailure.Unexpected(SESSION_NOT_CREATED))
         }
         sessions[id] = session
         lru = lru.touch(id, now)
         close(lru.evictions(policy, now))
         publish()
-        Outcome.Success(session)
+        return Outcome.Success(session)
     }
+
+    private fun reuse(id: ClusterId, now: ComparableTimeMark): ClusterSession? =
+        sessions[id]?.also { lru = lru.touch(id, now) }
 
     /**
      * Not under [mutex]: [open] holds it while it builds a session, and one cluster must not hold up the glance at
@@ -184,14 +211,15 @@ class DefaultClusterSessions(
         }
     }
 
-    private suspend fun admit(config: ClusterConfig): Outcome<ClusterConfig> {
+    /** The gate. Without [lookUp] the local network is not checked: that may take a name lookup, and the caller did it. */
+    private suspend fun admit(config: ClusterConfig, lookUp: Boolean = true): Outcome<ClusterConfig> {
         val auth = config.auth
         if (auth is AuthRef.Unsupported) return Outcome.Failure(KubeFailure.CredentialUnsupported(auth.reason))
         if (auth.sendsCredentials && vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
         if (auth is AuthRef.Oidc) {
             if (!covers(auth, config)) return consentRequired(auth, config)
         }
-        checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
+        if (lookUp) checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
         // Not trusted yet: the user meets this server on the "First connection" screen, never in a read or an open.
         if (config.needsFirstPin) return Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true))
         return Outcome.Success(config)

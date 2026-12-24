@@ -86,11 +86,11 @@ internal object Polls {
     }
 
     /**
-     * Trouble that the next list may not meet: the connection, a server that is busy or failing for now, a Keystore that did
-     * not answer for the client's key (as [Phases] keeps the rows of a watched kind for it).
+     * Trouble that the next list may not meet: the connection or a credential that cannot be had for now, for which [Phases]
+     * keeps the rows of a watched kind too, and a server that is busy or failing for now.
      */
     private fun passing(failure: KubeFailure): Boolean =
-        failure.isConnectivity || failure is KubeFailure.TooManyRequests || failure == KubeFailure.KeystoreUnavailable ||
+        Phases.isPassingCredential(failure) || failure is KubeFailure.TooManyRequests ||
             (failure is KubeFailure.Server && failure.code >= SERVER_ERROR)
 
     private const val SERVER_ERROR = 500

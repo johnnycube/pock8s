@@ -7,11 +7,18 @@ import io.github.johnnycube.pock8s.domain.model.LogSource
 import kotlin.time.Instant
 
 /**
- * The ring of a follow: at most [capacity] entries, the oldest dropped first and counted. Sequence numbers continue
- * across a resume, so a row key or a "new lines" anchor taken before a pause still means the same entry afterwards.
+ * The ring of a follow: at most [capacity] entries whose lines hold at most [maxChars] characters together, the oldest
+ * dropped first and counted. The newest entry always stays. Sequence numbers continue across a resume, so a row key or a
+ * "new lines" anchor taken before a pause still means the same entry afterwards.
  */
-internal class LogBuffer(private val capacity: Int, seed: List<LogEntry> = emptyList(), seedDropped: Long = 0) {
-    private val entries = ArrayDeque<LogEntry>(capacity)
+internal class LogBuffer(
+    private val capacity: Int,
+    private val maxChars: Int,
+    seed: List<LogEntry> = emptyList(),
+    seedDropped: Long = 0,
+) {
+    private val entries = ArrayDeque<LogEntry>(capacity + 1)
+    private var chars = 0L
     private var nextSeq: Long = (seed.lastOrNull()?.seq ?: -1L) + 1
 
     var dropped: Long = seedDropped
@@ -19,8 +26,7 @@ internal class LogBuffer(private val capacity: Int, seed: List<LogEntry> = empty
 
     init {
         require(capacity > 0) { "capacity must be positive" }
-        dropped += (seed.size - capacity).coerceAtLeast(0)
-        seed.takeLast(capacity).forEach(entries::addLast)
+        seed.forEach(::add)
     }
 
     fun line(line: LogLine) = add(LogEntry.Line(nextSeq++, line))
@@ -31,10 +37,13 @@ internal class LogBuffer(private val capacity: Int, seed: List<LogEntry> = empty
     fun snapshot(): List<LogEntry> = entries.toList()
 
     private fun add(entry: LogEntry) {
-        if (entries.size == capacity) {
-            entries.removeFirst()
+        entries.addLast(entry)
+        chars += entry.chars
+        while (entries.size > capacity || (chars > maxChars && entries.size > 1)) {
+            chars -= entries.removeFirst().chars
             dropped++
         }
-        entries.addLast(entry)
     }
+
+    private val LogEntry.chars: Int get() = (this as? LogEntry.Line)?.line?.text?.length ?: 0
 }

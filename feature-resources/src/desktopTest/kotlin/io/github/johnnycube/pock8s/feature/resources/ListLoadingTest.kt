@@ -127,6 +127,17 @@ class ListLoadingTest {
         onNodeWithText("etcd timeout", substring = true).assertExists()
     }
 
+    /** No "showing last known data" for ever: the cause in its words, and a Retry. */
+    @Test
+    fun aLoginThatCannotBeReadShowsItsCauseWithRetry() = uiTest(compactLight) {
+        val failed = syncing().copy(phase = ListPhase.Failed(KubeFailure.Unexpected("The login could not be read")))
+        setContent { Themed(compactLight) { ResourceListScreen(failed, onIntent = { intents += it }) } }
+
+        onNodeWithText("The login could not be read", substring = true).assertIsDisplayed()
+        onNodeWithTag(RETRY_TAG).performClick()
+        assertTrue(ListIntent.Retry in intents, "$intents")
+    }
+
     @Test
     fun retryKeepsTheFailureInPlaceWithABusyButton() = uiTest(compactLight) {
         var state by mutableStateOf(syncing().copy(phase = ListPhase.Failed(KubeFailure.Server(500, "etcd timeout"))))

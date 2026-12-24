@@ -4,6 +4,7 @@ import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeStatus
 import io.github.johnnycube.kubekmp.core.ResourceRef
+import io.github.johnnycube.kubekmp.core.SizeLimit
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
@@ -248,5 +249,21 @@ class ExecChannelTest {
         val failure = assertIs<ExecFailure.Kube>(end.failure, "$end")
         assertFalse(failure.failure is KubeFailure.Unreachable, "$end")
         assertEquals(ActionOutcome.STARTED, rig.log.entries.first().outcome)
+    }
+
+    /** A shell that prints faster than the screen takes it in: the end says so, and speaks of no response that is too large. */
+    @Test
+    fun aShellThatPrintsTooFastSaysSo() = runTest(timeout = 20.seconds) {
+        val rig = Rig(this, lab)
+        val full = CompletableDeferred<Unit>()
+        rig.client.whileOpen = {
+            full.await()
+            throw KubeException.Transport(TransportFailure.ResponseTooLarge(SizeLimit.STREAM_BACKLOG, 16L * 1024 * 1024))
+        }
+        val shell = assertIs<ExecProgress.Running>(
+            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() },
+        ).connection
+        full.complete(Unit)
+        assertEquals(ExecEnd.Failed(ExecFailure.OutputTooFast), withTimeout(5.seconds) { shell.awaitEnd() })
     }
 }

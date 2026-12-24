@@ -23,6 +23,10 @@ fun interface LogPort {
      *   prefix keeps its whole text and a null timestamp.
      * - Splits on `\n` and drops the line break. A line longer than `LogLine.MAX_LENGTH` is cut there and flagged
      *   `truncated`; the rest of it up to the next line break is skipped.
+     * - May report a request the server has not answered as opened after a moment, so a quiet log does not read as
+     *   connecting; without a line or [LogRequest.checkFirst], [LogEvent.Opened] alone is no proof of an answer.
+     * - With [LogRequest.checkFirst] a bounded read comes before the stream; a connection that does not answer it is
+     *   [LogFailure.ConnectionLost], any answer of the server lets the stream follow.
      * - Completes when the server ends the stream: the container stopped, or `follow` was false and the end was reached.
      * - Never throws except `CancellationException`. A failure is one [LogEvent.Failed] as the last event, after which
      *   the flow completes. The API server reports the cases as follows; map them so:

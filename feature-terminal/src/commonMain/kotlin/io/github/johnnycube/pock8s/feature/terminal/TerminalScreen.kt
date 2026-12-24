@@ -58,6 +58,7 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.failed_container_n
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_did_not_open
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_no_shell
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_not_opened
+import io.github.johnnycube.pock8s.feature.terminal.generated.failed_output_too_fast
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_protocol
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_refused
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_rejected
@@ -76,6 +77,8 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.paste_preview_cut
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_send
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_title
 import io.github.johnnycube.pock8s.feature.terminal.generated.reconnect
+import io.github.johnnycube.pock8s.feature.terminal.generated.scroll_down
+import io.github.johnnycube.pock8s.feature.terminal.generated.scroll_up
 import io.github.johnnycube.pock8s.feature.terminal.generated.state_closed
 import io.github.johnnycube.pock8s.feature.terminal.generated.state_confirm
 import io.github.johnnycube.pock8s.feature.terminal.generated.state_connecting
@@ -108,6 +111,8 @@ internal const val ACTIONS_TAG = "terminal-actions"
 internal const val IDENTITY_TAG = "terminal-identity"
 internal const val DISCONNECT_TAG = "terminal-disconnect"
 internal const val LEAVE_TAG = "terminal-leave"
+internal const val SCROLL_UP_TAG = "terminal-scroll-up"
+internal const val SCROLL_DOWN_TAG = "terminal-scroll-down"
 internal const val FONT_SMALLER_TAG = "terminal-font-smaller"
 internal const val FONT_LARGER_TAG = "terminal-font-larger"
 internal const val PASTE_PREVIEW_TAG = "terminal-paste-preview"
@@ -139,28 +144,46 @@ fun TerminalScreen(
     onPaste: () -> String? = { null },
 ) {
     val running = state.phase == TerminalPhase.Running
+    val input = remember { TerminalInputLink() }
+    // The key row, the paste and its dialog send to the shell beside the keyboard, which has to hear of it.
+    val beside: (TerminalIntent) -> Unit = { intent ->
+        onIntent(intent)
+        if (intent.reachesShell) input.lineChanged()
+    }
+    // A latched Ctrl or Alt makes another key of what the keyboard typed.
+    val latched = state.ctrl || state.alt
+    val typed: (TerminalIntent) -> Unit = { intent ->
+        onIntent(intent)
+        if (latched && intent.reachesShell) input.lineChanged()
+    }
     Column(modifier.fillMaxSize().imePadding()) {
         IdentityStrip(
             state,
             running,
-            onIntent,
+            canScrollUp = frame.scrolledBack < frame.scrollback,
+            canScrollDown = frame.scrolledBack > 0,
+            beside,
             onCopy = { onCopy(frame.text) },
-            onPaste = { onPaste()?.let { onIntent(TerminalIntent.Paste(it)) } },
+            onPaste = { onPaste()?.let { beside(TerminalIntent.Paste(it)) } },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            TerminalSurface(frame, state.fontSize, onIntent, Modifier.fillMaxSize(), acceptsInput = running)
+            TerminalSurface(frame, state.fontSize, typed, Modifier.fillMaxSize(), acceptsInput = running, input = input)
             if (frame.scrolledBack > 0) {
                 TextAction(
                     onClick = { onIntent(TerminalIntent.ScrollToBottom) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag(BOTTOM_TAG),
                 ) { Text(stringResource(Res.string.jump_to_bottom)) }
             }
-            Overlay(state, onIntent, Modifier.align(Alignment.BottomCenter))
+            Overlay(state, beside, Modifier.align(Alignment.BottomCenter))
         }
         // Also while the shell opens, so the surface has its final size when the shell starts and no resize follows.
-        if (!state.phase.ended) KeyRow(state, onIntent, enabled = running)
+        if (!state.phase.ended) KeyRow(state, beside, enabled = running)
     }
 }
+
+/** Whether the intent may put keys or text into the shell. */
+private val TerminalIntent.reachesShell: Boolean
+    get() = this is TerminalIntent.Key || this is TerminalIntent.Type || this is TerminalIntent.Paste || this == TerminalIntent.SendPaste
 
 /**
  * Who and where, always whole: the environment, the cluster's code and the session's state on the first line, then the
@@ -171,6 +194,8 @@ fun TerminalScreen(
 private fun IdentityStrip(
     state: TerminalScreenState,
     running: Boolean,
+    canScrollUp: Boolean,
+    canScrollDown: Boolean,
     onIntent: (TerminalIntent) -> Unit,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
@@ -202,19 +227,22 @@ private fun IdentityStrip(
                     softBreakAfter = "/",
                 )
             }
-            ActionsMenu(state, running, onIntent, onCopy, onPaste)
+            ActionsMenu(state, running, canScrollUp, canScrollDown, onIntent, onCopy, onPaste)
         }
     }
 }
 
 /**
- * Copy, Paste, the text size, Disconnect and Close. Pinch is the quick way to the size; these are for one hand and a
- * screen reader.
+ * Copy, Paste, scrolling by a page, the text size, Disconnect and Close. A drag and a pinch are the quick ways to scroll
+ * and to the size; these are for one hand, a switch and a screen reader. The scrolling is offered when there is somewhere
+ * to go: programs on the alternate screen (`vi`, `less`) have no scrollback.
  */
 @Composable
 private fun ActionsMenu(
     state: TerminalScreenState,
     running: Boolean,
+    canScrollUp: Boolean,
+    canScrollDown: Boolean,
     onIntent: (TerminalIntent) -> Unit,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
@@ -233,6 +261,12 @@ private fun ActionsMenu(
             val close = { open = false }
             MenuItem(stringResource(Res.string.copy_screen), COPY_TAG, close, onCopy)
             if (running) MenuItem(stringResource(Res.string.paste), PASTE_TAG, close, onPaste)
+            if (canScrollUp) {
+                MenuItem(stringResource(Res.string.scroll_up), SCROLL_UP_TAG, close) { onIntent(TerminalIntent.ScrollPages(1)) }
+            }
+            if (canScrollDown) {
+                MenuItem(stringResource(Res.string.scroll_down), SCROLL_DOWN_TAG, close) { onIntent(TerminalIntent.ScrollPages(-1)) }
+            }
             MenuItem(stringResource(Res.string.font_smaller), FONT_SMALLER_TAG, close) {
                 onIntent(TerminalIntent.FontSize(state.fontSize - 1f))
             }
@@ -414,6 +448,7 @@ private fun execFailureText(failure: ExecFailure): String = when (failure) {
     ExecFailure.NoShell -> stringResource(Res.string.failed_no_shell)
     ExecFailure.ProtocolNotSupported -> stringResource(Res.string.failed_protocol)
     ExecFailure.ConnectionLost -> stringResource(Res.string.failed_connection_lost)
+    ExecFailure.OutputTooFast -> stringResource(Res.string.failed_output_too_fast)
     is ExecFailure.Refused -> stringResource(Res.string.failed_refused, failure.code)
     // A gateway's 5xx: the upgrade may have been passed on, so nothing is said about what started.
     is ExecFailure.DidNotOpen -> stringResource(Res.string.failed_did_not_open, failure.code)

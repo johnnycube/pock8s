@@ -15,7 +15,6 @@ import io.github.johnnycube.pock8s.domain.model.RevealPaths
 import io.github.johnnycube.pock8s.domain.model.SecretValueRead
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.SecretValuePort
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -50,7 +49,7 @@ internal class KubeSecretValuePort(
         if (!grant.holds()) return SecretValueRead.Ended
         if (grant.cluster != cluster || endpoint?.let(grant::reaches) != true) return SecretValueRead.Refused
         if (grant.ref.kind != GroupKind.SECRET || RevealPaths.encodingAt(grant.ref.kind, path) == null) return SecretValueRead.NotCovered
-        val type = when (val ready = discovery.catalog().first { it !is DiscoveryState.Loading }) {
+        val type = when (val ready = discovery.current()) {
             is DiscoveryState.Ready -> ready.catalog.find(GroupKind.SECRET)
                 ?: return SecretValueRead.Failed(KubeFailure.UnknownKind("Secret"))
             is DiscoveryState.Failed -> return SecretValueRead.Failed(ready.failure)

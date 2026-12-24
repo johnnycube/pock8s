@@ -42,6 +42,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
@@ -648,8 +649,8 @@ internal class KubeWritePort(
      */
     private suspend fun resolve(kind: GroupKind): Outcome<ResourceType> {
         val state = withTimeoutOrNull(DISCOVERY_WAIT) {
-            merge(
-                discovery.catalog().filter { it !is DiscoveryState.Loading },
+            merge<DiscoveryState>(
+                flow { emit(discovery.current()) },
                 connection.closed.filter { it }.map { DiscoveryState.Failed(KubeFailure.SessionClosed) },
             ).first()
         } ?: DiscoveryState.Failed(KubeFailure.Timeout)

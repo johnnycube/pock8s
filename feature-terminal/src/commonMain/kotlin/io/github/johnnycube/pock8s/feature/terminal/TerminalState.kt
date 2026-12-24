@@ -180,6 +180,9 @@ sealed interface TerminalIntent {
     /** Lines into the scrollback (positive) or back towards the output (negative). */
     data class Scroll(val lines: Int) : TerminalIntent
 
+    /** Pages into the scrollback (positive) or back towards the output (negative). */
+    data class ScrollPages(val pages: Int) : TerminalIntent
+
     data object ScrollToBottom : TerminalIntent
 
     data class FontSize(val sp: Float) : TerminalIntent

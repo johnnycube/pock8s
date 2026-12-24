@@ -86,6 +86,9 @@ class FakeExecProcess(val target: ExecTarget, val spec: ExecSpec, initialSize: T
     /** Called with each piece of input as it arrives, before it is queued for [readInput]. A scripted shell answers here. */
     var onInput: ((ByteArray) -> Unit)? = null
 
+    /** Holds each write until it returns, as a connection does whose other side does not read. */
+    var beforeWrite: suspend () -> Unit = {}
+
     /** Called with each new size. */
     var onResize: ((TerminalSize) -> Unit)? = null
 
@@ -99,6 +102,7 @@ class FakeExecProcess(val target: ExecTarget, val spec: ExecSpec, initialSize: T
 
         override suspend fun write(bytes: ByteArray) {
             if (end.isCompleted) return
+            beforeWrite()
             typed.update { it + bytes }
             onInput?.invoke(bytes)
             fromTerminal.trySend(bytes)

@@ -15,13 +15,17 @@ import io.github.johnnycube.pock8s.domain.model.LocalNetworkAddresses
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
 import java.net.InetAddress
 import java.net.UnknownHostException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -41,7 +45,13 @@ import kotlin.time.Duration.Companion.seconds
 class AndroidLocalNetworkAccess(
     private val application: Application,
     private val sdkInt: Int = Build.VERSION.SDK_INT,
+    private val resolveTimeout: Duration = RESOLVE_TIMEOUT,
+    /** The platform's resolver: blocking, and deaf to an interrupt. */
+    private val lookup: (String) -> List<InetAddress> = { host -> InetAddress.getAllByName(host).toList() },
 ) : LocalNetworkAccess {
+    /** The lookups that run, by host; guarded by itself. Not the caller's children: a caller that gives up leaves its lookup behind. */
+    private val lookups = HashMap<String, Deferred<List<InetAddress>>>()
+    private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val preferences = application.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private var activity: WeakReference<ComponentActivity>? = null
     private var requestPermission: ActivityResultLauncher<String>? = null
@@ -91,18 +101,24 @@ class AndroidLocalNetworkAccess(
         permission()
     }
 
-    private suspend fun resolve(host: String): List<InetAddress> = withContext(Dispatchers.IO) {
-        withTimeoutOrNull(RESOLVE_TIMEOUT) {
-            runInterruptible {
-                try {
-                    InetAddress.getAllByName(host).toList()
-                } catch (_: UnknownHostException) {
-                    emptyList()
-                } catch (_: SecurityException) {
-                    emptyList()
-                }
-            }
-        }.orEmpty()
+    /**
+     * The addresses of [host], or none when the resolver has not answered within [resolveTimeout]. `getAllByName` cannot be
+     * interrupted, so the lookup runs on its own and is not waited for after that; one that hangs is asked once, however
+     * often a screen tries again meanwhile.
+     */
+    private suspend fun resolve(host: String): List<InetAddress> {
+        val running = synchronized(lookups) { lookups.getOrPut(host) { lookupScope.async { addresses(host) } } }
+        return withTimeoutOrNull(resolveTimeout) { running.await() }.orEmpty()
+    }
+
+    private fun addresses(host: String): List<InetAddress> = try {
+        lookup(host)
+    } catch (_: UnknownHostException) {
+        emptyList()
+    } catch (_: SecurityException) {
+        emptyList()
+    } finally {
+        synchronized(lookups) { lookups.remove(host) }
     }
 
     /** An IP literal as an address, without a lookup: `getByName` on a literal only parses it. */

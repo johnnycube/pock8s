@@ -1,8 +1,11 @@
 package io.github.johnnycube.pock8s.feature.logs
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KeptFields
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogLimits
@@ -10,9 +13,12 @@ import io.github.johnnycube.pock8s.domain.model.LogMarker
 import io.github.johnnycube.pock8s.domain.model.LogOptions
 import io.github.johnnycube.pock8s.domain.model.LogSince
 import io.github.johnnycube.pock8s.domain.model.LogTarget
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.LogFixtures
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.at
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.source
 import io.github.johnnycube.pock8s.navigation.Route
@@ -370,6 +376,27 @@ class LogsViewModelTest {
         assertEquals(LogsContent.WAITING, viewModel.state.value.content)
         assertEquals(SourceCondition.WAITING, viewModel.item("api-1").condition)
         assertEquals(LogFailure.WaitingToStart("ContainerCreating"), viewModel.item("api-1").failure)
+    }
+
+    /** A pod that was evicted before its container started stays beside its replacement, whose image cannot be pulled. */
+    @Test
+    fun aFinishedPodDoesNotHideWhyItsReplacementWaits() = runTest(dispatcher) {
+        harness.workloadWithPods("api-a", "api-b")
+        val viewModel = logs(LogsHarness.workload)
+        val keep = harness.session.resources.watchKeeps.last()
+        val rows = listOf("api-a" to "Failed", "api-b" to "Pending").map { (name, phase) ->
+            Fixtures.podRow(name).copy(kept = KeptFields.of(LogFixtures.pod(name, phase = phase).content, keep))
+        }
+        harness.session.resources.table(GroupKind.POD, NamespaceScope.Named("shop"), Selectors(labels = "app=api")).value =
+            ListState.Ready(Fixtures.podTable(*rows.toTypedArray()))
+        settle()
+        port.latest(source("api-a")).fail(LogFailure.WaitingToStart("ContainerCreating"))
+        port.latest(source("api-b")).fail(LogFailure.WaitingToStart("ImagePullBackOff"))
+        settle()
+
+        assertEquals(SourceCondition.COMPLETE, viewModel.item("api-a").condition)
+        assertEquals(LogsContent.WAITING, viewModel.state.value.content)
+        assertEquals(LogFailure.WaitingToStart("ImagePullBackOff"), viewModel.state.value.failure)
     }
 
     /** Right after a crash the previous log is not there yet: the screen says so and asks again on its own until it reads. */

@@ -155,9 +155,7 @@ class PrepareDescriptorAction(
             is Outcome.Failure -> return DescriptorActionPreparation.Failed(opened.failure)
         }
         val kinds = when (
-            val discovered = withTimeoutOrNull(READ_WAIT) {
-                session.discovery.catalog().first { it !is DiscoveryState.Loading }
-            }
+            val discovered = withTimeoutOrNull(READ_WAIT) { session.discovery.current() }
         ) {
             is DiscoveryState.Ready -> discovered.catalog
             is DiscoveryState.Failed -> return DescriptorActionPreparation.Failed(discovered.failure)

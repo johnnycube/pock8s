@@ -10,6 +10,7 @@ import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.FakeLogErrors
+import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogEvent
 import io.github.johnnycube.pock8s.domain.model.LogFailure
@@ -197,6 +198,26 @@ class LogPortTest {
             advanceTimeBy(2.seconds)
             assertEquals(LogEvent.Opened, awaitItem())
             expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** A followed log has no time limit in the library, a read of the pod has one: it says whether the connection is dead. */
+    @Test
+    fun aStreamAfterAQuietOneIsAskedForOnlyOverAConnectionThatAnswers() = runTest {
+        val dead = FakeKubeClient().apply { failNext(Verb.GET, KubeException.Transport(TransportFailure.ConnectionLost)) }
+        port(dead).stream(source, LogRequest(follow = true, checkFirst = true)).test {
+            assertEquals(LogEvent.Failed(LogFailure.ConnectionLost(KubeFailure.Unreachable("connection lost"))), awaitItem())
+            awaitComplete()
+        }
+        assertTrue(dead.openedLogStreams.isEmpty(), "no log request over a dead connection")
+
+        // No pod in the fake: its 404 is an answer, as a 403 is, and the log speaks for itself.
+        val alive = FakeKubeClient()
+        port(alive).stream(source, LogRequest(follow = true, checkFirst = true)).test {
+            alive.awaitLogStream().send(KubeLogLine("hello", t0))
+            assertEquals(LogEvent.Opened, awaitItem())
+            assertEquals("hello", assertIs<LogEvent.Line>(awaitItem()).line.text)
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -84,8 +84,8 @@ internal class KubeResourcePort(
 
     override fun watchTable(type: ResourceType, scope: NamespaceScope, selectors: Selectors, keep: Set<ObjectPath>): Flow<ListState> =
         WatchKey(type, scope, selectors).let { watch ->
-            tables.get(TableKey(watch, keep), stale = { it is ListState.Failed }) {
-                Tables.states(informers.get(watch, stale = { it is Phase.Failed }) { tablePhases(watch) }, type, keep)
+            tables.get(TableKey(watch, keep), stale = Tables::isStale) {
+                Tables.states(informers.get(watch, stale = Phases::isStale) { tablePhases(watch) }, type, keep)
             }
         }
 
@@ -166,10 +166,17 @@ internal class KubeResourcePort(
         }
     }
 
-    override fun observe(ref: ObjectRef): Flow<ObjectState> = objects.get(ref, stale = { it is ObjectState.Failed }) { objectStates(ref) }
+    override fun observe(ref: ObjectRef): Flow<ObjectState> = objects.get(ref, stale = ::isStale) { objectStates(ref) }
+
+    /** [Phases.isStale] for an object's states. */
+    private fun isStale(state: ObjectState): Boolean =
+        state is ObjectState.Failed || (state is ObjectState.Unreachable && state.stale == null)
 
     private fun objectStates(ref: ObjectRef): Flow<ObjectState> = flow {
-        val type = when (val resolved = resolve(ref.kind)) {
+        // Collected by a screen, whose Retry must reach the server: not [DiscoveryPort.current], which may answer with a
+        // failure of a moment ago.
+        val discovered = discovery.catalog().first { it !is DiscoveryState.Loading }
+        val type = when (val resolved = find(discovered, ref.kind)) {
             is Outcome.Failure -> {
                 emit(ObjectState.Failed(resolved.failure))
                 awaitCancellation()
@@ -286,14 +293,13 @@ internal class KubeResourcePort(
         return targets.distinct().associateWith { answers.getValue(it) }
     }
 
-    private suspend fun resolve(kind: GroupKind): Outcome<ResourceType> {
-        val ready = discovery.catalog().first { it !is DiscoveryState.Loading }
-        return when (ready) {
-            is DiscoveryState.Ready -> ready.catalog.find(kind)?.let { Outcome.Success(it) }
-                ?: Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
-            is DiscoveryState.Failed -> Outcome.Failure(ready.failure)
-            DiscoveryState.Loading -> Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
-        }
+    private suspend fun resolve(kind: GroupKind): Outcome<ResourceType> = find(discovery.current(), kind)
+
+    private fun find(discovered: DiscoveryState, kind: GroupKind): Outcome<ResourceType> = when (discovered) {
+        is DiscoveryState.Ready -> discovered.catalog.find(kind)?.let { Outcome.Success(it) }
+            ?: Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
+        is DiscoveryState.Failed -> Outcome.Failure(discovered.failure)
+        DiscoveryState.Loading -> Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
     }
 
     companion object {

@@ -50,4 +50,11 @@ class TerminalFailureTextTest {
         setContent { Pock8sTheme(ThemeVariant.LIGHT) { TerminalScreen(state, TerminalFrame.blank(80, 24), onIntent = {}) } }
         onNodeWithText("nothing started", substring = true, ignoreCase = true).assertDoesNotExist()
     }
+
+    @Test
+    fun aShellThatPrintedTooFastSaysSo() = runDesktopComposeUiTest(width = 600, height = 800) {
+        val state = failed(ExecFailure.OutputTooFast)
+        setContent { Pock8sTheme(ThemeVariant.LIGHT) { TerminalScreen(state, TerminalFrame.blank(80, 24), onIntent = {}) } }
+        onNodeWithText("The shell printed faster than this app could take in", substring = true).assertExists()
+    }
 }

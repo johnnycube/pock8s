@@ -64,13 +64,15 @@ data class LogsScreenState(
             if (active.isEmpty()) {
                 return if (sources.any { it.condition == SourceCondition.HIDDEN }) LogsContent.ALL_HIDDEN else LogsContent.NO_SOURCES
             }
+            // An ended log has nothing more to say, so what the others wait for or failed with decides.
+            val pending = active.filter { it.condition != SourceCondition.COMPLETE }
             return when {
-                active.all { it.condition == SourceCondition.COMPLETE } -> LogsContent.EMPTY_LOG
+                pending.isEmpty() -> LogsContent.EMPTY_LOG
                 // Before "no lines": a previous log that is still to come says why it is missing.
-                active.any { it.condition == SourceCondition.NOT_YET } -> LogsContent.PREVIOUS_NOT_YET
-                active.any { it.condition == SourceCondition.STREAMING || it.condition == SourceCondition.COMPLETE } -> LogsContent.NO_LINES
-                active.all { it.condition == SourceCondition.FAILED } -> contentOf(active.first().failure)
-                active.any { it.condition == SourceCondition.WAITING } -> LogsContent.WAITING
+                pending.any { it.condition == SourceCondition.NOT_YET } -> LogsContent.PREVIOUS_NOT_YET
+                pending.any { it.condition == SourceCondition.STREAMING } -> LogsContent.NO_LINES
+                pending.all { it.condition == SourceCondition.FAILED } -> contentOf(pending.first().failure)
+                pending.any { it.condition == SourceCondition.WAITING } -> LogsContent.WAITING
                 else -> LogsContent.LOADING
             }
         }

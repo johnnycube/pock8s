@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.data.kube
 import io.github.johnnycube.kubekmp.client.informer.InformerOptions
 import io.github.johnnycube.kubekmp.client.informer.InformerSnapshot
 import io.github.johnnycube.kubekmp.client.informer.InformerState
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -58,6 +59,16 @@ internal object Phases {
      * informer reports it as reconnecting and asks again after a backoff, for ever: it becomes [KubeFailure.NotAllowed],
      * named with [kind], and the informer is stopped there, so nothing asks again.
      *
+     * Without credentials there are three cases:
+     * - They cannot be had for now ([isPassingCredential]), such as a login whose provider does not answer (review finding
+     *   H4): a lost connection. The data stays as stale, and the informer asks again by itself.
+     * - A person has to do something here, or the login cannot be read: [Phase.Failed] takes the place of the data, with the
+     *   cause. The informer still asks again by itself, so a locked vault, a blocked local network, a client key that
+     *   wants the phone's prompt or a store that failed once recover without a Retry.
+     * - The informer itself ends ([InformerState.Unauthenticated]): a login is required, the server rejected the
+     *   credentials, or a problem only a person solves (a malformed token, a server or a certificate authority that is not
+     *   confirmed, no https). [Phase.Failed] as well, and only a new collection asks again ([isStale]).
+     *
      * An answer past a limit is no lost connection either: with rows from before they stay as stale, without any it is a
      * failure in its own words. The informer lists again after [InformerOptions.parkedRetry] in both.
      */
@@ -82,7 +93,8 @@ internal object Phases {
                     }
                     is InformerState.Reconnecting -> {
                         val failure = named(KubeFailures.of(state.cause, subject, auth), kind)
-                        if (needsUser(failure) || failure is KubeFailure.NotAllowed) {
+                        val unreadable = state.cause is KubeException.Unauthenticated && !isPassingCredential(failure)
+                        if (needsUser(failure) || unreadable || failure is KubeFailure.NotAllowed) {
                             Phase.Failed(failure)
                         } else {
                             val first = since ?: clock.now().also { since = it }
@@ -119,6 +131,10 @@ internal object Phases {
         awaitCancellation()
     }
 
+    /** A credential that the next attempt may get: its provider was not reached, or the Keystore or the vault's file gave no answer. */
+    fun isPassingCredential(failure: KubeFailure): Boolean =
+        failure.isConnectivity || failure == KubeFailure.KeystoreUnavailable || failure == KubeFailure.VaultFileUnavailable
+
     /** True for the phase after which a collection stops asking: the server does not offer the verb. */
     private fun isNotAllowed(phase: Phase<*>): Boolean = phase is Phase.Failed && phase.failure is KubeFailure.NotAllowed
 
@@ -130,6 +146,13 @@ internal object Phases {
         is KubeFailure.NotAllowed -> failure.copy(resource = kind ?: failure.resource)
         else -> failure
     }
+
+    /**
+     * True when a collection that starts now asks the server instead of taking over [phase] ([SharedFlows.get]): it ended
+     * for good, or it never had data and waits up to half a minute for its next attempt. A screen's Retry is such a
+     * start. A lost connection with data is taken over as it is, with the data.
+     */
+    fun isStale(phase: Phase<*>): Boolean = phase is Phase.Failed || (phase is Phase.Unreachable && phase.stale == null)
 
     /** A flow that reports [failure] and then waits, for ports whose client could not be opened. */
     fun <T> failed(failure: KubeFailure): Flow<Phase<T>> = flow {

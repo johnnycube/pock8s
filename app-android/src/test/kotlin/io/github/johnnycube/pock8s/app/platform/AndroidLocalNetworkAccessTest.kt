@@ -5,7 +5,10 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +19,11 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The platform side of Android 17's local network permission. Robolectric has no Android 17 yet, so the gate is tested
@@ -60,6 +68,44 @@ class AndroidLocalNetworkAccessTest {
 
         shadowOf(application).grantPermissions(AndroidLocalNetworkAccess.PERMISSION)
         assertEquals(LocalNetworkPermission.GRANTED, access.permission())
+    }
+
+    /** Review finding M14: a resolver answers no interrupt, so a lookup that hangs is left behind, not waited for. */
+    @Test
+    fun `a lookup that hangs is given up after its limit and runs once at a time`() = runBlocking {
+        val release = CountDownLatch(1)
+        val lookups = AtomicInteger()
+        val access = AndroidLocalNetworkAccess(
+            application,
+            sdkInt = AndroidLocalNetworkAccess.ANDROID_17,
+            resolveTimeout = 200.milliseconds,
+            lookup = { host ->
+                lookups.incrementAndGet()
+                awaitWithoutInterrupt(release)
+                listOf(InetAddress.getByAddress(host, byteArrayOf(10, 0, 0, 1)))
+            },
+        )
+        try {
+            withTimeout(5.seconds) {
+                assertFalse(access.isOnLocalNetwork("k3s.home.arpa"))
+                assertFalse("the lookup still runs and is not started twice", access.isOnLocalNetwork("k3s.home.arpa"))
+            }
+            assertEquals(1, lookups.get())
+        } finally {
+            release.countDown()
+        }
+        withTimeout(5.seconds) { while (!access.isOnLocalNetwork("k3s.home.arpa")) delay(20.milliseconds) }
+    }
+
+    /** As getaddrinfo waits: an interrupt changes nothing. */
+    private fun awaitWithoutInterrupt(latch: CountDownLatch) {
+        while (latch.count > 0) {
+            try {
+                latch.await()
+            } catch (_: InterruptedException) {
+                continue
+            }
+        }
     }
 
     @Test

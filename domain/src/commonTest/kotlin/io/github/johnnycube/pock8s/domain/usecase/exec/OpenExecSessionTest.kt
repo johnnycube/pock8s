@@ -339,6 +339,15 @@ class OpenExecSessionTest {
         )
     }
 
+    /** The word is fixed for a port that would fail an opening with it; pock8s's gives it only once the shell is open. */
+    @Test
+    fun outputThatIsTooFastHasItsWordInTheLog() = runTest(timeout = 20.seconds) {
+        val h = Harness(this)
+        h.port(lab.id).refusal = { ExecFailure.OutputTooFast }
+        assertEquals(ExecProgress.Failed(ExecFailure.OutputTooFast), h.shell(lab.id, Confirmation.Implicit()))
+        assertEquals(listOf("STARTED" to null, "FAILED" to "OUTPUT_TOO_FAST"), h.log.entries.map { it.outcome.name to it.detail })
+    }
+
     /** A container name no API server returns (a line break, upper case, empty) opens nothing and logs nothing. */
     @Test
     fun aContainerNameNoServerWouldGiveOpensNothing() = runTest(timeout = 20.seconds) {

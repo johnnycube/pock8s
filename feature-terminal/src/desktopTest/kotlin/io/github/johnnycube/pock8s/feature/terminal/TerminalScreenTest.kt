@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -22,10 +23,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.testing.FakeShell
@@ -136,6 +139,44 @@ class TerminalScreenTest {
         press(Key.Enter)
         untilScreen(vm) { it.endsWith("^C\n$\n$") }
         assertEquals(listOf(TerminalSize(vm.frame.value.columns, vm.frame.value.rows)), session.process.resizes.value)
+    }
+
+    /** The scrollback without a drag: a screen reader's scroll action, the Actions menu, and Shift with the page keys. */
+    @Test
+    fun theScrollbackIsReachedWithoutADrag() = terminalTest { session ->
+        val vm = session.viewModel
+        onNodeWithTag(ACTIONS_TAG).performClick()
+        onNodeWithTag(SCROLL_UP_TAG).assertDoesNotExist()
+        onNodeWithTag(FONT_SMALLER_TAG).performClick()
+        type("seq 200")
+        press(Key.Enter)
+        untilScreen(vm) { it.contains("\n200\n") }
+        val page = vm.frame.value.rows - 1
+        fun untilScrolled(lines: Int) = waitUntil(timeoutMillis = TIMEOUT) { vm.frame.value.scrolledBack == lines }
+
+        onNodeWithTag(ACTIONS_TAG).performClick()
+        onNodeWithTag(SCROLL_DOWN_TAG).assertDoesNotExist()
+        onNodeWithTag(SCROLL_UP_TAG).performClick()
+        untilScrolled(page)
+        waitForIdle()
+        onNodeWithTag(ACTIONS_TAG).performClick()
+        onNodeWithTag(SCROLL_DOWN_TAG).performClick()
+        untilScrolled(0)
+
+        val before = session.shell.keys.size
+        onNodeWithTag(TERMINAL_INPUT_TAG).requestFocus()
+            .performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.PageUp) } }
+        untilScrolled(page)
+        onNodeWithTag(TERMINAL_INPUT_TAG).performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.PageDown) } }
+        untilScrolled(0)
+        assertEquals(before, session.shell.keys.size, "nothing of it goes to the shell")
+
+        waitForIdle()
+        onNodeWithTag(TERMINAL_SURFACE_TAG).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -1_000_000f) }
+        untilScrolled(vm.frame.value.scrollback)
+        waitForIdle()
+        onNodeWithTag(TERMINAL_SURFACE_TAG).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 1_000_000f) }
+        untilScrolled(0)
     }
 
     /**

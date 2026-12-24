@@ -134,6 +134,12 @@ sealed interface ExecFailure {
     data object ConnectionLost : ExecFailure
 
     /**
+     * The open shell printed faster than the app took it in, until kube-kmp's buffer was full (16 MiB), and the session was
+     * ended. Nothing can hold the shell back: the server sends as fast as the network carries.
+     */
+    data object OutputTooFast : ExecFailure
+
+    /**
      * The server answered the upgrade with [code] and opened no shell, so nothing started: a 4xx that says no more, a 501
      * or 505, which refuse the request as such, or an answer outside 4xx and 5xx that is no upgrade (a proxy's redirect,
      * a 200 page): a server that started a shell answers 101, and a proxy that passed the upgrade on and then failed

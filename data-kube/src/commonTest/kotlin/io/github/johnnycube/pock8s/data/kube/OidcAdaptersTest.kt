@@ -199,9 +199,20 @@ class OidcAdaptersTest {
         source.credentials()
         assertEquals(KubeFailure.VaultLocked, failures.last)
 
-        answer = Credentials.Unavailable("The login cannot be renewed right now")
+        answer = Credentials.Unavailable("The login cannot be renewed right now", problem = CredentialProblem.PROVIDER_UNREACHABLE)
         source.credentials()
         assertEquals(KubeFailure.Unreachable("The login cannot be renewed right now"), failures.last)
+
+        // What no connection cures is no lost connection: a store that cannot be read, a token the server refuses (review DW-1).
+        val refusals = listOf(
+            Credentials.Unavailable("The login could not be read", IllegalStateException("disk I/O error")),
+            Credentials.Unavailable("The server does not accept this login"),
+        )
+        for (refusal in refusals) {
+            answer = refusal
+            source.credentials()
+            assertEquals(KubeFailure.Unexpected(refusal.reason), failures.last)
+        }
 
         answer = Credentials.Bearer(Secret("token"))
         source.onUnauthorized(Credentials.Bearer(Secret("old")))

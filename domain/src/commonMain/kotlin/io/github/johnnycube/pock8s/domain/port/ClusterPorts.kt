@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RolloutRevision
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 // Cluster-scoped ports. One instance per cluster session, bound in ClusterGraph (ClusterScope); none takes a
 // ClusterId, because the session already is the cluster. Use cases reach them through `ClusterSession`.
@@ -33,6 +34,13 @@ import kotlinx.coroutines.flow.Flow
 interface DiscoveryPort {
     /** Cached catalog first when there is one, then the refreshed one. */
     fun catalog(): Flow<DiscoveryState>
+
+    /**
+     * The catalog for a call that needs it once, waiting for the first answer. A connection that failed a moment ago is
+     * answered with that failure, so the steps of one action do not each wait for the cluster; any other failure is asked
+     * again. Never [DiscoveryState.Loading]. A flow that a screen collects uses [catalog], whose new collection always asks.
+     */
+    suspend fun current(): DiscoveryState = catalog().first { it !is DiscoveryState.Loading }
 
     /** Re-reads discovery, for example after a CRD was installed. */
     suspend fun refresh()

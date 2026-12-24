@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.shareIn
@@ -46,7 +48,8 @@ internal class SharedFlows<K : Any, T>(private val scope: CoroutineScope) {
     /**
      * The shared upstream of [key]. One whose last value is [stale] is started anew when a screen collects it again, as
      * its Retry does, even within the five seconds the upstream still runs: a failure that waits for the user (a list
-     * that cannot be watched after a 4xx, a detail whose group was briefly missing) is asked again (review F1, F2). The
+     * that cannot be watched after a 4xx, a detail whose group was briefly missing) is asked again (review F1, F2), and so is
+     * a connection that never gave data, which would otherwise wait for the informer's next attempt (H4). The
      * new upstream runs under the same sharing, so every screen on the key leaves the failure, not only the one that
      * came (review N2); the one that came does not see the failure replayed.
      */
@@ -55,22 +58,40 @@ internal class SharedFlows<K : Any, T>(private val scope: CoroutineScope) {
         val forget = { flows.update { current -> if (current[key] === candidate) current - key else current } }
         candidate = lazy {
             val round = MutableStateFlow(0)
-            val shared = round
-                .flatMapLatest { number ->
-                    // An upstream that ends by itself takes its entry with it; one replaced by a new round does not.
-                    upstream().map { Stamped(number, it) }.onCompletion { cause -> if (cause == null) forget() }
-                }
+            val rounds = round.flatMapLatest { number ->
+                // An upstream that ends by itself takes its entry with it; one replaced by a new round does not.
+                upstream().map { Stamped(number, it) }.onCompletion { cause -> if (cause == null) forget() }
+            }
+            // An entry may be collected after it went: its upstream stopped on another thread since the get, or the screen
+            // kept the flow. It is then the key's entry again, or follows the one that came in its place, so that a key
+            // never has two upstreams and a restart reaches every screen on it.
+            val shared = flow {
+                val owner = ownerOf(key, candidate)
+                emitAll(if (owner === candidate) rounds else owner.value.shared.map { Stamped(round.value, it.value) })
+            }
                 .onCompletion { forget() }
                 .shareIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS, 0), replay = 1)
             Entry(round, shared)
         }
-        flows.update { current -> if (key in current) current else current + (key to candidate) }
-        val entry = flows.value.getValue(key).value
+        val entry = ownerOf(key, candidate).value
         val last = entry.shared.replayCache.lastOrNull()
         // Only a stale value of the current round restarts: two screens that come at once start one new round.
         if (last != null && stale(last.value)) entry.round.compareAndSet(last.round, last.round + 1)
         val from = entry.round.value
         return entry.shared.filter { it.round >= from }.map { it.value }
+    }
+
+    /**
+     * The entry of [key], which becomes [candidate] when there is none. The answer is the one the update saw: read back from
+     * the map, it could be gone, taken along by its upstream that stopped on another thread in between.
+     */
+    private fun ownerOf(key: K, candidate: Lazy<Entry<T>>): Lazy<Entry<T>> {
+        lateinit var owner: Lazy<Entry<T>>
+        flows.update { current ->
+            owner = current[key] ?: candidate
+            if (key in current) current else current + (key to candidate)
+        }
+        return owner
     }
 
     private companion object {

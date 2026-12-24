@@ -20,7 +20,6 @@ import io.github.johnnycube.pock8s.domain.model.flatMap
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.EditPort
 import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -226,7 +225,7 @@ internal class KubeEditPort(
     }
 
     private suspend fun resolve(kind: GroupKind): Outcome<ResourceType> =
-        when (val ready = discovery.catalog().first { it !is DiscoveryState.Loading }) {
+        when (val ready = discovery.current()) {
             is DiscoveryState.Ready ->
                 ready.catalog.find(kind)?.let { Outcome.Success(it) } ?: Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
             is DiscoveryState.Failed -> Outcome.Failure(ready.failure)

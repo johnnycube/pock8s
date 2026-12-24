@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.SessionPolicy
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
+import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -21,6 +22,12 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,6 +36,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DefaultClusterSessionsTest {
     private val pin = CaFingerprint("aa".repeat(32))
     private val time = TestTime()
@@ -229,5 +237,98 @@ class DefaultClusterSessionsTest {
         assertIs<Outcome.Success<*>>(sessions.open(lab.id))
         assertEquals(0, localNetwork.requests)
         assertTrue(localNetwork.lookups.isEmpty())
+    }
+
+    /** A name lookup that answers when the test says so. */
+    private class HangingLookup : LocalNetworkAccess by LocalNetworkAccess.NotRequired {
+        val hanging = mutableListOf<CompletableDeferred<Boolean>>()
+
+        override fun permission(): LocalNetworkPermission = LocalNetworkPermission.NOT_ASKED
+
+        override suspend fun isOnLocalNetwork(host: String): Boolean =
+            if (host == "fast.example") false else CompletableDeferred<Boolean>().also { hanging += it }.await()
+    }
+
+    private fun sessionsWith(access: LocalNetworkAccess) =
+        DefaultClusterSessions(factory, clusters, consent, vault, time, CheckLocalNetwork(access), SessionPolicy(3, 5.minutes))
+
+    /** Review finding M14: the lock closes the sessions and locks the vault whatever a resolver does. */
+    @Test
+    fun aLockDoesNotWaitForANameLookupAndTheOpenBehindItGetsNothing() = runTest {
+        val lookup = HangingLookup()
+        val sessions = sessionsWith(lookup)
+        val slow = add("slow", Fixtures.endpoint("https://slow.example").withPin(pin))
+        val fast = add("fast", Fixtures.endpoint("https://fast.example").withPin(pin))
+        val opening = async { sessions.open(slow.id) }
+        runCurrent()
+        assertEquals(1, lookup.hanging.size)
+
+        val other = async { sessions.open(fast.id) }
+        runCurrent()
+        assertTrue(other.isCompleted, "another cluster opens meanwhile")
+        val locking = launch { sessions.disposeAll() }
+        runCurrent()
+        assertTrue(locking.isCompleted, "the lock does not wait for the lookup")
+        assertTrue(factory.created.single().closed)
+
+        lookup.hanging.single().complete(false)
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), opening.await())
+        assertEquals(1, factory.created.size, "no session after the lock")
+    }
+
+    /** What changed while the name was looked up counts: the cluster and the consent as they are now decide. */
+    @Test
+    fun aClusterChangedDuringTheLookupIsJudgedAnew() = runTest {
+        val lookup = HangingLookup()
+        val sessions = sessionsWith(lookup)
+        val identity = IdentityId("i1")
+        val old = add("a", Fixtures.endpoint("https://old.example").withPin(pin), AuthRef.Oidc(identity))
+        consent.allow(identity, ServerBinding(old.endpoint.origin, pin))
+
+        val moved = async { sessions.open(old.id) }
+        runCurrent()
+        val new = old.copy(endpoint = Fixtures.endpoint("https://new.example").withPin(pin))
+        clusters.save(new)
+        consent.allow(identity, ServerBinding(new.endpoint.origin, pin))
+        lookup.hanging[0].complete(false)
+        runCurrent()
+        assertEquals(2, lookup.hanging.size, "the new server's name is looked up")
+        // The consent is withdrawn during the second lookup.
+        consent.revoke(identity, new.endpoint.origin)
+        lookup.hanging[1].complete(false)
+        assertIs<KubeFailure.ConsentRequired>(moved.await().failureOrNull())
+        assertTrue(factory.created.isEmpty())
+
+        consent.allow(identity, ServerBinding(new.endpoint.origin, pin))
+        val removed = async { sessions.open(new.id) }
+        runCurrent()
+        clusters.remove(new.id)
+        lookup.hanging[2].complete(false)
+        assertEquals(Outcome.Failure(KubeFailure.UnknownCluster(new.id)), removed.await())
+    }
+
+    @Test
+    fun twoOpensOfOneClusterShareASession() = runTest {
+        val lookup = HangingLookup()
+        val sessions = sessionsWith(lookup)
+        val config = add("a", Fixtures.endpoint("https://slow.example").withPin(pin))
+        val opens = List(2) { async { sessions.open(config.id) } }
+        runCurrent()
+        assertEquals(2, lookup.hanging.size)
+        lookup.hanging.forEach { it.complete(false) }
+        val opened = opens.awaitAll().map { (it as Outcome.Success).value }
+        assertSame(opened[0], opened[1])
+        assertEquals(1, factory.created.size)
+    }
+
+    /** An idle session is closed before the gate runs; a gate that says no must not leave it on the list of live ones. */
+    @Test
+    fun aSessionClosedByAnOpenThatFailsIsNotLive() = runTest {
+        listOf("a", "b").forEach { add(it) }
+        sessions.open(ClusterId("a"))
+        sessions.open(ClusterId("b"))
+        time.advanceBy(6.minutes)
+        assertIs<Outcome.Failure>(sessions.open(ClusterId("gone")))
+        assertEquals(listOf(ClusterId("b")), sessions.live.value.map { it.clusterId })
     }
 }

@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.terminal.TerminalKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -508,6 +509,84 @@ class TerminalViewModelTest {
         second.onIntent(TerminalIntent.Reconnect)
         runCurrent()
         assertEquals(TerminalPhase.Running, second.state.value.phase)
+    }
+
+    /**
+     * A program that asks for the cursor's position without end and never reads: the writer hangs in its write, and the
+     * reports wait in the engine's queue of 16, which drops the rest. A key typed then has no more than those before it.
+     */
+    @Test
+    fun aPodThatAsksAndNeverReadsGetsNoMoreReportsThanTheQueueHolds() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val vm = open(h)
+        measured(vm)
+        val process = h.port().opened.single()
+        val reads = CompletableDeferred<Unit>()
+        process.beforeWrite = { reads.await() }
+        val before = process.input.length
+        repeat(200) {
+            process.print("\u001b[6n")
+            runCurrent()
+        }
+        vm.onIntent(TerminalIntent.Type("x"))
+        reads.complete(Unit)
+        runCurrent()
+
+        val sent = process.input.substring(before)
+        assertEquals(TerminalEngine.REPORT_QUEUE + 1, sent.count { it == 'R' }, "the one being written and the queue")
+        assertTrue(sent.endsWith("x"), "$sent")
+    }
+
+    /**
+     * A program asks for the cursor's position and reads the answer from its input, while the writer is busy and the user
+     * types ahead: the answer goes before the keys typed after it, and an answer that comes later goes after them.
+     */
+    @Test
+    fun reportsAndKeysReachTheProgramInTheOrderTheyCame() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val vm = open(h)
+        measured(vm)
+        val process = h.port().opened.single()
+        val before = process.input.length
+        val free = CompletableDeferred<Unit>()
+        process.beforeWrite = { free.await() }
+        vm.onIntent(TerminalIntent.Type("a"))
+        runCurrent()
+        process.print("\u001b[6n")
+        runCurrent()
+        vm.onIntent(TerminalIntent.Type("b"))
+        process.print("\u001b[5n")
+        runCurrent()
+        vm.onIntent(TerminalIntent.Type("c"))
+        free.complete(Unit)
+        runCurrent()
+
+        val sent = process.input.substring(before)
+        assertTrue(Regex("a\u001b\\[\\d+;\\d+Rb\u001b\\[0nc").matches(sent), sent.replace('\u001b', '^'))
+    }
+
+    @Test
+    fun aPageScrollsTheHeightLessOneLine() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val vm = open(h)
+        measured(vm, 40, 10)
+        command(vm, "seq 50")
+        vm.onIntent(TerminalIntent.ScrollPages(2))
+        runCurrent()
+        assertEquals(18, vm.frame.value.scrolledBack)
+        vm.onIntent(TerminalIntent.ScrollPages(-1))
+        runCurrent()
+        assertEquals(9, vm.frame.value.scrolledBack)
+    }
+
+    @Test
+    fun editsTypeAgainWhatFollowsTheFirstDifference() {
+        val back = TerminalIntent.Key(TerminalKey.Backspace)
+        assertEquals(listOf(TerminalIntent.Type("o")), edits("ech", "echo"))
+        assertEquals(List(3) { back } + TerminalIntent.Type("xc"), edits("abbc", "axc"))
+        // One Backspace for a character of two halves, and never half of one.
+        assertEquals(listOf(back), edits("a\uD83D\uDE00", "a"))
+        assertEquals(listOf(back, TerminalIntent.Type("\uD83D\uDE01")), edits("\uD83D\uDE00", "\uD83D\uDE01"))
     }
 
     @Test

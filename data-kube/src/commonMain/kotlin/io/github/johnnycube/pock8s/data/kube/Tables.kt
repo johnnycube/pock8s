@@ -59,6 +59,9 @@ internal object Tables {
         }
     }
 
+    /** [Phases.isStale] for a list's states. */
+    fun isStale(state: ListState): Boolean = state is ListState.Failed || (state is ListState.Unreachable && state.stale == null)
+
     /**
      * Rows built for one list, by the Table row they came from; dropped with the collection. A Table row's object compares
      * by identity (`KubeObject` is no data class), so a row is reused only for the very object the informer kept.

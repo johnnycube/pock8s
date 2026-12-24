@@ -33,7 +33,9 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.KubeFailureException
 import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * kube-kmp's fake client as the channel's tests need it: [alter] changes what the check is shown of each attempt, one
@@ -48,6 +50,9 @@ internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeC
     var alter: (OutgoingWrite) -> OutgoingWrite = { it }
     var beforeGet: suspend () -> Unit = {}
     var afterUpgrade: suspend () -> Unit = {}
+
+    /** Runs beside an open shell; what it throws ends the session, as a fault of the connection does. */
+    var whileOpen: suspend () -> Unit = {}
     var afterSend: suspend () -> Unit = {}
     var beforeSend: suspend () -> Unit = {}
 
@@ -96,7 +101,10 @@ internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeC
             beforeSend()
             return delegate.exec(pod, options) { session ->
                 afterUpgrade()
-                block(session)
+                coroutineScope {
+                    launch { whileOpen() }
+                    block(session)
+                }
             }
         }
     }

@@ -8,7 +8,6 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.usecase.resolveName
-import kotlinx.coroutines.flow.first
 
 /**
  * Resolves what the user typed (`po`, `deploy`, `hr`, `widgets.example.com`) against the cluster's discovery with the
@@ -22,7 +21,7 @@ class ResolveKind(private val sessions: ClusterSessions) {
             is Outcome.Failure -> return opened
             is Outcome.Success -> opened.value
         }
-        return when (val discovery = session.discovery.catalog().first { it != DiscoveryState.Loading }) {
+        return when (val discovery = session.discovery.current()) {
             is DiscoveryState.Ready -> discovery.catalog.resolveName(input)
             is DiscoveryState.Failed -> Outcome.Failure(discovery.failure)
             DiscoveryState.Loading -> Outcome.Failure(KubeFailure.Unexpected("discovery still loading"))

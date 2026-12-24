@@ -195,7 +195,7 @@ internal class KubeClusterSession(
     reveals: SecretReveals? = null,
     endpoint: Endpoint? = null,
 ) : ManagedClusterSession {
-    override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope)
+    override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope, timeSource)
     private val resourcePort = KubeResourcePort(holder, discovery, clock, auth, scope)
     override val resources: ResourcePort = resourcePort
     override val events: EventPort = KubeEventPort(holder, clock, auth, scope)

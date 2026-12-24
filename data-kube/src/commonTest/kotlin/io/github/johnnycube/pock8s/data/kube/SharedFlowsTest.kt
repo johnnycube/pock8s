@@ -68,4 +68,86 @@ class SharedFlowsTest {
         runCurrent()
         assertEquals(listOf(-2), third, "without a stale test the running upstream is shared")
     }
+
+    /**
+     * An upstream may stop, and take its entry with it, between a screen's [SharedFlows.get] and its collection, on another
+     * thread or because the screen kept the flow. Collected then, the flow is the key's again (review DW-2).
+     */
+    @Test
+    fun aFlowCollectedAfterItsEntryWentPutsItBack() = runTest {
+        val shared = SharedFlows<String, Int>(backgroundScope)
+        val watches = Watches()
+        val kept = shared.get("list", stale = { it < 0 }, watches::upstream)
+        kept.first()
+        advanceTimeBy(5_001)
+        runCurrent()
+        assertEquals(emptySet(), shared.keys)
+
+        val first = mutableListOf<Int>()
+        backgroundScope.launch { kept.toList(first) }
+        runCurrent()
+        assertEquals(setOf("list"), shared.keys)
+        assertEquals(listOf(-2), shared.latest())
+
+        // Another screen's Retry restarts the one upstream, and both leave the failure.
+        val second = mutableListOf<Int>()
+        backgroundScope.launch { shared.get("list", stale = { it < 0 }, watches::upstream).toList(second) }
+        runCurrent()
+        assertEquals(1, watches.running)
+        assertEquals(listOf(-3), second)
+        assertEquals(listOf(-2, -3), first)
+    }
+
+    /** The same when a third screen brought a new entry before the flow was collected: the flow follows that one. */
+    @Test
+    fun aFlowWhoseKeyHasANewEntryFollowsIt() = runTest {
+        val shared = SharedFlows<String, Int>(backgroundScope)
+        val watches = Watches()
+        val kept = shared.get("list", stale = { it < 0 }, watches::upstream)
+        kept.first()
+        advanceTimeBy(5_001)
+        runCurrent()
+        val other = backgroundScope.launch { shared.get("list", stale = { it < 0 }, watches::upstream).collect {} }
+        runCurrent()
+
+        val first = mutableListOf<Int>()
+        val screen = backgroundScope.launch { kept.toList(first) }
+        runCurrent()
+        assertEquals(1, watches.running)
+        assertEquals(listOf(-2), first)
+        val retry = backgroundScope.launch { shared.get("list", stale = { it < 0 }, watches::upstream).collect {} }
+        runCurrent()
+        assertEquals(1, watches.running)
+        assertEquals(listOf(-2, -3), first)
+
+        // The entry stays while the flow that follows it is collected, and goes with the last collector.
+        other.cancel()
+        retry.cancel()
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertEquals(1, watches.running)
+        assertEquals(setOf("list"), shared.keys)
+        screen.cancel()
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertEquals(0, watches.running)
+        assertEquals(emptySet(), shared.keys)
+    }
+
+    /** Upstreams that fail at once and go on running; each emits its number, negative. */
+    private class Watches {
+        var started = 0
+        var running = 0
+
+        fun upstream() = flow {
+            started++
+            running++
+            try {
+                emit(-started)
+                awaitCancellation()
+            } finally {
+                running--
+            }
+        }
+    }
 }

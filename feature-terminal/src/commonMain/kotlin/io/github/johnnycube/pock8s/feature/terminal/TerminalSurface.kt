@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
@@ -42,9 +43,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -115,7 +119,7 @@ internal class TerminalColors(val foreground: Color, val background: Color, val 
  * high. A change goes to [onResize]; the ViewModel waits for the size to hold still before the shell hears of it. A tap
  * brings up the keyboard, which types into a hidden field; a drag scrolls the scrollback and a pinch scales the font.
  *
- * For a screen reader the surface is one node that says what it is and holds the lines in view as its text.
+ * For a screen reader the surface is one node that says what it is, holds the lines in view as its text and scrolls.
  */
 @Composable
 internal fun TerminalSurface(
@@ -124,6 +128,7 @@ internal fun TerminalSurface(
     onIntent: (TerminalIntent) -> Unit,
     modifier: Modifier = Modifier,
     acceptsInput: Boolean = true,
+    input: TerminalInputLink = remember { TerminalInputLink() },
 ) {
     val measurer = rememberTextMeasurer(cacheSize = TEXT_CACHE)
     val base = Pock8sTheme.type.mono.copy(fontSize = fontSize.sp, lineHeight = (fontSize * LINE_HEIGHT).sp)
@@ -169,55 +174,110 @@ internal fun TerminalSurface(
             .semantics {
                 contentDescription = description
                 text = AnnotatedString(frame.text)
+                // For a screen reader and a switch, which cannot drag: the scrollback above, the prompt at the end.
+                verticalScrollAxisRange = ScrollAxisRange(
+                    value = { (frame.scrollback - frame.scrolledBack).toFloat() },
+                    maxValue = { frame.scrollback.toFloat() },
+                )
+                scrollBy { _, y ->
+                    val lines = (y / cell.height).roundToInt()
+                    val target = (frame.scrolledBack - lines).coerceIn(0, frame.scrollback)
+                    if (target != frame.scrolledBack) latestIntent(TerminalIntent.Scroll(target - frame.scrolledBack))
+                    target != frame.scrolledBack
+                }
             }
             .testTag(TERMINAL_SURFACE_TAG),
     ) {
         Canvas(Modifier.fillMaxSize()) { drawFrame(frame, measurer, base, cell, colors) }
-        if (acceptsInput) HiddenInput(focus, onIntent)
+        if (acceptsInput) HiddenInput(focus, onIntent, input)
     }
 }
 
 /**
- * Where the soft keyboard and a hardware keyboard type. Every edit is turned into keys against the field's text just before
- * it (what was taken out is Backspace, what was put in is typed text). A keyboard may hold a word open while it is typed
- * (Gboard with its suggestions, most keyboards for Chinese or Japanese): it sends the whole word again with every key and
- * commits it at the end. The field keeps such an open word, so each update differs from the last by the key just typed,
- * and goes back to [SENTINEL] once nothing is held open. It never fills up, and a Backspace on an empty prompt still
- * reaches the shell. Reverting every edit at once, as the field did up to 0.4.0, threw the open word away, so each update
- * arrived whole (`eecechecho` for `echo` in TerminalInputConnectionTest in app-android). That fault is fixed. It may
- * explain the emulator check S11, which saw `echechos11ok` for `echo s11ok` in 1 line of 3, but it does not give that
- * output. A keyboard that keeps its own copy of the text and opens a word over text the field no longer holds gives its
- * shape; the field cannot tell that from a new word, so it is not fixed (pinned in the same test). The cause of S11 is
- * not known, and none of this has been on an emulator yet.
- *
- * An ASCII keyboard without correction or capitals keeps the keyboard from correcting what was typed. It is not a
- * password field, so no autofill service is offered the field or what is typed into it. Text the keyboard puts in at once
- * (a clipboard chip, an accessibility Paste) is judged by the ViewModel: with a line break or a control character it takes
- * the paste path. A command can hold a password or a token, so the keyboard is also asked not to suggest or learn, on a
- * keyboard of keys ([PrivateKeyboard] with `keysOnly`, the input type of a visible password). Keyboards answer that with
- * keys only, and many leave out their microphone and clipboard chip there; Actions > Paste always pastes.
+ * The platform's way to type into the terminal: the node that takes the focus, opens the soft keyboard and turns what the
+ * soft keyboard and a hardware keyboard send into [TerminalIntent]s. A field that is emptied while it is typed into is the
+ * wrong tool on Android, where a keyboard keeps a copy of the text; the app provides an input connection of its own there
+ * (`AndroidTerminalKeyboard`). Desktop and tests type into a field ([FieldKeyboard]).
+ */
+fun interface TerminalKeyboard {
+    /**
+     * [modifier] holds the size, the focus requester and the semantics the screen gives it, and comes first. [onIntent] may
+     * change between compositions. Through [link] the screen tells the input what it cannot see itself.
+     */
+    @Composable
+    fun Input(onIntent: (TerminalIntent) -> Unit, link: TerminalInputLink, modifier: Modifier)
+}
+
+/** What a [TerminalKeyboard] hears from the screen around it, at once and on the main thread. */
+fun interface TerminalInputListener {
+    /**
+     * The shell got a key or text that is not what the keyboard typed: from the key row, a paste, or a typed key changed by
+     * the latched Ctrl or Alt. What the keyboard side remembers of the line is no longer what the shell has.
+     */
+    fun lineChanged()
+}
+
+/** Connects the screen with the [TerminalKeyboard] shown now, if any. */
+class TerminalInputLink {
+    var listener: TerminalInputListener? = null
+
+    fun lineChanged() {
+        listener?.lineChanged()
+    }
+}
+
+val LocalTerminalKeyboard = staticCompositionLocalOf<TerminalKeyboard> { FieldKeyboard }
+
+/**
+ * Where the keyboard types, inside the request for a keyboard of keys that does not suggest or learn: a command can hold a
+ * password or a token ([PrivateKeyboard] with `keysOnly`, the input type of a visible password). Keyboards answer that with
+ * keys only, and many leave out their microphone and clipboard chip there; Actions > Paste always pastes. Text the keyboard
+ * puts in at once (a clipboard chip, an accessibility Paste) is judged by the ViewModel: with a line break or a control
+ * character it takes the paste path.
  */
 @Composable
-private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit) {
+private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit, link: TerminalInputLink) {
     val description = stringResource(Res.string.input_description)
-    val state = rememberTextFieldState(SENTINEL, TextRange(SENTINEL.length))
-    val latest by rememberUpdatedState(onIntent)
-    val keys = remember {
-        InputTransformation { edits(originalText.toString(), asCharSequence().toString()).forEach { latest(it) } }
+    PrivateKeyboard(keysOnly = true) {
+        LocalTerminalKeyboard.current.Input(
+            onIntent,
+            link,
+            Modifier
+                .size(1.dp)
+                .alpha(0f)
+                .focusRequester(focus)
+                .semantics { contentDescription = description }
+                .testTag(TERMINAL_INPUT_TAG),
+        )
     }
-    // Back to the sentinel once the keyboard holds no word open. An edit of the program's, so no keys go to the shell;
-    // an edit that comes before it is measured against the text as it is then, so the timing changes nothing.
-    LaunchedEffect(state) {
-        snapshotFlow { Triple(state.text.toString(), state.selection, state.composition) }.collect { (text, cursor, composition) ->
-            if (composition == null && (text != SENTINEL || cursor != TextRange(SENTINEL.length))) {
-                state.edit {
-                    replace(0, length, SENTINEL)
-                    selection = TextRange(SENTINEL.length)
+}
+
+/**
+ * A hidden text field. Every edit is turned into keys against the field's text just before it ([edits]); once no word is
+ * held open the field goes back to [SENTINEL], so it never fills up and a Backspace on an empty prompt still reaches the
+ * shell. For platforms whose keyboard keeps no copy of the text: one that does would send a word it remembers again. The
+ * field keeps no line, so it needs nothing from the link.
+ */
+private object FieldKeyboard : TerminalKeyboard {
+    @Composable
+    override fun Input(onIntent: (TerminalIntent) -> Unit, link: TerminalInputLink, modifier: Modifier) {
+        val state = rememberTextFieldState(SENTINEL, TextRange(SENTINEL.length))
+        val latest by rememberUpdatedState(onIntent)
+        val keys = remember {
+            InputTransformation { edits(originalText.toString(), asCharSequence().toString()).forEach { latest(it) } }
+        }
+        // An edit of the program's, so no keys go to the shell; an edit that comes before it is measured against the text
+        // as it is then, so the timing changes nothing.
+        LaunchedEffect(state) {
+            snapshotFlow { Triple(state.text.toString(), state.selection, state.composition) }.collect { (text, cursor, composition) ->
+                if (composition == null && (text != SENTINEL || cursor != TextRange(SENTINEL.length))) {
+                    state.edit {
+                        replace(0, length, SENTINEL)
+                        selection = TextRange(SENTINEL.length)
+                    }
                 }
             }
         }
-    }
-    PrivateKeyboard(keysOnly = true) {
         BasicTextField(
             state = state,
             inputTransformation = keys,
@@ -226,35 +286,31 @@ private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Uni
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Ascii,
             ),
-            modifier = Modifier
-                .size(1.dp)
-                .alpha(0f)
-                .focusRequester(focus)
-                .onPreviewKeyEvent { event -> hardwareKey(event)?.let(latest) != null }
-                .semantics { contentDescription = description }
-                .testTag(TERMINAL_INPUT_TAG),
+            modifier = modifier.onPreviewKeyEvent { event -> hardwareKey(event)?.let(latest) != null },
         )
     }
 }
 
-/** The keys that turn [before] into [after]: Backspace for each character taken out, then the text put in. */
-internal fun edits(before: String, after: String): List<TerminalIntent> {
-    var prefix = 0
-    while (prefix < before.length && prefix < after.length && before[prefix] == after[prefix]) prefix++
-    var suffix = 0
-    while (suffix < before.length - prefix && suffix < after.length - prefix &&
-        before[before.length - 1 - suffix] == after[after.length - 1 - suffix]
-    ) {
-        suffix++
-    }
-    val removed = before.length - prefix - suffix
-    val inserted = after.substring(prefix, after.length - suffix)
+/**
+ * The keys that turn [before] into [after] with the shell's cursor at the end: Backspace for each character after the first
+ * difference, then the rest of the new text. A Backspace takes one code point, as a shell does.
+ */
+fun edits(before: String, after: String): List<TerminalIntent> {
+    var same = 0
+    while (same < before.length && same < after.length && before[same] == after[same]) same++
+    // Not between the halves of a surrogate pair.
+    if (same > 0 && before[same - 1].isHighSurrogate()) same--
+    val removed = before.substring(same).count { !it.isLowSurrogate() }
+    val inserted = after.substring(same)
     return List(removed) { TerminalIntent.Key(TerminalKey.Backspace) } +
         listOfNotNull(inserted.takeIf { it.isNotEmpty() }?.let { TerminalIntent.Type(it) })
 }
 
-/** A key of a hardware keyboard that the field would not turn into text, as the terminal's key; null lets it type. */
-internal fun hardwareKey(event: KeyEvent): TerminalIntent? {
+/**
+ * A key of a hardware keyboard that is no text, as the terminal's key; null lets it type. Shift with Page up or Page down
+ * scrolls the scrollback, as terminal emulators do; without Shift both go to the program.
+ */
+fun hardwareKey(event: KeyEvent): TerminalIntent? {
     if (event.type != KeyEventType.KeyDown) return null
     val held = KeyModifiers(ctrl = event.isCtrlPressed, alt = event.isAltPressed, shift = event.isShiftPressed)
     val key = when (event.key) {
@@ -285,6 +341,10 @@ internal fun hardwareKey(event: KeyEvent): TerminalIntent? {
         Key.F11 -> TerminalKey.F11
         Key.F12 -> TerminalKey.F12
         else -> null
+    }
+    if (held == KeyModifiers(shift = true)) {
+        if (key == TerminalKey.PageUp) return TerminalIntent.ScrollPages(1)
+        if (key == TerminalKey.PageDown) return TerminalIntent.ScrollPages(-1)
     }
     if (key != null) return TerminalIntent.Key(key, held)
     // Ctrl or Alt with a character: the field would type the bare character or nothing, so the terminal takes it.

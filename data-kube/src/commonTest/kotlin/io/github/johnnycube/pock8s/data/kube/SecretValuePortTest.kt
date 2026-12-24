@@ -37,7 +37,6 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -133,9 +132,9 @@ class SecretValuePortTest {
     fun aLockWhileDiscoveryAnswersSendsNothing() = runTest {
         // Review of R1, L8: the grant is asked again right before the GET.
         val answering = object : DiscoveryPort by FakeDiscoveryPort(DiscoveryState.Ready(EditFixtures.CATALOG)) {
-            override fun catalog() = flow {
+            override suspend fun current(): DiscoveryState {
                 app.window.closeAll()
-                emit(DiscoveryState.Ready(EditFixtures.CATALOG))
+                return DiscoveryState.Ready(EditFixtures.CATALOG)
             }
         }
         assertEquals(SecretValueRead.Ended, read(grant(), port = port(discovery = answering)))

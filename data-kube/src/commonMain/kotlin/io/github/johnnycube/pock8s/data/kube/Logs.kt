@@ -14,7 +14,9 @@ import io.github.johnnycube.pock8s.domain.model.LogLine
 import io.github.johnnycube.pock8s.domain.model.LogRequest
 import io.github.johnnycube.pock8s.domain.model.LogSince
 import io.github.johnnycube.pock8s.domain.model.LogSource
+import io.github.johnnycube.pock8s.domain.model.LogText
 import io.github.johnnycube.pock8s.domain.port.LogPort
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +43,8 @@ import io.github.johnnycube.kubekmp.client.LogLine as KubeLogLine
  *   followed stream that ends without a single line therefore reads the pod: without `spec.nodeName` it reports
  *   [LogFailure.WaitingToStart] with the scheduler's reason, so the follow waits with its growing pause and the screen
  *   says why, instead of reconnecting in silence. If the pod cannot be read, the stream simply ends.
+ *
+ * With [LogRequest.checkFirst] the pod is read before the stream is asked for ([proveConnection]).
  */
 internal class KubeLogPort(
     private val holder: ClientHolder,
@@ -50,13 +54,15 @@ internal class KubeLogPort(
     override fun stream(source: LogSource, request: LogRequest): Flow<LogEvent> = channelFlow {
         val subject = RequestSubject("get", "", "pods", source.namespace, source.pod, subresource = "log", ref = source.podRef)
         val opened = Opened(this)
-        val timer = launch {
+        val timer = launch(start = CoroutineStart.LAZY) {
             delay(openedAfter)
             opened.send()
         }
         var lines = 0
         val ended: LogFailure? = try {
             val client = holder.get()
+            if (request.checkFirst) proveConnection(client, source)
+            timer.start()
             client.logs(PODS.obj(source.pod, source.namespace), options(source, request)).collect { line ->
                 timer.cancel()
                 opened.send()
@@ -83,6 +89,20 @@ internal class KubeLogPort(
                 sent = true
                 out.send(LogEvent.Opened)
             }
+        }
+    }
+
+    /**
+     * Reads the pod, which the server always answers, unlike the log of a quiet container, and which the library gives a time
+     * limit. Any answer proves the connection, a denial too; whatever else fails, the log request says itself.
+     */
+    private suspend fun proveConnection(client: KubeClient, source: LogSource) {
+        try {
+            client.get(PODS.obj(source.pod, source.namespace))
+        } catch (lost: KubeException.Transport) {
+            throw lost
+        } catch (_: KubeException) {
+            // Answered, or an error the log request meets as well.
         }
     }
 
@@ -124,10 +144,8 @@ internal class KubeLogPort(
 
         /** The domain's line: cut at [LogLine.MAX_LENGTH] characters without splitting a surrogate pair. */
         fun lineOf(source: LogSource, line: KubeLogLine): LogLine {
-            val text = line.text
-            if (text.length <= LogLine.MAX_LENGTH) return LogLine(source, line.timestamp, text, line.truncated)
-            val end = if (text[LogLine.MAX_LENGTH - 1].isHighSurrogate()) LogLine.MAX_LENGTH - 1 else LogLine.MAX_LENGTH
-            return LogLine(source, line.timestamp, text.substring(0, end), truncated = true)
+            val text = LogText.cut(line.text)
+            return LogLine(source, line.timestamp, text, truncated = line.truncated || text.length < line.text.length)
         }
 
         /**

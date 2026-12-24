@@ -204,6 +204,17 @@ class SchemaPortTest {
         assertEquals(listOf("/openapi/v3"), again.schemaGets)
     }
 
+    /** The store is safe to lose: one that cannot be read or written does not cost the description the server gave. */
+    @Test
+    fun aBrokenDocumentCacheDoesNotFailTheDescription() = runTest {
+        val broken = object : ApiDocumentCache {
+            override suspend fun get(cluster: ClusterId, path: String): ApiDocument = error("disk I/O error")
+
+            override suspend fun put(cluster: ClusterId, path: String, etag: String?, body: ByteArray) = error("disk is full")
+        }
+        assertEquals("Number of pods.", session(served(), broken).describe(deployment, replicas).description)
+    }
+
     @Test
     fun aChangedSchemaIsSeenOnceTheListIsReadAgain() = runTest {
         val cache = MemoryCache()

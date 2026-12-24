@@ -142,7 +142,9 @@ internal object KubeFailures {
             auth.credentialFailure()
                 ?: (error.cause as? KubeFailureException)?.failure
                 ?: unavailable(error.problem)
-                ?: KubeFailure.VaultLocked
+                // Nothing recorded for a login: another request of the session got its token since, so the vault is not
+                // locked and the next attempt may get one too.
+                ?: if (auth.identity != null) LOGIN_NOT_RENEWED else KubeFailure.VaultLocked
         }
         // The API server's own 401 of a write, an exec or a port-forward, after which the source renewed the credentials:
         // kube-kmp did not send the request again with them (0.5.0), so nothing changed and confirming again sends it.

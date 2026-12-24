@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -63,7 +64,7 @@ data class LogSource(val namespace: String, val pod: String, val container: Stri
     val label: String get() = "$pod/$container"
 }
 
-/** One line of a container's log. [text] has no line break; [truncated] says the adapter cut it at [MAX_LENGTH]. */
+/** One line of a container's log. [text] has no line break; [truncated] says it was cut at [MAX_LENGTH]. */
 data class LogLine(
     val source: LogSource,
     /** The time the container runtime stamped on the line. Null when the server sent none. */
@@ -72,7 +73,7 @@ data class LogLine(
     val truncated: Boolean = false,
 ) {
     companion object {
-        /** Longest line the adapter passes on, in characters. A runaway line must not take the buffer's memory. */
+        /** Longest line the adapter passes on and the buffer keeps, in characters ([LogText.cut]). */
         const val MAX_LENGTH: Int = 16 * 1024
     }
 }
@@ -112,6 +113,12 @@ data class LogRequest(
     val previous: Boolean = false,
     val tailLines: Int? = null,
     val since: LogSince? = null,
+    /**
+     * The stream before this one was lost, or silent for [LogLimits.quietAfter], so nothing says that the next one reaches the
+     * server: a log request without an answer looks like the log of a quiet container. The port first makes a read, which is
+     * always answered: a connection that does not answer it is [LogFailure.ConnectionLost].
+     */
+    val checkFirst: Boolean = false,
 )
 
 /** What a log stream delivers. */
@@ -264,6 +271,11 @@ data class LogSourceChoice(
 data class LogLimits(
     /** The ring buffer (spec: 5,000 lines by default). The oldest entry goes first. */
     val bufferLines: Int = 5_000,
+    /**
+     * The characters all lines of the ring hold together: with long lines this bound comes before [bufferLines]. At most
+     * two bytes each, so 16 MB, where 5,000 lines of [LogLine.MAX_LENGTH] would take more than a phone gives an app.
+     */
+    val bufferChars: Int = 8 * 1024 * 1024,
     /** Concurrent streams. Further sources are counted, never hidden silently, and the user can swap them in. */
     val maxSources: Int = 12,
     /** At most one state per window, so a chatty pod does not recompose the screen per line. */
@@ -273,9 +285,16 @@ data class LogLimits(
     val maxRetry: Duration = 30.seconds,
     /**
      * Connection losses in a row before the source stops and the screen offers retry. Counts [LogFailure.NotRetrievable]
-     * as well: a runtime that lost the container may come back, but nothing says when.
+     * as well: a runtime that lost the container may come back, but nothing says when. A new line ends the row, and so
+     * does a stream the server answered that stayed open for [maxRetry]: a quiet container has no line to show for a good
+     * connection.
      */
     val maxReconnects: Int = 5,
+    /**
+     * A followed stream without a line for this long is asked for again from its last line, without a word on the screen: its
+     * connection may be dead in a way that no ping finds. Long, because nearly always the container is just quiet.
+     */
+    val quietAfter: Duration = 5.minutes,
     /** Pause before the next attempt at a previous log that is [LogFailure.PreviousNotAvailableYet]. */
     val notYetRetry: Duration = 5.seconds,
     /**
@@ -325,6 +344,12 @@ object LogText {
     private const val ESC = '\u001B'
     private const val BEL = '\u0007'
     private const val TAB_WIDTH = 4
+
+    /** [text] within [LogLine.MAX_LENGTH], without splitting a surrogate pair. [text] itself when it fits. */
+    fun cut(text: String): String {
+        if (text.length <= LogLine.MAX_LENGTH) return text
+        return text.substring(0, if (text[LogLine.MAX_LENGTH - 1].isHighSurrogate()) LogLine.MAX_LENGTH - 1 else LogLine.MAX_LENGTH)
+    }
 
     fun clean(raw: String): String {
         if (raw.none { it == ESC || it == '\t' || it == '\r' }) return raw

@@ -9,27 +9,30 @@ import io.github.johnnycube.pock8s.terminal.TerminalLimits
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
 
 /**
  * The terminal core of one session, as decision 0004 asks the UI to run it: the core is not thread safe, so it lives on
  * one thread of its own ([confined]) and nothing else touches it; output is written in chunks of at most [CHUNK_BYTES]
- * with the thread given up between them, so a flood from the pod slows the session and never the app; after each chunk
- * an immutable [TerminalFrame] of the lines in view is published for the renderer, which draws at frame rate from the
- * newest one.
+ * with the thread given up between them, so a flood from the pod never blocks the app; after each chunk an immutable
+ * [TerminalFrame] of the lines in view is published for the renderer, which draws at frame rate from the newest one.
+ *
+ * Nothing here slows the pod: the WebSocket is read as fast as the network delivers, and what [feed] has not taken yet
+ * waits in kube-kmp, up to 16 MiB. A shell that prints faster than this for long enough to fill that is ended by
+ * kube-kmp (`STREAM_BACKLOG`), and the screen says so (`ExecFailure.OutputTooFast`).
  *
  * Everything the pod prints is untrusted. It reaches the screen only as cells of [TerminalFrame], drawn inside the
  * terminal surface. The core keeps no title, follows no link and refuses clipboard writes (OSC 52), which it counts in
  * [clipboardRefusals] so the screen can say so once per session. Its answers to queries (device attributes, cursor
  * position) go to [reports], a queue of [REPORT_QUEUE] that drops reports when the session does not take them, so a pod
- * that never reads cannot make the app hold them without end.
+ * that never reads cannot make the app hold them without end. The session takes one only when it can send it. Each report
+ * has a number, so the session can keep it in order with what the user types ([reported]).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TerminalEngine(
@@ -37,7 +40,7 @@ class TerminalEngine(
     rows: Int = 24,
     private val confined: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) {
-    private val replies = Channel<ByteArray>(REPORT_QUEUE, BufferOverflow.DROP_LATEST)
+    private val replies = Channel<TerminalReport>(REPORT_QUEUE)
     private val refused = MutableStateFlow(0)
 
     private val terminal = Terminal(
@@ -45,7 +48,9 @@ class TerminalEngine(
         rows,
         host = object : TerminalHost {
             override fun reply(bytes: ByteArray) {
-                replies.trySend(bytes)
+                // Full: this report is dropped, and gets no number.
+                val number = reported + 1
+                if (replies.trySend(TerminalReport(number, bytes)).isSuccess) reported = number
             }
 
             override fun clipboardWriteRefused() {
@@ -66,7 +71,12 @@ class TerminalEngine(
     val clipboardRefusals: StateFlow<Int> = refused.asStateFlow()
 
     /** The core's answers to the program's queries, for the session's input. */
-    val reports: Flow<ByteArray> = replies.receiveAsFlow()
+    val reports: ReceiveChannel<TerminalReport> = replies
+
+    /** The number of the newest report queued: input typed now belongs after it. Written on [confined] only. */
+    @Volatile
+    var reported: Long = 0
+        private set
 
     /** Writes the program's output, a chunk at a time, and publishes a frame after each chunk. */
     suspend fun feed(bytes: ByteArray) {
@@ -99,6 +109,9 @@ class TerminalEngine(
             publish()
         }
     }
+
+    /** Scrolls by [pages] of the height in view less one line, which stays as the point to read on from. */
+    suspend fun scrollPages(pages: Int) = scrollBy(pages * (frames.value.rows - 1).coerceAtLeast(1))
 
     suspend fun scrollToBottom() = scrollBy(-Int.MAX_VALUE / 2)
 
@@ -167,6 +180,9 @@ class TerminalEngine(
         const val REPORT_QUEUE: Int = 16
     }
 }
+
+/** One answer to a query of the program; [number] counts those queued, from 1. */
+class TerminalReport(val number: Long, val bytes: ByteArray)
 
 /** One line in view: code points and packed styles per cell, the cells with combining marks as text, and the plain text. */
 @Immutable

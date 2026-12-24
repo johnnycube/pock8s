@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.Selectors
@@ -18,7 +19,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -50,6 +50,9 @@ internal data class ContainerInfo(val name: String, val init: Boolean = false, v
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal object LogTopology {
+    /** What the pod list of a workload keeps of each pod: the table's Status column names reasons, not the phase. */
+    private val POD_PHASE = ObjectPath(listOf(ObjectPath.Step.Key("status"), ObjectPath.Step.Key("phase")))
+
     fun observe(session: ClusterSession, target: LogTarget): Flow<Topology> = when (target) {
         is LogTarget.Container -> container(session, target)
         is LogTarget.Pod -> session.resources.observe(target.pod).map { state ->
@@ -123,13 +126,18 @@ internal object LogTopology {
     }
 
     private fun pods(session: ClusterSession, namespace: String, template: Template.Known): Flow<Topology> = flow {
-        val catalog = session.discovery.catalog().first { it !is DiscoveryState.Loading }
+        val catalog = session.discovery.current()
         val type = when (catalog) {
             is DiscoveryState.Ready -> catalog.catalog.find(GroupKind.POD)
             is DiscoveryState.Failed -> return@flow emit(Topology.Failed(LogFailure.of(catalog.failure)))
             DiscoveryState.Loading -> null
         } ?: return@flow emit(Topology.Failed(LogFailure.Other(KubeFailure.UnknownKind(GroupKind.POD.toString()))))
-        val pods = session.resources.watchTable(type, NamespaceScope.Named(namespace), Selectors(labels = template.selector))
+        val pods = session.resources.watchTable(
+            type,
+            NamespaceScope.Named(namespace),
+            Selectors(labels = template.selector),
+            keep = setOf(POD_PHASE),
+        )
         emitAll(
             pods.map { state ->
                 when (state) {
@@ -145,22 +153,23 @@ internal object LogTopology {
     }
 
     private fun podsOf(table: ResourceTable, template: Template.Known): Topology = Topology.Ready(
-        table.rows.sortedBy { it.ref.name }.map { row -> PodInfo(row.ref.name, row.uid, template.containers) },
+        table.rows.sortedBy { it.ref.name }.map { row ->
+            PodInfo(row.ref.name, row.uid, template.containers, finished = finished(row.kept))
+        },
     )
 
-    private fun pod(detail: ObjectDetail, includeInit: Boolean): PodInfo {
-        val phase = (detail.content.at("status", "phase") as? FieldNode.Text)?.value
-        return PodInfo(
-            name = detail.ref.name,
-            uid = detail.uid.ifEmpty { null },
-            containers = containers(
-                detail.content["spec"] as? FieldNode.Fields,
-                detail.content["status"] as? FieldNode.Fields,
-                includeInit,
-            ),
-            finished = phase == "Succeeded" || phase == "Failed",
-        )
-    }
+    private fun pod(detail: ObjectDetail, includeInit: Boolean): PodInfo = PodInfo(
+        name = detail.ref.name,
+        uid = detail.uid.ifEmpty { null },
+        containers = containers(
+            detail.content["spec"] as? FieldNode.Fields,
+            detail.content["status"] as? FieldNode.Fields,
+            includeInit,
+        ),
+        finished = finished(detail.content),
+    )
+
+    private fun finished(pod: FieldNode.Fields?): Boolean = text(pod?.at("status", "phase")) in setOf("Succeeded", "Failed")
 
     /** Init containers first, as they run; then the containers; then ephemeral debug containers, which also log. */
     private fun containers(spec: FieldNode.Fields?, status: FieldNode.Fields?, includeInit: Boolean): List<ContainerInfo> {

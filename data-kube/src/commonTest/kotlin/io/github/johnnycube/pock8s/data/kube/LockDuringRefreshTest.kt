@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
@@ -88,7 +89,7 @@ class LockDuringRefreshTest {
     /** What the provider answers to a refresh token: it rotates unless a test says otherwise. */
     private var answer: (sent: String) -> Pair<Int, String> = { sent -> 200 to rotated(sent) }
 
-    private suspend fun TestScope.runtime(): OidcRuntime {
+    private suspend fun TestScope.runtime(allowed: IdentityConsentStore = consent): OidcRuntime {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val engine = MockEngine(
             MockEngineConfig().apply {
@@ -123,7 +124,7 @@ class LockDuringRefreshTest {
             engines = GatewayEngines(EngineFactory { engine }, plainHttp = null).engines,
             vault = vault,
             identities = identities,
-            consent = consent,
+            consent = allowed,
             clusters = FakeClusterRepository(),
             browser = FakeLoginBrowser(),
             checkLocalNetwork = CheckLocalNetwork(FakeLocalNetworkAccess()),
@@ -245,6 +246,34 @@ class LockDuringRefreshTest {
         assertEquals(VaultState.Locked, vault.state.value)
         assertEquals(null, vault.entries[VaultTokenStore.ref(identity.id)])
         assertIs<Credentials.LoginRequired>(request.await())
+    }
+
+    /**
+     * Which of the library's "unavailable" answers a watch tries again (review DW-1). Told apart by the library's codes, so
+     * the real source is asked: a provider that is down is a connection to wait for, a server or a store it refuses is not.
+     */
+    @Test
+    fun onlyALoginThatCannotBeRenewedNowCountsAsUnreachable() = runTest {
+        answer = { 503 to "" }
+        providerAnswers.complete(Unit)
+        var broken = false
+        val oidc = runtime(
+            object : IdentityConsentStore by consent {
+                override suspend fun allowed(identity: IdentityId): Set<ServerBinding> =
+                    if (broken) error("disk I/O error") else consent.allowed(identity)
+            },
+        )
+        val failures = CredentialFailures()
+        assertIs<Credentials.Unavailable>(oidc.source(identity, failures).credentials())
+        assertEquals(KubeFailures.LOGIN_NOT_RENEWED, failures.last)
+        // Within the library's cooldown nothing is sent, and the answer is the same.
+        assertIs<Credentials.Unavailable>(oidc.source(identity, failures).credentials())
+        assertEquals(KubeFailures.LOGIN_NOT_RENEWED, failures.last)
+        assertEquals(1, refreshesSent.size)
+
+        broken = true
+        assertIs<Credentials.Unavailable>(oidc.source(identity, failures).credentials())
+        assertEquals(KubeFailure.Unexpected("The login could not be read"), failures.last)
     }
 
     /** Two requests of one login: the library sends one refresh, and the lock's wait ends with its save. */

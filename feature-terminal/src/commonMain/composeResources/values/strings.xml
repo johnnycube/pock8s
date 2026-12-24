@@ -23,6 +23,7 @@
     <string name="failed_no_shell">No shell in this container: it has no /bin/sh.</string>
     <string name="failed_protocol">The server does not speak the exec protocol this app needs.</string>
     <string name="failed_connection_lost">The connection was lost.</string>
+    <string name="failed_output_too_fast">The shell printed faster than this app could take in, so the session was closed. Reconnect opens a new shell.</string>
     <string name="failed_refused">The server refused to open the shell (%1$d), so nothing started. Try again.</string>
     <string name="failed_did_not_open">The shell did not open (%1$d).</string>
     <string name="failed_not_opened">Not opened: the cluster could not be reached. Nothing started; open it again.</string>
@@ -40,6 +41,8 @@
     <string name="copy_screen">Copy screen</string>
     <string name="paste">Paste</string>
     <string name="jump_to_bottom">Back to the prompt</string>
+    <string name="scroll_up">Scroll up a page</string>
+    <string name="scroll_down">Scroll down a page</string>
     <string name="font_smaller">Smaller text</string>
     <string name="font_larger">Larger text</string>
     <string name="clipboard_refused">The program tried to set the clipboard. Refused.</string>

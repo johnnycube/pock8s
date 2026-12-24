@@ -13,7 +13,6 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SchemaUnavailable
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -52,13 +51,15 @@ internal fun interface SchemaReader {
 internal class KubeSchemaPort(
     private val holder: ClientHolder,
     private val discovery: DiscoveryPort,
-    private val cache: ApiDocumentCache,
+    cache: ApiDocumentCache,
     private val cluster: ClusterId,
     private val auth: AuthContext,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /** Where documents are parsed: megabytes of JSON must not hold up the caller's thread. */
     private val parsing: CoroutineContext,
 ) : SchemaPort, SchemaReader {
+    private val cache = BestEffortDocumentCache(cache)
+
     private class Index(val paths: Map<String, String>?, val readAt: ComparableTimeMark)
 
     private val mutex = Mutex()
@@ -98,7 +99,7 @@ internal class KubeSchemaPort(
     }
 
     private suspend fun version(kind: GroupKind): Outcome<GroupVersionKind> =
-        when (val ready = discovery.catalog().first { it !is DiscoveryState.Loading }) {
+        when (val ready = discovery.current()) {
             is DiscoveryState.Ready -> ready.catalog.find(kind)?.let { Outcome.Success(it.gvk) }
                 ?: Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
             is DiscoveryState.Failed -> Outcome.Failure(ready.failure)

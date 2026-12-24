@@ -161,6 +161,8 @@ class OpenExecSession(private val gate: WriteGate) {
             ExecFailure.NoShell -> "NO_SHELL"
             ExecFailure.ProtocolNotSupported -> "PROTOCOL_NOT_SUPPORTED"
             ExecFailure.ConnectionLost -> "CONNECTION_LOST"
+            // Never logged as things are: the port gives it only for a shell that opened, and the log tells of the opening.
+            ExecFailure.OutputTooFast -> "OUTPUT_TOO_FAST"
             is ExecFailure.Refused -> "REFUSED"
             is ExecFailure.DidNotOpen -> "DID_NOT_OPEN"
             ExecFailure.NotOpened -> "NOT_OPENED"

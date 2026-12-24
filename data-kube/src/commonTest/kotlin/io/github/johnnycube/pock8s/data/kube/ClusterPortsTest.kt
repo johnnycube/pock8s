@@ -32,9 +32,12 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ListQuery
+import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.MAX_SERVER_TEXT
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.SessionRevisions
@@ -52,11 +55,22 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.domain.usecase.resource.ResolveKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -67,6 +81,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val CORE = """
@@ -132,6 +148,7 @@ private class ReviewingClient(fake: FakeKubeClient, val answer: (ReviewResource)
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ClusterPortsTest {
     private val cluster = ClusterId("lab")
 
@@ -145,6 +162,7 @@ class ClusterPortsTest {
             AuthContext.None,
             scope,
             KubeWriteChannels.forTests(TestWriteAuthority().guard),
+            timeSource = testScheduler.timeSource,
             masking = KubeFixtures.editMasking(),
         )
     }
@@ -177,29 +195,152 @@ class ClusterPortsTest {
         assertEquals(DiscoveryState.Failed(KubeFailure.Unreachable()), state)
     }
 
+    /** Review finding M19: a Retry collects the catalog again, and that must reach the server. */
+    @Test
+    fun aFailedDiscoveryIsAskedAgainByANewCollection() = runTest {
+        val client = FakeKubeClient().apply {
+            serveDiscovery()
+            repeat(2) { failNext(Verb.GET_RAW, KubeFixtures.unreachable()) }
+        }
+        val discovery = session(client).discovery
+        val first = seen(discovery.catalog())
+        assertEquals(DiscoveryState.Failed(KubeFailure.Unreachable()), first.last())
+        val asked = client.calls.size
+        advanceTimeBy(10.minutes)
+        assertEquals(asked, client.calls.size, "nothing asks again by itself")
+
+        // Still offline: the new collection waits for its own answer, and one that is there sees no change.
+        val again = seen(discovery.catalog())
+        assertEquals(listOf(DiscoveryState.Loading, DiscoveryState.Failed(KubeFailure.Unreachable())), again)
+        assertEquals(2, first.size, "$first")
+
+        // Back online: two screens that ask at the same time share one answer, and every collector gets the catalog.
+        val before = client.calls.size
+        val two = List(2) { mutableListOf<DiscoveryState>() }
+        for (states in two) backgroundScope.launch { discovery.catalog().toList(states) }
+        runCurrent()
+        for (states in two + listOf(first, again)) assertIs<DiscoveryState.Ready>(states.last(), "$states")
+        assertTrue(two.all { states -> states.none { it is DiscoveryState.Failed } }, "$two")
+        assertEquals(listOf("/api", "/apis"), client.calls.drop(before).map { it.path })
+
+        // A catalog that is there is not asked for again.
+        seen(discovery.catalog())
+        assertEquals(before + 2, client.calls.size)
+    }
+
+    /**
+     * An action asks for the kinds several times, one after the other. They take over a failure that is a moment old and do
+     * not each wait for an attempt of their own (review DW-3); an older one is asked again, for a Retry that ends here.
+     */
+    @Test
+    fun oneShotReadersInARowShareAFailedDiscovery() = runTest {
+        val client = FakeKubeClient().apply {
+            serveDiscovery()
+            repeat(4) { failNext(Verb.GET_RAW, KubeFixtures.unreachable()) }
+        }
+        val session = session(client)
+        val web = ObjectRef(GroupKind("", "Pod"), "team-a", "web-1")
+        val resolve = ResolveKind(sessionsOf(session))
+        val failed = Outcome.Failure(KubeFailure.Unreachable())
+        assertEquals(failed, resolve(cluster, "po"))
+        val asked = client.calls.size
+        repeat(3) { assertEquals(failed, resolve(cluster, "po")) }
+        assertEquals(failed, session.resources.scaleSelector(web))
+        assertEquals(asked, client.calls.size, "answered from the failure that was just there")
+
+        // A screen that collects the catalog, its Retry, asks at once.
+        assertEquals(DiscoveryState.Failed(KubeFailure.Unreachable()), seen(session.discovery.catalog()).last())
+        assertEquals(2 * asked, client.calls.size)
+
+        assertEquals(ObjectState.Failed(KubeFailure.Unreachable()), seen(session.resources.observe(web)).last())
+        assertEquals(3 * asked, client.calls.size)
+
+        advanceTimeBy(4.seconds)
+        assertEquals(failed, resolve(cluster, "po"))
+        assertEquals(4 * asked, client.calls.size, "an old failure is asked again, once")
+        advanceTimeBy(4.seconds)
+        assertIs<Outcome.Success<ResourceType>>(resolve(cluster, "po"))
+    }
+
+    /** A login or an unlock cures a failure within the moment, so only a lost connection is taken over. */
+    @Test
+    fun aOneShotReaderAfterAnUnlockAsksAgainAtOnce() = runTest {
+        val client = FakeKubeClient().apply {
+            serveDiscovery()
+            failNext(Verb.GET_RAW, KubeException.Unauthenticated(UnauthenticatedReason.CREDENTIALS_UNAVAILABLE))
+        }
+        val resolve = ResolveKind(sessionsOf(session(client)))
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), resolve(cluster, "po"))
+        assertIs<Outcome.Success<ResourceType>>(resolve(cluster, "po"))
+    }
+
+    /** The described list collects discovery twice, one inside the other: a failure must not make them chase each other. */
+    @Test
+    fun aListWhoseDiscoveryFailsSettlesAndItsRetryRecovers() = runTest {
+        val client = FakeKubeClient().apply {
+            serveDiscovery()
+            repeat(3) { failNext(Verb.GET_RAW, KubeFixtures.unreachable()) }
+        }
+        val session = session(client)
+        val list = ObserveResourceList(sessionsOf(session), TestTime())
+        val query = ListQuery(GroupKind("", "Pod"), NamespaceScope.Named("team-a"))
+        fun screen() = session.discovery.catalog().map { it is DiscoveryState.Ready }.distinctUntilChanged()
+            .flatMapLatest { list(cluster, query) }
+        val first = seen(screen())
+        assertEquals(false, assertIs<ListState.Unreachable>(first.last(), "$first").reconnecting)
+        advanceTimeBy(10.minutes)
+        assertTrue(client.calls.size <= 2, "${client.calls}")
+
+        repeat(2) { seen(screen()) }
+        assertIs<ListState.Ready>(seen(screen()).last())
+        assertIs<ListState.Ready>(first.last(), "$first")
+    }
+
+    /** The document cache is safe to lose (LOW of the 1.0 review): a store that cannot be read or written costs nothing. */
+    @Test
+    fun aBrokenDocumentCacheDoesNotFailDiscovery() = runTest {
+        val client = FakeKubeClient().apply { serveDiscovery() }
+        val broken = object : ApiDocumentCache {
+            override suspend fun get(cluster: ClusterId, path: String): ApiDocument = error("disk I/O error")
+
+            override suspend fun put(cluster: ClusterId, path: String, etag: String?, body: ByteArray) = error("disk is full")
+        }
+        val state = session(client, broken).discovery.catalog().first { it !is DiscoveryState.Loading }
+        assertEquals(4, assertIs<DiscoveryState.Ready>(state).catalog.types.size)
+    }
+
+    private fun <T> TestScope.seen(flow: Flow<T>): MutableList<T> {
+        val states = mutableListOf<T>()
+        backgroundScope.launch { flow.toList(states) }
+        runCurrent()
+        return states
+    }
+
+    private fun sessionsOf(session: ClusterSession): ClusterSessions = object : ClusterSessions {
+        override val live: StateFlow<List<ClusterSession>> = MutableStateFlow(listOf(session))
+        override val current: StateFlow<ClusterSession?> = MutableStateFlow(session)
+        override val revisions: StateFlow<SessionRevisions> = MutableStateFlow(SessionRevisions())
+
+        override suspend fun open(id: ClusterId): Outcome<ClusterSession> = Outcome.Success(session)
+
+        override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> =
+            Outcome.Success(block(session))
+
+        override suspend fun dispose(id: ClusterId) = Unit
+
+        override suspend fun renew(ids: Collection<ClusterId>, resolved: Boolean) = Unit
+
+        override suspend fun disposeAll() = Unit
+
+        override suspend fun resume() = Unit
+    }
+
     @Test
     fun rulesDecideWhichKindsSitBehindTheCounterRow() = runTest {
         val fake = FakeKubeClient().apply { serveDiscovery() }
         val client = ReviewingClient(fake) { KubeObject(json(RULES)) }
         val session = session(client)
-        val sessions = object : ClusterSessions {
-            override val live: StateFlow<List<ClusterSession>> = MutableStateFlow(listOf(session))
-            override val current: StateFlow<ClusterSession?> = MutableStateFlow(session)
-            override val revisions: StateFlow<SessionRevisions> = MutableStateFlow(SessionRevisions())
-
-            override suspend fun open(id: ClusterId): Outcome<ClusterSession> = Outcome.Success(session)
-
-            override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> =
-                Outcome.Success(block(session))
-
-            override suspend fun dispose(id: ClusterId) = Unit
-
-            override suspend fun renew(ids: Collection<ClusterId>, resolved: Boolean) = Unit
-
-            override suspend fun disposeAll() = Unit
-
-            override suspend fun resume() = Unit
-        }
+        val sessions = sessionsOf(session)
         val kinds = ObserveKinds(sessions)(cluster, NamespaceScope.Named("team-a")).first { it is KindsState.Ready } as KindsState.Ready
         assertEquals(listOf("pods", "events"), kinds.listable.map { it.plural })
         assertEquals(listOf("secrets", "deployments"), kinds.restricted.map { it.plural })

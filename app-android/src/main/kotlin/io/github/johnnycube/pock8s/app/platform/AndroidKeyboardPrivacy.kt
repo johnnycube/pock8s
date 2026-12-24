@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import io.github.johnnycube.pock8s.feature.terminal.LocalTerminalKeyboard
 import io.github.johnnycube.pock8s.ui.input.KeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.input.LocalKeyboardPrivacy
 
@@ -33,11 +34,16 @@ object AndroidKeyboardPrivacy : KeyboardPrivacy {
 
 /**
  * Gives every `PrivateKeyboard` below [content] the Android request (A4 security review L1). The app's root wraps all of
- * it, so every screen's private fields, the confirmation sheets' included, get it without providing it themselves.
+ * it, so every screen's private fields, the confirmation sheets' included, get it without providing it themselves. The
+ * terminal's own input for Android ([AndroidTerminalKeyboard]) comes with it, so neither can be left out alone.
  */
 @Composable
 fun ProvideKeyboardPrivacy(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalKeyboardPrivacy provides AndroidKeyboardPrivacy, content = content)
+    CompositionLocalProvider(
+        LocalKeyboardPrivacy provides AndroidKeyboardPrivacy,
+        LocalTerminalKeyboard provides AndroidTerminalKeyboard,
+        content = content,
+    )
 }
 
 /**

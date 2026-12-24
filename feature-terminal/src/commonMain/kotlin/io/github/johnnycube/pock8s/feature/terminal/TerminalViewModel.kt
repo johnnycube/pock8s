@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -114,8 +115,11 @@ class TerminalViewModel(
         }
     }
 
-    /** One piece of input, encoded when its turn comes with the modes the program set by then. */
-    private class Input(val fromUser: Boolean, val encode: (InputModes) -> ByteArray)
+    /**
+     * One piece of the user's input, encoded when its turn comes with the modes the program set by then. It goes after the
+     * terminal's reports up to [after], which were queued before it.
+     */
+    private class Input(val after: Long, val encode: (InputModes) -> ByteArray)
 
     private val engine = TerminalEngine(confined = terminal)
     private val mutableState = MutableStateFlow(
@@ -195,6 +199,7 @@ class TerminalViewModel(
             is TerminalIntent.KeyPage -> mutableState.update { it.copy(keyPage = intent.page.coerceIn(0, 1)) }
             is TerminalIntent.Resize -> size.value = TerminalSize(intent.columns.coerceIn(1, MAX_SIDE), intent.rows.coerceIn(1, MAX_SIDE))
             is TerminalIntent.Scroll -> viewModelScope.launch { engine.scrollBy(intent.lines) }
+            is TerminalIntent.ScrollPages -> viewModelScope.launch { engine.scrollPages(intent.pages) }
             TerminalIntent.ScrollToBottom -> viewModelScope.launch { engine.scrollToBottom() }
             is TerminalIntent.FontSize -> {
                 val sp = intent.sp.coerceIn(TerminalScreenState.MIN_FONT_SIZE, TerminalScreenState.MAX_FONT_SIZE)
@@ -308,13 +313,33 @@ class TerminalViewModel(
         mutableState.update { it.copy(phase = TerminalPhase.Running) }
         // The size may have changed while the shell opened.
         size.value?.let { measured -> current.scope.launch { current.resize(measured) } }
+        // Reports of the shell before this one were dropped with its screen, so they count as taken.
+        val before = engine.reported
         val output = current.scope.launch { connection.output.collect { engine.feed(it) } }
-        current.scope.launch { engine.reports.collect { report -> current.input.send(Input(fromUser = false) { report }) } }
+        // One writer. The terminal's reports stay in the engine's queue, which drops them when it is full, until the
+        // writer is free: a pod that asks without end and never reads cannot fill the app. Reports and input go in the order
+        // they came: a program that asks and then reads must not find keys typed later in front of its answer. The input is
+        // looked at first, as it knows the reports before it; those that came later wait, so a Ctrl+C has at most a full
+        // queue before it.
         current.scope.launch {
-            for (input in current.input) {
-                // Typing while scrolled back shows the prompt again, as every terminal does.
-                if (input.fromUser) engine.scrollToBottom()
-                connection.write(input.encode(engine.inputModes()))
+            var taken = before
+            while (true) {
+                select {
+                    current.input.onReceive { input ->
+                        while (taken < input.after) {
+                            val report = engine.reports.tryReceive().getOrNull() ?: break
+                            taken = report.number
+                            connection.write(report.bytes)
+                        }
+                        // Typing while scrolled back shows the prompt again, as every terminal does.
+                        engine.scrollToBottom()
+                        connection.write(input.encode(engine.inputModes()))
+                    }
+                    engine.reports.onReceive { report ->
+                        taken = report.number
+                        connection.write(report.bytes)
+                    }
+                }
             }
         }
         current.scope.launch {
@@ -362,7 +387,7 @@ class TerminalViewModel(
         val current = session?.takeIf { it.connection != null } ?: return
         val modifiers = mutableState.value.let { KeyModifiers(ctrl = it.ctrl || held.ctrl, alt = it.alt || held.alt, shift = held.shift) }
         mutableState.update { it.copy(ctrl = false, alt = false) }
-        current.input.trySend(Input(fromUser = true) { modes -> encode(modes, modifiers) })
+        current.input.trySend(Input(engine.reported) { modes -> encode(modes, modifiers) })
     }
 
     /** The latched modifiers apply to the first character only, as a held key would. A line break is Enter. */

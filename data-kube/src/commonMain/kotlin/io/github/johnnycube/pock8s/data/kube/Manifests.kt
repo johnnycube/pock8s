@@ -23,7 +23,6 @@ import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -396,7 +395,7 @@ internal class KubeManifestPort(
         ManifestTexts.text(((definition.element as? JsonObject)?.get("metadata") as? JsonObject)?.get("name"))
             ?: "#${definition.stream}${definition.prefix}"
 
-    private suspend fun catalog(): Outcome<KindCatalog> = when (val state = discovery.catalog().first { it !is DiscoveryState.Loading }) {
+    private suspend fun catalog(): Outcome<KindCatalog> = when (val state = discovery.current()) {
         is DiscoveryState.Ready -> Outcome.Success(state.catalog)
         is DiscoveryState.Failed -> Outcome.Failure(state.failure)
         DiscoveryState.Loading -> Outcome.Failure(KubeFailure.Unexpected("The cluster's kinds are not known yet"))

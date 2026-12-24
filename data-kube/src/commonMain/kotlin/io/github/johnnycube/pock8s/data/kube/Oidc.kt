@@ -293,10 +293,12 @@ internal class RecordingCredentialSource(
     private suspend fun record(credentials: Credentials): Credentials {
         failures.last = when (credentials) {
             is Credentials.LoginRequired -> loginRequired(credentials.problem)
+            // Only a provider that did not answer is a connection to wait for. A login that cannot be read is none: it is
+            // named in the library's words, which are fixed.
             is Credentials.Unavailable -> (credentials.cause as? KubeFailureException)?.failure
                 ?: blockedProvider(credentials.cause)
                 ?: KubeFailures.unavailable(credentials.problem)
-                ?: KubeFailures.LOGIN_NOT_RENEWED
+                ?: KubeFailure.Unexpected(credentials.reason)
             is Credentials.Bearer, Credentials.None -> null
         }
         return credentials
