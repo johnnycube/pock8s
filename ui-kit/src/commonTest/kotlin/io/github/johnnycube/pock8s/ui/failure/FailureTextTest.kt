@@ -79,12 +79,12 @@ class FailureTextTest {
         onNodeWithText("No permission: list on pods in namespace shop.").assertExists()
         onNodeWithText("The server answered 500: etcdserver: request timed out").assertExists()
         onNodeWithText("The cluster did not answer in time.").assertExists()
-        // A webhook's 403 names the webhook, never a missing permission (M4-8 A4b).
+        // A webhook's 403 names the webhook, never a missing permission.
         onNodeWithText(
             "The cluster's admission control refused it (403), so nothing was changed: " +
                 "admission webhook \"guard.example.com\" denied the request: no",
         ).assertExists()
-        // Any other refusal that is not RBAC's is the cluster's, in neutral words (re-review L-a).
+        // Any other refusal that is not RBAC's is the cluster's, in neutral words.
         onNodeWithText(
             "The cluster refused it (403), so nothing was changed: violates PodSecurity \"restricted:latest\"",
         ).assertExists()

@@ -22,7 +22,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Instant
 
 /**
- * The [CredentialVault] of Android (backlog M2-1, security review "Requirements for v0.1.0", Vault 1 to 7).
+ * The [CredentialVault] of Android.
  *
  * Two keys:
  * - the vault key, AES-256-GCM in the AndroidKeyStore ([KeystoreWrappingKey]): StrongBox or TEE, never software,
@@ -72,7 +72,7 @@ class KeystoreCredentialVault internal constructor(
 
     override val state: StateFlow<VaultState> = mutableState.asStateFlow()
 
-    /** Where the vault key lives, for the settings screen (security review, Vault 1). Null until the key exists. */
+    /** Where the vault key lives, for the settings screen. Null until the key exists. */
     val securityLevel: StateFlow<KeySecurityLevel?> = mutableSecurityLevel.asStateFlow()
 
     override suspend fun unlock(): Outcome<Unit> = mutex.withLock {

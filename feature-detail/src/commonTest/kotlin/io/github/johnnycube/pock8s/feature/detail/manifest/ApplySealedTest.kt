@@ -45,10 +45,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A Secret's values sealed when the manifest enters the apply screen (M4-8 A6): the editor, the state, saved state and the
- * reading hold tokens, never a value; the lock drops them and the screen says so; a value is shown only after a fresh
- * verification for this manifest's Secret, one per tap, and Hide all ends it; the clipboard is offered to be cleared once.
- * A failure's message never prints a value, so a value is compared, never asserted equal.
+ * A Secret's values sealed when the manifest enters the apply screen: the editor, the state, saved state and the reading
+ * hold tokens, never a value; the lock drops them and the screen says so; a value is shown only after a fresh verification
+ * for this manifest's Secret, one per tap, and Hide all ends it; the clipboard is offered to be cleared once. A failure's
+ * message never prints a value, so a value is compared, never asserted equal.
  */
 class ApplySealedTest {
     private val dispatcher = UnconfinedTestDispatcher()
@@ -62,7 +62,7 @@ class ApplySealedTest {
 
     /**
      * A test whose screen's work ends with it: a reveal left open by a defect keeps its clock running, and the test's
-     * end would wait for it without end (A6 review, item 9). Cancelled first, a failed assertion fails at once.
+     * end would wait for it without end. Cancelled first, a failed assertion fails at once.
      */
     private fun sealedTest(block: suspend TestScope.() -> Unit) = runTest(dispatcher, timeout = 30.seconds) {
         try {
@@ -163,7 +163,7 @@ class ApplySealedTest {
         assertEquals(index, now.outcome?.index)
     }
 
-    /** A6 review, item 1: the lock takes the review and with it the prepared body that holds the values put back. */
+    /** The lock takes the review and with it the prepared body that holds the values put back. */
     @Test
     fun theLockLeavesTheReviewAndItsBodyForGood() = sealedTest {
         val vm = pasted()
@@ -320,7 +320,7 @@ class ApplySealedTest {
         assertTrue(again.value.text() == null, "the value is gone")
     }
 
-    /** A6 review, item 10: Apply left by any route ends a shown value, not only Settings; a rotation does not. */
+    /** Apply left by any route ends a shown value, not only Settings; a rotation does not. */
     @Test
     fun leavingApplyByAnyRouteEndsTheReveal() = sealedTest {
         val apply = Route.Apply(server.cluster, "shop")
@@ -375,7 +375,7 @@ class ApplySealedTest {
         }
     }
 
-    /** A6 review, item 5: a whole Secret pasted into the field is sealed before it is the editor's text or its undo. */
+    /** A whole Secret pasted into the field is sealed before it is the editor's text or its undo. */
     @Test
     fun aSecretPastedIntoTheEditorIsSealedBeforeItIsTheText() = sealedTest {
         val vm = viewModel()
@@ -481,9 +481,9 @@ class ApplySealedTest {
     }
 
     /**
-     * A6 re-review, item 2: a reading of a text that cannot be read does not move the text a typed value goes back to.
-     * A value typed together with a syntax error elsewhere is taken out once the text reads again, back to the last text
-     * read whole, which never held it.
+     * A reading of a text that cannot be read does not move the text a typed value goes back to. A value typed together
+     * with a syntax error elsewhere is taken out once the text reads again, back to the last text read whole, which
+     * never held it.
      */
     @Test
     fun aValueTypedBesideASyntaxErrorIsTakenOutOnceTheTextReadsAgain() = sealedTest {
@@ -506,8 +506,8 @@ class ApplySealedTest {
     }
 
     /**
-     * A6 re-review, item 5: the lock ends a paste on its way to its seal; the screen says its values went with the lock,
-     * not that the text changed, and the paste never becomes the text, also after the unlock.
+     * The lock ends a paste on its way to its seal; the screen says its values went with the lock, not that the text
+     * changed, and the paste never becomes the text, also after the unlock.
      */
     @Test
     fun theLockEndsAPasteOnItsWayToItsSeal() = sealedTest {
@@ -528,7 +528,7 @@ class ApplySealedTest {
         assertEquals(dropped, vm.now.notice)
     }
 
-    /** Third device walk, S9: "Copied…" stayed after the lock had cleared the clipboard. It goes with the copy, alone. */
+    /** Regression: "Copied…" stayed after the lock had cleared the clipboard. It goes with the copy, alone. */
     @Test
     fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = sealedTest {
         val viewModel = pasted()

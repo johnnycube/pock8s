@@ -45,7 +45,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** M2-6: the add-cluster flow from a kubeconfig file to stored clusters, over the domain-testing fakes. */
+/** The add-cluster flow from a kubeconfig file to stored clusters, over the domain-testing fakes. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddClusterViewModelTest {
     private fun addTest(
@@ -440,8 +440,8 @@ class AddClusterViewModelTest {
 
     /**
      * The second gate: what the pickers hand back while the vault is locked reaches no state, neither a kubeconfig nor
-     * a failure (the breach poctos's review planted removed the outer gate, and a non-text result reached the locked
-     * screen). Only the notice that a lock cut a read off passes, to be read after the unlock.
+     * a failure (in poctos, with the outer gate taken out, a non-text result reached the locked screen).
+     * Only the notice that a lock cut a read off passes, to be read after the unlock.
      */
     @Test
     fun `nothing the pickers hand back reaches a locked import but the lock's own notice`() = addTest { harness, viewModel ->
@@ -589,7 +589,7 @@ class AddClusterViewModelTest {
         assertEquals(listOf("dev"), viewModel.row("prod").identityReuse?.sharedWithContexts)
     }
 
-    /** Second review M3: its start was kept, and one backspace later it was read as the whole kubeconfig. */
+    /** Regression: its start was kept, and one backspace later it was read as the whole kubeconfig. */
     @Test
     fun `nothing of an oversized paste is kept`() = addTest { harness, viewModel ->
         viewModel.onIntent(AddClusterIntent.Choose(SourceKind.PASTE))

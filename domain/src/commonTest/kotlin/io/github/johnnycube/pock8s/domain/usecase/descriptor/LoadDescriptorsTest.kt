@@ -63,7 +63,7 @@ class LoadDescriptorsTest {
         assertEquals(emptyList(), runtime.loads)
     }
 
-    /** A2 review L6: a load that throws ends as a failed load, so no list waits for it without a word. */
+    /** A load that throws ends as a failed load, so no list waits for it without a word. */
     @Test
     fun aLoadThatFailsIsSaidAndCountedAsALoad() {
         runtime.loadThrows = IllegalStateException("engine")
@@ -72,7 +72,7 @@ class LoadDescriptorsTest {
         assertEquals(true, runtime.catalog.value.loaded)
     }
 
-    /** A2 re-review, item 3: a reader that throws on one text costs that source only; the packs still load. */
+    /** A reader that throws on one text costs that source only; the packs still load. */
     @Test
     fun aReaderThatThrowsOnOneTextCostsOnlyThatSource() {
         val throwing = DescriptorTexts { text ->
@@ -103,7 +103,7 @@ class LoadDescriptorsTest {
         assertEquals(false, runtime.catalog.value.loadFailed)
     }
 
-    /** A2 re-review, item 3: packs that cannot be listed end as a failed load, not as a start that throws. */
+    /** Packs that cannot be listed end as a failed load, not as a start that throws. */
     @Test
     fun packsThatThrowEndAsAFailedLoad() {
         LoadDescriptors(texts, DescriptorPacks { throw Error("packs") }, runtime)()

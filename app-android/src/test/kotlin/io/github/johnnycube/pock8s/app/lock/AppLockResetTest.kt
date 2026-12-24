@@ -23,7 +23,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Reset vault on the lock screen runs in the app lock's scope, through `ResetVault`, and unlocks afterwards (gap item 3c). */
+/** Reset vault on the lock screen runs in the app lock's scope, through `ResetVault`, and unlocks afterwards. */
 class AppLockResetTest {
     private val time = TestTime()
     private val vault = FakeCredentialVault(unlocked = false)
@@ -85,7 +85,7 @@ class AppLockResetTest {
         lock.resetVault()
         runCurrent()
         assertEquals(LockState.Locked(KubeFailure.ResetIncomplete), lock.state.value)
-        // Its own words, not "Unlock failed": the user must know the reset did not happen or only half (review V2).
+        // Its own words, not "Unlock failed": the user must know the reset did not happen or only half.
         assertEquals(LockFailure.RESET_INCOMPLETE, lockScreenState(lock.state.value, softwareKeys = false).failure)
         assertTrue(LockFailure.RESET_INCOMPLETE.offersReset)
 
@@ -133,7 +133,7 @@ class AppLockResetTest {
 
     /**
      * A vault file that cannot be read on every try (a storage fault) offers the reset after a few in a row, so it is no
-     * dead end (review V3). Another failure or a success in between starts the row over; a lock does not.
+     * dead end. Another failure or a success in between starts the row over; a lock does not.
      */
     @Test
     fun `a vault file that keeps giving no answer is offered the reset after a few tries in a row`() = runTest {
@@ -176,8 +176,8 @@ class AppLockResetTest {
     }
 
     /**
-     * H5: failures alone offer no reset for a Keystore that withholds the key, and one lock of the phone does not either: who
-     * unlocks it by face does so again by habit, and taps Unlock as often as before.
+     * Failures alone offer no reset for a Keystore that withholds the key, and one lock of the phone does not either:
+     * who unlocks it by face does so again by habit, and taps Unlock as often as before.
      */
     @Test
     fun `a silent Keystore is offered the reset only after two locks of the phone in the row`() = runTest {

@@ -60,9 +60,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The acceptance test of backlog M4-4: no write reaches a production cluster outside the write window. "Reaches" is
- * measured at the port the gateway implements ([io.github.johnnycube.pock8s.domain.testing.FakeWritePort.sent]), and
- * `WriteGateArchitectureTest` shows that every write must come through [WriteGate] to get there.
+ * The acceptance test of the production guard rails: no write reaches a production cluster outside the write window.
+ * "Reaches" is measured at the port the gateway implements
+ * ([io.github.johnnycube.pock8s.domain.testing.FakeWritePort.sent]), and `WriteGateArchitectureTest` shows that every
+ * write must come through [WriteGate] to get there.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WriteGateTest {
@@ -215,10 +216,10 @@ class WriteGateTest {
     }
 
     /**
-     * Design review of A0 (9 December 2026): a second gate on the app's own guard, with a repository of its own that
-     * lists the production cluster as an open lab cluster, gets nothing more. The guard reads the profile from its own
-     * repository, so it asks for the window, and inside the window for the production friction; a cluster only the
-     * gate's repository knows gets no permit at all.
+     * A second gate on the app's own guard, with a repository of its own that lists the production cluster as an open
+     * lab cluster, gets nothing more. The guard reads the profile from its own repository, so it asks for the window,
+     * and inside the window for the production friction; a cluster only the gate's repository knows gets no permit at
+     * all.
      */
     @Test
     fun aGateWithARepositoryOfItsOwnCannotLowerTheProfile() = runTest {
@@ -314,8 +315,8 @@ class WriteGateTest {
     }
 
     /**
-     * A2 review L6: a write the channel did not send because the session's server is not the confirmed one is its own
-     * outcome, and the log names it.
+     * A write the channel did not send because the session's server is not the confirmed one is its own outcome, and
+     * the log names it.
      */
     @Test
     fun aServerThatChangedIsRefusedAndLoggedAsSuch() = runTest {
@@ -328,7 +329,7 @@ class WriteGateTest {
         )
     }
 
-    /** A lapse before a later attempt is logged apart from a plain lapse (followups 248): REFUSED with its own word. */
+    /** A lapse before a later attempt is logged apart from a plain lapse: REFUSED with its own word. */
     @Test
     fun aLapseAfterAnAttemptIsLoggedApartFromAPlainLapse() = runTest {
         val h = Harness(this)
@@ -393,7 +394,7 @@ class WriteGateTest {
         assertFalse("guard.example.com" in entry.toString() || "replicas" in "$denied")
     }
 
-    /** A 403 in other words than RBAC's or a webhook's is the cluster's refusal, logged by its code only (re-review L-a). */
+    /** A 403 in other words than RBAC's or a webhook's is the cluster's refusal, logged by its code only. */
     @Test
     fun theClustersOwnRefusalIsLoggedAsSuchWithoutItsText() = runTest {
         val h = Harness(this)
@@ -462,7 +463,7 @@ class WriteGateTest {
 
     @Test
     fun aWriteDoesNotGoOutAfterALockWhileTheScreenStillShowsSending() = runTest {
-        // Review H2: a screen that waits on Sending, a snackbar for example, must not hold a write past a lock.
+        // A screen that waits on Sending, a snackbar for example, must not hold a write past a lock.
         val h = Harness(this)
         h.openWindow()
         val progress = mutableListOf<WriteProgress>()
@@ -543,9 +544,9 @@ class WriteGateTest {
 
     @Test
     fun aSendThatNeverAnswersEndsWithAnUnknownOutcomeInsteadOfSendingForEver() = runTest {
-        // Review M-A: the send cannot be cancelled, so without a bound a port that hangs pins the write on "Sending".
-        // Review F2: the gate runs in the background and the clock is moved by hand, so a missing bound fails at once
-        // instead of hanging the test; the port is released at the end, so nothing outlives it.
+        // The send cannot be cancelled, so without a bound a port that hangs pins the write on "Sending". The gate runs
+        // in the background and the clock is moved by hand, so a missing bound fails at once instead of hanging the
+        // test; the port is released at the end, so nothing outlives it.
         val h = Harness(this)
         val port = Hanging()
         h.sessions.session(lab.id).writes.delegate = port
@@ -557,7 +558,7 @@ class WriteGateTest {
             assertEquals(WriteProgress.Sending, progress.last(), "still waiting just before the bound")
             advanceTimeBy(2.seconds)
             runCurrent()
-            // The request may have reached the cluster: neither a success nor a failure (review F1).
+            // The request may have reached the cluster: neither a success nor a failure.
             assertEquals(WriteProgress.Finished(WriteResult.Unknown(UnknownReason.NO_ANSWER)), progress.last())
             assertTrue(write.isCompleted)
             assertEquals(
@@ -572,7 +573,7 @@ class WriteGateTest {
 
     @Test
     fun aPortThatThrowsStillLeavesAnOutcomeLine() = runTest {
-        // Review M2: nothing may escape between the STARTED line and its outcome.
+        // Nothing may escape between the STARTED line and its outcome.
         val cases = listOf<Pair<Exception, UnknownReason>>(
             IllegalStateException("a bug in the port") to UnknownReason.SENDER_ERROR,
             // The gate runs without interruption, so a cancellation from below is a client the session closed.
@@ -591,7 +592,7 @@ class WriteGateTest {
         }
     }
 
-    /** Review M13: the action log is on the phone's storage, and a full disk must neither end the app nor lose an answer. */
+    /** The action log is on the phone's storage, and a full disk must neither end the app nor lose an answer. */
     @Test
     fun aWriteTheLogCannotRecordFirstIsNotSent() = runTest {
         val h = Harness(this)
@@ -638,7 +639,7 @@ class WriteGateTest {
         assertTrue(h.sent().isEmpty() && h.sent(lab.id).isEmpty())
     }
 
-    /** Review, LOW 60: a person who set longer times to act gets them; nobody gets less than the guard's five seconds. */
+    /** A person who set longer times to act gets them; nobody gets less than the guard's five seconds. */
     @Test
     fun theCancelDelayGetsLongerOnRequestAndNeverShorter() = runTest {
         val h = Harness(this)

@@ -1,14 +1,14 @@
 package io.github.johnnycube.pock8s.domain.model
 
 /**
- * One problem of a manifest's text (M4-8 design, section 3), with its line and column in the whole text where it has one.
- * Never quotes a value: a manifest may carry a Secret's values. [path] names a field (`metadata.uid`) by the keys of the
- * text, so it is text of the manifest too: the gateway writes a control, bidi, zero-width or lone surrogate character of a
- * key as `\uXXXX`, cuts a key longer than 128 characters, and names a key that holds a masked value's marker by the
- * mapping it stands in; a screen still shows it as untrusted text. [line] and [column] count from 1, the column in code
- * points (a character outside the basic plane is one). [document] points
- * at another document of the same text that the problem refers to, from 0: the first one of a duplicate object, the
- * CustomResourceDefinition that defines an unknown kind, the Namespace that has to be applied first.
+ * One problem of a manifest's text, with its line and column in the whole text where it has one. Never quotes a value:
+ * a manifest may carry a Secret's values. [path] names a field (`metadata.uid`) by the keys of the text, so it is text
+ * of the manifest too: the gateway writes a control, bidi, zero-width or lone surrogate character of a key as `\uXXXX`,
+ * cuts a key longer than 128 characters, and names a key that holds a masked value's marker by the mapping it stands
+ * in; a screen still shows it as untrusted text. [line] and [column] count from 1, the column in code points (a
+ * character outside the basic plane is one). [document] points at another document of the same text that the problem
+ * refers to, from 0: the first one of a duplicate object, the CustomResourceDefinition that defines an unknown kind,
+ * the Namespace that has to be applied first.
  */
 data class ManifestProblem(
     val kind: Kind,
@@ -89,14 +89,14 @@ data class ManifestProblem(
         MASKED_TOKEN,
 
         /**
-         * A Secret's `data` or `stringData` value that was typed, not sealed at entry (M4-8 A6): a Secret's values come
-         * in through Paste or Open file, where the app seals them; typing one comes with M4-9.
+         * A Secret's `data` or `stringData` value that was typed, not sealed at entry: a Secret's values come in
+         * through Paste or Open file, where the app seals them; typing one comes later.
          */
         SECRET_VALUES,
 
         /**
-         * A Secret's value the app could not seal for sure (M4-8 A6): the text read back with its tokens was not the text
-         * that came in. The text was not taken: it never reached the editor. The kinds below name the common causes; a text
+         * A Secret's value the app could not seal for sure: the text read back with its tokens was not the text that
+         * came in. The text was not taken: it never reached the editor. The kinds below name the common causes; a text
          * that may hold a Secret and cannot be read at all is refused with the reader's own problem (`SYNTAX`,
          * `DUPLICATE_KEY`, `TOO_COMPLEX`, `TOO_LARGE`, `TOO_MANY_DOCUMENTS`).
          */
@@ -173,19 +173,19 @@ data class ManifestProblem(
 }
 
 /**
- * One document of a manifest as the read gateway split and checked it (M4-8 design, sections 3.2 to 3.7): where it
- * stands in [text] ([lines], from 1), what it applies to ([target]: the kind, the namespace the apply uses, the name), and
- * what is wrong with it. A `kind: List` gives one document per item, each with its own lines.
+ * One document of a manifest as the read gateway split and checked it: where it stands in [text] ([lines], from 1),
+ * what it applies to ([target]: the kind, the namespace the apply uses, the name), and what is wrong with it. A
+ * `kind: List` gives one document per item, each with its own lines.
  *
- * [text] is the whole text the document was read from, as the editor shows it: never a Secret's value. A Secret's values
- * were sealed when the text entered the app (step A6): [sealed] holds them for the whole text, [sealedValues] lists the
- * tokens that stand in this document, each where its value was sealed. Only the gateway's prepare puts them back. [defaultNamespace] is the screen's namespace the read put in where the
- * manifest names none ([namespaceFromDefault]); the prepare uses the same, so the review names the namespace the body
- * carries.
+ * [text] is the whole text the document was read from, as the editor shows it: never a Secret's value. A Secret's
+ * values were sealed when the text entered the app: [sealed] holds them for the whole text, [sealedValues] lists the
+ * tokens that stand in this document, each where its value was sealed. Only the gateway's prepare puts them back.
+ * [defaultNamespace] is the screen's namespace the read put in where the manifest names none ([namespaceFromDefault]);
+ * the prepare uses the same, so the review names the namespace the body carries.
  *
  * Only the read gateway makes a document, through the [EditFactory] the domain hands it; `PrepareManifest` compares the
- * prepared object with it. `ReadManifest` binds each document to the [cluster] it was read on (M4-8 review M2): the
- * default namespace and the discovery it was checked against are that cluster's, so no other cluster prepares it.
+ * prepared object with it. `ReadManifest` binds each document to the [cluster] it was read on: the default namespace
+ * and the discovery it was checked against are that cluster's, so no other cluster prepares it.
  */
 class ManifestDocument private constructor(
     val text: String,
@@ -263,7 +263,7 @@ class ManifestReading private constructor(
 ) {
     override fun toString(): String = "ManifestReading(${text.length} chars, ${documents.size} documents, ${problems.size} problems)"
 
-    /** This reading with each document bound to [cluster] (review M2). */
+    /** This reading with each document bound to [cluster]. */
     internal fun boundTo(
         cluster: ClusterId,
     ): ManifestReading = ManifestReading(text, defaultNamespace, documents.map { it.boundTo(cluster) }, problems)
@@ -280,7 +280,7 @@ class ManifestReading private constructor(
 }
 
 /**
- * One document of a manifest checked by the read gateway and ready for its dry run (M4-8 design, sections 4.1 and 4.2).
+ * One document of a manifest checked by the read gateway and ready for its dry run.
  *
  * [live] is the object as the gateway read it right before it rendered the body: the diff's base, masked, with its owners,
  * list keys and `resourceVersion`, which the body carries, so a change since is a stale conflict. Null when there is no
@@ -343,20 +343,20 @@ sealed interface ManifestPreparation {
 }
 
 /**
- * A manifest's text with the fields of a field-manager conflict taken out ("Leave those fields to their owners", M4-8
- * design 5.4): [text] for the editor, [removed] the lines of the old text that went, so the editor can mark them and undo
- * brings them back, and [unplaced] the fields the gateway could not place in the text, for the user to remove by hand.
+ * A manifest's text with the fields of a field-manager conflict taken out ("Leave those fields to their owners"):
+ * [text] for the editor, [removed] the lines of the old text that went, so the editor can mark them and undo brings
+ * them back, and [unplaced] the fields the gateway could not place in the text, for the user to remove by hand.
  */
 data class FieldsLeft(val text: String, val removed: List<IntRange>, val unplaced: List<FieldManagerConflict>) {
     override fun toString(): String = "FieldsLeft(${text.length} chars, ${removed.size} removed, ${unplaced.size} unplaced)"
 }
 
 /**
- * A manifest's text without the fields only the server writes ("Remove the server's fields", M4-8 design 3.6), in one
- * action over every document: [text] for the editor, [removed] the lines of the old text that went, so the editor can
- * mark them and undo brings them back, and [unplaced] the server's fields the gateway could not take out of the text
- * as lines (a field in a `{ }` flow mapping, say), each a [ManifestProblem.Kind.SERVER_FIELD] at its place in [text],
- * for the user to remove by hand.
+ * A manifest's text without the fields only the server writes ("Remove the server's fields"), in one action over every
+ * document: [text] for the editor, [removed] the lines of the old text that went, so the editor can mark them and undo
+ * brings them back, and [unplaced] the server's fields the gateway could not take out of the text as lines (a field in
+ * a `{ }` flow mapping, say), each a [ManifestProblem.Kind.SERVER_FIELD] at its place in [text], for the user to remove
+ * by hand.
  */
 data class ServerFieldsRemoved(val text: String, val removed: List<IntRange>, val unplaced: List<ManifestProblem>) {
     override fun toString(): String = "ServerFieldsRemoved(${text.length} chars, ${removed.size} removed, ${unplaced.size} unplaced)"

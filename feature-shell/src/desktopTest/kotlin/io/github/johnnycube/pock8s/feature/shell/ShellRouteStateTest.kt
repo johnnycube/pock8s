@@ -30,7 +30,7 @@ import kotlin.test.Test
 
 /**
  * A route keeps its screen state while it is on the stack, also under another route, and loses it once it left: opened
- * again it starts afresh, as its ViewModels do (M4-1 A5, the edit draft that came back after a discard).
+ * again it starts afresh, as its ViewModels do (the edit draft that came back after a discard).
  */
 @OptIn(ExperimentalTestApi::class)
 class ShellRouteStateTest {

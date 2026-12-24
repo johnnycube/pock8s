@@ -55,7 +55,7 @@ object Pock8sIcons {
     }
     val Add: ImageVector by lazy { outline("add", "M12 5 V19", "M5 12 H19") }
 
-    /** A change, as a delta: a status of an object whose dry run changes it (M4-8), beside the plus of a new one. */
+    /** A change, as a delta: a status of an object whose dry run changes it, beside the plus of a new one. */
     val Delta: ImageVector by lazy { outline("delta", "M12 5 L19.5 18.5 H4.5 Z") }
 
     /** More actions of a screen, in a menu. */

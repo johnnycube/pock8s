@@ -172,7 +172,7 @@ class ListHarness(val time: TestTime = TestTime()) {
     fun table(kind: GroupKind, scope: NamespaceScope = shop, selectors: Selectors = Selectors.None): MutableStateFlow<ListState> =
         session.resources.table(kind, scope, selectors)
 
-    /** metrics-server's usage (M7-3), off unless a test sets it: rows then show none. */
+    /** metrics-server's usage, off unless a test sets it: rows then show none. */
     var usage: UsageFeed? = null
 
     fun viewModel(

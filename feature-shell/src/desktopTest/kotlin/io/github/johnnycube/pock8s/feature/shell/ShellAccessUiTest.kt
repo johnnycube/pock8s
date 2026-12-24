@@ -38,8 +38,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Spec, "RBAC-aware UI", in the chrome: the kind picker's counter row for the three test roles (backlog M4-3) and the
- * way to My Access, on the real shell over the domain-testing fakes at every width.
+ * Spec, "RBAC-aware UI", in the chrome: the kind picker's counter row for the three test roles and the way to My
+ * Access, on the real shell over the domain-testing fakes at every width.
  */
 class ShellAccessUiTest {
     private fun shell(size: ScreenshotSize, role: AccessRole, block: DesktopComposeUiTest.(ShellHarness, ShellViewModel) -> Unit) {

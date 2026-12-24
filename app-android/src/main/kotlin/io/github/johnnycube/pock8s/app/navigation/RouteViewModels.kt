@@ -30,7 +30,7 @@ import androidx.savedstate.compose.LocalSavedStateRegistryOwner
  * The ViewModels of the routes on the drill stack: one store and one saved state per route, as a back stack entry of
  * Jetpack Navigation has. The activity's store would keep a route's ViewModels after the route left the stack, and the
  * same route opened again got them back: a discarded edit draft came back with its undo history, a list kept watching
- * a namespace nobody showed (M4-1 A5).
+ * a namespace nobody showed.
  *
  * The holder lives in the activity's store, so rotation, resizing and split screen keep every route's ViewModels; only
  * [keepOnly] clears them, when their route is no longer kept (`DrillStack.kept`). What a route's ViewModels put into

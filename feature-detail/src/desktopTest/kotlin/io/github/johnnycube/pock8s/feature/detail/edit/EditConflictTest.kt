@@ -27,8 +27,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The acceptance test of M4-1 (backlog): on a fake cluster, the object changes between open and save; the conflict view
- * shows it, the rebase puts the edit on the current version, a new dry run and confirmation follow, and the save
+ * The acceptance test of the YAML editor: on a fake cluster, the object changes between open and save; the conflict
+ * view shows it, the rebase puts the edit on the current version, a new dry run and confirmation follow, and the save
  * succeeds. An overwrite of their change asks for the object's name.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -89,8 +89,8 @@ class EditConflictTest {
     }
 
     /**
-     * A webhook's 409 as the write channel tells it for a Secret that exists (M4-8 A4b): one plain refusal with the
-     * webhook's name, never the conflict view, never owners, nothing to rebase or force over.
+     * A webhook's 409 as the write channel tells it for a Secret that exists: one plain refusal with the webhook's
+     * name, never the conflict view, never owners, nothing to rebase or force over.
      */
     @Test
     fun aWebhooksConflictIsAPlainRefusal() = uiTest(compactLight) {

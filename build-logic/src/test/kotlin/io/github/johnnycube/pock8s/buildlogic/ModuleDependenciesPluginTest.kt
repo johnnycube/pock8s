@@ -11,8 +11,8 @@ import kotlin.test.assertTrue
 
 /**
  * Builds a small project with Gradle TestKit and shows that a deliberate layer violation fails `check`, which is the
- * acceptance test of backlog task M0-2 for the Gradle half of the rule. Plain `java-library` modules keep it fast; the
- * rule only reads declared dependencies, so the plugin type of a module does not matter.
+ * acceptance test of the Gradle half of the layer rules. Plain `java-library` modules keep it fast; the rule only reads
+ * declared dependencies, so the plugin type of a module does not matter.
  */
 class ModuleDependenciesPluginTest {
     private val projectDir: File = Files.createTempDirectory("module-dependencies").toFile()

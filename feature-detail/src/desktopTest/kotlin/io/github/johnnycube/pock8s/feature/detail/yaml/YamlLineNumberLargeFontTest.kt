@@ -29,10 +29,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Emulator check S10: at twice the font size the YAML view's line numbers sat at the bottom of each tall row and read as
- * the next line's number. The number, padded with spaces to the gutter's digits, wrapped at a space in a gutter measured
- * in dp, so it fell to the row's second line. It now stands on one line, level with the first line of its YAML line.
- * Measured on the YAML tab as the large-font golden draws it, after the app's fonts are in.
+ * Regression, seen on an emulator: at twice the font size the YAML view's line numbers sat at the bottom of each tall
+ * row and read as the next line's number. The number, padded with spaces to the gutter's digits, wrapped at a space in
+ * a gutter measured in dp, so it fell to the row's second line. It now stands on one line, level with the first line of
+ * its YAML line. Measured on the YAML tab as the large-font golden draws it, after the app's fonts are in.
  */
 @OptIn(ExperimentalTestApi::class)
 class YamlLineNumberLargeFontTest {

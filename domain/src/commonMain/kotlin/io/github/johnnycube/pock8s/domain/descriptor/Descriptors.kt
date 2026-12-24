@@ -11,13 +11,13 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Instant
 
-// Descriptors as the domain sees them (0.5 design, section 2). The `descriptors` module is an adapter behind
-// [DescriptorRuntime], the way the data modules are: its model, its paths and its JSON never leave it. YAML is read by the
-// gateway behind [DescriptorTexts], the only module that knows the YAML reader. The domain gets neutral trees and data.
+// Descriptors as the domain sees them. The `descriptors` module is an adapter behind [DescriptorRuntime], the way the
+// data modules are: its model, its paths and its JSON never leave it. YAML is read by the gateway behind
+// [DescriptorTexts], the only module that knows the YAML reader. The domain gets neutral trees and data.
 
 /**
  * Where a descriptor comes from. Only built-in packs, which are reviewed and contract tested, carry actions that can run.
- * A user descriptor's actions are kept as inert data: shown with their call, never planned (0.5 design, section 5).
+ * A user descriptor's actions are kept as inert data: shown with their call, never planned.
  */
 enum class DescriptorOrigin { BUILT_IN, USER }
 
@@ -231,7 +231,7 @@ interface DescriptorRuntime {
 
     /**
      * A load that did not finish: the catalog stays what it was, counted as a load and marked [ComfortCatalog.loadFailed],
-     * so a list stops waiting for it and says why it shows the server's columns only (A2 review L6).
+     * so a list stops waiting for it and says why it shows the server's columns only.
      */
     fun loadFailed()
 
@@ -239,7 +239,7 @@ interface DescriptorRuntime {
      * The subtrees a list of [kind] must keep in its rows for the paths of the descriptor's columns and health rules: the
      * leading keys of each path, so `.status.conditions[?(@.type=="Ready")].status` keeps `status.conditions`. A drill's
      * entries, sections and actions are a detail's and are not kept. Empty for a core Secret and whenever
-     * [ComfortCatalog.comfortFor] does not apply a descriptor to [kind] served at [servedVersion] (A1 review, M3: the
+     * [ComfortCatalog.comfortFor] does not apply a descriptor to [kind] served at [servedVersion] (the
      * badge's verdict is the runtime's, so a broken or mismatched descriptor reads and runs nothing).
      */
     fun keep(kind: GroupKind, servedVersion: String): Set<ObjectPath>
@@ -278,7 +278,7 @@ data class ComfortColumn(val name: String, val format: CellFormat, val replaces:
 
 /**
  * A built-in action as a screen may list it, with the one [call] it declares. The domain holds the call the runtime renders
- * to it: another verb, kind, subresource or patch type is refused ([PlanRefusal.NOT_DECLARED], 0.5 A4a review).
+ * to it: another verb, kind, subresource or patch type is refused ([PlanRefusal.NOT_DECLARED]).
  */
 data class ComfortAction(val id: String, val label: String, val call: DeclaredCall)
 
@@ -396,8 +396,8 @@ data class SectionField(val label: String, val value: String)
 data class SectionReading(val name: String, val entries: List<SectionField>)
 
 /**
- * One reference a relation read from an object (0.5 design, section 4). The kind of a [Target] is always one the
- * relation declares, matched from the object's words, never taken from them.
+ * One reference a relation read from an object. The kind of a [Target] is always one the relation declares, matched
+ * from the object's words, never taken from them.
  */
 sealed interface RelationRef {
     /** An object to look up; [namespace] is null for a reference without one on an object without one. */
@@ -444,7 +444,7 @@ data class ComfortReading(
 
 /**
  * The one call a built-in action makes, for the confirmation's Call block. Made only from the request ([of]), so what
- * the user confirms is what is sent: [body] is the request's body, byte for byte (A1 review, L6).
+ * the user confirms is what is sent: [body] is the request's body, byte for byte.
  */
 class CallPreview private constructor(
     val verb: ActionVerb,
@@ -522,7 +522,7 @@ enum class PlanRefusal {
     /** The object to create would have no valid name (a template filled with a value a name cannot hold). */
     INVALID_NAME,
 
-    // Checked by the domain on what the engine handed over (0.5 design, section 5).
+    // Checked by the domain on what the engine handed over.
 
     /** The descriptor in force for the kind was imported: its actions are view-only and never run. */
     IMPORTED,
@@ -542,8 +542,6 @@ enum class PlanRefusal {
     /** The cluster does not serve the kind the call writes. */
     TARGET_NOT_SERVED,
 
-    // Since the security review of 0.5 step A4a.
-
     /** The call would write an admission webhook or policy, an APIService, a CRD or a CSR: how the cluster works. */
     CONTROLS_THE_CLUSTER,
 
@@ -558,8 +556,6 @@ enum class PlanRefusal {
 
     /** The call would write a Secret, which no action may. */
     WRITES_A_SECRET,
-
-    // Since the review of 0.5 step A4b.
 
     /** The rendered body is longer than the confirmation shows whole ([CallPreview.MAX_BODY_LENGTH]). */
     BODY_TOO_LARGE,

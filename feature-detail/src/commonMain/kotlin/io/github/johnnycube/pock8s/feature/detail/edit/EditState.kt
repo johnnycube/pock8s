@@ -22,9 +22,9 @@ data class EditArgs(val cluster: ClusterId, val ref: ObjectRef)
 enum class DiffView { LIST, UNIFIED, SIDE_BY_SIDE }
 
 /**
- * What the edit screen shows (M4-1 design 3.2). Every text in it that came from the cluster (paths, values, warnings,
- * causes, managers) is drawn as untrusted text. No Secret value is in it: masked values are their length and
- * fingerprint, and the draft itself is in the editor, which the ViewModel holds in memory only.
+ * What the edit screen shows. Every text in it that came from the cluster (paths, values, warnings, causes, managers)
+ * is drawn as untrusted text. No Secret value is in it: masked values are their length and fingerprint, and the draft
+ * itself is in the editor, which the ViewModel holds in memory only.
  */
 @Immutable
 data class EditState(
@@ -48,14 +48,14 @@ enum class EditMessage {
     NOT_FINISHED,
     SERVER_CHANGED,
 
-    /** The object changed and the edit keeps masked values: no conflict view, the draft is kept (open question 1). */
+    /** The object changed and the edit keeps masked values: no conflict view, the draft is kept. */
     STALE_AT_PREPARE,
     LAPSED,
 
     /** [LAPSED] after the check had let an earlier attempt go: "Nothing more was sent" (WriteResult.LapsedAfterAttempt). */
     LAPSED_AFTER_ATTEMPT,
 
-    /** Not sent, each with its reason (A4 UX review: "pock8s refused to send it" said too little). */
+    /** Not sent, each with its reason ("pock8s refused to send it" said too little). */
     NOT_SENT_EXPIRED,
     NOT_SENT_LOCKED,
     NOT_SENT_MISMATCH,
@@ -84,8 +84,8 @@ sealed interface EditStep {
      * The editor. [problems] are those of the last check, with their lines; [causes] the server's per field (422, or
      * those of a webhook's refusal, under it); [owners] the field managers of a conflict pock8s does not force (none
      * listed: [ownersUnlisted]); [refusal] another refusal, of the dry run or, [atSave], of the save itself: a webhook's
-     * or a policy's whole, and a 422 that named no field, so a refusal never leaves the user without a word (M4-8 A4b);
-     * [rejected] the guard's reason.
+     * or a policy's whole, and a 422 that named no field, so a refusal never leaves the user without a word; [rejected]
+     * the guard's reason.
      */
     data class Editing(
         val problems: List<EditProblem> = emptyList(),

@@ -39,11 +39,11 @@ import kotlinx.coroutines.launch
 
 /**
  * kube-kmp's fake client as the channel's tests need it: [alter] changes what the check is shown of each attempt, one
- * field at a time, as a library or adapter bug would change what leaves (design 8.2); [beforeGet] runs inside every read
- * before the fake answers, [beforeSend] inside a create, update, patch, delete or exec before the fake's writer has it (where
- * kube-kmp's fence refuses), [afterSend] after a create, update, patch or delete went out and before its answer reaches the
- * adapter, and [afterUpgrade] after an exec's upgrade was allowed and before the server's answer reaches the adapter.
- * The writes themselves are the fake's, which records only the attempts the check allowed.
+ * field at a time, as a library or adapter bug would change what leaves; [beforeGet] runs inside every read before the fake
+ * answers, [beforeSend] inside a create, update, patch, delete or exec before the fake's writer has it (where kube-kmp's
+ * fence refuses), [afterSend] after a create, update, patch or delete went out and before its answer reaches the adapter,
+ * and [afterUpgrade] after an exec's upgrade was allowed and before the server's answer reaches the adapter. The writes
+ * themselves are the fake's, which records only the attempts the check allowed.
  */
 @OptIn(KubeClientImplementation::class)
 internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeClient by fake, KubeWriterProvider {

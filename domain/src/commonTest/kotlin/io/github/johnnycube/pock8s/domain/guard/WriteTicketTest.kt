@@ -41,8 +41,8 @@ class WriteTicketTest {
 
     /**
      * The app has one write authority, and a port sends a ticket only when it issued it. A ticket of a second one (a
-     * second window and guard, as the review of 9 December 2026 built in a feature) hands out nothing there, also when
-     * that authority holds an open window: [WriteTicket.stillAllowed] stays false.
+     * second window and guard, built in a feature) hands out nothing there, also when that authority holds an open
+     * window: [WriteTicket.stillAllowed] stays false.
      */
     @Test
     fun aTicketOfASecondAuthorityIsRefused() = runTest {
@@ -64,9 +64,9 @@ class WriteTicketTest {
     }
 
     /**
-     * The forged ticket of the review of 9 December 2026: no permit, no confirmation, no window, minted on a fresh
-     * authority (the forgery's `WriteWindow()`). It no longer compiles outside `domain` (`CapabilityFenceTest`); built by
-     * the test fixture, the app's authority still refuses it, on production as on a lab cluster.
+     * A forged ticket: no permit, no confirmation, no window, minted on a fresh authority (the forgery's
+     * `WriteWindow()`). It no longer compiles outside `domain` (`CapabilityFenceTest`); built by the test fixture, the
+     * app's authority still refuses it, on production as on a lab cluster.
      */
     @Test
     fun aForgedShapedTicketIsRefused() = runTest {
@@ -158,8 +158,8 @@ class WriteTicketTest {
     }
 
     /**
-     * On production the setting relaxes nothing. Exec and port-forward still
-     * need the window, and a shell inside it the typed container; the stored choice stays for a later Lab environment.
+     * Decided: on production the setting relaxes nothing. Exec and port-forward still need the window, and a shell
+     * inside it the typed container; the stored choice stays for a later Lab environment.
      */
     @Test
     fun onProductionExecCountsAsAWriteWhateverTheSettingSays() = runTest {
@@ -181,7 +181,7 @@ class WriteTicketTest {
         assertNull(ticket.sentBy(guard))
     }
 
-    /** On a Lab cluster without a window the setting makes exec a read, as before the decision. */
+    /** On a Lab cluster without a window the setting makes exec a read. */
     @Test
     fun onALabClusterTheSettingStillMakesExecARead() = runTest {
         val relaxed = labCluster.copy(execCountsAsWrite = false)
@@ -202,7 +202,7 @@ class WriteTicketTest {
         assertEquals(0.seconds, guard.untilSendable(permit))
     }
 
-    /** The write channel's way in (M4-5 step A2): the issuer first, then the request, once, while the ticket holds. */
+    /** The write channel's way in: the issuer first, then the request, once, while the ticket holds. */
     @Test
     fun takeSendHandsOutTheRequestOnceWhileTheTicketHolds() = runTest {
         val ticket = ticket()
@@ -261,7 +261,7 @@ class WriteTicketTest {
         )
         assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(second, scale, labCluster.id))
 
-        // Another CA for the same URL is another server too (A2 review L8).
+        // Another CA for the same URL is another server too.
         val third = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit())).permit
         val withCa = checkNotNull(authority.clusters.find(labCluster.id))
         authority.clusters.save(withCa.copy(endpoint = withCa.endpoint.copy(tls = TlsMode.Verified(TrustRoots.CustomCa("CA")))))
@@ -269,9 +269,9 @@ class WriteTicketTest {
     }
 
     /**
-     * A running port-forward's connections: the window and the trip to the background do not end them, the lock
-     * does, and so do its deadline in the background and the forward's maximum duration, each checked by the ticket
-     * itself on the clock that counts deep sleep, without waiting for a timer.
+     * A running port-forward's connections: the window and the trip to the background do not end them, the lock does,
+     * and so do its deadline in the background and the forward's maximum duration, each checked by the ticket itself on
+     * the clock that counts deep sleep, without waiting for a timer.
      */
     @Test
     fun aForwardsTicketHoldsUntilTheLockItsDeadlineOrItsMaximumDuration() = runTest {

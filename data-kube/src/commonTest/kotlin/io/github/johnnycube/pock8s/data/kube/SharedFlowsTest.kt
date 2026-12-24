@@ -11,7 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A2 re-review, item 7: a key holds a list's keep set, so an entry whose upstream stopped must not stay. */
+/** A key holds a list's keep set, so an entry whose upstream stopped must not stay. */
 class SharedFlowsTest {
     @Test
     fun aStoppedUpstreamTakesItsEntryWithIt() = runTest {
@@ -33,8 +33,8 @@ class SharedFlowsTest {
     }
 
     /**
-     * A stale value starts the upstream anew for every collector, not only for the one that came (review N2): a screen
-     * that already showed the failure leaves it as well, and the old upstream stops.
+     * A stale value starts the upstream anew for every collector, not only for the one that came: a screen that already
+     * showed the failure leaves it as well, and the old upstream stops.
      */
     @Test
     fun aStaleUpstreamStartsAnewForEveryCollector() = runTest {
@@ -70,8 +70,8 @@ class SharedFlowsTest {
     }
 
     /**
-     * An upstream may stop, and take its entry with it, between a screen's [SharedFlows.get] and its collection, on another
-     * thread or because the screen kept the flow. Collected then, the flow is the key's again (review DW-2).
+     * An upstream may stop, and take its entry with it, between a screen's [SharedFlows.get] and its collection, on
+     * another thread or because the screen kept the flow. Collected then, the flow is the key's again.
      */
     @Test
     fun aFlowCollectedAfterItsEntryWentPutsItBack() = runTest {

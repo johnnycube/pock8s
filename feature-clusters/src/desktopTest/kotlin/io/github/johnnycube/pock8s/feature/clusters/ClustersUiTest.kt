@@ -426,7 +426,7 @@ class ClustersUiTest {
         }
     }
 
-    /** Emulator walk F1: a form keeps what was typed while its model answers late; F2: Back closes the question to remove. */
+    /** A form keeps what was typed while its model answers late; Back closes the question to remove. */
     @Test
     fun `a field keeps every character while the model answers late`() {
         var value by mutableStateOf("")
@@ -547,7 +547,7 @@ class ClustersUiTest {
     private fun DesktopComposeUiTest.shownIn(tag: String): String =
         onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
-    /** Second review L4: what is typed while the cluster is added is not in it, so the fields take nothing. */
+    /** What is typed while the cluster is added is not in it, so the fields take nothing. */
     @Test
     fun `the fields of a new cluster are closed while it is added`() {
         val stored = CompletableDeferred<Unit>()

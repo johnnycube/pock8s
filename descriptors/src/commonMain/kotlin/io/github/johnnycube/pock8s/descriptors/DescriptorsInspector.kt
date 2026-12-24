@@ -9,9 +9,10 @@ import io.github.johnnycube.pock8s.domain.descriptor.DescriptorTree
 import io.github.johnnycube.pock8s.domain.descriptor.InertActionView
 
 /**
- * The import's check of a user's file (M6-4): every document through [DescriptorLoader] as a USER descriptor, the very
- * load the runtime runs once the file is trusted, so the prompt shows what will apply and every problem with its line.
- * Nothing is loaded into any catalog. An action is inert data here as everywhere: only its id and call reach the prompt.
+ * The import's check of a user's file: every document through [DescriptorLoader] as a USER descriptor, the very load
+ * the runtime runs once the file is trusted, so the prompt shows what will apply and every problem with its line.
+ * Nothing is loaded into any catalog. An action is inert data here as everywhere: only its id and call reach the
+ * prompt.
  */
 class DescriptorsInspector : DescriptorInspector {
     override fun inspect(trees: List<DescriptorTree>): DescriptorInspection {

@@ -48,12 +48,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * The Argo CD pack on a live Argo CD install (M6-3, step A6b), with kubectl as the oracle of every path ([LivePackOracle]):
- * the test makes two projects (its own, restricted, and an open one) and Applications on the folders of the rig's git
- * repository in fixed states: synced and healthy, out of sync with a destination by cluster name, degraded, progressing,
- * suspended by a paused Deployment, a path that does not exist, a destination the project does not permit, a sync the API
- * server refuses while it waits to retry and once its retries are spent, two sources of which one is paused and a
- * resource not pruned, and two paused ones that then fail: one whose next sync is refused, one whose path is renamed. An
+ * The Argo CD pack on a live Argo CD install, with kubectl as the oracle of every path ([LivePackOracle]): the test
+ * makes two projects (its own, restricted, and an open one) and Applications on the folders of the rig's git repository
+ * in fixed states: synced and healthy, out of sync with a destination by cluster name, degraded, progressing, suspended
+ * by a paused Deployment, a path that does not exist, a destination the project does not permit, a sync the API server
+ * refuses while it waits to retry and once its retries are spent, two sources of which one is paused and a resource not
+ * pruned, and two paused ones that then fail: one whose next sync is refused, one whose path is renamed. An
  * ApplicationSet generates two Applications and one's generator fails; with the rig's progressive syncs on
  * (`POCK8S_IT_ARGO_CD_PROGRESSIVE=1`), a RollingSync waits for its first step. Each is read through the real gateway and
  * the real engine and compared with kubectl; every relation's target must exist but the ones missing on purpose. Then
@@ -88,7 +88,7 @@ class LiveArgoCdPackTest {
         (APPLICATION to "progressing") to HealthState.PROGRESSING,
         (APPLICATION to "suspended") to HealthState.SUSPENDED,
         (APPLICATION to "multi-source") to HealthState.SUSPENDED,
-        // Paused, and then failed: Failed wins over the pause (review argo-1).
+        // Paused, and then failed: Failed wins over the pause.
         (APPLICATION to "suspended-refused") to HealthState.FAILED,
         (APPLICATION to "suspended-broken") to HealthState.FAILED,
         (APPLICATION to "missing-path") to HealthState.FAILED,
@@ -319,7 +319,7 @@ class LiveArgoCdPackTest {
         oracle.compare(session, types.getValue(APPLICATION), ARGOCD, "healthy", HealthState.HEALTHY, MISSING)
 
         // Sync on an Application that changed after its preview (as when the controller starts an operation of its own
-        // then): the patch carries the version read, so the server refuses it and nothing is merged (review argo-2).
+        // then): the patch carries the version read, so the server refuses it and nothing is merged.
         val stale = previewed("manual", "sync")
         cluster.kubectl("annotate", "applications.argoproj.io", "manual", "-n", ARGOCD, "pock8s-it/changed=after-the-preview")
         val refused = assertIs<WriteProgress.Finished>(run(id, stale, Confirmation.Typed("manual")).last()).result

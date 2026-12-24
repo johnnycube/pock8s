@@ -120,7 +120,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             sheet.logs?.let { logs -> LogsItem(logs, copy) { onIntent(ListIntent.Read(key, ReadAction.LOGS)) } }
             SheetItem(Res.string.action_yaml) { onIntent(ListIntent.Read(key, ReadAction.YAML)) }
             SheetItem(Res.string.action_events) { onIntent(ListIntent.Read(key, ReadAction.EVENTS)) }
-            // Opens the apply screen in this namespace; the apply itself goes through its own review (M4-8).
+            // Opens the apply screen in this namespace; the apply itself goes through its own review.
             if (sheet.applyHere) SheetItem(Res.string.action_apply_here) { onIntent(ListIntent.ApplyHere(key)) }
             SheetItem(Res.string.action_copy_name) {
                 copy(ref.name)

@@ -33,9 +33,8 @@ import kotlin.time.toJavaDuration
 
 /**
  * The real wiring of the lock's prompt, from the window's focus: `MainActivity`'s focus callback, `Pock8sApp`'s
- * [LockGate] and `AppLock.unlockOnResume` (third device walk, S9, and its review). [LockGatePromptTest] hands the gate
- * its focus; here the focus comes from the window's view root, as Android gives it: the activity's callback first, then
- * Compose's view.
+ * [LockGate] and `AppLock.unlockOnResume`. [LockGatePromptTest] hands the gate its focus; here the focus comes from the
+ * window's view root, as Android gives it: the activity's callback first, then Compose's view.
  *
  * Robolectric gives the window the focus as the activity becomes visible, through the same view root: the first prompt
  * of each test comes from that focus, a later one from the test's.
@@ -129,9 +128,9 @@ class LockPromptWiringTest {
     }
 
     /**
-     * Review of S9's fix, F3: the screen-off lock composes the lock screen while the window still has the focus and no
-     * prompt may come (the screen is off). The focus goes and comes back across the stop without a recomposition of
-     * the gate, so a key on the focus alone never changes; the resume asks, once, because the window has the focus.
+     * The screen-off lock composes the lock screen while the window still has the focus and no prompt may come (the
+     * screen is off). The focus goes and comes back across the stop without a recomposition of the gate, so a key on
+     * the focus alone never changes; the resume asks, once, because the window has the focus.
      */
     @Test
     fun aLockComposedWithTheFocusAndNoPromptAsksAtTheNextResume() {
@@ -156,10 +155,10 @@ class LockPromptWiringTest {
     }
 
     /**
-     * Level with poctos's step B0 (its review of 0.5.1, M1): with the screen off the lock asks nothing (`canPrompt`) and
-     * keeps the lock's one prompt, no failure text, and the resume with the screen on asks, the window having the focus.
-     * The gate is composed with the focus and the screen off at the launch, the one way to compose it fresh in the real
-     * app without an unlock. Planted: `canPrompt` removed, or checked after the epoch is marked.
+     * As in poctos: with the screen off the lock asks nothing (`canPrompt`) and keeps the lock's one prompt, no failure
+     * text, and the resume with the screen on asks, the window having the focus. The gate is composed with the focus
+     * and the screen off at the launch, the one way to compose it fresh in the real app without an unlock. Planted:
+     * `canPrompt` removed, or checked after the epoch is marked.
      */
     @Test
     @Suppress("DEPRECATION")

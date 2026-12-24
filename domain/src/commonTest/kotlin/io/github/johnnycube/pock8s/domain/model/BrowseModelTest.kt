@@ -120,7 +120,7 @@ class BrowseModelTest {
         val masked = SecretMasking.mask(Fixtures.secretDetail())
         val data = masked.content["data"] as FieldNode.Fields
         assertEquals(listOf("password"), data.entries.map { it.name })
-        // Emulator walk F17: the size of the value, not the length of its base64 text.
+        // The size of the value, not the length of its base64 text.
         assertEquals(FieldNode.Masked("hunter2".length), data["password"])
         assertEquals(FieldNode.Fields(listOf(Field("user", FieldNode.Masked(5)))), masked.content["stringData"])
         assertEquals(SecretMasking.MASK, masked.annotations[SecretMasking.LAST_APPLIED])
@@ -141,7 +141,7 @@ class BrowseModelTest {
     /**
      * Masking twice keeps what the first masking found: an edit's preview masks the dry run's answer again, and a lost
      * fingerprint of `last-applied-configuration` would show every object applied with `kubectl apply` as changed by the
-     * server (review M2).
+     * server.
      */
     @Test
     fun maskingAgainKeepsTheFingerprints() {

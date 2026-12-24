@@ -40,10 +40,10 @@ import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
 /**
- * The names of every cluster for the palette's search across clusters (backlog M7-2, owner decision D2). Emits the
- * whole list, one [ClusterNames] per cluster in a fixed order, each time a cluster moves on; it completes when every
- * cluster has answered or was given up. The text is matched afterwards ([io.github.johnnycube.pock8s.domain.model.ClusterHits]),
- * so a new keystroke costs no request: collect this once per search, not once per query.
+ * The names of every cluster for the palette's search across clusters. Emits the whole list, one [ClusterNames] per
+ * cluster in a fixed order, each time a cluster moves on; it completes when every cluster has answered or was given up.
+ * The text is matched afterwards ([io.github.johnnycube.pock8s.domain.model.ClusterHits]), so a new keystroke costs no
+ * request: collect this once per search, not once per query.
  *
  * Order and cost:
  * 1. the names the lists of the live sessions hold already ([NameIndexPort.cached]), without a request, and the names

@@ -25,7 +25,7 @@ sealed interface HelmRevisionDiff {
 }
 
 /**
- * Compares the manifests of two revisions of a release (M7-5, `helm diff revision` in spirit): each revision is read as
+ * Compares the manifests of two revisions of a release (`helm diff revision` in spirit): each revision is read as
  * [ReadHelmRelease] reads it, one after the other (the decoder's gate runs one decoding at a time), so both are sealed and
  * neither ever is in clear text here. Each seal has its own nonce, so the tokens are read alike before the lines are
  * compared: an unchanged Secret reads unchanged, and a changed value of a Secret does not show.

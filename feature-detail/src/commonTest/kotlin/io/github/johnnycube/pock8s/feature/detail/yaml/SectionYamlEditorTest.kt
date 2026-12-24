@@ -122,8 +122,8 @@ class SectionYamlEditorTest {
     }
 
     /**
-     * Lines taken out for the user ("Remove the server's fields", M4-8) are one change: the callback runs, the line that
-     * now stands where they were is marked, one undo brings them all back without the marks, and redo takes them out.
+     * Lines taken out for the user ("Remove the server's fields") are one change: the callback runs, the line that now
+     * stands where they were is marked, one undo brings them all back without the marks, and redo takes them out.
      */
     @Test
     fun removedLinesAreOneUndoableChangeWithTheirPlacesMarked() {
@@ -182,7 +182,7 @@ class SectionYamlEditorTest {
         assertEquals(emptySet(), editor.removedMarks)
     }
 
-    /** "Start empty" (M4-8): an empty document is one open block the user types into, and the change is reported. */
+    /** "Start empty": an empty document is one open block the user types into, and the change is reported. */
     @Test
     fun anEmptyDocumentIsTypedInto() {
         val editor = SectionYamlEditor("", { changes++ }, limits)

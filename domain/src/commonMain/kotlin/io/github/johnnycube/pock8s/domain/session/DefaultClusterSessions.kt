@@ -41,12 +41,12 @@ import kotlin.time.TimeSource
  *    as soon as they may, and the lock closes the sessions before it locks the vault,
  * 1. the cluster exists and its credential type is supported in this version,
  * 2. the vault is unlocked when the cluster sends credentials,
- * 3. an OIDC identity has this server on its allow-list (owner decision: consent per new server),
+ * 3. an OIDC identity has this server on its allow-list (consent per new server),
  * 4. the platform lets the app reach the server: a cluster on the local network fails with `LocalNetworkDenied`
  *    before anything connects while Android 17 blocks it ([CheckLocalNetwork]),
- * 5. verified TLS has a CA pin. Nothing here pins one (owner decision, 22 December 2026: a server is trusted only on
- *    the trust screen): a cluster without a pin fails with `TlsUntrusted(notPinnedYet = true)` before anything
- *    connects, and its screens open "First connection", where the user compares the fingerprint and pins it.
+ * 5. verified TLS has a CA pin. Nothing here pins one (a server is trusted only on the trust screen): a cluster without
+ *    a pin fails with `TlsUntrusted(notPinnedYet = true)` before anything connects, and its screens open "First
+ *    connection", where the user compares the fingerprint and pins it.
  *
  * Idle eviction runs whenever a session is opened. The most recent session is never idled out, and lock disposes all,
  * so no timer is needed. Bind it in `AppGraph` with `@Binds`.
@@ -87,7 +87,7 @@ class DefaultClusterSessions(
     /**
      * The gate runs outside [mutex], because it may look up the cluster's host name ([CheckLocalNetwork]) and a resolver on
      * a bad network answers late: a lock must close the sessions and lock the vault at once, and another cluster must open
-     * meanwhile (review finding M14). What the gate found is judged again under the mutex, without the lookup: a lock, a
+     * meanwhile. What the gate found is judged again under the mutex, without the lookup: a lock, a
      * withdrawn consent or a removed cluster in between counts, and a cluster that was changed goes through the gate anew.
      */
     override suspend fun open(id: ClusterId): Outcome<ClusterSession> {

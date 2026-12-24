@@ -110,8 +110,8 @@ class ResourceListViewModelTest {
     }
 
     /**
-     * Owner's report, 23 December 2026: PodMetrics, which the server lists but does not watch, is a list that is listed
-     * at an interval and says so, never "Reconnecting" or unreachable; Refresh lists it again at once.
+     * PodMetrics, which the server lists but does not watch, is a list that is listed at an interval and says so, never
+     * "Reconnecting" or unreachable; Refresh lists it again at once.
      */
     @Test
     fun aKindThatCannotBeWatchedSaysSoAndRefreshes() = runTest(dispatcher) {
@@ -127,7 +127,7 @@ class ResourceListViewModelTest {
         assertEquals(1, harness.session.resources.refreshRequests.size)
         assertEquals(POD_METRICS.groupKind, harness.session.resources.refreshRequests.single().kind)
 
-        // While the refresh runs, and while the cluster cannot be reached, the note stays (review F5): no jump of the rows.
+        // While the refresh runs, and while the cluster cannot be reached, the note stays: no jump of the rows.
         harness.table(POD_METRICS.groupKind).value = ListState.Syncing(Fixtures.podTable(Fixtures.podRow("api-1")))
         assertEquals(30.seconds, viewModel.state.value.refreshEvery)
         harness.table(POD_METRICS.groupKind).value =
@@ -151,16 +151,15 @@ class ResourceListViewModelTest {
         assertEquals(ListContent.Failed(refused), state.content)
         assertNull(state.activity)
         assertNull(state.refreshEvery)
-        // Retry collects the list again, which lists a failed one again (review F1).
+        // Retry collects the list again, which lists a failed one again.
         val before = harness.session.resources.watchRequests.size
         viewModel.onIntent(ListIntent.Retry)
         assertTrue(harness.session.resources.watchRequests.size > before)
     }
 
     /**
-     * The owner's report: on a weak connection the first list of PodMetrics failed, and Retry must list it again at
-     * once, not wait for the interval (review N1). The refresh comes from the list collected anew, so the restart of the
-     * old one cannot drop it (review F1).
+     * Seen on a weak connection: the first list of PodMetrics failed, and Retry must list it again at once, not wait
+     * for the interval. The refresh comes from the list collected anew, so the restart of the old one cannot drop it.
      */
     @Test
     fun retryOfAListThatCouldNotBeReachedListsItAgainAtOnce() = runTest(dispatcher) {
@@ -177,7 +176,7 @@ class ResourceListViewModelTest {
         assertTrue(harness.session.resources.refreshAfterWatches.single() > watches, "sent by the list collected anew")
     }
 
-    /** Acceptance M3-4: the list reflects a change on the cluster as soon as the port emits it, with no delay of its own. */
+    /** The list reflects a change on the cluster as soon as the port emits it, with no delay of its own. */
     @Test
     fun listReflectsAChangeOnTheClusterWithoutDelay() = runTest(dispatcher) {
         val viewModel = listOf()
@@ -693,8 +692,8 @@ class ResourceListViewModelTest {
     }
 
     /**
-     * Acceptance M4-3, "three test roles render as specified", for the action sheet of a deployment: the answers come
-     * from the permission cache of the session, as in the app, and every action stays listed.
+     * The three test roles on the action sheet of a deployment: the answers come from the permission cache of the
+     * session, as in the app, and every action stays listed.
      */
     @Test
     fun theSheetOfTheThreeRolesDisablesWhatEachMayNotDo() = runTest(dispatcher) {
@@ -870,7 +869,7 @@ class ResourceListViewModelTest {
                 when (action) {
                     StandardAction.SCALE -> WriteActionModel(action)
                     StandardAction.DELETE -> WriteActionModel(action, delete)
-                    // The YAML edit updates the deployment (M4-1).
+                    // The YAML edit updates the deployment.
                     null -> WriteActionModel(null, update)
                     // Restart, pause, undo, labels and annotations patch it.
                     else -> WriteActionModel(action, patch)
@@ -1002,7 +1001,7 @@ class ResourceListViewModelTest {
         resources.table(GroupKind.POD, ListHarness.shop).value = ListState.Ready(pods)
     }
 
-    /** The owner's report after v0.1.0: "login expired" and silence, instead of the login. */
+    /** Regression after 0.1.0: "login expired" and silence, instead of the login. */
     @Test
     fun aLoginRequiredOpensTheLoginOnceAndOffersItAfterBack() = runTest(dispatcher) {
         harness.navigator.navigate(listRoute)
@@ -1027,7 +1026,7 @@ class ResourceListViewModelTest {
         assertEquals(listOf<Route>(Route.ServerTrust(harness.cluster)), harness.navigator.drilled)
     }
 
-    /** Owner decision of 22 December 2026: the session gate refuses a cluster never pinned, and the list opens its First connection. */
+    /** The session gate refuses a cluster never pinned, and the list opens its First connection. */
     @Test
     fun aClusterNeverPinnedOpensItsFirstConnection() = runTest(dispatcher) {
         harness.navigator.navigate(listRoute)
@@ -1077,7 +1076,7 @@ class ResourceListViewModelTest {
         assertEquals(kotlin.collections.listOf("api-1"), viewModel.state.value.rows.map { it.ref.name })
     }
 
-    /** The owner's report after v0.1.0: after an unlock the list said "the vault is locked" until Retry. */
+    /** Regression after 0.1.0: after an unlock the list said "the vault is locked" until Retry. */
     @Test
     fun aLockAndUnlockBringTheListBackWithoutAnIntentAndWithoutAFailure() = runTest(dispatcher) {
         val viewModel = listOf()
@@ -1124,7 +1123,7 @@ class ResourceListViewModelTest {
         assertTrue(writes.none { it.action == null }, "no Edit YAML")
     }
 
-    /** Edit YAML from the sheet (M4-1) opens the edit screen of the row's object; the sheet closes. */
+    /** Edit YAML from the sheet opens the edit screen of the row's object; the sheet closes. */
     @Test
     fun editYamlFromTheSheetOpensTheEditor() = runTest(dispatcher) {
         val viewModel = listOf(GroupKind.DEPLOYMENT)
@@ -1142,8 +1141,8 @@ class ResourceListViewModelTest {
     }
 
     /**
-     * Acceptance M4-2 from the sheet: the restart closes the sheet, asks for the write window of a cluster that is
-     * read-only, and once it is open and the sheet held, sends one patch through the gate, which logs it.
+     * A restart from the sheet closes the sheet, asks for the write window of a cluster that is read-only, and once it
+     * is open and the sheet held, sends one patch through the gate, which logs it.
      */
     @Test
     fun aRestartFromTheSheetOpensTheWindowAndGoesThroughTheGate() = runTest(dispatcher) {
@@ -1173,7 +1172,7 @@ class ResourceListViewModelTest {
         assertTrue(harness.log.entries.isNotEmpty(), "the gate logs the write")
     }
 
-    /** Fix review W1: while a detail covers the list, the shell shows how the list's confirmed write went. */
+    /** While a detail covers the list, the shell shows how the list's confirmed write went. */
     @Test
     fun aCoveredListHandsItsWritesToTheShell() = runTest(dispatcher) {
         val viewModel = listOf(GroupKind.DEPLOYMENT)
@@ -1208,8 +1207,8 @@ class ResourceListViewModelTest {
     }
 
     /**
-     * M4-2 review L6: until the cluster answered the access review, the sheet's writes are disabled, and an Act that
-     * arrives anyway (a fast tap, a stale screen) starts nothing; nor does one for an action the sheet does not offer.
+     * Until the cluster answered the access review, the sheet's writes are disabled, and an Act that arrives anyway (a
+     * fast tap, a stale screen) starts nothing; nor does one for an action the sheet does not offer.
      */
     @Test
     fun aWriteIsNotStartedWhileItsPermissionIsUnchecked() = runTest(dispatcher) {
@@ -1272,7 +1271,7 @@ class ResourceListViewModelTest {
         )
     }
 
-    /** Emulator walk F6: one clock for the ages, a second at a time, beside the state and only while the screen looks. */
+    /** One clock for the ages, a second at a time, beside the state and only while the screen looks. */
     @Test
     fun theClockOfTheAgesRunsWhileTheScreenCollectsItAndNeverMovesTheState() = runTest(dispatcher) {
         val viewModel = listOf()

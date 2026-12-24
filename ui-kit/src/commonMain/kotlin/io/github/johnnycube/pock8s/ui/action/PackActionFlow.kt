@@ -70,7 +70,7 @@ interface PackActionSteps {
     suspend fun profile(cluster: ClusterId): ClusterProfile?
 }
 
-/** [PackActionSteps] on the domain's use cases (0.5 step A4b). */
+/** [PackActionSteps] on the domain's use cases. */
 class PackActionUseCases(
     private val prepareAction: PrepareDescriptorAction,
     private val previewAction: PreviewDescriptorAction,
@@ -180,7 +180,7 @@ sealed interface PackDryRun {
     /** It ended before the server judged the call, for example without a login; it may be asked again. */
     data class Failed(val failure: KubeFailure) : PackDryRun
 
-    /** It never went out, so the server said nothing (review M10); a lapsed one may be asked again. */
+    /** It never went out, so the server said nothing; a lapsed one may be asked again. */
     data class NotSent(val reason: NotSentReason) : PackDryRun
 
     /** No answer came back; it may be asked again. */
@@ -251,11 +251,10 @@ sealed interface PackEvent {
 }
 
 /**
- * A built-in pack's actions on one object (0.5 design, section 5; step A4b). A tap prepares the one call, the sheet
- * shows it at once with the dry run running, and the button opens once the server accepted that dry run; the guard's
- * friction decides how it is confirmed (a T3 call asks for the object's name; Flux's reviewed actions are T2, a sheet).
- * The confirmation goes with the preview to `RunDescriptorAction`, which sends exactly the request the dry run sent, or
- * nothing.
+ * A built-in pack's actions on one object. A tap prepares the one call, the sheet shows it at once with the dry run
+ * running, and the button opens once the server accepted that dry run; the guard's friction decides how it is confirmed
+ * (a T3 call asks for the object's name; Flux's reviewed actions are T2, a sheet). The confirmation goes with the
+ * preview to `RunDescriptorAction`, which sends exactly the request the dry run sent, or nothing.
  *
  * It never decides what is allowed: `PrepareDescriptorAction` vets the call, `PlanWrite` and the dry run tier it,
  * `WriteGate` decides again. A preview made before a lock or a trip to the background, or more than ten minutes ago, is
@@ -321,7 +320,7 @@ class PackActionFlow(
                 val id = actionId
                 if (step is PackStep.Confirm && step.confirmable && ready != null && id != null) {
                     // One confirmation per dry run: a second tap while this one is on its way finds no preview and does
-                    // nothing, so it never cancels the send under way nor asks the gate for a second permit (A4b review).
+                    // nothing, so it never cancels the send under way nor asks the gate for a second permit.
                     preview = null
                     val call = Call(step)
                     cancellable = call
@@ -417,7 +416,7 @@ class PackActionFlow(
         when (steps.openWindow(cluster)) {
             WindowAnswer.OPENED -> {
                 // Prepared again from the object as the cluster holds it now, as "Dry run again" does: the window may
-                // have taken a while, and the dry run, and with it the friction, is of that fresh call (A4b review).
+                // have taken a while, and the dry run, and with it the friction, is of that fresh call.
                 val confirm = pendingConfirm ?: return
                 val id = actionId ?: return
                 pendingConfirm = null

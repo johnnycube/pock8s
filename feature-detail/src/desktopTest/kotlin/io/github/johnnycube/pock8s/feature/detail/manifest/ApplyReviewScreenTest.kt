@@ -25,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** The review on screen, as the independent review of A4b found it wanting: what the screen offers while a review is up. */
+/** The review on screen: what the screen offers while a review is up. */
 @OptIn(ExperimentalTestApi::class)
 class ApplyReviewScreenTest {
     @Test
@@ -47,7 +47,7 @@ class ApplyReviewScreenTest {
         assertIs<ApplyStep.Review>(live.viewModel.state.value.step)
     }
 
-    /** L2, L3: a 409 at the apply changed nothing, though it was sent; "applied" claims no more than the server said. */
+    /** A 409 at the apply changed nothing, though it was sent; "applied" claims no more than the server said. */
     @Test
     fun theOutcomesSayWhatHappenedAndNoMore() = uiTest(compactLight) {
         val live = ApplyFixtures.Live()
@@ -75,14 +75,14 @@ class ApplyReviewScreenTest {
         onNodeWithText("as the dry run showed", substring = true).assertDoesNotExist()
     }
 
-    /** L1: an unknown outcome has its own status, and its words stay above the text after Back to the manifest. */
+    /** An unknown outcome has its own status, and its words stay above the text after Back to the manifest. */
     @Test
     fun anUnknownOutcomeStaysInViewAfterBackToTheManifest() = uiTest(compactLight) {
         val live = ApplyFixtures.unknown()
         setContent { Themed(compactLight) { live.Screen() } }
         waitForIdle()
         onNodeWithText("unknown, check it").assertExists()
-        // Announced to TalkBack as the applied outcome is: pock8s's own words, with a live region (re-review nit).
+        // Announced to TalkBack as the applied outcome is: pock8s's own words, with a live region.
         onNode(hasText("Outcome unknown") and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertExists()
         onNodeWithText("Back to the manifest").performClick()
         waitForIdle()
@@ -92,7 +92,7 @@ class ApplyReviewScreenTest {
         onNodeWithText("failed").assertDoesNotExist()
     }
 
-    /** L7: Esc from the text is Back, which asks before the manifest goes. */
+    /** Esc from the text is Back, which asks before the manifest goes. */
     @Test
     fun escFromTheTextAsksAsBackDoes() = uiTest(compactLight) {
         val live = ApplyFixtures.Live()

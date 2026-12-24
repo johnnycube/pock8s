@@ -34,7 +34,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
-/** The list's ViewModel with a descriptor (backlog M6-2): columns, typed sort, the lost sort, comfort and unread rows. */
+/** The list's ViewModel with a descriptor: columns, typed sort, the lost sort, comfort and unread rows. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DescribedListViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
@@ -124,7 +124,7 @@ class DescribedListViewModelTest {
         assertNull(viewModel.state.value.message)
     }
 
-    /** A2 re-review, item 4: a list that syncs again or loses its server keeps the name order and the note. */
+    /** A list that syncs again or loses its server keeps the name order and the note. */
     @Test
     fun aLostSortStaysLostWhileTheListSyncsOrIsUnreachable() = runTest(dispatcher) {
         harness.store.prefsOf(harness.cluster, widget).value = ListPrefs(sort = SortOrder(SortKey.Column("descriptor:Replicas")))
@@ -192,12 +192,12 @@ class DescribedListViewModelTest {
         assertEquals("Ready", replaced.replacedBy)
         assertEquals("Ready", state.columns.last().name, "the column that replaces its namesake keeps the name")
         assertEquals("False", state.rows.single().cells[3])
-        // A bare "False" on line one says nothing of what is false (A2 review).
+        // A bare "False" on line one says nothing of what is false.
         assertEquals("Ready: False", state.rows.single().primary)
         assertEquals(HealthState.FAILED, state.rows.single().health)
     }
 
-    /** A2 review L6: descriptors that could not be loaded are said once, after the lost sort, and stay away once dismissed. */
+    /** Descriptors that could not be loaded are said once, after the lost sort, and stay away once dismissed. */
     @Test
     fun descriptorsThatDidNotLoadAreSaidOnceAfterALostSort() = runTest(dispatcher) {
         harness.store.prefsOf(harness.cluster, widget).value = ListPrefs(sort = SortOrder(SortKey.Column("descriptor:Size")))

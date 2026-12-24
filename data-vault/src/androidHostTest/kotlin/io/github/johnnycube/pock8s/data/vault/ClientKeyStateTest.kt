@@ -23,7 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
-/** H2 of the 1.0 review: a client key whose 15 minutes are over is told apart from a server nobody should trust. */
+/** A client key whose 15 minutes are over is told apart from a server nobody should trust. */
 class ClientKeyStateTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -115,7 +115,7 @@ class ClientKeyStateTest {
         assertEquals(KubeFailure.CredentialMissing, identity.failure())
     }
 
-    /** M1: the entry without its key is no credential. The vault itself is fine, so nothing speaks of its reset. */
+    /** The entry without its key is no credential. The vault itself is fine, so nothing speaks of its reset. */
     @Test
     fun `an entry whose key is gone is a missing credential`() = runTest {
         val vault = stored()

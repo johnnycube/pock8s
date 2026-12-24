@@ -3,8 +3,8 @@ package io.github.johnnycube.pock8s.domain.edit
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 
 /**
- * What an object of a kind that controls the cluster does, said above the review of its apply (allowed, at T3, with a notice and no more friction).
- * These kinds are cluster-scoped, so the guard asks for the typed
+ * What an object of a kind that controls the cluster does, said above the review of its apply. Decided: such an apply is
+ * allowed, at T3, with a notice and no more friction. These kinds are cluster-scoped, so the guard asks for the typed
  * name already.
  */
 enum class ControlNotice {

@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * The app lock's hold on the OIDC refreshes (backlog M2-8), between the library's session registry and its token
- * endpoint and store, which are the only places a refresh shows from outside the library.
+ * The app lock's hold on the OIDC refreshes, between the library's session registry and its token endpoint and store,
+ * which are the only places a refresh shows from outside the library.
  *
  * A refresh is in flight from the moment it goes to the provider ([endpoint]) until its tokens are stored or cleared
  * ([settled], called by the token store), or until the provider's answer leaves nothing to store. The library runs a

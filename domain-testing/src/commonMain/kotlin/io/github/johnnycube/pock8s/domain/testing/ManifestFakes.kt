@@ -15,7 +15,7 @@ import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
 
 /**
- * Stands in for the read gateway's manifest port (M4-8). [reading] turns a text into what the gateway would read,
+ * Stands in for the read gateway's manifest port. [reading] turns a text into what the gateway would read,
  * [prepared] a document into what it would prepare, [left] a conflict's fields into the text without them, and
  * [serverFieldsRemoved] a text into the text without the server's fields; by default each fails. Tests script them with the documents and manifests of [TestWriteAuthority.edits].
  */
@@ -41,7 +41,7 @@ class FakeManifestPort : ManifestPort {
     val prepares: MutableList<ManifestDocument> = mutableListOf()
 
     /**
-     * What sealing a change of the editor's text gives (A6 review, item 5): the text, the factory and the screen's seal;
+     * What sealing a change of the editor's text gives: the text, the factory and the screen's seal;
      * by default nothing sealed.
      */
     var sealingInEditor: (String, SealFactory, SealedValues?) -> ManifestSealing = { text, _, _ -> ManifestSealing.Sealed(text, null) }

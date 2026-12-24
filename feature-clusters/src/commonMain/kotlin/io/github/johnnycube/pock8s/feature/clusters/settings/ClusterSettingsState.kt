@@ -32,7 +32,7 @@ data class ClusterSettingsState(
     val identityStatus: IdentityStatus? = null,
     /** Where a login started here redirects; null for clusters without OIDC. */
     val loginRedirect: RedirectStyle? = null,
-    /** The Prometheus charts' opt-in and the Service chosen (M7-4); null where none is wired. */
+    /** The Prometheus charts' opt-in and the Service chosen; null where none is wired. */
     val prometheus: PrometheusSetting? = null,
     val busy: Boolean = false,
     val notice: SettingsNotice? = null,

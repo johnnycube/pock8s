@@ -364,7 +364,7 @@ private fun ListHeader(
         action = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showSortMenu) SortMenu(state, onIntent)
-                // The list has no menu of its own: one action at the header's end, as small as the sort's (M4-8 design 2.1).
+                // The list has no menu of its own: one action at the header's end, as small as the sort's.
                 IconAction(
                     Pock8sIcons.Add,
                     stringResource(Res.string.list_apply_yaml),
@@ -531,7 +531,7 @@ internal fun Rows(
             }
             if (state.unread > 0) {
                 item(key = "unread-counter", contentType = "counter") {
-                    // Nothing is hidden silently: rows the descriptor could not read are counted (0.5 design, section 3).
+                    // Nothing is hidden silently: rows the descriptor could not read are counted.
                     Text(
                         pluralStringResource(Res.plurals.descriptor_unread, state.unread, state.unread),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(UNREAD_COUNTER_TAG),
@@ -564,7 +564,7 @@ internal fun Rows(
 private fun hasUsageNote(usage: UsageState): Boolean =
     usage !is UsageState.Loading && (usage !is UsageState.Ready || usage.stale != null)
 
-/** Why the usage column is empty or old (M7-3): metrics unavailable, forbidden, failed, or the last read failed. */
+/** Why the usage column is empty or old: metrics unavailable, forbidden, failed, or the last read failed. */
 @Composable
 private fun UsageNote(note: String) {
     UntrustedText(
@@ -580,9 +580,9 @@ private fun UsageNote(note: String) {
 internal const val USAGE_NOTE_TAG = "usage-note"
 
 /**
- * The descriptor at work on the kind, named under the filter (0.5 design, section 3); for a broken or mismatched one a
- * banner row with its problem and the words that the generic list follows. Whatever the list's state, so the generic
- * list never shows without that row (M6-2's acceptance test). Nothing for a kind without a descriptor.
+ * The descriptor at work on the kind, named under the filter; for a broken or mismatched one a banner row with its
+ * problem and the words that the generic list follows. Whatever the list's state, so the generic list never shows
+ * without that row. Nothing for a kind without a descriptor.
  */
 @Composable
 private fun DescriptorStrip(comfort: KindComfort) {
@@ -624,7 +624,7 @@ private fun PolledNote(every: Duration, onRefresh: () -> Unit) {
 
 /**
  * Over the last known rows while the cluster does not answer: for how long, and a Retry once the watch has given up and
- * nothing happens without the user (H4). That it gave up is said once, by the glyph: the text beside it changes with every
+ * nothing happens without the user. That it gave up is said once, by the glyph: the text beside it changes with every
  * tick of its age, and a live region there would be read out each time.
  */
 @Composable
@@ -689,9 +689,9 @@ private fun StateBlock(glyph: HealthState, title: String, extra: @Composable () 
 }
 
 /**
- * The pane beside the list while no object is open says what opens there, as poctos's pane beside its member
- * list: while the list syncs or shows rows, the info icon opens an object here; beside a list with no row, or one that
- * could not be read, there is nothing to open, and it says why.
+ * The pane beside the list while no object is open says what opens there, as poctos's pane beside its member list:
+ * while the list syncs or shows rows, the info icon opens an object here; beside a list with no row, or one that could
+ * not be read, there is nothing to open, and it says why.
  */
 @Composable
 private fun DetailPlaceholder(content: ListContent) {

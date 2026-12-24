@@ -20,11 +20,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Which refusals the channel tells as admission's (M4-8 A4b review, M2), from the reviewer's probes: a webhook's or a
- * policy's by the words the API server starts it with, for a group with hyphens too; and every 403 that is not RBAC's
- * own words, since PodSecurity, ResourceQuota, LimitRanger and a namespace being terminated answer 403 and none of them is
- * a permission the user lacks. Only a webhook's or a policy's is told as admission control's; every other one as the
- * cluster's, in neutral words (re-review L-a). The real texts are checked live in A5.
+ * Which refusals the channel tells as admission's: a webhook's or a policy's by the words the API server starts it
+ * with, for a group with hyphens too; and every 403 that is not RBAC's own words, since PodSecurity, ResourceQuota,
+ * LimitRanger and a namespace being terminated answer 403 and none of them is a permission the user lacks. Only a
+ * webhook's or a policy's is told as admission control's; every other one as the cluster's, in neutral words. The real
+ * texts are checked live by `LiveManifestTest`.
  */
 class AdmissionTest {
     private fun api(code: Int, message: String) = KubeException.Api(KubeStatus(code = code, status = "Failure", message = message))
@@ -72,8 +72,7 @@ class AdmissionTest {
         )
         for (message in rbac) assertNull(Admission.denial(api(403, message)), message)
 
-        // The reviewer's probe took PodSecurity as no admission's; the decision on 403s makes it the cluster's refusal in its
-        // words, never called admission control's.
+        // PodSecurity's 403 and the like are the cluster's refusal in its words, never called admission control's.
         val refusals = listOf(
             "pods \"p\" is forbidden: violates PodSecurity \"restricted:latest\": runAsNonRoot != true (pod or container \"app\" " +
                 "must set securityContext.runAsNonRoot=true)",
@@ -114,10 +113,9 @@ class AdmissionTest {
     }
 
     /**
-     * RBAC's other shapes (the reviewer's probes D3): an escalation check in lower case, the owner-reference check's
-     * sentence before RBAC's words, a name holding an escaped quote, and the reviewer's further RBAC texts. A proxy in
-     * front of the API server that answers a Status of its own is the cluster's refusal; one that answers no Status
-     * carries no message and is a missing permission.
+     * RBAC's other shapes: an escalation check in lower case, the owner-reference check's sentence before RBAC's words,
+     * a name holding an escaped quote, and further RBAC texts. A proxy in front of the API server that answers a Status
+     * of its own is the cluster's refusal; one that answers no Status carries no message and is a missing permission.
      */
     @Test
     fun rbacsOtherShapesStayAMissingPermission() {
@@ -153,14 +151,14 @@ class AdmissionTest {
     }
 
     /**
-     * The refusals k3s 1.37.3 sent (M4-8 A5, recorded by `LiveManifestTest` against `pock8s-test` and by hand in the
-     * probes before it, whose names the last lines keep), word for word but where a line says otherwise: Pod Security's
-     * list of fields is shortened, and a policy's 422 on a custom resource was not recorded (only its 403 was), so that
-     * line is the recorded 403's text with the other code. The webhook's were recorded on ConfigMaps. A webhook's message
-     * has no `is forbidden:` lead and its code is the webhook's own (400 for one without explanation, 401 too); a policy's
-     * has the lead, with reason Forbidden (403) or Invalid (422). Pod
-     * Security, a quota, a limit range and a terminating namespace are the cluster's refusal; RBAC's words, a service
-     * account's, the escalation check's with its groups, and 1.37's constrained impersonation's, a missing permission.
+     * The refusals k3s 1.37.3 sent (recorded by `LiveManifestTest` against `pock8s-test` and by hand in the probes before
+     * it, whose names the last lines keep), word for word but where a line says otherwise: Pod Security's list of fields
+     * is shortened, and a policy's 422 on a custom resource was not recorded (only its 403 was), so that line is the
+     * recorded 403's text with the other code. The webhook's were recorded on ConfigMaps. A webhook's message has no
+     * `is forbidden:` lead and its code is the webhook's own (400 for one without explanation, 401 too); a policy's has the
+     * lead, with reason Forbidden (403) or Invalid (422). Pod Security, a quota, a limit range and a terminating
+     * namespace are the cluster's refusal; RBAC's words, a service account's, the escalation check's with its groups, and
+     * 1.37's constrained impersonation's, a missing permission.
      */
     @Test
     fun theTextsK3s137SentAreClassifiedAsTheyWereRecorded() {
@@ -227,7 +225,7 @@ class AdmissionTest {
         assertEquals(listOf(false, false, true, false), rbac.map { SecretValues.escalation(api(403, it)) })
     }
 
-    /** M16: a webhook's message reaches a sheet, so a megabyte of it is cut. */
+    /** A webhook's message reaches a sheet, so a megabyte of it is cut. */
     @Test
     fun aLongRefusalIsCut() {
         val message = "admission webhook \"a.b.c\" denied the request: " + "x".repeat(1_000_000)
@@ -235,7 +233,7 @@ class AdmissionTest {
         assertEquals(MAX_SERVER_TEXT, denied.message.length)
     }
 
-    /** M16: each cause is cut, so the number of them must be too. */
+    /** Each cause is cut, so the number of them must be too. */
     @Test
     fun aLongListOfCausesIsCut() {
         fun refused(code: Int, message: String, causes: Int) = KubeException.Api(

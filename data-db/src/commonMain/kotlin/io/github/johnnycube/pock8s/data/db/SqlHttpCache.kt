@@ -7,7 +7,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * Which responses may be written to disk: discovery and OpenAPI documents only (security review, finding 14).
+ * Which responses may be written to disk: discovery and OpenAPI documents only.
  *
  * Any object GET can return Secret data, and Secret contents never reach the disk, so the rule is an allow-list of
  * path shapes, not a deny-list of kinds. The `http_cache.path` CHECK states the same rule, so a caller that skips this
@@ -35,9 +35,9 @@ class CachedDocument(val etag: String?, val body: ByteArray, val storedAt: Insta
 /**
  * Discovery and OpenAPI cache per cluster with ETags, for the gateway adapter's discovery and schema lookups.
  *
- * Bodies are BLOBs (architecture review, finding 17) with a cap per entry and in total; beyond the total cap the least
- * recently used entries are evicted, so one cluster with many CRDs cannot grow the file without bound. Everything here
- * is safe to lose. Rows go with their cluster through the foreign key.
+ * Bodies are BLOBs with a cap per entry and in total; beyond the total cap the least recently used entries are evicted,
+ * so one cluster with many CRDs cannot grow the file without bound. Everything here is safe to lose. Rows go with their
+ * cluster through the foreign key.
  */
 class SqlHttpCache(
     private val database: Pock8sDatabase,

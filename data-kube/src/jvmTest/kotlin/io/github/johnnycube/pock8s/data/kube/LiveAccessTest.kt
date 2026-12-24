@@ -59,9 +59,9 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Backlog M1-7 and M4-3: what the app believes about three roles is what `kubectl auth can-i` says about them, on a
- * real API server. Runs against the throwaway k3d cluster named by `POCK8S_IT_KUBECONFIG` and needs `kubectl` on the
- * path; skipped without either. Only the context of that cluster is ever used.
+ * What the app believes about three roles is what `kubectl auth can-i` says about them, on a real API server. Runs
+ * against the throwaway k3d cluster named by `POCK8S_IT_KUBECONFIG` and needs `kubectl` on the path; skipped without
+ * either. Only the context of that cluster is ever used.
  *
  * The three roles are those of `AccessRoles` in domain-testing:
  * - cluster-admin: the cluster's own admin certificate,
@@ -86,7 +86,7 @@ import kotlin.time.Duration.Companion.seconds
 class LiveAccessTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
 
-    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes. */
     private val adminWrites = KubectlAdmin(path, CONTEXT)
     private val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "roles"
     private val vault = FakeCredentialVault()

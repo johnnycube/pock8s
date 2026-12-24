@@ -81,7 +81,7 @@ class RebaseEditTest {
         assertEquals(listOf(ready.request), h.writes().sent)
     }
 
-    /** Opening the object again at their version, or a base made without the floor, keeps the overwrite at T3 (review L1). */
+    /** Opening the object again at their version, or a base made without the floor, keeps the overwrite at T3. */
     @Test
     fun theFloorOfAnOverwriteSurvivesOpeningTheObjectAgain() = runTest {
         val conflict = conflict()
@@ -103,7 +103,7 @@ class RebaseEditTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, elsewhere.tier)
     }
 
-    /** A rebase that kept their values sets no floor, so it cannot push a real one out of the bounded store (N2). */
+    /** A rebase that kept their values sets no floor, so it cannot push a real one out of the bounded store. */
     @Test
     fun rebasesThatKeepTheirValuesEvictNoFloor() = runTest {
         val conflict = conflict()

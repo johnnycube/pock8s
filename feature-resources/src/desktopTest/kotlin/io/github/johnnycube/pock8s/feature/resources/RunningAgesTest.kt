@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
 
-/** Emulator walk F6: "12s" and "(12s ago)" stood still for as long as the list was open. */
+/** Regression: "12s" and "(12s ago)" stood still for as long as the list was open. */
 @OptIn(ExperimentalTestApi::class)
 class RunningAgesTest {
     private val start = Fixtures.Now

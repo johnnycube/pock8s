@@ -117,7 +117,7 @@ fun usageShortText(usage: Usage): String =
     stringResource(Res.string.usage_cell_short, UsageFormat.cpu(usage.cpuNanocores), UsageFormat.memory(usage.memoryBytes))
 
 /**
- * One line for a list (M7-3) that says why its usage column is empty or old: metrics unavailable with the reason, the
+ * One line for a list that says why its usage column is empty or old: metrics unavailable with the reason, the
  * permission it needs, a failed read, the age of the last good read, or the entries that could not be read. Null while it
  * loads and when the values are fresh and whole.
  */
@@ -144,9 +144,9 @@ private fun staleText(failure: KubeFailure): String = if (failure == UsageState.
 fun skippedText(skipped: Int): String = pluralStringResource(Res.plurals.usage_skipped, skipped, skipped)
 
 /**
- * The usage of one object on its detail (M7-3): CPU and memory with what they are measured against and a sparkline of
- * the last reads, or why there is none. Unavailable and forbidden are never shown as zero: they say why, with the kubectl
- * line to check it. Values stay on screen while a read fails, marked with the age of the last good read.
+ * The usage of one object on its detail: CPU and memory with what they are measured against and a sparkline of the last
+ * reads, or why there is none. Unavailable and forbidden are never shown as zero: they say why, with the kubectl line
+ * to check it. Values stay on screen while a read fails, marked with the age of the last good read.
  *
  * Every value is text: the sparkline has a content description with its lowest, highest and current value, and nothing
  * depends on colour.

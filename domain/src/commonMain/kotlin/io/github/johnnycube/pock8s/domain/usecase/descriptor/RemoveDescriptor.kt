@@ -10,7 +10,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 
 /**
- * Removes one of the user's files (M6-4), trusted or not; "Cancel" in a trust prompt removes its pending file the same
+ * Removes one of the user's files, trusted or not; "Cancel" in a trust prompt removes its pending file the same
  * way. Not a cluster write: a simple confirmation is enough. The `DESCRIPTOR_REMOVED` line is written in the removal's
  * transaction, and a trusted file's removal loads the catalog again, so the built-in descriptor of its kind is back with
  * its own badge.

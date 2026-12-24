@@ -12,8 +12,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
- * The server comparison of a ticket (M4-5): structural, through the parsed address, never as strings, against what
- * kube-kmp's `OutgoingWrite` reports for an attempt: the client's base URL and its configured TLS server name.
+ * The server comparison of a ticket: structural, through the parsed address, never as strings, against what kube-kmp's
+ * `OutgoingWrite` reports for an attempt: the client's base URL and its configured TLS server name.
  */
 class ConfirmedServerTest {
     private fun server(url: String, tls: TlsMode = TlsMode.Verified(TrustRoots.System)): ConfirmedServer =
@@ -68,9 +68,9 @@ class ConfirmedServerTest {
 
     /**
      * The trust is part of the confirmed value, so an edit of it between the confirmation and the send refuses the
-     * redemption (M4-5 A2 review L8). [ConfirmedServer.admits] compares the address only: the write channel compares
-     * the trust with what kube-kmp reports per attempt, from the CA data the value carries ([ConfirmedServer.trust]).
-     * One URL registered twice with another CA is one server, and both get the stricter friction ([sameServer]).
+     * redemption. [ConfirmedServer.admits] compares the address only: the write channel compares the trust with what
+     * kube-kmp reports per attempt, from the CA data the value carries ([ConfirmedServer.trust]). One URL registered
+     * twice with another CA is one server, and both get the stricter friction ([sameServer]).
      */
     @Test
     fun theTrustIsPartOfTheValueAndCarriesTheCaData() {

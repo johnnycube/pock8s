@@ -16,7 +16,7 @@ data class ObjectChange(val path: ObjectPath, val before: FieldNode?, val after:
  * What an edit or the server does to an object besides the user's intent, and is no change worth showing: fields the
  * server keeps for itself (`managedFields`, `resourceVersion`, `generation`), and `status` where the kind has a status
  * subresource, which a write of the object ignores. For a [newObject] also the uid and the creation time, which the dry
- * run of a create makes up and the real create makes up again (M4-8 design 4.4).
+ * run of a create makes up and the real create makes up again.
  */
 data class Noise(val statusSubresource: Boolean, val newObject: Boolean = false) {
     fun covers(path: ObjectPath): Boolean =
@@ -33,7 +33,7 @@ data class Noise(val statusSubresource: Boolean, val newObject: Boolean = false)
     }
 }
 
-/** Who made a change the dry run shows (spec, "Editing"; M4-1 design 3.7). */
+/** Who made a change the dry run shows (spec, "Editing"). */
 enum class ChangeOrigin {
     /** The user's edit, as the server will store it. */
     YOURS,
@@ -45,7 +45,7 @@ enum class ChangeOrigin {
     YOURS_CHANGED_BY_SERVER,
 
     /**
-     * A server-side apply removes it (M4-8): the object holds it, `pock8s` applied it before (its owners say so), the
+     * A server-side apply removes it: the object holds it, `pock8s` applied it before (its owners say so), the
      * manifest does not set it, and the stored object no longer has it. That is what server-side apply does to such a
      * field.
      */
@@ -53,7 +53,7 @@ enum class ChangeOrigin {
 
     /**
      * The stored object no longer has it, the manifest does not set it, and nothing says `pock8s` applied it: the server
-     * removed it (a mutating webhook, a defaulting change), not the manifest (M4-8 review L2).
+     * removed it (a mutating webhook, a defaulting change), not the manifest.
      */
     REMOVED_BY_SERVER,
 }
@@ -121,12 +121,12 @@ data class ObjectDiff(
         }
 
         /**
-         * The diff of a server-side apply (M4-8 design 4.4): [live] the object as it is, or null for a new one;
-         * [configuration] the manifest as rendered, which names only the fields it applies; [result] as the dry run
-         * answered. A value the configuration does not name belongs to the server or another manager: it is
-         * [ChangeOrigin.SERVER] when the server changed it, and [ChangeOrigin.NO_LONGER_APPLIED] when it went, and every
-         * other field the configuration does not name stays as it is and is not listed. A value added where there was
-         * none, a new object's above all, is listed leaf by leaf, so each says who set it.
+         * The diff of a server-side apply: [live] the object as it is, or null for a new one; [configuration] the
+         * manifest as rendered, which names only the fields it applies; [result] as the dry run answered. A value the
+         * configuration does not name belongs to the server or another manager: it is [ChangeOrigin.SERVER] when the
+         * server changed it, and [ChangeOrigin.NO_LONGER_APPLIED] when it went, and every other field the configuration
+         * does not name stays as it is and is not listed. A value added where there was none, a new object's above all,
+         * is listed leaf by leaf, so each says who set it.
          */
         fun ofApply(
             live: FieldNode.Fields?,

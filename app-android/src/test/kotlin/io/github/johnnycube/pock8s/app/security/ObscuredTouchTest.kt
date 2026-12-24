@@ -152,8 +152,8 @@ class ObscuredTouchTest {
     }
 
     /**
-     * Review M5: on Android 11 a window over the confirmation could lead a tap to its button. The shared confirmation
-     * refuses such a tap, says why above the button, and takes the next plain one.
+     * On Android 11 a window over the confirmation could lead a tap to its button. The shared confirmation refuses such
+     * a tap, says why above the button, and takes the next plain one.
      */
     @Test
     fun `a confirmation refuses an obscured tap and says why`() {

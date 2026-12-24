@@ -42,20 +42,20 @@ sealed interface PortForwardStart {
 }
 
 /**
- * Starts a port-forward (backlog M5-4). Through a forward every app on the device reaches the pod with the user's
- * credentials, so it is a write (spec, "Production guard rails") and goes through [WriteGate] like every other: the
- * guard confirms the request ([PortForwardRequests.request], which `PlanWrite` plans the same way), the gate redeems the
- * permit, logs a `STARTED` line, hands the ticket to the session's port-forward port and logs the outcome. Only this use
- * case reaches that port (`WriteGateArchitectureTest`), and the port forwards nothing without a ticket.
+ * Starts a port-forward. Through a forward every app on the device reaches the pod with the user's credentials, so it
+ * is a write (spec, "Production guard rails") and goes through [WriteGate] like every other: the guard confirms the
+ * request ([PortForwardRequests.request], which `PlanWrite` plans the same way), the gate redeems the permit, logs a
+ * `STARTED` line, hands the ticket to the session's port-forward port and logs the outcome. Only this use case reaches
+ * that port (`WriteGateArchitectureTest`), and the port forwards nothing without a ticket.
  *
  * A forward outlives the screen: it runs in [forwards], which takes it over inside the gate's send, a step no cancel
  * interrupts, so a screen that leaves at any moment never leaves a forward running that the registry does not know.
  *
- * A write window guards the start only: the port claims the ticket, and asks it
- * again right before it listens, while the window the forward was confirmed in is open. Once it listens, the forward
- * outlives that window, also its close when the app leaves the screen; it ends on the lock, its Stop, its maximum
- * duration or the removal of its cluster ([PortForwards]). [via] is the service it was resolved from, shown in the tray;
- * [scheme] only shapes the address to open.
+ * A write window guards the start only: the port claims the ticket, and asks it again right before it listens, while
+ * the window the forward was confirmed in is open. Once it listens, the forward outlives that window, also its close
+ * when the app leaves the screen; it ends on the lock, its Stop, its maximum duration or the removal of its cluster
+ * ([PortForwards]). [via] is the service it was resolved from, shown in the tray; [scheme] only shapes the address to
+ * open.
  */
 @Inject
 class StartPortForward(private val gate: WriteGate, private val forwards: PortForwards) {
@@ -98,7 +98,7 @@ class StartPortForward(private val gate: WriteGate, private val forwards: PortFo
                     resultOf(answer.failure)
                 }
                 PortForwardOpening.TicketRefused -> {
-                    // Not "the session closed" (M5-4 review L2): the session may be fine, the confirmation lapsed.
+                    // Not "the session closed": the session may be fine, the confirmation lapsed.
                     val refused = PortForwardFailure.TicketRefused
                     failure = refused
                     forwards.failed(begun.id, refused)

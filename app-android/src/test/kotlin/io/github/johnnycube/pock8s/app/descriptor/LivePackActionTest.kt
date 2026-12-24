@@ -37,10 +37,10 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The Flux pack's Suspend and Resume of a Kustomization end to end with the real descriptor engine (A4b review, item 1):
- * the embedded pack renders the call, the domain vets, tiers and dry-runs it, the gate sends it through the gateway's
- * write channel, and the cluster holds the change. Only here are the engine and the gateway both on the classpath: data-kube
- * may not depend on `descriptors`.
+ * The Flux pack's Suspend and Resume of a Kustomization end to end with the real descriptor engine: the embedded pack
+ * renders the call, the domain vets, tiers and dry-runs it, the gate sends it through the gateway's write channel, and
+ * the cluster holds the change. Only here are the engine and the gateway both on the classpath: data-kube may not
+ * depend on `descriptors`.
  *
  * Against a throwaway k3d cluster that serves Flux's CRDs, with or without its controllers ([LiveFluxCluster]: skipped
  * without one). The Kustomization's source does not exist, so nothing it names is ever applied. `kubectl`, always on the

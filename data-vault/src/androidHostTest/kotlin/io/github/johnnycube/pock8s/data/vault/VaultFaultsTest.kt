@@ -23,9 +23,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * What the vault does when the Keystore or its file fails (gap items 3a and 3c). Before these fixes a runtime error of the
- * Keystore and a ref of bad bytes escaped the unlock and ended the process, and a damaged file was an `Unexpected` that the
- * lock screen offered no way out of.
+ * What the vault does when the Keystore or its file fails. Regression: a runtime error of the Keystore and a ref of bad
+ * bytes escaped the unlock and ended the process, and a damaged file was an `Unexpected` that the lock screen offered
+ * no way out of.
  */
 class VaultFaultsTest {
     @get:Rule

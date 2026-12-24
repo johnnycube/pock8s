@@ -12,8 +12,8 @@ import kotlinx.coroutines.CancellationException
 /**
  * The text of the system's re-authentication prompt for each purpose. The prompt names what the user confirms: a reveal
  * of a Secret's values names the Secret, its namespace and the cluster (its name with its code when both fit, else the
- * code; M4-12, M4-8 design 6.3), so a prompt asked for one Secret cannot pass for another; a manifest's Secret on the
- * apply screen says it is the manifest's (A6), so it cannot pass for the cluster's Secret of that name.
+ * code), so a prompt asked for one Secret cannot pass for another; a manifest's Secret on the apply screen says it is
+ * the manifest's, so it cannot pass for the cluster's Secret of that name.
  *
  * The system draws the prompt, not the app's `UntrustedText`, so text from the cluster and the user's own names go
  * through [plain]: no control, format (bidi, zero-width), separator, private-use, unassigned or combining character (a
@@ -21,7 +21,7 @@ import kotlinx.coroutines.CancellationException
  * and the end show.
  *
  * Looking the cluster up must not keep the prompt from showing: when the repository fails, the prompt names the
- * cluster's id, and nothing but cancellation leaves [promptFor] (review of R1, L6).
+ * cluster's id, and nothing but cancellation leaves [promptFor].
  */
 internal class ReauthPrompts(private val context: Context, private val clusters: ClusterRepository) {
     suspend fun promptFor(purpose: ReauthPurpose): AuthPrompt = when (purpose) {
@@ -33,7 +33,7 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
             subtitle = clusterNamed(purpose.cluster),
         )
         is ReauthPurpose.RevealSecretValues -> AuthPrompt(
-            // A manifest's sealed Secret (A6): the values are the text the user entered, not the cluster's object.
+            // A manifest's sealed Secret: the values are the text the user entered, not the cluster's object.
             title = context.getString(
                 if (purpose.uid.startsWith(
                         SecretReveals.SEALED_UID,

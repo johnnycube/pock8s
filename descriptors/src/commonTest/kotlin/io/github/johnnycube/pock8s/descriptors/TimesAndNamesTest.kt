@@ -40,8 +40,8 @@ private class FixedClock(private val at: Instant) : Clock {
 
 /**
  * The format's comparison of an object's time with the clock (`within`, `notWithin`) and the `byName` relation, as the
- * cert-manager pack uses them (M6-3, step A5c): a Certificate that expires soon is a warning, its Secret is a relation
- * by `spec.secretName`, and its `issuerRef` names the issuer's group as `group`.
+ * cert-manager pack uses them: a Certificate that expires soon is a warning, its Secret is a relation by
+ * `spec.secretName`, and its `issuerRef` names the issuer's group as `group`.
  */
 class TimesAndNamesTest {
     private val now = Instant.parse("2026-12-22T19:30:00Z")
@@ -140,8 +140,7 @@ class TimesAndNamesTest {
 
     /**
      * Cilium names an identity by its number, and an endpoint's `status.identity.id` holds that number as a JSON number: a
-     * whole number that is not negative is the name its digits spell (M6-3, step A6c), with a suffix after it as after
-     * any name.
+     * whole number that is not negative is the name its digits spell, with a suffix after it as after any name.
      */
     @Test
     fun aRelationByNameReadsAWholeNumberAsTheNameItsDigitsSpell() {

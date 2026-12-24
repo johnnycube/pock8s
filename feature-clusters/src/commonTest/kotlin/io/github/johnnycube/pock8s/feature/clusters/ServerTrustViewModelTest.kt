@@ -71,7 +71,7 @@ class ServerTrustViewModelTest {
             assertEquals(TrustNotice.PINNED, viewModel.state.value.notice)
         }
 
-    /** Owner decision of 22 December 2026: a list that met the unpinned cluster opened this screen; after the pin it is back. */
+    /** A list that met the unpinned cluster opened this screen; after the pin it is back. */
     @Test
     fun `a first pin returns to the cluster screen that opened the trust screen`() =
         trustTest(null, Outcome.Success(ProbeResult(first))) { harness, viewModel ->

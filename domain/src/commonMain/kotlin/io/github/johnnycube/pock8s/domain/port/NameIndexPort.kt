@@ -7,7 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 
 /**
- * The names of one cluster's objects, for the search across clusters (backlog M7-2). Names only: nothing else of an
+ * The names of one cluster's objects, for the search across clusters. Names only: nothing else of an
  * object leaves the adapter, so a Secret's name can be found and none of its values or annotations can.
  */
 interface NameIndexPort {

@@ -57,13 +57,13 @@ class ShellScreenshotTest {
 
     @Test fun `write window and notice`() = shell("write-window", ShellSamples.writeWindow)
 
-    /** What screens that are not on the display have open (1.0 review C1, C2): a countdown, a write on its way, a failure. */
+    /** What screens that are not on the display have open: a countdown, a write on its way, a failure. */
     @Test
     fun `writes of other screens`() = ScreenshotMatrix.capture("shell-left-writes") {
         ShellScreen(ShellSamples.listShown, onIntent = {}, writes = ShellSamples.leftWrites)
     }
 
-    /** Fix review V1: the keyboard, drawn as a plain box, covers the dock; the bar stands on it. */
+    /** The keyboard, drawn as a plain box, covers the dock; the bar stands on it. */
     @Test
     fun `writes of other screens above the keyboard`() = ScreenshotMatrix.capture("shell-left-writes-keyboard") {
         ShellScreen(
@@ -91,8 +91,8 @@ class ShellScreenshotTest {
     @Test fun `kind picker`() = shell("picker-kind", ShellSamples.kindPicker)
 
     /**
-     * Backlog M4-3, the three test roles: cluster-admin has no counter row; the viewer and the narrow role have theirs
-     * as the last row, tapped here so the kinds behind it show dimmed with a lock.
+     * The three test roles: cluster-admin has no counter row; the viewer and the narrow role have theirs as the last
+     * row, tapped here so the kinds behind it show dimmed with a lock.
      */
     @Test fun `kind picker of cluster-admin`() = ScreenshotMatrix.capture("shell-picker-kind-cluster-admin", interact = { toTheEnd() }) {
         ShellScreen(ShellSamples.kindPickerOf(AccessRoles.clusterAdmin), onIntent = {})
@@ -163,7 +163,7 @@ class ShellScreenshotTest {
         LockScreen(LockScreenState(failure = LockFailure.CANCELLED, softwareKeys = true, obscured = true), onIntent = {})
     }
 
-    /** H5: the way out is a strong unlock of the phone; the reset comes only once that did not help. */
+    /** The way out is a strong unlock of the phone; the reset comes only once that did not help. */
     @Test fun `lock after a silent Keystore`() = ScreenshotMatrix.capture("lock-keystore") {
         LockScreen(LockScreenState(failure = LockFailure.KEYSTORE_SILENT), onIntent = {})
     }
@@ -172,7 +172,7 @@ class ShellScreenshotTest {
         LockScreen(LockScreenState(failure = LockFailure.KEYSTORE_STILL_SILENT), onIntent = {})
     }
 
-    /** Emulator walk F4: the dock stays under a phone held sideways; the rail and the breadcrumb are a tablet's. */
+    /** The dock stays under a phone held sideways; the rail and the breadcrumb are a tablet's. */
     @Test
     fun `list on a phone held sideways`() = ScreenshotMatrix.captureSideways("shell-list") {
         ShellScreen(ShellSamples.listShown, onIntent = {}, routeContent = { ListRows() })

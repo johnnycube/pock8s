@@ -13,7 +13,7 @@ CREATE TABLE identity (
     has_client_secret INTEGER NOT NULL CHECK (has_client_secret IN (0, 1))
 );
 
--- The server allow-list of an identity (owner decision: consent per new server). One binding per origin.
+-- The server allow-list of an identity (consent per new server). One binding per origin.
 CREATE TABLE identity_server_binding (
     identity_id TEXT NOT NULL REFERENCES identity (id) ON DELETE CASCADE,
     -- An identity sends tokens, and credentials never travel over http.

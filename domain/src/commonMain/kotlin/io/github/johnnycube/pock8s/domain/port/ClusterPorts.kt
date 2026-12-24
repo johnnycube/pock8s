@@ -74,7 +74,7 @@ interface ResourcePort {
 
     /**
      * The object as YAML text for the viewer, with [masking] applied before the text is produced. YAML lives in the
-     * adapter (A20); the domain decides what is masked.
+     * adapter; the domain decides what is masked.
      */
     suspend fun yaml(ref: ObjectRef, masking: MaskingPolicy): Outcome<String>
 
@@ -88,14 +88,14 @@ interface ResourcePort {
     suspend fun rolloutHistory(deployment: ObjectRef): Outcome<List<RolloutRevision>>
 
     /**
-     * Whether each of [targets] exists, by name (a detail's relations, 0.5 design, section 4): one Table list with
-     * `includeObject=None` per kind and namespace, whose rows carry their cells and no object, the names taken from the
-     * name column; never a GET, never an object's metadata or annotations, so nothing of a Secret but its name enters
-     * memory. An answer that is no Table, or larger than `RelationLimits.MAX_READ_BYTES`, is not parsed. A
-     * cluster-scoped kind is looked up without the namespace; a namespaced one without a namespace is
-     * [LookupAnswer.Unreadable], as is a name that is no Kubernetes name. At most `RelationLimits.MAX_TARGETS` targets
-     * in `RelationLimits.MAX_READS` reads; the others are [LookupAnswer.NotLooked]. Answers are kept for a short while
-     * per session, so a detail opened again does not read again at once. Never throws but CancellationException.
+     * Whether each of [targets] exists, by name (a detail's relations): one Table list with `includeObject=None` per
+     * kind and namespace, whose rows carry their cells and no object, the names taken from the name column; never a
+     * GET, never an object's metadata or annotations, so nothing of a Secret but its name enters memory. An answer that
+     * is no Table, or larger than `RelationLimits.MAX_READ_BYTES`, is not parsed. A cluster-scoped kind is looked up
+     * without the namespace; a namespaced one without a namespace is [LookupAnswer.Unreadable], as is a name that is no
+     * Kubernetes name. At most `RelationLimits.MAX_TARGETS` targets in `RelationLimits.MAX_READS` reads; the others are
+     * [LookupAnswer.NotLooked]. Answers are kept for a short while per session, so a detail opened again does not read
+     * again at once. Never throws but CancellationException.
      */
     suspend fun lookup(targets: List<ObjectRef>): Map<ObjectRef, LookupAnswer>
 }
@@ -106,8 +106,8 @@ interface EventPort {
 }
 
 /**
- * One-shot reads for Home across clusters (backlog M7-1). No watch: Home must not hold a connection open on every
- * cluster. Every call is one request, bounded by its `limit`.
+ * One-shot reads for Home across clusters. No watch: Home must not hold a connection open on every cluster. Every call
+ * is one request, bounded by its `limit`.
  */
 interface SummaryPort {
     /** `GET /version`: the cheapest request that proves the cluster answers with these credentials' connection. */

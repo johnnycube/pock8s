@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The release list (M7-5). -->
+    <!-- The release list. -->
     <string name="list_title">Helm releases</string>
     <string name="list_all_namespaces">all namespaces</string>
     <string name="list_loading">Reading the Helm releases of %1$s</string>

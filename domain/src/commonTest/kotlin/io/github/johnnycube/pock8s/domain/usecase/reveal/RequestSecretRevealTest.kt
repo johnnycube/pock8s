@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** Asking to show a Secret's values (M4-12): a prompt for exactly that Secret, then the opening at once. */
+/** Asking to show a Secret's values: a prompt for exactly that Secret, then the opening at once. */
 class RequestSecretRevealTest {
     private val time = TestTime()
     private val verifier = FakeReauthProofVerifier(time)
@@ -56,7 +56,7 @@ class RequestSecretRevealTest {
 
     @Test
     fun aLockOrTheBackgroundBetweenThePromptAndTheOpeningOpensNothing() = runTest {
-        // The trip revokes the proof (review of R1, L4): it is refused, not opened.
+        // The trip revokes the proof: it is refused, not opened.
         val tripped = ReauthPrompt { purpose -> verifier.issue(purpose).also { authority.window.closeAll() }.let { Outcome.Success(it) } }
         assertEquals(RevealRequest.ProofRejected, RequestSecretReveal(tripped, authority.openSecretReveal)(prod.id, db, "uid-db"))
     }

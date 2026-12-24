@@ -122,12 +122,12 @@ internal const val EDITOR_TOO_LONG_TAG = "yaml-editor-too-long"
 internal fun editorLineTag(line: Int): String = "yaml-editor-line:$line"
 
 /**
- * The YAML editor of 0.3 (own section editing): the document is a virtualised, read-only list of
- * highlighted lines with line numbers, error marks, folding and search, as the YAML viewer draws it, and a tap on a
- * line opens only its block in a `BasicTextField`: the largest fold around the line that fits [EditorLimits], else as
- * many lines around it as fit. One text field lays out its whole text on every keystroke (A0), so the field never holds
- * more than the limit, and a keystroke costs the same in a 5,000-line object as in a 50-line one. A document within
- * the limit is one open block from the start: the whole of it is edited at once.
+ * The YAML editor of 0.3, the app's own section editing: the document is a virtualised, read-only list of highlighted
+ * lines with line numbers, error marks, folding and search, as the YAML viewer draws it, and a tap on a line opens only
+ * its block in a `BasicTextField`: the largest fold around the line that fits [EditorLimits], else as many lines around
+ * it as fit. One text field lays out its whole text on every keystroke, so the field never holds more than the limit,
+ * and a keystroke costs the same in a 5,000-line object as in a 50-line one. A document within the limit is one open
+ * block from the start: the whole of it is edited at once.
  *
  * The open block is highlighted from the YAML highlighter's tokens, but only the lines near the viewport carry styles,
  * which is what layout pays for. Tokens of masked values are locked: [MaskedTokens.allows] judges every edit, and one
@@ -607,7 +607,7 @@ class SectionYamlEditor(
     @Composable
     private fun Toolbar(matches: List<YamlMatch>) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            // A search may be for a Secret's key: the keyboard is asked not to learn it (A4 security review L1).
+            // A search may be for a Secret's key: the keyboard is asked not to learn it.
             PrivateKeyboard {
                 OutlinedTextField(
                     value = query,
@@ -698,7 +698,7 @@ class SectionYamlEditor(
                     revertAllChanges()
                 } else {
                     // A paste that may bring a Secret's values never becomes the field's text, its undo or what the
-                    // keyboard reads: the field keeps the text as it was, and the screen seals the insertion (A6).
+                    // keyboard reads: the field keeps the text as it was, and the screen seals the insertion.
                     val asked = insertions
                     val after = asCharSequence()
                     if (asked != null && (inserted(originalText, after) > 1 || replacesSelection(originalText, originalSelection, after))) {
@@ -720,7 +720,7 @@ class SectionYamlEditor(
                 focusing = false
             }
         }
-        // The open block is marked by a border and a label, not by its tint alone (A4 UX review).
+        // The open block is marked by a border and a label, not by its tint alone.
         Column(Modifier.fillMaxWidth().border(2.dp, colors.accent).background(colors.raised)) {
             Text(
                 stringResource(Res.string.editor_editing_lines, open.first + 1, open.first + count),
@@ -765,9 +765,9 @@ class SectionYamlEditor(
                 }
             }
             // Without padding: a padded number wrapped at a space at twice the font size and pushed every number below it
-            // off its line, as in the viewer (emulator check S10). As wide as the widest number in the font as drawn, so
-            // a scale that grows large text less than small text cannot wrap it either (S11); never narrower than the
-            // width it had before, so a short object keeps its look.
+            // off its line, as in the viewer. As wide as the widest number in the font as drawn, so a scale that grows
+            // large text less than small text cannot wrap it either; never narrower than the width it had before, so a
+            // short object keeps its look.
             val before = with(LocalDensity.current) {
                 maxOf((digits * 8 + 16).dp + style.fontSize.value.dp, (digits * 8).sp.toDp() + 8.dp)
             }
@@ -832,7 +832,7 @@ class SectionYamlEditor(
         /** Closed blocks kept for undo; each is the document's text before a block was closed. */
         const val MAX_UNDO = 50
 
-        /** Lines of the open block styled around the viewport, in pages (A0: pages of 50 lines, 100 lines either side). */
+        /** Lines of the open block styled around the viewport, in pages of 50 lines, 100 lines either side. */
         const val PAGE = 50
         const val WINDOW = 100
 
@@ -866,15 +866,15 @@ class SectionYamlEditor(
 }
 
 /**
- * Highlights lines [first] to [last] of an open block (A0: styling only a window around the viewport keeps layout
- * cheap) and every masked value's token, from the YAML highlighter's tokens of the block's text. Only a token's two
- * brackets are drawn otherwise, one character for one (a blank cell for the lock, [LOCK_CELL], and
- * [MaskedTokens.SHOWN_CLOSE]): the offsets stay as they are, so selection, undo and the input checks see the real text.
+ * Highlights lines [first] to [last] of an open block (styling only a window around the viewport keeps layout cheap)
+ * and every masked value's token, from the YAML highlighter's tokens of the block's text. Only a token's two brackets
+ * are drawn otherwise, one character for one (a blank cell for the lock, [LOCK_CELL], and [MaskedTokens.SHOWN_CLOSE]):
+ * the offsets stay as they are, so selection, undo and the input checks see the real text.
  *
  * A character untrusted text never shows as it is, a bidi control, a zero-width or another invisible one
- * ([UntrustedString.hidesAt]; an emoji's one presentation selector is not), is drawn as [STAND_IN] in [escape] style, one
- * for each of its chars (A4 security review L4): the read-only lines show it as `‹U+XXXX›`, and the open block must not
- * hide what they show, nor change the bytes.
+ * ([UntrustedString.hidesAt]; an emoji's one presentation selector is not), is drawn as [STAND_IN] in [escape] style,
+ * one for each of its chars: the read-only lines show it as `‹U+XXXX›`, and the open block must not hide what they
+ * show, nor change the bytes.
  */
 internal class SectionHighlight(
     private val first: Int,
@@ -931,7 +931,7 @@ internal class SectionHighlight(
 
 /**
  * Whether [after] puts at least one character in place of [selection] of [before], a selection of more than one
- * character: a word typed, glided or dictated over a selection is an insertion, however little it differs (A6 re-review).
+ * character: a word typed, glided or dictated over a selection is an insertion, however little it differs.
  */
 internal fun replacesSelection(before: CharSequence, selection: TextRange, after: CharSequence): Boolean {
     if (selection.length <= 1) return false

@@ -16,8 +16,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
 /**
- * The reviewed table of the standard actions (spec, "The standard actions"; M4-4 security review): the only way to a
- * tier below a plain patch, accepted only in the shape of its row, and never reached by descriptor data.
+ * The reviewed table of the standard actions (spec, "The standard actions"): the only way to a tier below a plain
+ * patch, accepted only in the shape of its row, and never reached by descriptor data.
  */
 class StandardActionsTest {
     private val time = TestTimeSource()
@@ -144,7 +144,7 @@ class StandardActionsTest {
         assertIs<GuardDecision.Refused>(guard.decide(delete, labCluster))
         val propagated = readDelete(GroupKind.DEPLOYMENT, "shop", "api", propagation = Propagation.FOREGROUND)
         assertIs<GuardDecision.Proceed>(guard.decide(propagated, labCluster))
-        // A delete read for one object does not travel to another (M4-2 review M2).
+        // A delete read for one object does not travel to another.
         assertIs<GuardDecision.Refused>(guard.decide(propagated.revised(names = listOf("web")), labCluster))
         assertIs<GuardDecision.Refused>(guard.decide(propagated.revised(target = GroupKind.STATEFUL_SET), labCluster))
     }
@@ -183,7 +183,7 @@ class StandardActionsTest {
 
     @Test
     fun theTableNamesNoCustomKind() {
-        // A row for a pack's kind comes with its contract test (M6-2); until then every row is a built-in kind or all kinds.
+        // A row for a pack's kind comes with its contract test; until then every row is a built-in kind or all kinds.
         val builtIn = setOf("", "apps", "batch")
         for (row in StandardActions.ROWS) {
             row.kinds?.forEach { assertTrue(it.group in builtIn, "${row.verb}: $it") }

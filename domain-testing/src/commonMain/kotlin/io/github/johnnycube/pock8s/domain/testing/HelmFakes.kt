@@ -20,7 +20,7 @@ import io.github.johnnycube.pock8s.domain.port.HelmDecoder
 import io.github.johnnycube.pock8s.domain.port.HelmStoragePort
 
 /**
- * Stands in for Helm's storage on a cluster (M7-5). [entries] are the storage Secrets by their labels; [stored] what a
+ * Stands in for Helm's storage on a cluster. [entries] are the storage Secrets by their labels; [stored] what a
  * GET of one gives, by release and revision (by default not found). Records every call.
  */
 class FakeHelmStoragePort : HelmStoragePort {

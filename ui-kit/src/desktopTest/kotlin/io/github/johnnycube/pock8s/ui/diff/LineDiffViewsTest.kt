@@ -32,8 +32,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The line diffs of the edit, the apply and the Helm revisions (M4-1, M7-5): a sign beside every changed line, each line one
- * stop for a screen reader that says what happened to it, folded runs counted and a cut diff saying how much is left.
+ * The line diffs of the edit, the apply and the Helm revisions: a sign beside every changed line, each line one stop
+ * for a screen reader that says what happened to it, folded runs counted and a cut diff saying how much is left.
  */
 @OptIn(ExperimentalTestApi::class)
 class LineDiffViewsTest {

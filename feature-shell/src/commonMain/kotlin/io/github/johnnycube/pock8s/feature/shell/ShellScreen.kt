@@ -120,7 +120,7 @@ fun ShellScreen(
     // With the bar of the writes on top of the keyboard, the keyboard covers nothing of the screen above the bar.
     val aboveWrites = if (writes.isEmpty()) Modifier else Modifier.consumeWindowInsets(keyboard)
     // Another app's request is taken only while the shell is on the screen: not behind the QR scanner, a login's browser
-    // tab or another app (S5 review M2).
+    // tab or another app.
     val currentOnIntent by rememberUpdatedState(onIntent)
     LifecycleStartEffect(Unit) {
         currentOnIntent(ShellIntent.ShellOnScreen(true))
@@ -285,9 +285,9 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
 }
 
 /**
- * Says that another app's request opened a cluster without a question (S5 review M2): it brought a locked pock8s to the
- * front, the user unlocked, and the cluster opened. The code and name are the user's registration, drawn as untrusted
- * text. Dismiss ends it, as a lock or the next request does.
+ * Says that another app's request opened a cluster without a question: it brought a locked pock8s to the front, the
+ * user unlocked, and the cluster opened. The code and name are the user's registration, drawn as untrusted text.
+ * Dismiss ends it, as a lock or the next request does.
  */
 @Composable
 private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -> Unit) {
@@ -317,7 +317,7 @@ private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -
     }
 }
 
-/** The bottom panel of expanded windows: the count of running port-forwards, which opens the activity tray (M5-4). */
+/** The bottom panel of expanded windows: the count of running port-forwards, which opens the activity tray. */
 @Composable
 private fun ActivityPanel(count: Int, onIntent: (ShellIntent) -> Unit) {
     val colors = Pock8sTheme.colors

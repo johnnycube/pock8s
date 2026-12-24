@@ -15,7 +15,7 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 data class AccessRole(val name: String, val subject: AccessSubject, val rules: AccessRules, val clusterWide: Boolean)
 
 /**
- * The three roles every RBAC state is tested with (backlog M4-3), shaped like the answers of a real API server: the
+ * The three roles every RBAC state is tested with, shaped like the answers of a real API server: the
  * rules every authenticated user has (the self-subject reviews, the discovery URLs) plus the role's own.
  *
  * - [clusterAdmin]: everything, everywhere.

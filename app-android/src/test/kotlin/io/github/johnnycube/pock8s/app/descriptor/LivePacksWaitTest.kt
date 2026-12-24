@@ -18,7 +18,7 @@ class LivePacksWaitTest {
     private val rig = PackRig("flux")
 
     /**
-     * A5 review, N2: helm-controller sets Reconciling=True beside Ready=False while a release's chart is not built yet
+     * helm-controller sets Reconciling=True beside Ready=False while a release's chart is not built yet
      * (HelmChartNotReady), which the pack reads as failed. Waiting for Reconciling=True alone took that state for
      * progressing.
      */

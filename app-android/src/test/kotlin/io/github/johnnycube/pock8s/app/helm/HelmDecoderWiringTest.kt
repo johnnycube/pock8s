@@ -12,8 +12,8 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertSame
 
 /**
- * The Helm decoder through the real graph (M7-5, A10 re-review): one for the app, so the release read and the values
- * reveal share it and its gate. A plain `Application`, so no Keystore is needed.
+ * The Helm decoder through the real graph: one for the app, so the release read and the values reveal share it and its
+ * gate. A plain `Application`, so no Keystore is needed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)

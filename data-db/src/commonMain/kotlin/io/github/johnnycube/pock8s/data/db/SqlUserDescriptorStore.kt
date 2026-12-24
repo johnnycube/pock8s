@@ -17,8 +17,8 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Instant
 
 /**
- * [UserDescriptorStore] on `user_descriptor` (M6-4). A file's bytes never change once stored (a trigger refuses it), so
- * a trust holds for the bytes that were reviewed. The trust, the removal of the files it replaces and their lines in
+ * [UserDescriptorStore] on `user_descriptor`. A file's bytes never change once stored (a trigger refuses it), so a
+ * trust holds for the bytes that were reviewed. The trust, the removal of the files it replaces and their lines in
  * `security_log` (the same database) are one transaction; so are an import or a removal and its line.
  */
 class SqlUserDescriptorStore(private val database: Pock8sDatabase, private val context: CoroutineContext) : UserDescriptorStore {

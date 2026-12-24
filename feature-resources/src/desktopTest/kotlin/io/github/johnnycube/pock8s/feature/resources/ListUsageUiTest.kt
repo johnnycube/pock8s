@@ -12,7 +12,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The usage on the pod list (M7-3): said in words, empty for a pod without a value, a note when there is none at all. */
+/** The usage on the pod list: said in words, empty for a pod without a value, a note when there is none at all. */
 @OptIn(ExperimentalTestApi::class)
 class ListUsageUiTest {
     @Test

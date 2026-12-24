@@ -20,7 +20,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 
 /**
- * The trust prompt of one stored, not yet trusted file (M6-4): everything the file would change, so the user decides on
+ * The trust prompt of one stored, not yet trusted file: everything the file would change, so the user decides on
  * what it does and not on its name. [replaces] are the user's other trusted files that describe one of the same kinds:
  * trusting this one removes them, so a kind never has two of the user's descriptors in force. Pending files are left.
  */
@@ -111,7 +111,7 @@ internal class DescriptorFileReader(
         /** The spec's limit of one descriptor file, as the gateway's reader has it. */
         const val MAX_BYTES: Int = 256 * 1024
 
-        /** The 0.5 design's limit of documents in one imported file. */
+        /** The most documents one imported file may hold. */
         const val MAX_DOCUMENTS: Int = 16
 
         private const val KIB = 1024

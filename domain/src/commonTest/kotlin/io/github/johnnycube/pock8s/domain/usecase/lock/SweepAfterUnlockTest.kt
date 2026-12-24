@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Gap item 3b: a lost database key must not take the vault's credentials in the same moment as the list. */
+/** A lost database key must not take the vault's credentials in the same moment as the list. */
 class SweepAfterUnlockTest {
     private val clusters = FakeClusterRepository()
     private val vault = FakeCredentialVault()
@@ -93,7 +93,7 @@ class SweepAfterUnlockTest {
         assertEquals(setOf(orphan), vault.entries.keys)
     }
 
-    /** Review finding dbkey-2: a failure counts once per unlock. */
+    /** A failure counts once per unlock. */
     @Test
     fun aDatabaseThatDoesNotOpenIsNotSweptAndCountsOneTry() = runTest {
         givenAnOrphan()

@@ -28,7 +28,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.io.encoding.Base64
 
 /**
- * Decodes a release as Helm's Secret driver stores it (M7-5): its base64 text, then gzip, then the release's JSON. Helm 3
+ * Decodes a release as Helm's Secret driver stores it: its base64 text, then gzip, then the release's JSON. Helm 3
  * and Helm 4 write the same: Helm 4 adds `apply_method` and the chart's `modtime`, and leaves out an empty `info.deleted`
  * (checked with helm 3.22.2 and 4.3.3).
  *

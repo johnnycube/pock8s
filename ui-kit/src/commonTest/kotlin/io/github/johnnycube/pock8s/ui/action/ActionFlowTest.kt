@@ -251,7 +251,7 @@ class ActionFlowTest {
         runCurrent()
         assertEquals(1, steps.previews)
         assertEquals(DryRun.Refused(forbidden), assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
-        // M4-2 review L7: the flow itself takes no typed name before the server accepted the dry run, whatever the screen.
+        // The flow itself takes no typed name before the server accepted the dry run, whatever the screen.
         flow.onEvent(ActionEvent.Confirmed(Confirmation.Typed("blue")))
         runCurrent()
         assertTrue(steps.confirmations.isEmpty(), "a typed name before an accepted dry run is ignored")
@@ -271,7 +271,7 @@ class ActionFlowTest {
         assertEquals(listOf<Confirmation>(Confirmation.Typed("blue")), steps.confirmations)
     }
 
-    /** M4-2 review L7: a dry run without an answer is not a refusal; it may be asked again, and only then typed. */
+    /** A dry run without an answer is not a refusal; it may be asked again, and only then typed. */
     @Test
     fun aDryRunWithoutAnAnswerCanBeAskedAgain() = runTest(timeout = 10.seconds) {
         val steps = fakeSteps()
@@ -304,7 +304,7 @@ class ActionFlowTest {
         assertEquals(3, steps.previews)
     }
 
-    /** M4-2 review L8: an unknown run now names the Job it may have made, and Check opens that Job. */
+    /** An unknown run now names the Job it may have made, and Check opens that Job. */
     @Test
     fun anUnknownRunNowNamesItsJobAndCheckOpensIt() = runTest(timeout = 10.seconds) {
         val steps = fakeSteps()
@@ -334,8 +334,8 @@ class ActionFlowTest {
     }
 
     /**
-     * M4-2 review L10: once a request went out, a second action does not cancel it, and its outcome is not lost: it
-     * waits behind the notice on screen and leaves the second action's step alone.
+     * Once a request went out, a second action does not cancel it, and its outcome is not lost: it waits behind the
+     * notice on screen and leaves the second action's step alone.
      */
     @Test
     fun anOutcomeOfARequestThatWentOutIsKeptWhenAnotherActionStarts() = runTest(timeout = 10.seconds) {
@@ -448,8 +448,8 @@ class ActionFlowTest {
     }
 
     /**
-     * A2 review L6: a write the channel did not send because the session's server is not the confirmed one is a notice of
-     * its own, and a dry run that met it was not sent either.
+     * A write the channel did not send because the session's server is not the confirmed one is a notice of its own,
+     * and a dry run that met it was not sent either.
      */
     @Test
     fun aServerThatChangedIsItsOwnNoticeAndKeepsTheDryRunFromGoing() = runTest(timeout = 10.seconds) {
@@ -629,7 +629,7 @@ class ActionFlowTest {
         assertNull(flow.state.value.notice)
     }
 
-    /** 1.0 review C1: Back during the countdown neither stops the delete nor hides it. */
+    /** Back during the countdown neither stops the delete nor hides it. */
     @Test
     fun aConfirmedDeleteOutlivesItsScreenAndEndsInTheShell() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -659,7 +659,7 @@ class ActionFlowTest {
     private suspend fun actInTheShell(steps: FakeSteps, event: ActionEvent = ActionEvent.DismissNotice) =
         steps.writes.onEvent(LeftWriteEvent.Standard(steps.writes.left.first().single().id, event))
 
-    /** 1.0 review C2: the answer of a write that was on its way when its screen went is not lost. */
+    /** The answer of a write that was on its way when its screen went is not lost. */
     @Test
     fun anUnknownOutcomeAfterTheScreenWentIsSaidInTheShell() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -736,7 +736,7 @@ class ActionFlowTest {
         assertEquals(2, steps.confirmations.size, "nothing is sent from the shell")
     }
 
-    /** Fix review W2: an outcome that waits behind another one offers no Undo either once its screen is gone. */
+    /** An outcome that waits behind another one offers no Undo either once its screen is gone. */
     @Test
     fun aQueuedSuccessOffersNoUndoOnceItsScreenIsGone() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -764,7 +764,7 @@ class ActionFlowTest {
         assertTrue(left().isEmpty())
     }
 
-    /** Fix review W3: Undo sends its inverse once, however often it is tapped. */
+    /** Undo sends its inverse once, however often it is tapped. */
     @Test
     fun aSecondTapOnUndoSendsNothingMore() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -807,7 +807,7 @@ class ActionFlowTest {
         return flow
     }
 
-    /** Fix review V2: the next success takes the place of the one undone, and a double tap must not undo that one too. */
+    /** The next success takes the place of the one undone, and a double tap must not undo that one too. */
     @Test
     fun aDoubleTapOnUndoLeavesTheNextSuccessAlone() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -932,7 +932,7 @@ class ActionFlowTest {
         assertEquals(3, steps.confirmations.size, "two cordons and the undo")
     }
 
-    /** Fix review V2: an Undo that is still being prepared is not dropped for the next one. */
+    /** An Undo that is still being prepared is not dropped for the next one. */
     @Test
     fun anUndoStillBeingPreparedIsNotDroppedForTheNextOne() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -969,7 +969,7 @@ class ActionFlowTest {
         assertEquals(1, steps.confirmations.size)
     }
 
-    /** 1.0 review M9: another action in place of a countdown says that the first was not sent. */
+    /** Another action in place of a countdown says that the first was not sent. */
     @Test
     fun anotherActionInPlaceOfACountdownSaysSo() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -985,7 +985,7 @@ class ActionFlowTest {
         assertEquals(0, sent)
     }
 
-    /** 1.0 review M9: the same action on the same object while the first has no answer asks before it goes on. */
+    /** The same action on the same object while the first has no answer asks before it goes on. */
     @Test
     fun theSameActionAgainWhileTheFirstIsOutWarnsOnAnyScreen() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -1012,7 +1012,7 @@ class ActionFlowTest {
         assertIs<ActionStep.DeleteInput>(other.state.value.step, "answered: nothing to warn of")
     }
 
-    /** Fix review W4: a delete that only counts down was not sent, and the step says so until it was. */
+    /** A delete that only counts down was not sent, and the step says so until it was. */
     @Test
     fun theSameActionAgainWhileTheFirstCountsDownSaysItWasNotSent() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -1031,7 +1031,7 @@ class ActionFlowTest {
         assertIs<ActionStep.DeleteInput>(other.state.value.step)
     }
 
-    /** Fix review W4: a write without a wait is confirmed before the cluster's session is open, and sent only after it. */
+    /** A write without a wait is confirmed before the cluster's session is open, and sent only after it. */
     @Test
     fun aWriteWhoseSessionStillOpensIsNotSaidToBeSent() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -1067,7 +1067,7 @@ class ActionFlowTest {
         assertIs<ActionNotice.Failed>(flow.state.value.notice)
     }
 
-    /** Fix review W3: an Undo whose inverse is under way from another screen warns, and goes on with what it knew. */
+    /** An Undo whose inverse is under way from another screen warns, and goes on with what it knew. */
     @Test
     fun undoWarnsOfTheSameInverseUnderWay() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -1093,7 +1093,7 @@ class ActionFlowTest {
         assertEquals(2, steps.confirmations.size)
     }
 
-    /** Fix review W1: a list below a detail still lives, but its countdown is out of sight: the shell shows it meanwhile. */
+    /** A list below a detail still lives, but its countdown is out of sight: the shell shows it meanwhile. */
     @Test
     fun aScreenBelowAnotherOneHasItsWritesShownUntilItIsBack() = runTest(timeout = 30.seconds) {
         val steps = fakeSteps()
@@ -1186,7 +1186,7 @@ class ActionFlowTest {
         assertEquals(30.seconds, steps.cancelFor)
     }
 
-    /** 1.0 review M8: what takes its content with it offers no "what it owns stays". */
+    /** What takes its content with it offers no "what it owns stays". */
     @Test
     fun whatTakesItsContentWithItOffersNoPropagation() = runTest(timeout = 10.seconds) {
         val steps = fakeSteps()
@@ -1208,7 +1208,7 @@ class ActionFlowTest {
         assertIs<ActionStep.DeleteInput>(flow.state.value.step)
     }
 
-    /** 1.0 review M10: a dry run that never went out is not the server's no; it can run again, or asks for the window. */
+    /** A dry run that never went out is not the server's no; it can run again, or asks for the window. */
     @Test
     fun aDryRunThatNeverWentOutIsNotTheServersRefusal() = runTest(timeout = 10.seconds) {
         val steps = fakeSteps()
@@ -1260,9 +1260,9 @@ class ActionFlowTest {
     )
 
     /**
-     * Emulator walk F3: a countdown that was cancelled stayed on the screen, frozen at "Goes out in 4 s". Whenever Cancel
-     * comes, between two ticks or on one, no tick puts the card back. The ticks end with the write since the walk; they ran
-     * in the screen's scope and asked nothing.
+     * Regression: a countdown that was cancelled stayed on the screen, frozen at "Goes out in 4 s". Whenever Cancel
+     * comes, between two ticks or on one, no tick puts the card back. The ticks now end with the write; they used to
+     * run in the screen's scope and asked nothing.
      */
     @Test
     fun aCancelledCountdownNeverComesBack() {
@@ -1285,7 +1285,7 @@ class ActionFlowTest {
 
     /**
      * The same where the write takes its time to end: the gate writes the cancelled row to the phone's storage before it
-     * lets go. In the walk the ticks went on until then, and one put the card back.
+     * lets go. The ticks used to go on until then, and one put the card back.
      */
     @Test
     fun aCountdownWhoseWriteEndsSlowlyDoesNotComeBack() = runTest(timeout = 30.seconds) {

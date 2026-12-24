@@ -1,5 +1,5 @@
--- 0.3: the production guard rails (backlog M4-4). Adds the action log (ActionLog.sq) and, per cluster, whether exec and
--- port-forward count as writes. Every existing cluster keeps them as writes, the safe side; no other row changes.
+-- 0.3: the production guard rails. Adds the action log (ActionLog.sq) and, per cluster, whether exec and port-forward
+-- count as writes. Every existing cluster keeps them as writes, the safe side; no other row changes.
 -- A sent write has two rows with the same attempt: STARTED before the request, then its outcome. The second trigger
 -- refuses to delete any of the newest 5000 rows, the retention of SqlActionLog.
 -- No CHECK on the new column: SQLDelight cannot resolve a column check in ALTER TABLE. The adapter reads every value

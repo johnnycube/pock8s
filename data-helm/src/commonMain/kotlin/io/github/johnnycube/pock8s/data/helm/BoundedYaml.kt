@@ -8,9 +8,10 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Renders a release's values as block YAML, as `helm get values` shows them, and stops as soon as the text would pass a
- * cap (M7-5): the same bound as the JSON renderer it replaced, with no YAML library. Indentation grows with depth, so a tree that is small
- * as JSON can render to hundreds of millions of characters: every piece is measured before it is added, never after the
- * text is made. The recursion is as deep as the tree, which the decoder measured ([JsonShape]) before it was parsed.
+ * cap: the same bound as the JSON renderer it replaced, with no YAML library. Indentation grows with depth, so a tree
+ * that is small as JSON can render to hundreds of millions of characters: every piece is measured before it is added,
+ * never after the text is made. The recursion is as deep as the tree, which the decoder measured ([JsonShape]) before
+ * it was parsed.
  *
  * The output is plain and safe rather than short: keys and strings are written plain only when nothing in them could be
  * read as anything else (a number, a boolean, null, a comment, an anchor, a flow collection, a key), and double-quoted

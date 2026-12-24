@@ -70,7 +70,7 @@ class AndroidLocalNetworkAccessTest {
         assertEquals(LocalNetworkPermission.GRANTED, access.permission())
     }
 
-    /** Review finding M14: a resolver answers no interrupt, so a lookup that hangs is left behind, not waited for. */
+    /** A resolver answers no interrupt, so a lookup that hangs is left behind, not waited for. */
     @Test
     fun `a lookup that hangs is given up after its limit and runs once at a time`() = runBlocking {
         val release = CountDownLatch(1)

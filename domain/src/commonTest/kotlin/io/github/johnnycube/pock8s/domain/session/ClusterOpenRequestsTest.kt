@@ -33,8 +33,8 @@ class ClusterOpenRequestsTest {
     }
 
     /**
-     * Owner decision in the S5 review: the question is skipped only when the request brought a locked pock8s to the front
-     * and the user unlocked for it. Unlocked, in front or in the background, or locked with pock8s on the screen, it asks.
+     * Decided: the question is skipped only when the request brought a locked pock8s to the front and the user unlocked
+     * for it. Unlocked, in front or in the background, or locked with pock8s on the screen, it asks.
      */
     @Test
     fun everyRequestButOneThatBroughtALockedAppToTheFrontAsksFirst() {
@@ -48,8 +48,8 @@ class ClusterOpenRequestsTest {
     }
 
     /**
-     * Review N1 of S5: a request brought a locked pock8s to the front, and the user went away without unlocking. On the
-     * return the unlock is not given for it: it asks first. A request that asks already, or none, stays as it is.
+     * A request brought a locked pock8s to the front, and the user went away without unlocking. On the return the
+     * unlock is not given for it: it asks first. A request that asks already, or none, stays as it is.
      */
     @Test
     fun aTripToTheBackgroundBeforeTheUnlockMakesItAsk() {
@@ -82,8 +82,8 @@ class ClusterOpenRequestsTest {
     }
 
     /**
-     * U1 review: the lock that follows the trip to the background (Immediately, or the return's check) reports a time
-     * older than the request, which keeps it. It keeps asking: the mark of the trip is the request's for good.
+     * The lock that follows the trip to the background (Immediately, or the return's check) reports a time older than
+     * the request, which keeps it. It keeps asking: the mark of the trip is the request's for good.
      */
     @Test
     fun aLockAfterTheTripKeepsTheRequestAsking() {

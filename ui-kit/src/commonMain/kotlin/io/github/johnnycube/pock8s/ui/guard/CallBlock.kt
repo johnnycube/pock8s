@@ -39,13 +39,13 @@ const val CALL_BLOCK_TAG: String = "call-block"
 const val CALL_BODY_TAG: String = "call-body"
 
 /**
- * The one call a built-in pack's action makes (0.5 design, section 5; step A4b), on every run, not only the first: the
- * verb, the kind with its API group, the object, the namespace or "cluster-wide", the subresource, the content type and
- * the body. Everything here is [call] and nothing else, and [call] is `CallPreview.of(request)` of the very request the
- * dry run sent and the send sends, so what is shown is what goes out. The body is drawn whole, byte for byte, never
- * reformatted or cut: `PrepareDescriptorAction` refuses a body longer than [CallPreview.MAX_BODY_LENGTH], so every body
- * that reaches the block fits it whole. Only an invisible or control character shows as its marker, as everywhere the app
- * draws text it did not write.
+ * The one call a built-in pack's action makes, on every run, not only the first: the verb, the kind with its API group,
+ * the object, the namespace or "cluster-wide", the subresource, the content type and the body. Everything here is
+ * [call] and nothing else, and [call] is `CallPreview.of(request)` of the very request the dry run sent and the send
+ * sends, so what is shown is what goes out. The body is drawn whole, byte for byte, never reformatted or cut:
+ * `PrepareDescriptorAction` refuses a body longer than [CallPreview.MAX_BODY_LENGTH], so every body that reaches the
+ * block fits it whole. Only an invisible or control character shows as its marker, as everywhere the app draws text it
+ * did not write.
  */
 @Composable
 fun CallBlock(call: CallPreview, modifier: Modifier = Modifier) {

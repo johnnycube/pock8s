@@ -29,11 +29,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Emulator check S11: at the largest font size of Android 14 and newer, which grows large text less than small text, the
- * YAML tab cut four-digit line numbers to three ('101' for 1011) and the editor's open block wrapped every number over
- * two rows ('104' / '8'), so the numbers drifted from their lines. The gutters were measured in sp: 44 sp became about
- * 50 dp while the 13 sp numbers in it became 25 dp. The desktop tests at a doubled scale saw them whole. Here the font is
- * scaled as on the phone ([NonLinearFontScale]), on the 320 dp phone of the check.
+ * Regression, seen on an emulator: at the largest font size of Android 14 and newer, which grows large text less than
+ * small text, the YAML tab cut four-digit line numbers to three ('101' for 1011) and the editor's open block wrapped
+ * every number over two rows ('104' / '8'), so the numbers drifted from their lines. The gutters were measured in sp:
+ * 44 sp became about 50 dp while the 13 sp numbers in it became 25 dp. The desktop tests at a doubled scale saw them
+ * whole. Here the font is scaled as on the phone ([NonLinearFontScale]), on a 320 dp phone.
  */
 @OptIn(ExperimentalTestApi::class)
 class YamlGutterNonLinearFontTest {
@@ -43,7 +43,7 @@ class YamlGutterNonLinearFontTest {
         height = 900,
         testTimeout = ScreenshotMatrix.TEST_TIMEOUT,
     ) {
-        // The tab's numbers of S11 (1011, 1111), the widest of four digits, and, in the editor, a removal's sign before three.
+        // The tab's numbers (1011, 1111), the widest of four digits, and, in the editor, a removal's sign before three.
         val rows = listOf(Triple(1_011, 4, false), Triple(1_111, 4, false), Triple(9_999, 4, false), Triple(999, 4, true))
         setContent {
             CompositionLocalProvider(LocalDensity provides NonLinearFontScale(LocalDensity.current.density)) {
@@ -89,7 +89,7 @@ class YamlGutterNonLinearFontTest {
         assertOneNumberPerLine(editor)
     }
 
-    /** The YAML tab of S11's 1,111-line ConfigMap at line 1,000, as the phone scales the font. */
+    /** The YAML tab of a 1,111-line ConfigMap at line 1,000, as the phone scales the font. */
     @Test
     fun yamlTabAtLineOneThousand() = ScreenshotMatrix.captureLargeFont("yaml-gutter-non-linear", height = 640, nonLinear = true) {
         val document = remember { YamlDocument.parse(flat(1_111)) }

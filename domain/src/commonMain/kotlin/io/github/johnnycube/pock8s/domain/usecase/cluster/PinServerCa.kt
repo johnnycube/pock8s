@@ -22,10 +22,9 @@ import kotlin.time.Clock
 
 /**
  * The first pin of a server, on the trust screen's "First connection": the user compared the fingerprint from
- * [ProbeServer] and pins it. Nothing else pins a first CA (owner decision, 22 December 2026): the session gate refuses
- * a cluster without one. Only a cluster without
- * a pin can be pinned here; replacing a pin is a trust change that needs re-authentication, so a different fingerprint
- * fails with [KubeFailure.CaChanged] and the screen moves to [AcceptCaChange].
+ * [ProbeServer] and pins it. Nothing else pins a first CA: the session gate refuses a cluster without one. Only a
+ * cluster without a pin can be pinned here; replacing a pin is a trust change that needs re-authentication, so a
+ * different fingerprint fails with [KubeFailure.CaChanged] and the screen moves to [AcceptCaChange].
  *
  * It binds an OIDC consent for this server that names no CA yet to this one, so a later server with another CA needs
  * consent again. A consent already bound to another CA, by a cluster that shares the login, is left as it is: the

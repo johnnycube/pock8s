@@ -13,7 +13,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 /**
  * What a text field shows, owned by the field. A view model hears of each change and answers later, after other threads
  * and flows: its answer to the last letter but one must not go back into the field, or the letters typed since are lost
- * (emulator walk F1: "deploy shop" became "deoy ").
+ * (seen on an emulator: "deploy shop" became "deoy ").
  *
  * So each change carries a number, higher than any before it, and the model's state says up to which number it has heard
  * ([rememberFieldText], `typed`). While that is older than the field's last change the answer is late and left alone. Once

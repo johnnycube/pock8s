@@ -25,9 +25,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The acceptance tests of M4-8 (design 11.1), through the screen: the Review button, the dry run's diff and the
- * confirmation the sheet makes with its receipt, on [ApplyCluster]'s fakes with one write authority. Nothing is
- * confirmed but by a tap on the sheet's button.
+ * The acceptance tests of creating or applying from a manifest, through the screen: the Review button, the dry run's
+ * diff and the confirmation the sheet makes with its receipt, on [ApplyCluster]'s fakes with one write authority.
+ * Nothing is confirmed but by a tap on the sheet's button.
  */
 @OptIn(ExperimentalTestApi::class)
 class ManifestApplyTest {

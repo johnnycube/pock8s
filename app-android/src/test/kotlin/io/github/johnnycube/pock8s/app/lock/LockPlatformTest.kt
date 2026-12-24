@@ -68,10 +68,10 @@ class LockPlatformTest {
     }
 
     /**
-     * Android 14 and newer freeze a cached app and hold its screen-off broadcast until it returns, after its first frame
-     * (freezer findings, 2026-12-10). A device that slept had its screen off: the lock comes in the return itself,
-     * before the foreground, so nothing of a cluster is drawn first (review, App lock 1), and without the wait for
-     * refreshes, like the screen-off lock it stands in for.
+     * Android 14 and newer freeze a cached app and hold its screen-off broadcast until it returns, after its first
+     * frame. A device that slept had its screen off: the lock comes in the return itself, before the foreground, so
+     * nothing of a cluster is drawn first, and without the wait for refreshes, like the screen-off lock it stands in
+     * for.
      */
     @Test
     fun `a device that slept while the app was away locks it on return, before the foreground`() {
@@ -111,8 +111,8 @@ class LockPlatformTest {
     }
 
     /**
-     * Review L1: the held screen-off of a frozen app arrives after the return locked it, with the screen on again;
-     * another lock would close the prompt that has just opened. An unlocked app locks on every screen-off.
+     * The held screen-off of a frozen app arrives after the return locked it, with the screen on again; another lock
+     * would close the prompt that has just opened. An unlocked app locks on every screen-off.
      */
     @Test
     fun `a screen-off that arrives with the screen on adds no lock to an app that is not unlocked`() {
@@ -127,7 +127,7 @@ class LockPlatformTest {
         assertEquals(listOf("lock"), signals.events, "the screen is off: lock, even when locked already")
     }
 
-    /** The clipboard hears every screen-off first, inside the broadcast, before the lock begins (second device walk, S1). */
+    /** The clipboard hears every screen-off first, inside the broadcast, before the lock begins. */
     @Test
     fun `a screen-off reaches the clipboard before the lock`() {
         val signals = RecordingSignals()

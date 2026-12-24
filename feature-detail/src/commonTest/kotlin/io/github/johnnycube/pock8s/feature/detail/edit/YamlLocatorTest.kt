@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** A 422's field, found in the draft, so its message stands at its line (M4-1 design 3.6). */
+/** A 422's field, found in the draft, so its message stands at its line. */
 class YamlLocatorTest {
     private val text = EditCluster.text(7, 2, "nginx:1.25")
 

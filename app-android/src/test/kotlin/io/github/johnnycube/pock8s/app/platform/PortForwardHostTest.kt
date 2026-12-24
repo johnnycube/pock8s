@@ -99,9 +99,9 @@ class PortForwardHostTest {
     }
 
     /**
-     * M5-4 review L3: the app is already away when the notification stops being able to show (the channel blocked in
-     * the system's settings, notifications turned off). The service asks the host on every change and when Android
-     * says so; on the screen nothing stops, since the tray shows the forwards and leaving the screen checks again.
+     * The app is already away when the notification stops being able to show (the channel blocked in the system's
+     * settings, notifications turned off). The service asks the host on every change and when Android says so; on the
+     * screen nothing stops, since the tray shows the forwards and leaving the screen checks again.
      */
     @Test
     fun `a notification that can no longer show stops every forward in the background, not on the screen`() {
@@ -119,7 +119,7 @@ class PortForwardHostTest {
         assertEquals(PortForwardStopReason.NOT_VISIBLE, (forwards.entries.value.single().state as PortForwardState.Stopped).reason)
     }
 
-    /** M5-4 review L3: Android 14 lets the user swipe the notification away; in the background nothing shows the forward then. */
+    /** Android 14 lets the user swipe the notification away; in the background nothing shows the forward then. */
     @Test
     fun `a notification swiped away stops every forward in the background, not on the screen`() {
         val host = host()
@@ -131,7 +131,7 @@ class PortForwardHostTest {
         assertEquals(PortForwardStopReason.NOT_VISIBLE, (forwards.entries.value.single().state as PortForwardState.Stopped).reason)
     }
 
-    /** M5-4 review L4: the codes are read from the first forward on, so the service's first notification has them. */
+    /** The codes are read from the first forward on, so the service's first notification has them. */
     @Test
     fun `the clusters' codes are read once a forward exists`() {
         val reads = MutableStateFlow(0)

@@ -10,10 +10,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The server's notation of a field (a field-manager conflict's `.spec.template.spec.containers[name="web"].image`, M4-8
- * design 5.4) mapped to one value of a manifest's decoded object, guided by the object itself: a field name may hold dots
+ * The server's notation of a field (a field-manager conflict's `.spec.template.spec.containers[name="web"].image`)
+ * mapped to one value of a manifest's decoded object, guided by the object itself: a field name may hold dots
  * (`.metadata.labels.app.kubernetes.io/name`), so the path is read only along keys that are there. A path that names no
- * value, or more than one, maps to none: it is listed for the user, never guessed (S31).
+ * value, or more than one, maps to none: it is listed for the user, never guessed.
  */
 internal object ManifestFieldPaths {
     /** Longer than any path the server writes for an object the API server stores; longer text is not read. */
@@ -124,10 +124,10 @@ internal object ManifestFieldPaths {
 }
 
 /**
- * Takes values out of a manifest's text as whole lines (M4-8 design 3.6 and 5.4), keeping every other line as the user
- * wrote it. Each cut is checked before it is kept: the text without those lines must read back as exactly the old
- * documents without that value. A value the cut cannot take out so (a field in a `{ }` flow mapping, the first field of
- * a list item on the line of its `-`, a value that came from an alias) is refused, and the text stays as it was.
+ * Takes values out of a manifest's text as whole lines, keeping every other line as the user wrote it. Each cut is
+ * checked before it is kept: the text without those lines must read back as exactly the old documents without that
+ * value. A value the cut cannot take out so (a field in a `{ }` flow mapping, the first field of a list item on the
+ * line of its `-`, a value that came from an alias) is refused, and the text stays as it was.
  *
  * Positions come from the reader, which names the start of each value only. A key of a block mapping starts at the
  * mapping's column; an item of a block list at the column of its `-`. A value's lines run to the line before the next

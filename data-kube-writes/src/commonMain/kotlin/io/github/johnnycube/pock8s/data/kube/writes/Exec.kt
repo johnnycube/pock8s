@@ -142,8 +142,8 @@ internal class KubeExecPort(
                         finish(ExecEnd.Closed(ExecCloseReason.SESSION_CLOSED))
                     }
                     try {
-                        // Opening the client took time after the take: a lock or a closed window in it sends nothing (M4-2
-                        // review M4). Asked here without taking the ticket again, and by kube-kmp right before the upgrade.
+                        // Opening the client took time after the take: a lock or a closed window in it sends nothing.
+                        // Asked here without taking the ticket again, and by kube-kmp right before the upgrade.
                         if (!ticket.stillAllowed()) {
                             opened.complete(ExecOpening.Lapsed)
                             finish(ExecEnd.Closed(ExecCloseReason.USER))

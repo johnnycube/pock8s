@@ -68,7 +68,7 @@ class PrepareEditTest {
 
     /**
      * The version and the uid make the update conditional: a pasted manifest without them, or with others, would
-     * overwrite a concurrent change or a recreated object without a conflict (review M1).
+     * overwrite a concurrent change or a recreated object without a conflict.
      */
     @Test
     fun anEditKeepsTheVersionAndTheUidItWasOpenedAt() = runTest {

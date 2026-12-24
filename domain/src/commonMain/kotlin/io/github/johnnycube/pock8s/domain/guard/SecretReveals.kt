@@ -34,18 +34,16 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The one authority that lets a screen show a Secret's values (backlog M4-12; M4-8
- * design 6.3). Admins with the cluster's credentials may read the values; the reveal only proves that the person holding
- * the phone is its owner, right now.
+ * The one authority that lets a screen show a Secret's values. Admins with the cluster's credentials may read the
+ * values; the reveal only proves that the person holding the phone is its owner, right now.
  *
  * It is the only maker of a [RevealGrant]: [open] redeems a proof of the platform's prompt for exactly
  * [ReauthPurpose.RevealSecretValues] of that cluster, Secret and uid, through the write window's own verifier (fresh,
  * once, within 30 seconds, and not across a trip to the background, which revokes it; never the app's unlock, an open
  * write window or an earlier reveal), and issues a grant in the window's lock epoch. The grant ends at the first of:
  * [duration] after the prompt passed (the proof's age counts, on the clock that counts deep sleep), the app locking or
- * going to the background (the epoch moves, as for the write window and the receipt), and [RevealGrant.end]
- * (Hide, or leaving the screen). The same on production and lab: a reveal is a read and needs no write window and no
- * typed name.
+ * going to the background (the epoch moves, as for the write window and the receipt), and [RevealGrant.end] (Hide, or
+ * leaving the screen). The same on production and lab: a reveal is a read and needs no write window and no typed name.
  *
  * It does not wait for a screen to end a reveal: for every grant it issues, a watcher on [scope] wipes the values read
  * under it the moment the epoch moves or the two minutes run out (checked at least every [END_CHECK]).
@@ -91,11 +89,11 @@ class SecretReveals private constructor(
     }
 
     /**
-     * A grant to show the sealed values of [document], a `v1` Secret of a manifest read on its cluster (M4-8 design 6.3,
-     * step A6), for a [proof] of the prompt for exactly that Secret and this import: the purpose's uid is
-     * [SEALED_UID] and the seal's nonce, which no object on a cluster has. The values come from the seal, never from
-     * the cluster; the gateway reads nothing under such a grant ([RevealGrant.ofManifest]). The same ends as a Secret's
-     * reveal, and the lock that drops the seal.
+     * A grant to show the sealed values of [document], a `v1` Secret of a manifest read on its cluster, for a [proof]
+     * of the prompt for exactly that Secret and this import: the purpose's uid is [SEALED_UID] and the seal's nonce,
+     * which no object on a cluster has. The values come from the seal, never from the cluster; the gateway reads
+     * nothing under such a grant ([RevealGrant.ofManifest]). The same ends as a Secret's reveal, and the lock that
+     * drops the seal.
      */
     internal suspend fun openSealed(document: ManifestDocument, proof: ReauthProof): RevealOpening {
         val cluster = document.cluster ?: return RevealOpening.NotASecret
@@ -140,7 +138,7 @@ class SecretReveals private constructor(
         return RevealOpening.Opened(grant)
     }
 
-    /** Whether [factory] is this authority's own: the gateway returns values of no other (review of R1, L5). */
+    /** Whether [factory] is this authority's own: the gateway returns values of no other. */
     fun owns(factory: RevealFactory): Boolean = factory === this.factory
 
     /** This authority's factory, for a test's gateway: values it makes are the ones a port of this authority accepts. */
@@ -151,8 +149,8 @@ class SecretReveals private constructor(
     fun countsOn(timeSource: TimeSource): Boolean = this.timeSource === timeSource
 
     /**
-     * Whether the watchers that end reveals without a caller run on [scope]; for the app's graph test, which checks that it
-     * is the app's scope, alive as long as the process (review of R1, N3).
+     * Whether the watchers that end reveals without a caller run on [scope]; for the app's graph test, which checks
+     * that it is the app's scope, alive as long as the process.
      */
     fun watchesOn(scope: CoroutineScope): Boolean = this.scope === scope
 
@@ -229,7 +227,7 @@ enum class RevealEnd {
 
 /**
  * Leave to show the values of one Secret on one cluster for a short while: what the gateway's `SecretValuePort` asks
- * for before it reads a value, and the only way to one (M4-12).
+ * for before it reads a value, and the only way to one.
  *
  * Only [SecretReveals] makes one, after a fresh proof for exactly this cluster, Secret and uid. The gateway reads a value
  * only when the graph's authority issued it ([grantedBy]), it [holds], it [binds] the session's cluster and object, it
@@ -251,14 +249,14 @@ class RevealGrant private constructor(
     private val lockEpoch: Long,
     /** On the authority's clock, which counts deep sleep in the app. */
     private val endsAt: ComparableTimeMark,
-    /** A manifest's sealed values this grant shows (M4-8 A6), or null for a Secret on the cluster. */
+    /** A manifest's sealed values this grant shows, or null for a Secret on the cluster. */
     internal val sealed: SealedValues? = null,
     /** The token of each value of [sealed] this grant shows, by where it stands in the Secret. */
     internal val sealedNumbers: Map<ObjectPath, Int> = emptyMap(),
 ) {
     /**
-     * Whether the grant shows a manifest's sealed values (M4-8 A6), which come from the seal, never from the cluster: the
-     * gateway reads nothing under it.
+     * Whether the grant shows a manifest's sealed values, which come from the seal, never from the cluster: the gateway
+     * reads nothing under it.
      */
     val ofManifest: Boolean get() = sealed != null
 
@@ -324,8 +322,8 @@ class RevealGrant private constructor(
      * Whether a session built for [endpoint] goes to the server the registration named when the grant was issued, with
      * the same trust: address, TLS server name, and how TLS is verified (the system roots, the kubeconfig's CA bundle, no
      * verification, plain HTTP), compared as the write channel compares a ticket's server. A registration whose server or
-     * trust changed since reads nothing under it. The CA pin is left out, as for a ticket. A server
-     * address that does not parse reaches nothing, also when the session's does not parse either (review of R1, N4).
+     * trust changed since reads nothing under it. The CA pin is left out, as for a ticket. A server address that does
+     * not parse reaches nothing, also when the session's does not parse either.
      */
     fun reaches(endpoint: Endpoint): Boolean = server.address != null && server == ConfirmedServer.of(endpoint)
 

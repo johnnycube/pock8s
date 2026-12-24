@@ -102,7 +102,7 @@ class ClustersScreenshotTest {
         ScreenshotMatrix.capture("trust-ca-changed") { ServerTrustScreen(state, onIntent = {}) }
     }
 
-    /** M26: fingerprints wrap between their groups, so every group is whole at 200 % too. */
+    /** Fingerprints wrap between their groups, so every group is whole at 200 % too. */
     @Test
     fun trustFirstUseLargeFont() = ScreenshotMatrix.captureLargeFont("trust-first-use", height = 2200) {
         ServerTrustScreen(ClustersSamples.trustFirstUse(), onIntent = {})
@@ -113,7 +113,7 @@ class ClustersScreenshotTest {
         ServerTrustScreen(ClustersSamples.trustChanged(), onIntent = {})
     }
 
-    /** M6: `tls-server-name` says whose certificate is accepted, before the CA is pinned. */
+    /** `tls-server-name` says whose certificate is accepted, before the CA is pinned. */
     @Test
     fun trustOtherName() = ScreenshotMatrix.capture("trust-server-name", sizes = listOf(ScreenshotSize.COMPACT)) {
         ServerTrustScreen(ClustersSamples.trustOf(TlsMode.Verified(TrustRoots.System, OTHER_NAME)), onIntent = {})
@@ -125,7 +125,7 @@ class ClustersScreenshotTest {
         AddClusterScreen(ClustersSamples.addReviewOf(context), onIntent = {})
     }
 
-    /** M7: the CA of a kubeconfig is not replaced here, and the screen says what to do when it was renewed. */
+    /** The CA of a kubeconfig is not replaced here, and the screen says what to do when it was renewed. */
     @Test
     fun trustKubeconfigCaRenewed() = ScreenshotMatrix.capture("trust-ca-renewed") {
         val state = ClustersSamples.trustOf(TlsMode.Verified(TrustRoots.CustomCa("-----BEGIN CERTIFICATE-----")))
@@ -276,7 +276,7 @@ class ClustersScreenshotTest {
         ScreenshotMatrix.captureLargeFont("cluster-settings-app-link", height = 3500) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
-    /** The Prometheus charts on, with the Service the user chose and the way to choose again (M7-4). */
+    /** The Prometheus charts on, with the Service the user chose and the way to choose again. */
     @Test
     fun settingsPrometheus() {
         val state = ClustersSamples.settings(

@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The line diff of an edit's dry run and of two Helm revisions (M4-1 design 3.7, M7-5): the Myers script, folding and pairing. */
+/** The line diff of an edit's dry run and of two Helm revisions: the Myers script, folding and pairing. */
 class LineDiffTest {
     @Test
     fun theScriptIsTheShortest() {

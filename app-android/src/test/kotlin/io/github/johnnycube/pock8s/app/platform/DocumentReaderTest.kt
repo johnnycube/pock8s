@@ -35,8 +35,7 @@ import kotlin.time.Duration.Companion.minutes
  * The shared read of a picked document against a provider that never delivers, one that throws, a lock that comes while
  * it delivers, and a caller that leaves. The provider is another app: neither the import nor the manifest may wait on it
  * without a bound, keep a read running for a screen that is gone, crash on what it throws, or leave a copy of what it
- * read in an array it no longer holds. poctos's `DocumentReaderTest`, case for case, with the breaches its review and
- * pock8s's S5b re-review planted.
+ * read in an array it no longer holds. poctos's `DocumentReaderTest`, case for case.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
@@ -118,8 +117,8 @@ class DocumentReaderTest {
     }
 
     /**
-     * A lock while the provider delivers ends the read at once, not after the timeout, and zeroes the partial read (the
-     * breach the review planted removed the select on the lock: the read then ran on to the timeout).
+     * A lock while the provider delivers ends the read at once, not after the timeout, and zeroes the partial read
+     * (without the select on the lock the read ran on to the timeout).
      */
     @Test
     fun `a lock while the provider delivers ends the read`() = runBlocking {
@@ -168,8 +167,7 @@ class DocumentReaderTest {
     /**
      * The lock flipped with the last byte, before the read's watcher saw it (the main thread had not run yet): the check
      * at the handover still finds it. The flow tells each collector the value it holds then and nothing later, so only
-     * the handover's own look sees the lock (the breach the review planted removed that look: a read that finished behind
-     * the lock was handed over).
+     * the handover's own look sees the lock (without that look a read that finished behind the lock was handed over).
      */
     @Test
     fun `a lock the watcher has not seen yet still keeps the bytes back`() = runBlocking {
@@ -192,8 +190,8 @@ class DocumentReaderTest {
     }
 
     /**
-     * The caller is cancelled inside the handover's look at the lock (the S5b re-review: the caller cancelled in
-     * `unlocked.first()` left the bytes unzeroed). The read is complete by then; its array is zeroed all the same.
+     * The caller is cancelled inside the handover's look at the lock (a caller cancelled in `unlocked.first()` once
+     * left the bytes unzeroed). The read is complete by then; its array is zeroed all the same.
      */
     @Test
     fun `a caller cancelled at the handover zeroes the bytes it was about to get`() = runBlocking {
@@ -257,8 +255,8 @@ class DocumentReaderTest {
     }
 
     /**
-     * A read that fails after part of the file arrived zeroes the buffer it held (the S5b re-review: `readAtMost`'s partial
-     * buffer, the IOException of a closed stream included).
+     * A read that fails after part of the file arrived zeroes the buffer it held (`readAtMost`'s partial buffer, the
+     * IOException of a closed stream included).
      */
     @Test
     fun `a read that fails zeroes what arrived`() = runBlocking {
@@ -287,7 +285,7 @@ class DocumentReaderTest {
 
     /**
      * A stream whose close throws after a full read: the read is unreadable, and the array it read, the one it would have
-     * handed over, is zeroed, not carried away with the text by the close's failure (U1 review: `use` did that).
+     * handed over, is zeroed, not carried away with the text by the close's failure (`use` did that).
      */
     @Test
     fun `a close that fails after the read zeroes what was read`() = runBlocking {
@@ -326,9 +324,8 @@ class DocumentReaderTest {
 
     /**
      * A provider's RuntimeException across Binder is an unreadable file, not a crash; in opening and in reading. Caught in
-     * the read, not only answered: an exception that escaped into the reader's scope would end the app (the S5b
-     * re-review's finding: `completeExceptionally` rethrew it to the caller; and the breach poctos's review planted
-     * removed the catch, with the same answer).
+     * the read, not only answered: an exception that escaped into the reader's scope would end the app
+     * (`completeExceptionally` rethrew it to the caller; without the catch the answer is the same).
      */
     @Test
     fun `a provider that throws is unreadable`() = runBlocking {

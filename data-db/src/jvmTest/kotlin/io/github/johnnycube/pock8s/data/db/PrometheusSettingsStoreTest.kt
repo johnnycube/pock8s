@@ -12,7 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** Backlog M7-4: the per-cluster opt-in of the Prometheus charts, off by default, and the Service chosen. */
+/** The per-cluster opt-in of the Prometheus charts, off by default, and the Service chosen. */
 class PrometheusSettingsStoreTest {
     private val db = TestDatabase(EmptyCoroutineContext)
     private val clusters = SqlClusterRepository(db.database, EmptyCoroutineContext)

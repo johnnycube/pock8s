@@ -12,13 +12,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Runs `checkCompileClasspaths` on a small build with Gradle TestKit (M4-5): the writes artifact, provided by an
- * included build that substitutes its published coordinates, is found by its identity in the resolved graph, also when
- * a renamed project substitutes it, and by content in a renamed jar; and a main classpath that reads a jar packed from
- * test output or a folder outside the build is refused, as neither is a resolved artifact or a module's main output.
- * Plain `java-library` modules feed the task the way the root build file feeds it from each Kotlin compilation, so the
- * task and the resolution are the real ones; the Kotlin wiring is shown on the app itself (`.notes/`). The same in
- * pock8s and poctos.
+ * Runs `checkCompileClasspaths` on a small build with Gradle TestKit: the writes artifact, provided by an included
+ * build that substitutes its published coordinates, is found by its identity in the resolved graph, also when a renamed
+ * project substitutes it, and by content in a renamed jar; and a main classpath that reads a jar packed from test
+ * output or a folder outside the build is refused, as neither is a resolved artifact or a module's main output. Plain
+ * `java-library` modules feed the task the way the root build file feeds it from each Kotlin compilation, so the task
+ * and the resolution are the real ones; the Kotlin wiring is not covered here. The same in pock8s and poctos.
  */
 class CheckCompileClasspathsTest {
     /** The app's build in `app`, and beside it, as kube-kmp beside the app, the library's build in `library`. */

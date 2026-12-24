@@ -1,10 +1,10 @@
 package io.github.johnnycube.pock8s.ui.yaml
 
 /**
- * The tokens that stand for masked values in an edited text (M4-1 design 3.3): `[OPEN]masked:<nonce>:<n>[CLOSE]`, with a nonce of
- * 32 hex digits per opening. The edit port puts the value back for each token left at its place, removes the value of a
- * token deleted, and refuses a token moved, copied or broken. The editor makes the last kind impossible to type: an edit
- * may delete a token whole, but not change part of one, and may not bring a token or the token's marker into the text.
+ * The tokens that stand for masked values in an edited text: `[OPEN]masked:<nonce>:<n>[CLOSE]`, with a nonce of 32 hex
+ * digits per opening. The edit port puts the value back for each token left at its place, removes the value of a token
+ * deleted, and refuses a token moved, copied or broken. The editor makes the last kind impossible to type: an edit may
+ * delete a token whole, but not change part of one, and may not bring a token or the token's marker into the text.
  */
 object MaskedTokens {
     /**

@@ -6,8 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * `cat` of a large file must not allocate per character (backlog M0-6). The JVM counts the bytes a thread allocates,
- * which common code cannot, so this test lives in jvmTest.
+ * `cat` of a large file must not allocate per character. The JVM counts the bytes a thread allocates, which common code
+ * cannot, so this test lives in jvmTest.
  */
 class ThroughputTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean

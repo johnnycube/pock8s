@@ -40,7 +40,7 @@ enum class CloudProvider { EKS, GKE, AKS }
 
 /** Why a kubeconfig user cannot be used yet. Such clusters are imported but never receive a token. */
 sealed interface UnsupportedAuth {
-    /** Cloud logins arrive in M8. The kubeconfig never chooses a cloud audience (decision 0001). */
+    /** Cloud logins arrive in a later version. The kubeconfig never chooses a cloud audience (decision 0001). */
     data class CloudLogin(val provider: CloudProvider) : UnsupportedAuth
 
     /** An exec plugin that cannot run on a phone. Only the command's file name is kept; arguments may hold secrets. */
@@ -89,8 +89,8 @@ sealed interface AuthRef {
 
 /**
  * Where the identity provider sends the browser back after an OIDC login. A setting of the cluster the login starts
- * from (owner decision of 7 December 2026): [LOOPBACK] by default, because client registrations made for kubelogin
- * allow it; [APP_LINK] only where the user turned it on, because the provider must allow [APP_LINK_URI] as well.
+ * from: [LOOPBACK] by default, because client registrations made for kubelogin allow it; [APP_LINK] only where the user
+ * turned it on, because the provider must allow [APP_LINK_URI] as well.
  */
 enum class RedirectStyle {
     /** `http://localhost:8000`, or `:18000` when 8000 is taken, as kubelogin uses. */

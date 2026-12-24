@@ -58,7 +58,7 @@ fun KubeGateway.Companion.create(
     channels: KubeWriteChannels,
     /** The graph's fingerprint key and nonce source for every session's edit port; see [EditMasking]. */
     masking: EditMasking,
-    /** The app's one reveal authority, from its graph: the sessions read a Secret's values only on its grants (M4-12). */
+    /** The app's one reveal authority, from its graph: the sessions read a Secret's values only on its grants. */
     reveals: SecretReveals,
     clock: Clock = Clock.System,
     context: CoroutineContext = Dispatchers.Default,

@@ -103,7 +103,7 @@ internal class KubeClusterSessionFactory(
     /** The process's fingerprint key and nonce source, which every session's edit port masks with. */
     private val masking: EditMasking,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
-    /** The app's one reveal authority: every session's [SecretValuePort] reads values only on its grants (M4-12). */
+    /** The app's one reveal authority: every session's [SecretValuePort] reads values only on its grants. */
     private val reveals: SecretReveals? = null,
 ) : ClusterSessionFactory {
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {

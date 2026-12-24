@@ -120,7 +120,7 @@ class PaletteUiTest {
 
     /**
      * Shells, port-forwards and the write actions are in the app, only not on the palette's line: it says where they start,
-     * never that they come in a later release or that this one is read-only (small-fix round before 0.4.0).
+     * never that they come in a later release or that this one is read-only.
      */
     @Test
     fun `a shell, a port-forward and a write verb say where they start`() = palette(ScreenshotSize.COMPACT) { _, _ ->
@@ -128,7 +128,7 @@ class PaletteUiTest {
             "sh" to "Start a shell from a pod's detail",
             "pf 8080" to "Start a port-forward from a pod or a service",
             "restart" to "Start them from a row's actions or the object's detail",
-            // Device walk D5: a write verb without its argument.
+            // A write verb without its argument.
             "scale" to "Start them from a row's actions or the object's detail",
         ).forEach { (line, where) ->
             onNodeWithTag(PaletteTags.INPUT).performTextClearance()
@@ -227,7 +227,7 @@ class PaletteUiTest {
         assertEquals("deploy kube-system ", viewModel.state.value.input)
     }
 
-    /** Acceptance M4-3: for the narrow role `logs` is disabled ahead of time, names the permission and offers the command. */
+    /** For the narrow role `logs` is disabled ahead of time, names the permission and offers the command. */
     @Test
     fun `denied logs cannot run and offer the kubectl command to copy at every width`() = ScreenshotSize.entries.forEach { size ->
         val pod = ObjectRef(GroupKind.POD, "default", "api-7d9f8-x2k4q")
@@ -299,7 +299,7 @@ class PaletteUiTest {
         assertEquals("po -A", viewModel.state.value.input)
     }
 
-    /** Backlog M7-2: the scope chip searches every cluster; a cluster that needs a login opens it on a tap, never before. */
+    /** The scope chip searches every cluster; a cluster that needs a login opens it on a tap, never before. */
     @Test
     fun `the scope chip searches all clusters and sign in is a tap away at every width`() = ScreenshotSize.entries.forEach { size ->
         val harness = PaletteHarness().apply {
@@ -325,7 +325,7 @@ class PaletteUiTest {
         }
     }
 
-    /** Emulator walk F1: "deploy shop" typed at a normal pace came out as "deoy ". The model answered a few letters late. */
+    /** Regression: "deploy shop" typed at a normal pace came out as "deoy ". The model answered a few letters late. */
     @Test
     fun `fast typing keeps every character while the model answers late`() {
         var state by mutableStateOf(PaletteState())
@@ -359,7 +359,7 @@ class PaletteUiTest {
         }
     }
 
-    /** Emulator walk F2: Back closes the palette, not the screen below it. */
+    /** Back closes the palette, not the screen below it. */
     @Test
     fun `system back closes the palette`() {
         val back = BackTester()

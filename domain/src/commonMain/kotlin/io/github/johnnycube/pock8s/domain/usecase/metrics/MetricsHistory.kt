@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Instant
 
 /**
- * The sparklines of usage (M7-3): per cluster and object the last [MetricsLimits.HISTORY_POINTS] reads, in memory only,
+ * The sparklines of usage: per cluster and object the last [MetricsLimits.HISTORY_POINTS] reads, in memory only,
  * never on disk.
  *
  * Only a detail starts a series, for the one object or workload it shows ([record]'s `start`). A list's reads and a

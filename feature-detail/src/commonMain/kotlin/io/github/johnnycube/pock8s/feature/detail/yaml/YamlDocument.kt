@@ -6,8 +6,8 @@ import io.github.johnnycube.pock8s.ui.yaml.YamlLine
 import io.github.johnnycube.pock8s.ui.yaml.YamlTokenKind
 
 /**
- * A YAML text split into highlighted lines with fold ranges, built once off the main thread (backlog M3-7: 5,000 lines
- * scroll smoothly). The viewer then only looks lines up by index.
+ * A YAML text split into highlighted lines with fold ranges, built once off the main thread, so that 5,000 lines scroll
+ * smoothly. The viewer then only looks lines up by index.
  *
  * This is a highlighter, not a parser: the text comes from the cluster adapter as valid YAML, and every line must show
  * even if a construct is unusual. Folding follows indentation, plus the YAML habit of writing a sequence at the same

@@ -1,7 +1,7 @@
 package io.github.johnnycube.pock8s.data.helm
 
 /**
- * Measures a JSON text before it is parsed (M7-5): how deep its objects and arrays nest and how many values it holds. One
+ * Measures a JSON text before it is parsed: how deep its objects and arrays nest and how many values it holds. One
  * pass over the characters with a counter, no tree and no recursion, so a text built to exhaust the parser's stack or
  * memory is refused before the parser sees it. It does not check the syntax; the parser does.
  */

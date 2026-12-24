@@ -56,7 +56,7 @@ class WriteConfirmationScreenshotTest {
         },
     ) { Box(Modifier.padding(16.dp)) { HoldToConfirmButton("Scale deployment", onConfirmed = {}, destructive = false) } }
 
-    /** Another app's window over the screen: the tap does nothing and the sheet says why, above the button (review M5). */
+    /** Another app's window over the screen: the tap does nothing and the sheet says why, above the button. */
     @Test
     fun obscured() = ScreenshotMatrix.capture(
         "write-confirmation-obscured",

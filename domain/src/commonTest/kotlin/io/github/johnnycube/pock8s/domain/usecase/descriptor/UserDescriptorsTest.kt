@@ -37,7 +37,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** M6-4: an imported descriptor applies only after the trust prompt; nothing else stores, trusts or loads one. */
+/** An imported descriptor applies only after the trust prompt; nothing else stores, trusts or loads one. */
 class UserDescriptorsTest {
     private val widget = GroupKind("example.com", "Widget")
     private val gadget = GroupKind("example.com", "Gadget")
@@ -307,8 +307,8 @@ class UserDescriptorsTest {
     }
 
     /**
-     * Review item 1: two files whose hashes share the shown digits. Everything matches on the whole hash, so neither wears
-     * the other's state, and the prompt of the second says that its short name is taken.
+     * Two files whose hashes share the shown digits. Everything matches on the whole hash, so neither wears the other's
+     * state, and the prompt of the second says that its short name is taken.
      */
     @Test
     fun twoFilesSharingTheShortNameAreToldApartByTheWholeHash() = runTest {
@@ -334,7 +334,7 @@ class UserDescriptorsTest {
         assertEquals(UserDescriptorState.State.NotTrusted, listed.files.single { it.id == gadgetFile.id }.descriptors.single().state)
     }
 
-    /** Review item 2: two trusts for one kind at once leave exactly one trusted file; the other prompt asks again. */
+    /** Two trusts for one kind at once leave exactly one trusted file; the other prompt asks again. */
     @Test
     fun twoTrustsForOneKindAtOnceLeaveOne() = runTest {
         val first = imported("widget")
@@ -353,7 +353,7 @@ class UserDescriptorsTest {
         assertEquals(1, log.events.count { it.kind == SecurityEventKind.DESCRIPTOR_TRUSTED })
     }
 
-    /** Review item 6: a load that could not read the store says so for every trusted file, never "loading" for ever. */
+    /** A load that could not read the store says so for every trusted file, never "loading" for ever. */
     @Test
     fun aLoadThatCouldNotReadTheFilesIsSaid() = runTest {
         val review = imported("widget")
@@ -368,7 +368,7 @@ class UserDescriptorsTest {
         assertEquals(UserDescriptorState.State.NotLoaded, listed.files.single().descriptors.single().state)
     }
 
-    /** Review item 6: the start's packs-only load runs under the same lock and never undoes a load with the user's files. */
+    /** The start's packs-only load runs under the same lock and never undoes a load with the user's files. */
     @Test
     fun thePacksOnlyLoadNeverFollowsALoadWithTheFiles() = runTest {
         reload.packsOnly()

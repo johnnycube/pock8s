@@ -68,7 +68,7 @@ android {
             create("release") {
                 storeFile = releaseKey.keystore
                 storeType = "pkcs12"
-                // One password for store and key (owner decision, docs/RELEASING.md).
+                // One password for store and key (docs/RELEASING.md).
                 storePassword = releaseKey.password
                 keyAlias = releaseKey.alias
                 keyPassword = releaseKey.password
@@ -133,8 +133,8 @@ android {
 var resValuesEnabled = false
 
 androidComponents {
-    // Release hygiene (security review, finding 24). A debuggable release must not even configure, so the check sits
-    // on the finalized DSL; the merged manifest check below catches what libraries or manifest edits add.
+    // Release hygiene. A debuggable release must not even configure, so the check sits on the finalized DSL; the merged
+    // manifest check below catches what libraries or manifest edits add.
     finalizeDsl { extension ->
         resValuesEnabled = extension.buildFeatures.resValues
             ?: providers.gradleProperty("android.defaults.buildfeatures.resvalues").map(String::toBoolean).getOrElse(false)
@@ -206,7 +206,7 @@ androidComponents {
             allowedExported.set(
                 setOf(
                     "io.github.johnnycube.pock8s.app.MainActivity",
-                    // The OIDC app link (M2-4): takes only https://pock8s.johanneskueber.com/oidc/callback, checked by the gateway.
+                    // The OIDC app link: takes only https://pock8s.johanneskueber.com/oidc/callback, checked by the gateway.
                     "io.github.johnnycube.pock8s.app.clusters.LoginLinkActivity",
                     // Open a cluster by its server's address, for any app (spec, "Open from another app"): no permission, no
                     // BROWSABLE; it reads one string array and answers nothing.
@@ -384,16 +384,16 @@ tasks.withType<Test>().configureEach {
     }
 }
 
-// The packs' fixtures and goldens (M6-3): the contract tests read them from descriptors/packs, an input of every test run.
+// The packs' fixtures and goldens: the contract tests read them from descriptors/packs, an input of every test run.
 // POCK8S_RECORD_CONTRACT=1 writes the goldens again; the live pack tests run only with POCK8S_IT_KUBECONFIG and
 // POCK8S_IT_FLUX_CONTEXT (Flux; POCK8S_IT_FLUX_REGISTRY and POCK8S_IT_FLUX_GIT add its ready and progressing objects) or
 // POCK8S_IT_CERT_MANAGER_CONTEXT (cert-manager) or POCK8S_IT_CNPG_CONTEXT with POCK8S_IT_CNPG_STORE (CloudNativePG;
 // POCK8S_IT_CNPG_BARMAN_CLOUD=1 adds its Barman Cloud plugin) or POCK8S_IT_ARGO_CD_CONTEXT with POCK8S_IT_ARGO_CD_GIT (Argo CD;
 // POCK8S_IT_ARGO_CD_PROGRESSIVE=1 adds a RollingSync, POCK8S_IT_ARGO_CD_RECORD=<dir> writes its fixtures there) or
 // POCK8S_IT_CILIUM_CONTEXT (Cilium's CRDs only, which the Cilium fixtures are checked against) set, and a live run is never
-// up to date. The live usage test (M7-3) runs with POCK8S_IT_METRICS_CONTEXT, a k3d cluster with its metrics-server, the live
-// Prometheus test (M7-4) with POCK8S_IT_PROMETHEUS_CONTEXT, a k3d cluster it installs a small Prometheus on and removes it from;
-// with POCK8S_IT_PROMETHEUS_STACK, the namespace of a kube-prometheus-stack installed there, it also reads that.
+// up to date. The live usage test runs with POCK8S_IT_METRICS_CONTEXT, a k3d cluster with its metrics-server, the live
+// Prometheus test with POCK8S_IT_PROMETHEUS_CONTEXT, a k3d cluster it installs a small Prometheus on and removes it
+// from; with POCK8S_IT_PROMETHEUS_STACK, the namespace of a kube-prometheus-stack installed there, it also reads that.
 val packFiles = rootProject.layout.projectDirectory.dir("descriptors/packs")
 tasks.withType<Test>().configureEach {
     inputs.dir(packFiles).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("packFiles")
@@ -430,7 +430,7 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(project(":domain"))
-    // The descriptor engine and its built-in packs (M6-1); only the app depends on it, data-kube reads their YAML.
+    // The descriptor engine and its built-in packs; only the app depends on it, data-kube reads their YAML.
     implementation(project(":descriptors"))
     implementation(project(":navigation"))
     implementation(project(":ui-kit"))
@@ -488,7 +488,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-    // Instrumented tests on an emulator (backlog M2-1 and M2-2): ./gradlew :app-android:connectedDebugAndroidTest
+    // Instrumented tests on an emulator: ./gradlew :app-android:connectedDebugAndroidTest
     androidTestImplementation(kotlin("test"))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

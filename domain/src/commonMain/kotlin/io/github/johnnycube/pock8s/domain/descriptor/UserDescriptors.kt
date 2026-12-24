@@ -5,7 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Instant
 
-// The user's own descriptor files (M6-4). A file is stored as it was read, keyed by the SHA-256 of its text, first as
+// The user's own descriptor files. A file is stored as it was read, keyed by the SHA-256 of its text, first as
 // PENDING and only after the trust prompt as TRUSTED; only a trusted file is ever loaded into the catalog. A file that
 // does not read, or holds a descriptor with a problem, is never stored.
 

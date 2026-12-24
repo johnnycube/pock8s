@@ -11,11 +11,11 @@ import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import kotlin.time.Clock
 
 /**
- * Shows one sealed value of a manifest's Secret (M4-8 design 6.3, step A6): the tap on one value's Show, under a grant
- * [RequestSealedReveal] opened for this document after a fresh verification. The value comes from the seal the text
- * entered with; nothing is read from the cluster. Everything else is the reveal of a Secret's value: the grant must be
- * the app's authority's and hold, one value per tap, the security log's one line per grant before the value, the same
- * ends (lock, background, Hide all, two minutes, the screen left) and the lock that drops the seal.
+ * Shows one sealed value of a manifest's Secret: the tap on one value's Show, under a grant [RequestSealedReveal]
+ * opened for this document after a fresh verification. The value comes from the seal the text entered with; nothing is
+ * read from the cluster. Everything else is the reveal of a Secret's value: the grant must be the app's authority's and
+ * hold, one value per tap, the security log's one line per grant before the value, the same ends (lock, background,
+ * Hide all, two minutes, the screen left) and the lock that drops the seal.
  *
  * Its answers are a Secret's reveal's ([SecretValueRead]), so the screen shows them with the same parts; the fingerprint
  * of a cluster's mask is none here, as there is no stored value to compare with.

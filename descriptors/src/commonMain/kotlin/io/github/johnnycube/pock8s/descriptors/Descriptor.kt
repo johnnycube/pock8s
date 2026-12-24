@@ -81,7 +81,7 @@ enum class ColumnFormat { TEXT, STATUS, FLAG, AGE, NUMBER }
 
 /**
  * A column a descriptor adds after the server's columns. [replaces] names a server column that moves to the wide set
- * instead of being dropped; [primary] marks the one column that feeds a row's first line (0.5 design, section 3).
+ * instead of being dropped; [primary] marks the one column that feeds a row's first line.
  */
 data class ColumnSpec(
     val name: String,
@@ -94,14 +94,14 @@ data class ColumnSpec(
 /** One labelled value of a detail section. */
 data class SectionFieldSpec(val label: String, val path: JsonPath, val format: ColumnFormat = ColumnFormat.TEXT)
 
-/** A named group of values on the detail's overview (0.5 design, section 4). */
+/** A named group of values on the detail's overview. */
 data class SectionSpec(val name: String, val entries: List<SectionFieldSpec>)
 
 data class HealthRule(val state: HealthState, val condition: Condition)
 
 /**
- * Where a relation reads its references: one fixed shape each, never a free query (0.5 design, section 4). The path
- * selects the place; what a reference is, is the shape's.
+ * Where a relation reads its references: one fixed shape each, never a free query. The path selects the place; what a
+ * reference is, is the shape's.
  */
 sealed interface RelationSource {
     val path: JsonPath
@@ -173,7 +173,7 @@ data class TargetKind(
     /**
      * The descriptor's `scope: Cluster`: the kind to create is cluster-scoped, so the object is created without a namespace
      * and its body names none. The domain refuses the create when the cluster serves the kind with the other scope: the
-     * scope of a write is the pack's, never discovery's alone (0.5 A4a review).
+     * scope of a write is the pack's, never discovery's alone.
      */
     val clusterScoped: Boolean = false,
 ) {
@@ -217,11 +217,10 @@ class ActionSpec internal constructor(
 }
 
 /**
- * An imported descriptor's action, kept as data that cannot run (0.5 design, section 5). The parser checks it by the
- * same rules as a built-in action, so its problems carry their lines, and keeps only its id and its exact [call] as one
- * text for the import review. It has no body, no label and no [ActionSpec]: [DescriptorEngine.plan] takes an
- * [ActionSpec] only, so the compiler keeps an inert action from ever being planned, and no code can turn one into a
- * request.
+ * An imported descriptor's action, kept as data that cannot run. The parser checks it by the same rules as a built-in
+ * action, so its problems carry their lines, and keeps only its id and its exact [call] as one text for the import
+ * review. It has no body, no label and no [ActionSpec]: [DescriptorEngine.plan] takes an [ActionSpec] only, so the
+ * compiler keeps an inert action from ever being planned, and no code can turn one into a request.
  */
 class InertAction internal constructor(
     val id: String,

@@ -438,7 +438,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.Unauthorized -> stringResource(Res.string.failure_unauthorized)
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_cancelled)
     is KubeFailure.Server -> stringResource(Res.string.failure_server, failure.code)
-    // The shared words: busy, with the server's wait when it named one (B1 review).
+    // The shared words: busy, with the server's wait when it named one.
     is KubeFailure.TooManyRequests -> tooManyRequestsText(failure)
     is KubeFailure.LoginRequired -> stringResource(Res.string.failure_login_required)
     is KubeFailure.LoginFailed -> loginStageText(failure)

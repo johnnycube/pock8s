@@ -51,7 +51,7 @@ class AndroidClipboardTest {
         assertEquals(Duration.ZERO, read.age)
     }
 
-    /** M4-12: a value too large for the platform's transaction is refused, not a crash; the clip the user had stays. */
+    /** A value too large for the platform's transaction is refused, not a crash; the clip the user had stays. */
     @Test
     fun aClipThePlatformRefusesIsAnswerNotACrash() {
         system.setPrimaryClip(ClipData.newPlainText("notes", "shopping list"))

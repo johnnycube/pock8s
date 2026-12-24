@@ -111,8 +111,8 @@ class OpenExecSessionTest {
     }
 
     /**
-     * On production a shell needs an open write window whatever the cluster's write setting
-     * says. `OPEN` still lets the other writes of that cluster go without one.
+     * Decided: on production a shell needs an open write window whatever the cluster's write setting says. `OPEN` still
+     * lets the other writes of that cluster go without one.
      */
     @Test
     fun onAProductionClusterThatWritesWithoutAWindowAShellStillNeedsOne() = runTest(timeout = 20.seconds) {
@@ -185,7 +185,7 @@ class OpenExecSessionTest {
         assertEquals(listOf(RiskTier.T0_READ, RiskTier.T0_READ), h.log.entries.map { it.tier })
     }
 
-    /** On production the setting relaxes nothing, the window and the typed container stay. */
+    /** Decided: on production the setting relaxes nothing, the window and the typed container stay. */
     @Test
     fun onProductionTheSettingThatExecIsNoWriteRelaxesNothing() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
@@ -301,7 +301,7 @@ class OpenExecSessionTest {
         assertEquals(listOf(ActionOutcome.REFUSED), h.log.entries.map { it.outcome })
     }
 
-    /** A2 review L6: the channel found another server than the confirmed one; the shell says so, the log too. */
+    /** The channel found another server than the confirmed one; the shell says so, the log too. */
     @Test
     fun aServerThatChangedIsItsOwnFailureAndLogged() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
@@ -325,8 +325,8 @@ class OpenExecSessionTest {
     }
 
     /**
-     * The connection broke before the shell opened (B1 review): kube-kmp says so whenever the upgrade may have left, so
-     * the container may have started the shell. Logged unknown, not failed; the screen still says the connection was lost.
+     * The connection broke before the shell opened: kube-kmp says so whenever the upgrade may have left, so the
+     * container may have started the shell. Logged unknown, not failed; the screen still says the connection was lost.
      */
     @Test
     fun anUpgradeThatMayHaveLeftBeforeTheShellOpenedIsUnknown() = runTest(timeout = 20.seconds) {

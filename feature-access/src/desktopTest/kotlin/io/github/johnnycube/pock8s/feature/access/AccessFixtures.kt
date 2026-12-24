@@ -34,7 +34,7 @@ object AccessFixtures {
         }
     }
 
-    /** One of the three roles of the acceptance tests (`AccessRoles`). */
+    /** One of the three test roles (`AccessRoles`). */
     fun of(role: AccessRole): AccessScreenState = state(AccessHarness(role))
 
     /** An OIDC user behind a webhook authorizer: some rules, and the server says the list is not all of them. */

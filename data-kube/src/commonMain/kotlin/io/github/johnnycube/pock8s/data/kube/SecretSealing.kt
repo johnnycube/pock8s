@@ -20,14 +20,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlin.io.encoding.Base64
 
 /**
- * A manifest's Secret values sealed at entry (M4-8 design 6.1, step A6): the gateway takes every value of a Secret's
- * `data` and `stringData`, and its `last-applied-configuration` annotation, out of the text before the editor shows it and
- * writes a token in its place, `⟪masked:<nonce>:<n>⟫`, in the value's own quoting (a block or plain scalar becomes a plain
- * token). Every object whose `kind` is `Secret` in any case and with space around it counts, whatever its `apiVersion`:
- * each document, and each item of an `items` list of any object, at any depth (a `v1` `List`, a `SecretList`, a `kind:
- * list`, a List in a List), which covers every object the read finds and more: sealing one too many is safe, one too few
- * is not. A Secret inside another object's fields (a template's list of objects, a custom resource) is no Secret here:
- * such kinds carry secrets by convention, and the app does not widen sealing to them silently.
+ * A manifest's Secret values sealed at entry: the gateway takes every value of a Secret's `data` and `stringData`, and
+ * its `last-applied-configuration` annotation, out of the text before the editor shows it and writes a token in its
+ * place, `⟪masked:<nonce>:<n>⟫`, in the value's own quoting (a block or plain scalar becomes a plain token). Every
+ * object whose `kind` is `Secret` in any case and with space around it counts, whatever its `apiVersion`: each
+ * document, and each item of an `items` list of any object, at any depth (a `v1` `List`, a `SecretList`, a `kind:
+ * list`, a List in a List), which covers every object the read finds and more: sealing one too many is safe, one too
+ * few is not. A Secret inside another object's fields (a template's list of objects, a custom resource) is no Secret
+ * here: such kinds carry secrets by convention, and the app does not widen sealing to them silently.
  *
  * Nothing is guessed. The text is read again after the tokens are in: its objects must be the same, with a token exactly
  * where each value stood. Otherwise the whole text is refused, each cause with its own kind and line: a value behind an
@@ -37,11 +37,11 @@ import kotlin.io.encoding.Base64
  * ([Kind.SECRET_NOT_SEALABLE]). A text that cannot be read at all is refused with the reader's own problem when it may hold
  * a Secret ([mayHold]), and taken as it is otherwise. Null and empty values hold nothing and stay.
  *
- * A value that also stands elsewhere in the text (a comment, an image name, another object) no longer refuses it (A6
- * review, item 3): the app cannot hide what the user wrote outside the Secret, and says so where it stands ([repeats]).
+ * A value that also stands elsewhere in the text (a comment, an image name, another object) no longer refuses it: the
+ * app cannot hide what the user wrote outside the Secret, and says so where it stands ([repeats]).
  *
- * In the editor ([seal] with `inEditor`, A6 review item 5) a value that already holds a marker is a token of the screen's
- * seal, or one the read refuses: it stays as it is, and only the values in clear are sealed, numbered from `firstNumber`.
+ * In the editor ([seal] with `inEditor`) a value that already holds a marker is a token of the screen's seal, or one
+ * the read refuses: it stays as it is, and only the values in clear are sealed, numbered from `firstNumber`.
  */
 internal object SecretSealing {
     /** What sealing a text gave. */
@@ -439,13 +439,12 @@ internal object SecretSealing {
 
     /**
      * Every place in [text] (without a byte order mark) outside the tokens of [sealed] where one of its values of
-     * [REPEAT_MIN] characters or more stands in clear (A6 review, items 2 and 3): as written, and in its other encoding, a
-     * `data` value decoded from base64 (when that is UTF-8) and a `stringData` value as base64, as the channel's scrub
-     * looks for both. The `last-applied-configuration` copy is no value of its own here. One per line and value, in the
-     * order of the text. The Secret's own lines count too: a value that equals its key or the Secret's name stands in
-     * clear there, and the hint says so (A6 third review: kept, as the screen shows that text and the server stores it).
-     * Each position of the text is looked at once, against the values that start the same way, so a text of many values
-     * costs about what one does.
+     * [REPEAT_MIN] characters or more stands in clear: as written, and in its other encoding, a `data` value decoded
+     * from base64 (when that is UTF-8) and a `stringData` value as base64, as the channel's scrub looks for both. The
+     * `last-applied-configuration` copy is no value of its own here. One per line and value, in the order of the text.
+     * The Secret's own lines count too: a value that equals its key or the Secret's name stands in clear there, and the
+     * hint says so (kept, as the screen shows that text and the server stores it). Each position of the text is looked
+     * at once, against the values that start the same way, so a text of many values costs about what one does.
      */
     fun repeats(text: String, sealed: SealedValues, factory: EditFactory): List<Repeat> {
         val needles = HashMap<String, MutableList<Pair<String, Int>>>()

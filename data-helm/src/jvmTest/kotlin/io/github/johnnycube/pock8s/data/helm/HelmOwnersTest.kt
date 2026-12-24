@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** Who applies a release, from its sealed manifest's labels (M7-5): a comfort, never a guess. */
+/** Who applies a release, from its sealed manifest's labels: a comfort, never a guess. */
 class HelmOwnersTest {
     private val decoder = HelmReleaseDecoder(GzipInflate)
 

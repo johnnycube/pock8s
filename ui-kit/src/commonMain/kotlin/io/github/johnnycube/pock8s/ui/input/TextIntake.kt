@@ -1,10 +1,10 @@
 package io.github.johnnycube.pock8s.ui.input
 
 /**
- * The one check of a manifest's text as it enters the app, from the clipboard or from a file (M4-8 design 2.2 and 3.1),
- * before any of it reaches the editor: at most [MAX_BYTES] in UTF-8, strict UTF-8 (no lone surrogate, no malformed
- * byte), one leading byte order mark dropped, so the editor's columns are the gateway's, and no C0 control character
- * but tab, line feed and carriage return. A refusal names the rule, never the text.
+ * The one check of a manifest's text as it enters the app, from the clipboard or from a file, before any of it reaches
+ * the editor: at most [MAX_BYTES] in UTF-8, strict UTF-8 (no lone surrogate, no malformed byte), one leading byte order
+ * mark dropped, so the editor's columns are the gateway's, and no C0 control character but tab, line feed and carriage
+ * return. A refusal names the rule, never the text.
  */
 object TextIntake {
     /** The read gateway's own bound for a manifest: 512 KiB of UTF-8. */
@@ -44,7 +44,7 @@ object TextIntake {
 
 /**
  * A text [TextIntake] accepted: only the check makes one, so whatever takes it knows the rules hold. It may hold a
- * Secret's values (until step A6 seals them): its [toString] carries the length only.
+ * Secret's values (until `SealManifest` seals them): its [toString] carries the length only.
  */
 class IntakeText internal constructor(val value: String) {
     override fun toString(): String = "IntakeText(${value.length} chars)"

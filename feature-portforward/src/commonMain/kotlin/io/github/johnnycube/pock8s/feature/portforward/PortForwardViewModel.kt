@@ -34,8 +34,8 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /**
- * The start screen of a forward (backlog M5-4): from a pod, or from a service, which resolves once to its oldest ready
- * pod, as kubectl does. It lists the ports the pod declares, takes another one, and a local port (empty for a free one).
+ * The start screen of a forward: from a pod, or from a service, which resolves once to its oldest ready pod, as kubectl
+ * does. It lists the ports the pod declares, takes another one, and a local port (empty for a free one).
  *
  * A forward is a write: Start asks [PortForwardUseCases.planWrite] what it needs, shows the confirmation or the
  * read-only notice, and hands the answer to `StartPortForward`, which goes through the write gate. Where the guard asks

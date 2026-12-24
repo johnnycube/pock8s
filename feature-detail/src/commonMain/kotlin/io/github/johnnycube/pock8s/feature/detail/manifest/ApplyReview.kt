@@ -149,9 +149,9 @@ private const val MAX_ROWS = 50
 private const val OUTCOME_SHARE = 0.5f
 
 /**
- * The part of the screen beside the object list (M4-8 A4b, design 2.3): the editor with the last outcome of the selected
- * object and the Review button, or, while one object is reviewed, its check, the window's question, its review, its
- * conflict, its apply or its unknown outcome. Ctrl+Enter reviews, as on the edit screen.
+ * The part of the screen beside the object list: the editor with the last outcome of the selected object and the Review
+ * button, or, while one object is reviewed, its check, the window's question, its review, its conflict, its apply or
+ * its unknown outcome. Ctrl+Enter reviews, as on the edit screen.
  */
 @Composable
 internal fun Work(
@@ -191,7 +191,7 @@ internal fun Work(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                // The list's sign for an unknown outcome, and announced: the answer to the user's Apply (re-review nits).
+                // The list's sign for an unknown outcome, and announced: the answer to the user's Apply.
                 EmptyState(
                     Pock8sIcons.Info,
                     stringResource(Res.string.apply_unknown_title),
@@ -233,8 +233,8 @@ internal fun Modifier.applyEscape(
         else -> false
     }
 }.onKeyEvent { event ->
-    // After the editor had it (it closes an open block first): Esc from the text is Back, which asks before the manifest
-    // is dropped (review L7); from a check or an unknown outcome it returns to the text as Back does.
+    // After the editor had it (it closes an open block first): Esc from the text is Back, which asks before the
+    // manifest is dropped; from a check or an unknown outcome it returns to the text as Back does.
     if (event.key != Key.Escape || event.type != KeyEventType.KeyDown) return@onKeyEvent false
     val step = state.step
     (step == ApplyStep.Objects || step is ApplyStep.Checking || step is ApplyStep.Unknown).also { if (it) onIntent(ApplyIntent.Leave) }
@@ -403,7 +403,7 @@ private fun OwnedField(owned: FieldManagerConflict) {
     }
 }
 
-/** The conflict view (design 5.4): the fields and their owners, then Leave, Force (as its own T3 step) and Cancel. */
+/** The conflict view: the fields and their owners, then Leave, Force (as its own T3 step) and Cancel. */
 @Composable
 private fun ConflictView(step: ApplyStep.Conflict, onIntent: (ApplyIntent) -> Unit) {
     Column(Modifier.fillMaxSize().testTag(APPLY_CONFLICT_TAG)) {
@@ -521,8 +521,8 @@ private fun nextToReview(state: ApplyState, outcome: ObjectOutcome): Int? {
 @Composable
 private fun OutcomeWords(outcome: ObjectOutcome) {
     val body = MaterialTheme.typography.bodyMedium
-    // The first sentence is pock8s's own and is announced to TalkBack (review L7); the server's words after it are not,
-    // so no refusal's text, a Secret's included, is read out unasked.
+    // The first sentence is pock8s's own and is announced to TalkBack; the server's words after it are not, so no
+    // refusal's text, a Secret's included, is read out unasked.
     val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     when (outcome.kind) {
         ObjectOutcome.Kind.APPLIED -> Text(stringResource(Res.string.apply_applied), style = body, modifier = announced)

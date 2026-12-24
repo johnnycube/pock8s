@@ -7,9 +7,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The lines of a descriptor's entries cost time that grows with the text, not faster (A1 review, L3): a flow mapping of
- * 16,000 entries on one line, each with a list as its value, against 1,600, measured as `WallBudget` measures. Finding a
- * key's line copied the line up to the value for each entry, which is quadratic on one long line.
+ * The lines of a descriptor's entries cost time that grows with the text, not faster: a flow mapping of 16,000 entries
+ * on one line, each with a list as its value, against 1,600, measured as `WallBudget` measures. Finding a key's line
+ * copied the line up to the value for each entry, which is quadratic on one long line.
  */
 class DescriptorTextsCostTest {
     private fun text(entries: Int) = (0 until entries).joinToString(", ", prefix = "a: {", postfix = "}\n") { "k$it: [x]" }

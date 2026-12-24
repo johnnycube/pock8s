@@ -16,7 +16,7 @@ import kotlin.test.fail
 import kotlin.time.Instant
 
 /**
- * A built-in pack's contract on real objects of its operator (M6-3): every fixture of `descriptors/packs/fixtures/<pack>`,
+ * A built-in pack's contract on real objects of its operator: every fixture of `descriptors/packs/fixtures/<pack>`,
  * read by the embedded pack in the real engine at [now], gives exactly its golden in `descriptors/packs/contract/<pack>`:
  * each column, the health, each section field and relation, the actions offered and the exact call of each; and no path of
  * the pack is dead on every fixture. Each pack's test names its operator's version and adds the cases of its own.

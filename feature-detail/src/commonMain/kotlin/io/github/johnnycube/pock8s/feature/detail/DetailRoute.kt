@@ -30,7 +30,7 @@ fun DetailRoute(viewModel: DetailViewModel, modifier: Modifier = Modifier, onBac
         onBack = onBack,
         onClose = onClose,
         onCopySensitive = rememberCopySensitiveText(),
-        // A Secret's value: exactly, or not at all (M4-12).
+        // A Secret's value: exactly, or not at all.
         onCopySecret = rememberCopySecret(),
     )
 }

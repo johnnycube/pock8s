@@ -67,7 +67,7 @@ sealed interface Route {
     data class LicenceText(val entry: String) : Route
 
     /**
-     * The user's descriptor files, reached from Settings (M6-4). The route holds nothing else: an open trust prompt is the
+     * The user's descriptor files, reached from Settings. The route holds nothing else: an open trust prompt is the
      * screen's memory only, so a restored route lists a file not yet trusted as such and never trusts it.
      */
     @Serializable
@@ -79,7 +79,7 @@ sealed interface Route {
     @SerialName("lock")
     data object Lock : Route
 
-    /** The activity tray: the port-forwards of every cluster, running or ended (M5-4). */
+    /** The activity tray: the port-forwards of every cluster, running or ended. */
     @Serializable
     @SerialName("activity")
     data object Activity : Route
@@ -95,9 +95,9 @@ sealed interface Route {
         val ownerUid: String? = null,
         /**
          * A label selector the user filtered the list by: a tapped label, `team=shop`, or a selector typed in the
-         * palette or the filter field. Unlike a [filter] that came with a drill (the pods of a Deployment are the
-         * list itself), it is a filter on the list: Back drops it first and stays on the list ([DrillStack.back]).
-         * Saved as its text and checked again on restore.
+         * palette or the filter field. Unlike a [filter] that came with a drill (the pods of a Deployment are the list
+         * itself), it is a filter on the list: Back drops it first and stays on the list ([DrillStack.back]). Saved as
+         * its text and checked again on restore.
          */
         val labelFilter: LabelSelector? = null,
     ) : ClusterRoute
@@ -135,26 +135,26 @@ sealed interface Route {
     data class PortForward(override val cluster: ClusterId, val ref: ObjectRef) : ClusterRoute
 
     /**
-     * Editing the YAML of [ref] (M4-1). Holds the object only: the draft lives in the screen's memory and never in saved
-     * state, because it may hold what the user typed into a Secret. A route restored after the
-     * process died says the draft is gone and opens the object again.
+     * Editing the YAML of [ref]. Holds the object only: the draft lives in the screen's memory and never in saved
+     * state, because it may hold what the user typed into a Secret. A route restored after the process died says the
+     * draft is gone and opens the object again.
      */
     @Serializable
     @SerialName("edit")
     data class Edit(override val cluster: ClusterId, val ref: ObjectRef) : ClusterRoute
 
     /**
-     * Applying a manifest on [cluster] (M4-8). Holds the cluster and the default [namespace] for objects that name none,
-     * and nothing else: the manifest's text, its objects and their problems live in the screen's memory and never in
-     * saved state, because the text may hold a Secret. [namespace] is null when the screen was
-     * opened from a list of all namespaces. A route restored after the process died says the manifest was not stored.
+     * Applying a manifest on [cluster]. Holds the cluster and the default [namespace] for objects that name none, and
+     * nothing else: the manifest's text, its objects and their problems live in the screen's memory and never in saved
+     * state, because the text may hold a Secret. [namespace] is null when the screen was opened from a list of all
+     * namespaces. A route restored after the process died says the manifest was not stored.
      */
     @Serializable
     @SerialName("apply")
     data class Apply(override val cluster: ClusterId, val namespace: String? = null) : ClusterRoute
 
     /**
-     * The Helm releases of [scope] on [cluster] (M7-5), from the labels of Helm's storage Secrets. Holds the scope only: what
+     * The Helm releases of [scope] on [cluster], from the labels of Helm's storage Secrets. Holds the scope only: what
      * the list read lives in the screen's memory.
      */
     @Serializable
@@ -162,7 +162,7 @@ sealed interface Route {
     data class HelmReleases(override val cluster: ClusterId, val scope: NamespaceScope) : ClusterRoute
 
     /**
-     * One Helm release (M7-5): its overview, history, manifest and values, at [revision] or the newest when null. Holds the
+     * One Helm release: its overview, history, manifest and values, at [revision] or the newest when null. Holds the
      * names only, which the screen checks as Helm's before it reads; the values shown through a reveal are the screen's
      * memory only and never saved, as a Secret's are.
      */

@@ -56,8 +56,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Showing a Secret's values on its detail (M4-12, step R2): a fresh verification for exactly this Secret, each value by
- * its own tap, dropped at every end, and nowhere but the screen. Every test names a breach it keeps out.
+ * Showing a Secret's values on its detail: a fresh verification for exactly this Secret, each value by its own tap,
+ * dropped at every end, and nowhere but the screen. Every test names a breach it keeps out.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailRevealTest {
@@ -315,7 +315,7 @@ class DetailRevealTest {
         viewModel.onIntent(DetailIntent.HideValues)
     }
 
-    /** Review of R2, 1a: a rotation to another length after the read must not label the old value as the current one. */
+    /** A rotation to another length after the read must not label the old value as the current one. */
     @Test
     fun aRotationAfterTheReadDropsTheValueAndShowReadsItAgain() = runTest(dispatcher) {
         val viewModel = detail()
@@ -394,7 +394,7 @@ class DetailRevealTest {
         viewModel.onIntent(DetailIntent.HideValues)
     }
 
-    /** Review of R2, 7: a grant that ran out before its end reached the screen ends as timed out, not as replaced. */
+    /** A grant that ran out before its end reached the screen ends as timed out, not as replaced. */
     @Test
     fun aShowOnAGrantThatRanOutEndsItAsTimedOut() = runTest(dispatcher) {
         val viewModel = detail()
@@ -526,7 +526,7 @@ class DetailRevealTest {
         assertNull(RevealedText.whole(shown.value, shown.base64), "a value kept past its reveal copies nothing")
     }
 
-    /** Third device walk, S9: "Copied…" stayed after the lock had cleared the clipboard. It goes with the copy, alone. */
+    /** Regression: "Copied…" stayed after the lock had cleared the clipboard. It goes with the copy, alone. */
     @Test
     fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = runTest(dispatcher) {
         val viewModel = detail()

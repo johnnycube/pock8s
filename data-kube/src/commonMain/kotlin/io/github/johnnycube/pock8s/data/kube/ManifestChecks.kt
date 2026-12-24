@@ -20,9 +20,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * One object of a manifest checked against the cluster's discovery (M4-8 design 3.2 to 3.7): what it applies to and what
- * keeps it from being applied. [type] is the served resource of its `apiVersion` and kind; [namespace] the one the apply
- * uses, the default where the manifest names none.
+ * One object of a manifest checked against the cluster's discovery: what it applies to and what keeps it from being
+ * applied. [type] is the served resource of its `apiVersion` and kind; [namespace] the one the apply uses, the default
+ * where the manifest names none.
  */
 internal class CheckedObject(
     val source: ManifestObject,
@@ -31,7 +31,7 @@ internal class CheckedObject(
     val target: ObjectRef?,
     val namespaceFromDefault: Boolean,
     val problems: List<ManifestProblem>,
-    /** The tokens of the text's seal that stand where their values were sealed, in this object (A6). */
+    /** The tokens of the text's seal that stand where their values were sealed, in this object. */
     val sealed: List<SealedEntry> = emptyList(),
 ) {
     val ready: Boolean get() = target != null && apiVersion != null && type != null && problems.none { it.kind.blocking }
@@ -45,7 +45,7 @@ internal class CheckedObject(
  * and a field, never a value: the text may hold a Secret's values.
  */
 internal object ManifestChecks {
-    /** The fields only the server writes (design 3.6), which a copy of `kubectl get -o yaml` carries. */
+    /** The fields only the server writes, which a copy of `kubectl get -o yaml` carries. */
     val SERVER_METADATA: List<String> = listOf(
         "managedFields",
         "uid",
@@ -61,7 +61,7 @@ internal object ManifestChecks {
     private const val PATCH = "patch"
 
     /**
-     * The seal a text is read with (A6): its values, and the domain's factory, through which alone a value is read here, to
+     * The seal a text is read with: its values, and the domain's factory, through which alone a value is read here, to
      * check it. [used] keeps each token to one place in the whole text; [owners] are the Secrets the text holds now.
      */
     class Seal(val sealed: SealedValues, val factory: EditFactory, val owners: Set<SealedOwner> = emptySet()) {
@@ -78,7 +78,7 @@ internal object ManifestChecks {
         factory: EditFactory? = null,
     ): List<CheckedObject> {
         val seen = HashMap<Triple<GroupKind, String?, String>, Int>()
-        // Which of the Secrets with the same namespace and name each one is, as sealing counted them (A6 review, item 7).
+        // Which of the Secrets with the same namespace and name each one is, as sealing counted them.
         val counted = HashMap<Triple<String, String?, String?>, Int>()
         val owners = objects.map { source ->
             (source.element as? JsonObject)?.takeIf(SecretSealing::isSecret)?.let { secret ->
@@ -137,7 +137,7 @@ internal object ManifestChecks {
         if (metadata == null) {
             problem(Kind.IDENTITY_MISSING, METADATA)
         } else if (name == null) {
-            // Server-side apply needs a name; a generated one would be a create of its own (design 3.5).
+            // Server-side apply needs a name; a generated one would be a create of its own.
             if (metadata["name"] == null &&
                 metadata["generateName"] != null
             ) {
@@ -152,7 +152,7 @@ internal object ManifestChecks {
 
         if (apiVersion == null || kind == null) return refused(*problems.toTypedArray())
         val groupKind = GroupKind.fromApiVersion(apiVersion, kind)
-        // The kind exactly as discovery serves it at the manifest's own version: sent as written (design 3.3).
+        // The kind exactly as discovery serves it at the manifest's own version: sent as written.
         val type = catalog.types.firstOrNull { it.gvk.apiVersion == apiVersion && it.gvk.kind == kind }
         when {
             source.inList && apiVersion == "v1" && kind == "List" -> problem(Kind.NESTED_LIST, KIND)
@@ -161,7 +161,7 @@ internal object ManifestChecks {
             PATCH !in type.verbs -> problem(Kind.NOT_APPLICABLE, KIND)
         }
 
-        // Namespace (design 3.4): the manifest's wins; none takes the default; a cluster-scoped kind takes none.
+        // Namespace: the manifest's wins; none takes the default; a cluster-scoped kind takes none.
         var fromDefault = false
         val effective = when {
             type == null -> namespace ?: defaultNamespace.also { fromDefault = it != null }
@@ -178,11 +178,11 @@ internal object ManifestChecks {
         }
 
         serverFields(root).forEach { problem(Kind.SERVER_FIELD, it) }
-        // A Secret's value written in the text, not sealed at entry (A6): typed, or pasted into the editor.
+        // A Secret's value written in the text, not sealed at entry: typed, or pasted into the editor.
         if (groupKind == GroupKind.SECRET) secretValues(root).forEach { problem(Kind.SECRET_VALUES, it) }
         val entries = mutableListOf<SealedEntry>()
         // The size first, counted with an early stop: an object over it is refused anyway, and the walks over every value
-        // below are then never longer than the largest body, however far aliases expand it (review M1).
+        // below are then never longer than the largest body, however far aliases expand it.
         if (bodySize(root, (effective.takeIf { fromDefault }?.length ?: 0) + RESOURCE_VERSION_ROOM) > ManifestTexts.MAX_BODY_BYTES) {
             problem(Kind.BODY_TOO_LARGE, ObjectPath.ROOT)
         } else {
@@ -208,11 +208,11 @@ internal object ManifestChecks {
     }
 
     /**
-     * What the marker at [path] is (A6): a token of [seal] where its value was sealed, in the Secret it was sealed in
+     * What the marker at [path] is: a token of [seal] where its value was sealed, in the Secret it was sealed in
      * ([owner]: the same kind as written, namespace, name and place among the same), the first time in the text, is taken
      * ([entries], no problem); one in its place in a Secret renamed or moved to another namespace, with no Secret of the
-     * old name left in the text, belongs to that Secret (A6 re-review, item 4); one of [seal] elsewhere has moved;
-     * anything else is a token of no seal.
+     * old name left in the text, belongs to that Secret; one of [seal] elsewhere has moved; anything else is a token of
+     * no seal.
      */
     private fun token(
         root: JsonObject,
@@ -245,7 +245,7 @@ internal object ManifestChecks {
         }
     }
 
-    /** Text the guard takes as a name: not blank, no space around it. The dry run validates the rest (design 3.5). */
+    /** Text the guard takes as a name: not blank, no space around it. The dry run validates the rest. */
     private fun wellFormed(text: String): Boolean = text.isNotBlank() && text.trim() == text
 
     /**
@@ -266,7 +266,7 @@ internal object ManifestChecks {
         }.takeIf { it >= 0 }
     }
 
-    /** The paths of the server's fields in [root] (design 3.6). */
+    /** The paths of the server's fields in [root]. */
     fun serverFields(root: JsonObject): List<ObjectPath> = buildList {
         if ("status" in root) add(ObjectPath.of("status"))
         val metadata = root["metadata"] as? JsonObject ?: return@buildList
@@ -279,7 +279,7 @@ internal object ManifestChecks {
         }
     }
 
-    /** Every key and text that holds a masked value's marker (design 3.7); a sealed value's token is judged by [token]. */
+    /** Every key and text that holds a masked value's marker; a sealed value's token is judged by [token]. */
     private fun markers(root: JsonElement): List<ObjectPath> = buildList {
         fun walk(node: JsonElement, path: ObjectPath) {
             when (node) {
@@ -295,8 +295,8 @@ internal object ManifestChecks {
     }
 
     /**
-     * Each value of a Secret's `data` and `stringData` written in the text: the values come in sealed at entry
-     * (A6), so one here was typed. Keys stay visible, as `kubectl describe` shows them; null and the empty text hold no value.
+     * Each value of a Secret's `data` and `stringData` written in the text: the values come in sealed at entry, so one
+     * here was typed. Keys stay visible, as `kubectl describe` shows them; null and the empty text hold no value.
      */
     private fun secretValues(root: JsonObject): List<ObjectPath> = buildList {
         for (field in listOf("data", "stringData")) {

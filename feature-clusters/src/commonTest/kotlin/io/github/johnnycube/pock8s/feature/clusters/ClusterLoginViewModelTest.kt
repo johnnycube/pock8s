@@ -32,7 +32,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** M2-4 (UI): consent before a token goes to a new server, the login wait, and the identity's three states. */
+/** Consent before a token goes to a new server, the login wait, and the identity's three states. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ClusterLoginViewModelTest {
     private val identity = OidcIdentity(IdentityId("i1"), "https://login.example.com/realms/ops", "kubernetes", listOf("openid"))
@@ -121,7 +121,7 @@ class ClusterLoginViewModelTest {
         }
     }
 
-    /** Review finding M15: Keycloak at home, Android 17, and the user has not been asked yet. */
+    /** Keycloak at home, Android 17, and the user has not been asked yet. */
     @Test
     fun `a provider on the local network offers the permission and logs in once it is given`() {
         val fake = FakeOidcLogin()

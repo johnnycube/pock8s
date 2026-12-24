@@ -25,14 +25,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The domain's tests stand on [FakeWritePort]; it must answer as the real write channel does (M4-8 A1 re-review): the
- * same apply through both, the server's answer holding `metadata.managedFields`, comes back without them from each, and
- * with the same content.
+ * The domain's tests stand on [FakeWritePort]; it must answer as the real write channel does: the same apply through
+ * both, the server's answer holding `metadata.managedFields`, comes back without them from each, and with the same
+ * content.
  */
 class FakeWritePortParityTest {
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
 
-    /** At the live object's version: an apply without one of an object that exists sends nothing (M4-8 design 7.3). */
+    /** At the live object's version: an apply without one of an object that exists sends nothing. */
     private val body =
         """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings","namespace":"team-a","resourceVersion":"7"},"data":{"mode":"fast"}}"""
 

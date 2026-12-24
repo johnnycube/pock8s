@@ -10,9 +10,9 @@ import kotlin.time.Duration
 import kotlin.time.TestTimeSource
 
 /**
- * The reviewed patches of the built-in packs (step A5b): Flux's reconcile, suspend and resume are T2
- * exactly in the bytes the pack renders, bound to the object's uid; every other shape of them stays a patch of a custom
- * kind, T3. `FluxPackContractTest` (app-android) ties these rows to what the pack renders on real Flux objects.
+ * The reviewed patches of the built-in packs: Flux's reconcile, suspend and resume are T2 exactly in the bytes the pack
+ * renders, bound to the object's uid; every other shape of them stays a patch of a custom kind, T3.
+ * `FluxPackContractTest` (app-android) ties these rows to what the pack renders on real Flux objects.
  */
 class PackPatchesTest {
     private val time = TestTimeSource()

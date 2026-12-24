@@ -18,7 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
 
-/** Backlog M7-1: what Home keeps of a cluster across restarts, and that it is numbers and a time, nothing else. */
+/** What Home keeps of a cluster across restarts, and that it is numbers and a time, nothing else. */
 class ClusterSummaryStoreTest {
     private val db = TestDatabase(EmptyCoroutineContext)
     private val clusters = SqlClusterRepository(db.database, EmptyCoroutineContext)

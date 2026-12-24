@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The one authority over a manifest's sealed values (M4-8 design 6.1, step A6): it holds the [SealFactory] the gateway
- * seals a text with (`SealManifest` hands it over in the call), and drops every seal at the lock.
+ * The one authority over a manifest's sealed values: it holds the [SealFactory] the gateway seals a text with
+ * (`SealManifest` hands it over in the call), and drops every seal at the lock.
  *
  * A seal remembers the window's lock generation, which moves only when the app locks ([WriteWindow.locked], the first
  * thing `LockApp` does), not on a trip to the background: the values survive the background (whose return voids the

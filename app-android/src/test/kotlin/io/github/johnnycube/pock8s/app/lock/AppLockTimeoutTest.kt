@@ -48,10 +48,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The background timeout as a setting (M2-2): every choice on both paths, the timer while the app stays away and the
- * check on return after the process was frozen, on a fake monotonic clock, one millisecond either side of the boundary.
- * Every lock keeps what a lock guarantees: sessions disposed and the vault locked. Robolectric for the screen-off
- * broadcast and the keyguard that `LockTriggers` reads.
+ * The background timeout as a setting: every choice on both paths, the timer while the app stays away and the check on
+ * return after the process was frozen, on a fake monotonic clock, one millisecond either side of the boundary. Every
+ * lock keeps what a lock guarantees: sessions disposed and the vault locked. Robolectric for the screen-off broadcast
+ * and the keyguard that `LockTriggers` reads.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
@@ -161,10 +161,10 @@ class AppLockTimeoutTest {
     }
 
     /**
-     * A forward is bound to the lock, so it keeps the lock's deadline itself: the lock's timer may
-     * pause in deep sleep and fire late, the registry checks the clock that counts deep sleep. Here the timer never
-     * runs (the test's scheduler stays put) while the clock passes the deadline; the forward stops anyway, and one that
-     * came back before the deadline keeps running.
+     * A forward is bound to the lock, so it keeps the lock's deadline itself: the lock's timer may pause in deep sleep
+     * and fire late, the registry checks the clock that counts deep sleep. Here the timer never runs (the test's
+     * scheduler stays put) while the clock passes the deadline; the forward stops anyway, and one that came back before
+     * the deadline keeps running.
      */
     @Test
     fun `a forward stops at the lock's deadline even while the lock's timer is late`() = runTest {
@@ -247,8 +247,8 @@ class AppLockTimeoutTest {
     }
 
     /**
-     * Review M3: the process was frozen during a login in the browser, so the login's own five minutes ran out unheard and
-     * it still counts as waiting when the app returns. Hours later the app must not open.
+     * The process was frozen during a login in the browser, so the login's own five minutes ran out unheard and it
+     * still counts as waiting when the app returns. Hours later the app must not open.
      */
     @Test
     fun `a login that ran out while the app was frozen does not keep it open on return`() = runTest {
@@ -342,7 +342,7 @@ class AppLockTimeoutTest {
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private val keyguard get() = shadowOf(application.getSystemService(KeyguardManager::class.java))
 
-    /** Review L4: the platform's own triggers, not a direct call, for every timeout there is. */
+    /** The platform's own triggers, not a direct call, for every timeout there is. */
     @Test
     fun `the screen turning off locks at once whatever the timeout`() = runTest {
         for (choice in LockTimeout.entries) {
@@ -422,8 +422,8 @@ class AppLockTimeoutTest {
     }
 
     /**
-     * Freezer findings, 2026-12-10: Android 14 and newer hold a frozen app's screen-off broadcast until it returns, and
-     * it arrived after the first frame. A device that slept had its screen off, so the return locks, before the frame.
+     * Android 14 and newer hold a frozen app's screen-off broadcast until it returns, and it arrived after the first
+     * frame. A device that slept had its screen off, so the return locks, before the frame.
      */
     @Test
     fun `a device that slept while the app was away locks it on return within every timeout`() = runTest {
@@ -502,8 +502,8 @@ class AppLockTimeoutTest {
     }
 
     /**
-     * Review L1: after the return locked, the prompt opens; the screen-off the freezer held arrives 100 to 390 ms later
-     * with the screen on. It must not close that prompt, and it must still lock an app that is unlocked.
+     * After the return locked, the prompt opens; the screen-off the freezer held arrives 100 to 390 ms later with the
+     * screen on. It must not close that prompt, and it must still lock an app that is unlocked.
      */
     @Test
     fun `the held screen-off after a sleep lock leaves the prompt open`() = runTest {

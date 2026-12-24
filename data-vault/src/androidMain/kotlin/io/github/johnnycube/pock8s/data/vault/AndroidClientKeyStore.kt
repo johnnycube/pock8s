@@ -13,7 +13,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * Client certificate keys as non-exportable AndroidKeyStore keys (security review, Vault 5; decision 0001).
+ * Client certificate keys as non-exportable AndroidKeyStore keys (docs/decisions/0001).
  *
  * Unlike the vault key, these keys are used inside TLS handshakes, where no prompt can be shown, so they cannot need
  * authentication per use. They need an unlocked device and an authentication within the last [AUTH_VALIDITY]

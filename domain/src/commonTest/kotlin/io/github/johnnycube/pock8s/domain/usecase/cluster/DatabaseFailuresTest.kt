@@ -186,7 +186,7 @@ class DatabaseFailuresTest {
     /**
      * A step that is not the database (the login, the probe, a renewal of sessions, closing a cluster's connections, the
      * logout at the provider) throws something its adapter did not expect: the screen names that step, and does not send
-     * the user to the phone's storage (review of 23 December 2026, F2).
+     * the user to the phone's storage.
      */
     private class Unforeseen : IllegalStateException("token 'abc'")
 
@@ -224,8 +224,8 @@ class DatabaseFailuresTest {
     }
 
     /**
-     * After a login nothing was changed, so the renewal's sentence says the user is signed in, not that a change is kept
-     * (review of 23 December 2026, N1).
+     * After a login nothing was changed, so the renewal's sentence says the user is signed in, not that a change is
+     * kept.
      */
     @Test
     fun aRenewalAfterALoginThatThrowsSaysTheUserIsSignedIn() = runTest {

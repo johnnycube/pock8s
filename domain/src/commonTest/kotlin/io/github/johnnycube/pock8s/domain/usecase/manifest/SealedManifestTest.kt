@@ -32,10 +32,10 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * A manifest's Secret values sealed at entry (M4-8 design 6.1 and 6.3, step A6): the domain takes only a seal of its own
- * authority whose tokens stand once each in the text, drops it at the lock and never after a trip to the background,
- * reads it only where each token was sealed, prepares nothing after the lock, and shows a value only under a fresh
- * verification for this manifest's Secret and this import.
+ * A manifest's Secret values sealed at entry: the domain takes only a seal of its own authority whose tokens stand once
+ * each in the text, drops it at the lock and never after a trip to the background, reads it only where each token was
+ * sealed, prepares nothing after the lock, and shows a value only under a fresh verification for this manifest's Secret
+ * and this import.
  */
 class SealedManifestTest {
     private val harness = ManifestHarness()
@@ -69,9 +69,9 @@ class SealedManifestTest {
         assertIs<Outcome.Success<ManifestReading>>(read(sealed)).value.documents.single()
 
     /**
-     * The rule that a text may hold a Secret (A6 re-review, item 3): the word `secret` in any case with nothing of a longer
-     * word beside it, or a backslash. A Deployment's `secretKeyRef`, an Ingress's `secretName`, a Pod's `imagePullSecrets`
-     * and a name like `db-secret` do not hold it; the gateway's test shows that every kind it takes as a Secret does.
+     * The rule that a text may hold a Secret: the word `secret` in any case with nothing of a longer word beside it, or
+     * a backslash. A Deployment's `secretKeyRef`, an Ingress's `secretName`, a Pod's `imagePullSecrets` and a name like
+     * `db-secret` do not hold it; the gateway's test shows that every kind it takes as a Secret does.
      */
     @Test
     fun aTextMayHoldASecretOnlyWhereTheWordStandsAloneOrABackslashDoes() {
@@ -197,7 +197,7 @@ class SealedManifestTest {
         assertTrue(harness.manifests().prepares.isEmpty(), "nothing asked of the gateway")
     }
 
-    /** A6 review, item 14: a seal of another authority is refused before the gateway reads or prepares with it. */
+    /** A seal of another authority is refused before the gateway reads or prepares with it. */
     @Test
     fun aSealOfAnotherAuthorityIsNeitherReadWithNorPrepared() = runTest {
         val other = TestWriteAuthority(harness.time, harness.verifier, clusters = harness.clusters)
@@ -212,7 +212,7 @@ class SealedManifestTest {
         assertTrue(harness.manifests().prepares.isEmpty())
     }
 
-    /** A6 review, item 7: a token goes back only into the Secret it was sealed in, by name and namespace as written. */
+    /** A token goes back only into the Secret it was sealed in, by name and namespace as written. */
     @Test
     fun aTokenOfAnotherSecretIsRefused() = runTest {
         fun owned(name: String, namespace: String?) = authority.seals.sealed(
@@ -228,7 +228,7 @@ class SealedManifestTest {
         assertIs<Outcome.Failure>(read(owned("db", "team-b")), "the same name in another namespace")
     }
 
-    /** A6 review, item 5: a paste into the editor extends the screen's seal under its nonce, its tokens left as they stood. */
+    /** A paste into the editor extends the screen's seal under its nonce, its tokens left as they stood. */
     @Test
     fun aPasteIntoTheEditorExtendsTheScreensSealAndNothingElse() = runTest {
         val base = sealed()

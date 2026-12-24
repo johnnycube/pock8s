@@ -9,9 +9,9 @@ import io.github.johnnycube.pock8s.ui.input.TextFilePicker
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
 
 /**
- * Settings › Descriptors (M6-4): the user's imported files with their trust, the import, the trust prompt and the
- * removal. Nothing of a file's text or of an open prompt is kept in saved state: the files are in the database, and a
- * prompt that a new process lost is opened again from the list ("Review").
+ * Settings › Descriptors: the user's imported files with their trust, the import, the trust prompt and the removal.
+ * Nothing of a file's text or of an open prompt is kept in saved state: the files are in the database, and a prompt
+ * that a new process lost is opened again from the list ("Review").
  */
 data class DescriptorsState(
     val list: UserDescriptors = UserDescriptors.Loading,

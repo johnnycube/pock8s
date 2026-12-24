@@ -105,7 +105,7 @@ internal class CapturingProxy(private val upstream: String, caPem: String) : Dis
 
     /**
      * The next write goes to the cluster, which applies it, and its answer never comes back: the connection is closed
-     * instead (M4-8 A5, an outcome left open). Recorded as answered with the cluster's code.
+     * instead (an outcome left open). Recorded as answered with the cluster's code.
      */
     fun dropNextWriteAnswer() = dropping.set(true)
 

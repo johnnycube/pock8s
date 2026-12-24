@@ -72,7 +72,7 @@ selectByIdentity:
 SELECT id FROM cluster WHERE identity_id = ?;
 
 -- Update in place, never delete-and-insert: INSERT OR REPLACE would delete the row first and cascade into the
--- cluster's navigation state, preferences and caches (architecture review, finding 8).
+-- cluster's navigation state, preferences and caches.
 upsert:
 INSERT INTO cluster (
     id, name, code, environment, write_policy, server_scheme, server_host, server_port, server_base_path, tls_mode,

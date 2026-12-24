@@ -180,8 +180,8 @@ object HomeTags {
 }
 
 /**
- * Home across clusters (spec, "Home across clusters"; backlog M7-1): "Needs attention", one feed of every cluster's
- * problems, then one row per cluster with its health, version, nodes, latency and the age of what is shown.
+ * Home across clusters (spec, "Home across clusters"): "Needs attention", one feed of every cluster's problems, then
+ * one row per cluster with its health, version, nodes, latency and the age of what is shown.
  *
  * Compact windows show two-line feed rows and cluster rows that stack their facts; wider windows use the width for
  * columns rather than bigger rows. A pull or the Refresh button asks every cluster, a row's own button asks that
@@ -437,9 +437,9 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
 }
 
 /**
- * The app's settings from Home, with clusters and without, at every width; the rail keeps its own
- * button. A 48 dp target named "Settings", in [tint] (the ink of the actions beside it in the title row), with a
- * ring when it has keyboard or switch focus: the ripple's focus tint alone is too faint to find.
+ * The app's settings from Home, with clusters and without, at every width; the rail keeps its own button. A 48 dp
+ * target named "Settings", in [tint] (the ink of the actions beside it in the title row), with a ring when it has
+ * keyboard or switch focus: the ripple's focus tint alone is too faint to find.
  */
 @Composable
 private fun SettingsGear(onClick: () -> Unit, tint: Color = Pock8sTheme.colors.text) {
@@ -901,9 +901,9 @@ private fun AccessMarks(row: ClusterRow, iconsOnly: Boolean = false) {
 @Composable
 private fun EmptyHome(onIntent: (ShellIntent) -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxSize()) {
-        // Settings before the first cluster: a new user chooses the theme and the lock time here.
-        // A strip of its own above the content, so the button never sits beside or over Import, in the text colour of
-        // the rail's button rather than the accent, which stays Import's.
+        // Settings before the first cluster: a new user chooses the theme and the lock time here. A strip of its own
+        // above the content, so the button never sits beside or over Import, in the text colour of the rail's button
+        // rather than the accent, which stays Import's.
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp), horizontalArrangement = Arrangement.End) {
             SettingsGear(onClick = { onIntent(ShellIntent.Navigate(Route.Settings)) }, tint = Pock8sTheme.colors.text)
         }

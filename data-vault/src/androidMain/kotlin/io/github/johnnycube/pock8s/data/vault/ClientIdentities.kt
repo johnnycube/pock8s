@@ -121,7 +121,7 @@ internal object ClientKeyAliases {
 
     /**
      * Derived from the vault ref, so deleting an entry can delete its key without decrypting anything: removing a
-     * cluster works while the vault is locked (security review, Vault 6).
+     * cluster works while the vault is locked.
      */
     fun of(ref: VaultRef): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(ref.value.encodeToByteArray())

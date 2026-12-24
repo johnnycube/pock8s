@@ -50,11 +50,11 @@ sealed interface ExecProgress {
 }
 
 /**
- * Opens a shell in a container (backlog M5-3). An exec can change anything in the container, so it is a write
- * (spec, "Production guard rails") and goes through [WriteGate] like every other: the guard confirms the request
- * ([ExecRequests.request], which `PlanWrite` plans the same way), the gate redeems the permit, logs a `STARTED` line,
- * hands the ticket to the session's exec port and logs the outcome (opened, refused or failed). Only this use case
- * reaches the exec port (`WriteGateArchitectureTest`), and the port opens nothing without a ticket.
+ * Opens a shell in a container. An exec can change anything in the container, so it is a write (spec, "Production guard
+ * rails") and goes through [WriteGate] like every other: the guard confirms the request ([ExecRequests.request], which
+ * `PlanWrite` plans the same way), the gate redeems the permit, logs a `STARTED` line, hands the ticket to the
+ * session's exec port and logs the outcome (opened, refused or failed). Only this use case reaches the exec port
+ * (`WriteGateArchitectureTest`), and the port opens nothing without a ticket.
  *
  * A request ends, a shell lasts. The session lives only as long as the ticket it was opened with would still be good: it
  * closes when the app locks or goes to the background ([ExecCloseReason.LOCKED]), and on a cluster behind a write window
@@ -125,7 +125,7 @@ class OpenExecSession(private val gate: WriteGate) {
             // A gateway's 5xx: the upgrade may have reached the container, so it is not known whether a shell started.
             is ExecFailure.DidNotOpen -> WriteResult.Unknown(UnknownReason.SERVER_ERROR)
             // kube-kmp says the connection broke whenever the upgrade may have left, also for a failed connect it could not
-            // prove came first, so the container may have started the shell (B1 review). Not known, as for a gateway's 5xx.
+            // prove came first, so the container may have started the shell. Not known, as for a gateway's 5xx.
             ExecFailure.ConnectionLost -> WriteResult.Unknown(UnknownReason.CONNECTION_LOST)
             // Nothing left the device: logged FAILED with UNREACHABLE.
             ExecFailure.NotOpened -> WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true))

@@ -27,9 +27,9 @@ import kotlin.time.Duration.Companion.seconds
  * deadline first, so a running forward's tickets stop holding ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.sessionHolds]).
  *
  * OIDC refreshes stop before all of that, so none starts after the lock began; one already sent may have spent a
- * rotating refresh token at the provider, and the vault waits up to [REFRESH_WAIT] for it to store the new one
- * (backlog M2-8). Only the vault's step waits: the screen, the windows, the forwards, the sessions and the connections
- * are closed by then. A refresh that takes longer is abandoned, as is every refresh when the lock is cancelled.
+ * rotating refresh token at the provider, and the vault waits up to [REFRESH_WAIT] for it to store the new one. Only
+ * the vault's step waits: the screen, the windows, the forwards, the sessions and the connections are closed by then. A
+ * refresh that takes longer is abandoned, as is every refresh when the lock is cancelled.
  *
  * A lock for a screen that turned off or a device that locked does not wait ([invoke] with `waitForRefreshes = false`),
  * and [stopWaiting] cuts a wait that already runs: the device may suspend right after the screen goes off, and the

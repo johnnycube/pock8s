@@ -58,7 +58,7 @@ data class LogsArgs(
 }
 
 /**
- * The log viewer of a container, a pod or a workload (backlog M5-1).
+ * The log viewer of a container, a pod or a workload.
  *
  * Streams run only while the screen collects [state]: `collectAsStateWithLifecycle` stops in the background, and after
  * [STOP_TIMEOUT_MILLIS] the follow stops with it, so no log streams behind the user's back and rotation does not

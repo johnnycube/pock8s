@@ -37,14 +37,14 @@ import kotlinx.coroutines.launch
  * - No forward runs unseen ([PortForwardStopReason.NOT_VISIBLE]): off the screen, every forward stops when the
  *   notification cannot show. That is checked when the app leaves the screen, and again while it is away
  *   ([checkVisible]): when the service shows a change and when Android says the app's notifications or the channel were
- *   blocked (M5-4 review L3). A notification the user swipes away while the app is off the screen stops them too
+ *   blocked. A notification the user swipes away while the app is off the screen stops them too
  *   ([notificationDismissed]); on the screen the tray shows them, and the service shows the notification again.
  *
  * The lock and its deadline, the maximum duration and the cluster's removal stop forwards in the domain (a write window
- * guards only the start); this class adds only what needs the platform. [codes] keeps the clusters' codes at hand,
- * so the service's first notification names them as the dock does (M5-4 review L4). They are read from the first
- * forward on, when the app is unlocked and its database open, not when the service starts; a read that fails leaves
- * them empty until the next forward.
+ * guards only the start); this class adds only what needs the platform. [codes] keeps the clusters' codes at hand, so
+ * the service's first notification names them as the dock does. They are read from the first forward on, when the app
+ * is unlocked and its database open, not when the service starts; a read that fails leaves them empty until the next
+ * forward.
  */
 class PortForwardHost(
     private val context: Context,

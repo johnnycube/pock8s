@@ -46,9 +46,10 @@ import kotlin.time.TimeSource
  * `domain-testing` is on the classpath of the debug app too (its demo clusters), so the fixture must not be callable from
  * main code. The marker is internal: no source outside this module can name it, so `@OptIn` does not compile there.
  * Suppressing the error does: a plain suppression of the opt-in usage error on the call compiles, since the compiler's
- * check of suppressed errors, which the root build file makes an error, backs only the visibility errors (M4-5 design 2,
- * E1). Only the domain's suppression scan (`noModuleSuppressesTheVisibilityChecks`) stops it. Only the compiler flag opts in, and the root build file sets it for
- * test compilations alone; `WriteGateArchitectureTest` keeps it out of every other build file.
+ * check of suppressed errors, which the root build file makes an error, backs only the visibility errors. Only the
+ * domain's suppression scan (`noModuleSuppressesTheVisibilityChecks`) stops it. Only the compiler flag opts in, and the
+ * root build file sets it for test compilations alone; `WriteGateArchitectureTest` keeps it out of every other build
+ * file.
  */
 @RequiresOptIn(
     level = RequiresOptIn.Level.ERROR,
@@ -88,7 +89,7 @@ class TestWriteAuthority(
         LockApp(FakeClusterSessions(), FakeConnectionPool(), FakeCredentialVault(), idlePortForwards(), window, FakeTokenRefreshes())()
 
     /**
-     * The reveal authority of this window (M4-12): its grants are refused by a gateway bound to any other, the app's
+     * The reveal authority of this window: its grants are refused by a gateway bound to any other, the app's
      * included. A fake gateway takes them when its `reveals` is this.
      */
     val secretReveals: SecretReveals = SecretReveals.forTests(window, clusters, time, revealDuration, revealScope)
@@ -96,7 +97,7 @@ class TestWriteAuthority(
 
     /**
      * What the read gateway makes revealed values with: [secretReveals]' own factory, the only one a gateway bound to it
-     * accepts (M4-12, review of R1 L5). A factory of no authority is `RevealFactory.forTests()`.
+     * accepts. A factory of no authority is `RevealFactory.forTests()`.
      */
     val reveals: RevealFactory = secretReveals.factoryForTests()
 
@@ -104,14 +105,14 @@ class TestWriteAuthority(
     fun revealSecretValue(sessions: ClusterSessions, log: SecurityLog, clock: Clock): RevealSecretValue =
         RevealSecretValue.forTests(sessions, log, clock, secretReveals)
 
-    /** The opener of a manifest's sealed Secret's reveal (M4-8 A6), on [secretReveals]. */
+    /** The opener of a manifest's sealed Secret's reveal, on [secretReveals]. */
     val openSealedReveal: OpenSealedReveal = OpenSealedReveal.forTests(secretReveals)
 
     /** The reveal of a manifest's sealed value, logging to [log], with [secretReveals]: its constructor is private. */
     fun revealSealedValue(log: SecurityLog, clock: Clock): RevealSealedValue = RevealSealedValue.forTests(log, clock, secretReveals)
 
     /**
-     * The authority over a manifest's sealed values (M4-8 A6), on [window]: seals it makes are dropped at the window's
+     * The authority over a manifest's sealed values, on [window]: seals it makes are dropped at the window's
      * lock ([WriteWindow] `locked`, through `LockApp`). Its watchers run on the reveal's scope; with none, a seal is only checked.
      */
     val manifestSeals: ManifestSeals = ManifestSeals.forTests(window, revealScope)
@@ -122,13 +123,13 @@ class TestWriteAuthority(
     /** The sealing of a manifest's text on [sessions] with [manifestSeals]: its constructor is private. */
     fun sealManifest(sessions: ClusterSessions): SealManifest = SealManifest.forTests(sessions, manifestSeals)
 
-    /** What the read gateway makes edits with, for a fake gateway and a test's own bases and edits (M4-1). */
+    /** What the read gateway makes edits with, for a fake gateway and a test's own bases and edits. */
     val edits: EditFactory = EditFactory.forTests()
 
-    /** The floors of the edit use cases of this authority (M4-1 review L1). */
+    /** The floors of the edit use cases of this authority. */
     val editFloors: EditFloors = EditFloors.forTests()
 
-    /** The edit use cases on [sessions] with this authority's [editFloors]: their constructors are private (N1). */
+    /** The edit use cases on [sessions] with this authority's [editFloors]: their constructors are private. */
     fun openEdit(sessions: ClusterSessions): OpenEdit = OpenEdit.forTests(sessions, editFloors)
 
     fun prepareEdit(sessions: ClusterSessions): PrepareEdit = PrepareEdit.forTests(sessions)
@@ -137,7 +138,7 @@ class TestWriteAuthority(
 
     fun rebaseEdit(sessions: ClusterSessions): RebaseEdit = RebaseEdit.forTests(sessions, editFloors)
 
-    /** The manifest use cases whose constructors are private (M4-8): on [sessions], or on this authority's dry run. */
+    /** The manifest use cases whose constructors are private: on [sessions], or on this authority's dry run. */
     fun readManifest(sessions: ClusterSessions): ReadManifest = ReadManifest.forTests(sessions, manifestSeals)
 
     fun prepareManifest(sessions: ClusterSessions): PrepareManifest = PrepareManifest.forTests(sessions, manifestSeals)
@@ -161,9 +162,9 @@ class TestWriteAuthority(
     ): PreviewWrite = PreviewWrite.forTests(clusters, sessions, guard, log, clock, ids)
 
     /**
-     * A ticket straight from [guard], without a permit, a confirmation or a window: the shape of the forged ticket the
-     * review of 9 December 2026 sent. A port of this authority sends it; a port of any other refuses it. Its server is the
-     * one [clusters] holds for [cluster], as the guard reads it; for a cluster it does not know, none is admitted.
+     * A ticket straight from [guard], without a permit, a confirmation or a window: the shape of a forged ticket. A
+     * port of this authority sends it; a port of any other refuses it. Its server is the one [clusters] holds for
+     * [cluster], as the guard reads it; for a cluster it does not know, none is admitted.
      */
     suspend fun ticket(cluster: ClusterId, request: ActionRequest, dryRun: Boolean = false): WriteTicket =
         guard.ticketForTests(cluster, request, dryRun)

@@ -28,8 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Sign-in and server consent for one cluster's OIDC identity (backlog M2-4, UI part; decision 0001, "consent per new
- * server").
+ * Sign-in and server consent for one cluster's OIDC identity (decision 0001, "consent per new server").
  *
  * The login opens the authorization URL in Custom Tabs through the login adapter and waits for the redirect the cluster
  * chose, loopback or the app link; the user can cancel the wait. Consent names the identity (issuer and account) and the server before any token is sent

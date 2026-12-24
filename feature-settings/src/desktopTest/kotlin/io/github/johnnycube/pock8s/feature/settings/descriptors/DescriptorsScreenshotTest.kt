@@ -8,7 +8,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
-/** Settings › Descriptors (M6-4): the list, the trust prompt and a refused file, in the matrix and with large text. */
+/** Settings › Descriptors: the list, the trust prompt and a refused file, in the matrix and with large text. */
 class DescriptorsScreenshotTest {
 
     @Test

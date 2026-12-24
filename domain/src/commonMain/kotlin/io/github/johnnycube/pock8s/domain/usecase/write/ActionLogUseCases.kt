@@ -27,7 +27,7 @@ class ObserveActionLogSize(private val log: ActionLogStore) {
  * injection); cells with a comma, a quote or a line break are quoted.
  *
  * The `attempt` column ties the STARTED line of a sent write to its outcome line. The `origin` column, last so a sheet
- * made for the older columns still reads them, names a built-in pack's action (0.5 step A4b).
+ * made for the older columns still reads them, names a built-in pack's action.
  */
 object ActionLogCsv {
     val HEADER: List<String> = listOf(

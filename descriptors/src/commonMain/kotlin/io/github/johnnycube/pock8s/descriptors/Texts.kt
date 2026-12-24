@@ -3,9 +3,8 @@ package io.github.johnnycube.pock8s.descriptors
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem.Code
 
 /**
- * The rules for text a descriptor brings to the screen and for the descriptor text a problem may repeat (0.5 design,
- * section 6). A descriptor is untrusted: a name it gives must read as what it is, and a problem must not become a channel
- * for its text.
+ * The rules for text a descriptor brings to the screen and for the descriptor text a problem may repeat. A descriptor
+ * is untrusted: a name it gives must read as what it is, and a problem must not become a channel for its text.
  */
 internal object Texts {
     /** The longest name a column, relation, section or section field may have. */

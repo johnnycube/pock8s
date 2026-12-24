@@ -43,7 +43,7 @@ class FakeWritePort : WritePort {
 
     /**
      * An answer as the real write channel hands it over: its content without `metadata.managedFields`, which the channel
-     * drops when it masks (M4-8 review H1). Who manages the object is [WriteAnswer.managers]; a test sets those.
+     * drops when it masks. Who manages the object is [WriteAnswer.managers]; a test sets those.
      */
     private fun asTheChannelAnswers(result: WriteResult): WriteResult {
         val answer = (result as? WriteResult.Accepted)?.answer ?: return result

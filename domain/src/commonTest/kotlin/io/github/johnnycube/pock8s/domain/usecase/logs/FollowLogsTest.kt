@@ -809,7 +809,7 @@ class FollowLogsTest {
         assertEquals(LogSourceState.Removed, logs.status(source("api-b")).state)
     }
 
-    /** Review finding K1: the connection of a quiet log died, which its ping tells. The follow goes on from the last line. */
+    /** The connection of a quiet log died, which its ping tells. The follow goes on from the last line. */
     @Test
     fun aQuietStreamWhoseConnectionDiedGoesOnFromItsLastLine() = runTest {
         val logs = follow(LogTarget.Container(podA, "api"))

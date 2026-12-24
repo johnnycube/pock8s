@@ -199,7 +199,7 @@ internal fun ShellHost(
  * The browse screens behind the shell's routes. Each route gets its own ViewModels in its own store ([RouteScope]), so
  * two lists of different kinds on the stack keep their own state, Back returns to a list as it was left, and a route
  * that left the stack for good takes its ViewModels with it: opened again, an edit starts from the object, not from a
- * discarded draft (M4-1 A5). The screens of which there is one keep the activity's store ([ownsViewModels]).
+ * discarded draft. The screens of which there is one keep the activity's store ([ownsViewModels]).
  *
  * Tablets show a detail beside its list in one of two ways, never both: when the list is the top route, its own pane
  * follows the selected row (the info zone selects); when a detail was drilled onto the stack above the list, the shell

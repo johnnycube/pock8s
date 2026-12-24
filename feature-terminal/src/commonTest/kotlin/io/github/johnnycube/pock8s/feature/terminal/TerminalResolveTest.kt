@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** Which ended shells offer the phone's prompt or the credential beside Reconnect (review findings H2 and M1). */
+/** Which ended shells offer the phone's prompt or the credential beside Reconnect. */
 class TerminalResolveTest {
     private fun ended(failure: ExecFailure) = TerminalPhase.Failed(TerminalFailure.Exec(failure)).toResolve
 

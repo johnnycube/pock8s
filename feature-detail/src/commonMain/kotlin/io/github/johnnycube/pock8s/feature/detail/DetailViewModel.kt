@@ -138,8 +138,8 @@ fun interface DetailAccess {
 }
 
 /**
- * The detail of one object (backlog M3-5): overview with conditions, owner chain and the generic field tree,
- * containers for Pods, the object's events and its YAML.
+ * The detail of one object: overview with conditions, owner chain and the generic field tree, containers for Pods, the
+ * object's events and its YAML.
  *
  * Events and YAML load the first time their tab opens, so a detail pane that follows the list selection on a tablet
  * does not open a watch and fetch a YAML for every row the user passes. The YAML is highlighted and folded on
@@ -169,18 +169,18 @@ class DetailViewModel(
     ages: Flow<Instant> = ageTicker(clock),
     private val computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    /** The reveal of a Secret's values (M4-12); null where the app wires none, and then no value is ever shown. */
+    /** The reveal of a Secret's values; null where the app wires none, and then no value is ever shown. */
     requestSecretReveal: RequestSecretReveal? = null,
     revealSecretValue: RevealSecretValue? = null,
     /** The reveal's countdown: once a second in the app. */
     revealTicks: Flow<Unit> = SecretRevealSession.everySecond(),
-    /** The kind's descriptor (M6-2); null shows the generic overview only. */
+    /** The kind's descriptor; null shows the generic overview only. */
     observeDescribedObject: ObserveDescribedObject? = null,
-    /** A built-in pack's actions (0.5 step A4b); null where none is wired, and then none is offered. */
+    /** A built-in pack's actions; null where none is wired, and then none is offered. */
     packSteps: PackActionSteps? = null,
-    /** Usage from metrics-server (M7-3); null where none is wired, and then the overview has no usage section. */
+    /** Usage from metrics-server; null where none is wired, and then the overview has no usage section. */
     usageFeed: UsageFeed? = null,
-    /** The Prometheus charts (M7-4); null where none is wired, and then the overview has no Prometheus section. */
+    /** The Prometheus charts; null where none is wired, and then the overview has no Prometheus section. */
     private val prometheusFeed: PrometheusFeed? = null,
 ) : ViewModel(scope) {
     private val ref = args.ref
@@ -200,8 +200,8 @@ class DetailViewModel(
     private var type: ResourceType? = null
 
     /**
-     * The reveal of this Secret's values (M4-12): in memory only, never in [savedState]. It ends at Hide, on another tab,
-     * when the screen is left ([revealedAt]) or the ViewModel is cleared, and by itself at the lock, the background and
+     * The reveal of this Secret's values: in memory only, never in [savedState]. It ends at Hide, on another tab, when
+     * the screen is left ([revealedAt]) or the ViewModel is cleared, and by itself at the lock, the background and
      * after two minutes.
      */
     private val reveal: SecretRevealSession? = if (ref.kind == GroupKind.SECRET && requestSecretReveal != null &&
@@ -321,10 +321,10 @@ class DetailViewModel(
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), replay = 1)
 
     /**
-     * The pack's actions on this object (0.5 step A4b): each one's permission asked in the call's namespace, again
-     * whenever the cluster's permission cache was invalidated. Only an allowed one runs. A denied one, and one the review
-     * cannot answer, is offered greyed out with its permission (owner decision of 22 December 2026): a tap says why and
-     * starts nothing, and an unknown one is never run on the chance, since a pack's action is an extra.
+     * The pack's actions on this object: each one's permission asked in the call's namespace, again whenever the
+     * cluster's permission cache was invalidated. Only an allowed one runs. A denied one, and one the review cannot
+     * answer, is offered greyed out with its permission: a tap says why and starts nothing, and an unknown one is never
+     * run on the chance, since a pack's action is an extra.
      */
     private val packOffer: Flow<PackActionsModel> = if (packFlow == null) {
         flowOf(PackActionsModel())
@@ -353,8 +353,8 @@ class DetailViewModel(
     }.onEach { packOffered.value = it }
 
     /**
-     * The usage of a node, a pod or a workload's pods (M7-3), read only while the overview is on screen: the state stops
-     * five seconds after the screen is no longer collected, and another tab ends the reads at once. What the object may use
+     * The usage of a node, a pod or a workload's pods, read only while the overview is on screen: the state stops five
+     * seconds after the screen is no longer collected, and another tab ends the reads at once. What the object may use
      * comes from the object as it is now.
      */
     private val usage: Flow<UsageModel?> = if (usageFeed == null) {
@@ -375,7 +375,7 @@ class DetailViewModel(
     }
 
     /**
-     * The Prometheus charts of a node, a pod or a workload (M7-4), read only while the overview is on screen, as the usage.
+     * The Prometheus charts of a node, a pod or a workload, read only while the overview is on screen, as the usage.
      * The feed reads nothing while the cluster's opt-in is off.
      */
     private val prometheus: Flow<PrometheusState?> = if (prometheusFeed == null) {
@@ -396,7 +396,7 @@ class DetailViewModel(
         val containers: List<ContainerModel>,
     )
 
-    /** The overview with the owner chain and the health the kind's list shows for the same object (review M22). */
+    /** The overview with the owner chain and the health the kind's list shows for the same object. */
     private fun overviewOf(core: Core, owners: List<ObjectRef>, described: DescribedObject): OverviewModel? {
         val health = core.health.judgedBy(described.health)
         return core.overview?.copy(owners = owners, health = health.shown, reason = health.reason)
@@ -541,7 +541,7 @@ class DetailViewModel(
             is DetailIntent.DescribeField -> describe(intent.path)
             DetailIntent.RetryField -> field.value?.let { describe(it.path) }
             DetailIntent.CloseField -> closeField()
-            // Only what the detail shows enabled: not while the access review is pending, not what it denies (L6).
+            // Only what the detail shows enabled: not while the access review is pending, not what it denies.
             is DetailIntent.Act -> if (state.value.actions.writes.any { it.action == intent.action && it.enabled }) {
                 actionFlow.start(ref, intent.action)
             }
@@ -713,8 +713,8 @@ class DetailViewModel(
         // The questions name the object: a permission granted by `resourceNames` holds for it alone. Both sides of a
         // toggle are asked; what the object is now picks one (`shownActions`).
         val writes = OfferedActions.of(found, ref.name).map { it.action to it.permission } +
-            // Edit YAML saves with an update of the whole object (M4-1); a kind that discovery lists without `update`
-            // is not offered it at all.
+            // Edit YAML saves with an update of the whole object; a kind that discovery lists without `update` is not
+            // offered it at all.
             listOfNotNull(if (found.canUpdate) null to ActionPermissions.of(ActionVerb.UPDATE, found, ref.name) else null)
         val logs = logsAction()
         val shell = shellAction()

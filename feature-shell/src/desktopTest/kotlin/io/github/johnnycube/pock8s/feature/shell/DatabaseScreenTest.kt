@@ -16,7 +16,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The database screen (gap item 3d): its goldens and its buttons. */
+/** The database screen: its goldens and its buttons. */
 @OptIn(ExperimentalTestApi::class)
 class DatabaseScreenTest {
     private val sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)
@@ -34,7 +34,7 @@ class DatabaseScreenTest {
     @Test fun `a key the Keystore still does not give`() =
         capture("keystore-again", DatabaseScreenState(failure = DatabaseFailure.KEYSTORE_STILL_SILENT))
 
-    /** H5: the reset waits for three tries and a lock of the phone. */
+    /** The reset waits for three tries and a lock of the phone. */
     @Test
     fun `a withheld key is told apart, and its reset waits for a lock of the phone`() {
         fun of(inARow: Int, locked: Boolean) =

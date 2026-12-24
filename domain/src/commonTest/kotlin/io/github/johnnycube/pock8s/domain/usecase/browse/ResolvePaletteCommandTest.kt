@@ -114,7 +114,7 @@ class ResolvePaletteCommandTest {
     }
 
     /**
-     * Device walk D5: `scale` alone said "Not a kind or command". A verb that never runs from the palette says where it
+     * Regression: `scale` alone said "Not a kind or command". A verb that never runs from the palette says where it
      * starts whatever its arguments, missing, wrong or extra; a read with a wrong argument stays invalid.
      */
     @Test

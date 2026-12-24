@@ -42,9 +42,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The lookup of a detail's relations (M6-2, step A3) against the throwaway k3d cluster `pock8s-test` named by
- * `POCK8S_IT_KUBECONFIG`, reached as [LiveRevealTest] reaches it: skipped when the variable is unset, never the default
- * kubeconfig, only the context of that cluster, kubectl for the setup ([KubectlAdmin]). It works in one namespace,
+ * The lookup of a detail's relations against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`,
+ * reached as [LiveRevealTest] reaches it: skipped when the variable is unset, never the default kubeconfig, only the
+ * context of that cluster, kubectl for the setup ([KubectlAdmin]). It works in one namespace,
  * `POCK8S_IT_NAMESPACE_PREFIX` (default `pock8s-it-`) plus `rel`, labelled and deleted at the end.
  *
  * A service account that may list ConfigMaps and nothing else looks up three targets: a ConfigMap that is there (found),

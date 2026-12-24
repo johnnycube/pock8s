@@ -25,8 +25,8 @@ kotlin {
     }
 }
 
-// The built-in packs as string constants in common code (0.5 design, section 2). The file is committed; after changing a
-// pack run `./gradlew :descriptors:embedPacks`. BuiltInPacksTest fails while the constants and the files differ.
+// The built-in packs as string constants in common code. The file is committed; after changing a pack run `./gradlew
+// :descriptors:embedPacks`. BuiltInPacksTest fails while the constants and the files differ.
 tasks.register<io.github.johnnycube.pock8s.buildlogic.EmbedTexts>("embedPacks") {
     group = "build"
     description = "Writes descriptors/packs/*.yaml as the string constants of BuiltInPackTexts.kt."

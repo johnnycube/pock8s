@@ -15,16 +15,16 @@ import io.github.johnnycube.pock8s.domain.model.PreparedEdit
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * Checks an edited text before its dry run (M4-1 design 3.5). The read gateway parses it, checks the tokens of the
- * masked values, puts their values back and renders the canonical body; the domain checks again what it can see without
- * JSON, so a gateway that slipped cannot hand on an edit of another object or a token as a value:
+ * Checks an edited text before its dry run. The read gateway parses it, checks the tokens of the masked values, puts
+ * their values back and renders the canonical body; the domain checks again what it can see without JSON, so a gateway
+ * that slipped cannot hand on an edit of another object or a token as a value:
  *
  * - the edit belongs to this base, and its body is not empty;
  * - `apiVersion`, kind, name and namespace are the base's: changing them is no edit;
  * - `metadata.resourceVersion` and `metadata.uid` are the base's, present and unchanged: they make the update
  *   conditional, so a change since the object was read, or a new object under the same name, is a conflict instead of a
- *   silent overwrite. A pasted manifest without them, or with other values, is refused (review M1);
- * - no `metadata.managedFields`, and no token left in the body (S7);
+ *   silent overwrite. A pasted manifest without them, or with other values, is refused;
+ * - no `metadata.managedFields`, and no token left in the body;
  * - an edit that changes nothing is [EditPreparation.Unchanged], so there is nothing to review.
  */
 @Inject
@@ -78,8 +78,8 @@ class PrepareEdit private constructor(private val sessions: ClusterSessions) {
 
         /**
          * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
-         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
-         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory];
+         * the app's graph builds the one instance on its sessions.
          */
         @SecondWriteAuthority
         fun forTests(sessions: ClusterSessions): PrepareEdit = PrepareEdit(sessions)

@@ -62,8 +62,8 @@ class KubeGateway internal constructor(
      */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /**
-     * The app's one reveal authority, from its graph (M4-12): every session's Secret value port reads only on its grants,
-     * so a grant of any other authority reads nothing. Null, in a test, refuses every grant.
+     * The app's one reveal authority, from its graph: every session's Secret value port reads only on its grants, so a
+     * grant of any other authority reads nothing. Null, in a test, refuses every grant.
      */
     private val reveals: SecretReveals? = null,
 ) {
@@ -110,8 +110,8 @@ class KubeGateway internal constructor(
     val oidcLogin: OidcLogin = oidc.login
 
     /**
-     * The OIDC refreshes of the process, which the app lock (`LockApp`) stops at its start and waits for, bounded, before
-     * it locks the vault, so a refresh token the provider rotated meanwhile is stored (backlog M2-8).
+     * The OIDC refreshes of the process, which the app lock (`LockApp`) stops at its start and waits for, bounded,
+     * before it locks the vault, so a refresh token the provider rotated meanwhile is stored.
      */
     val tokenRefreshes: TokenRefreshes = oidc.refreshes
 

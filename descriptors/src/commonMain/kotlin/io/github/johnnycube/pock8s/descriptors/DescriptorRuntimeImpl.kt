@@ -28,9 +28,9 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * The descriptor engine behind the domain's [DescriptorRuntime] (0.5 design, section 2): one for the app, built by the
- * app's graph. It turns the trees the gateway read into [ResourceDescriptor]s, applies the precedence of
- * [DescriptorCatalog] and hands out only domain data: no descriptor type, path or JSON leaves this module.
+ * The descriptor engine behind the domain's [DescriptorRuntime]: one for the app, built by the app's graph. It turns
+ * the trees the gateway read into [ResourceDescriptor]s, applies the precedence of [DescriptorCatalog] and hands out
+ * only domain data: no descriptor type, path or JSON leaves this module.
  */
 class DescriptorsRuntime(
     /** The clock a health rule or a `when` compares an object's times with ([Condition.Within]); fixed in tests. */
@@ -85,7 +85,7 @@ class DescriptorsRuntime(
 
     /**
      * The descriptor in force for [kind] at [servedVersion], by the same verdict the badge shows
-     * ([ComfortCatalog.comfortFor]): none while it is broken, mismatched or missing (A1 review, M3).
+     * ([ComfortCatalog.comfortFor]): none while it is broken, mismatched or missing.
      */
     private fun inUse(kind: GroupKind, servedVersion: String): ResourceDescriptor? {
         val loaded = state.value
@@ -102,7 +102,7 @@ class DescriptorsRuntime(
     private fun keptPaths(descriptor: ResourceDescriptor): Set<ObjectPath> = state.value.kept[descriptor] ?: keptPathsOf(descriptor)
 
     private fun keptPathsOf(descriptor: ResourceDescriptor): Set<ObjectPath> {
-        // A list row keeps what its cells and health read, never a drill's entries or a detail's paths (A2 re-review, H1).
+        // A list row keeps what its cells and health read, never a drill's entries or a detail's paths.
         val prefixes = DescriptorEngine.rowPaths(descriptor)
         // A prefix inside another kept prefix adds nothing.
         return prefixes.filter { prefix -> prefixes.none { other -> other.size < prefix.size && prefix.subList(0, other.size) == other } }
@@ -112,11 +112,11 @@ class DescriptorsRuntime(
 
     override fun read(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading {
         val descriptor = inUse(kind, servedVersion) ?: return ComfortReading.Nothing
-        // An object that says it is of a version the paths were not written for (a stale row) is not read (A1 review).
+        // An object that says it is of a version the paths were not written for (a stale row) is not read.
         val own = (content["apiVersion"] as? FieldNode.Text)?.value?.substringAfterLast('/')
         if (descriptor.versions.isNotEmpty() && own != null && own !in descriptor.versions) return ComfortReading.Nothing
         return try {
-            // Only what the paths read is converted: the conversion runs outside the visit budget (A1 review).
+            // Only what the paths read is converted: the conversion runs outside the visit budget.
             val obj = ObjectDocument.of(KeptFields.of(content, keptPaths(descriptor)), kind) ?: return ComfortReading(overBudget = true)
             DescriptorEngine.readRow(descriptor, obj, clock.now())
         } catch (cancellation: CancellationException) {

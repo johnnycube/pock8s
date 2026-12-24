@@ -41,7 +41,7 @@ data class PaletteContext(
     val clusters: List<ClusterConfig>,
     val selection: ObjectRef? = null,
     val denied: Map<PaletteVerb, MissingPermission> = emptyMap(),
-    /** Descriptor aliases of kinds the cluster serves with their descriptor applied (`ObserveKindAliases`, M6-2). */
+    /** Descriptor aliases of kinds the cluster serves with their descriptor applied (`ObserveKindAliases`). */
     val aliases: Map<GroupKind, Set<String>> = emptyMap(),
 )
 
@@ -109,7 +109,7 @@ sealed interface PaletteResolution {
 }
 
 /**
- * Turns palette input into an intent (A22). The grammar is the parser's; this adds meaning: aliases resolve through
+ * Turns palette input into an intent. The grammar is the parser's; this adds meaning: aliases resolve through
  * discovery, `@context` through cluster names and codes, `-` through the previous values.
  *
  * Reserved words ([PaletteParser.RESERVED_WORDS]) win over kind aliases, as in k9s, so a CRD with the short name `ns`
@@ -137,7 +137,7 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
             is PaletteCommand.Navigate -> navigate(command.destination, context, input)
             is PaletteCommand.Verb -> verb(command.verb, context)
             is PaletteCommand.Search -> PaletteResolution.Search(command.text)
-            // A verb that never runs from the palette says where it starts, whatever its arguments (`scale` alone, D5).
+            // A verb that never runs from the palette says where it starts, whatever its arguments (`scale` alone).
             is PaletteCommand.Invalid ->
                 command.verb?.let { verb -> outsidePalette(verb)?.let { PaletteResolution.NotAvailable(verb, it) } }
                     ?: PaletteResolution.Invalid(command.input, command.reason)
@@ -197,15 +197,15 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         Destination.ACTIVITY -> PaletteResolution.Navigate(NavTarget.Activity)
         Destination.SETTINGS -> PaletteResolution.Navigate(NavTarget.Settings)
         Destination.ADD_CLUSTER -> PaletteResolution.Navigate(NavTarget.ImportCluster)
-        // The forwards are in the activity tray; `pf` alone opens it (M5-4). A forward starts from a pod or a service.
+        // The forwards are in the activity tray; `pf` alone opens it. A forward starts from a pod or a service.
         Destination.PORT_FORWARDS -> PaletteResolution.Navigate(NavTarget.Activity)
         Destination.ACCESS -> context.browse?.let { PaletteResolution.Navigate(NavTarget.Access(it.cluster.id, it.accessNamespace)) }
             ?: PaletteResolution.Invalid(input, "No cluster to show access for")
-        // Only navigates: the screen reads and checks the manifest, and nothing writes from the palette line (M4-8 2.1).
+        // Only navigates: the screen reads and checks the manifest, and nothing writes from the palette line.
         Destination.APPLY -> context.browse?.let { browse ->
             PaletteResolution.Navigate(NavTarget.Apply(browse.cluster.id, (browse.namespace as? NamespaceScope.Named)?.name))
         } ?: PaletteResolution.Invalid(input, "No cluster to apply a manifest to")
-        // The Helm releases of the namespace browsed, or of all; read-only (M7-5).
+        // The Helm releases of the namespace browsed, or of all; read-only.
         Destination.HELM -> context.browse?.let { PaletteResolution.Navigate(NavTarget.HelmReleases(it.cluster.id, it.namespace)) }
             ?: PaletteResolution.Invalid(input, "No cluster to list Helm releases of")
     }

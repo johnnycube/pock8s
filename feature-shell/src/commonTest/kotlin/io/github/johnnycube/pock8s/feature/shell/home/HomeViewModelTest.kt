@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** Backlog M7-1 through the ViewModel: who is asked when, what an unreachable cluster costs the others, what is kept. */
+/** Home's ViewModel: who is asked when, what an unreachable cluster costs the others, what is kept. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
     private val harness = HomeHarness()

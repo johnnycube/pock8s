@@ -15,8 +15,8 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * The JSON tree stays inside this module, so callers need no JSON library. A core Secret keeps its
  * metadata only, without the last-applied annotation, which holds the values: whatever path a descriptor
- * evaluates, Secret contents are not there to find. That holds for a Secret anywhere in the tree too, as the
- * items of a list (A1 review, L4), though the parser refuses list kinds as well.
+ * evaluates, Secret contents are not there to find. That holds for a Secret anywhere in the tree too, as the items of a
+ * list, though the parser refuses list kinds as well.
  */
 class ObjectDocument internal constructor(json: JsonObject, listedAs: GroupKind? = null) {
     val groupKind: GroupKind? = groupKindOf(json)
@@ -76,9 +76,9 @@ class ObjectDocument internal constructor(json: JsonObject, listedAs: GroupKind?
         }
 
         /**
-         * Whether [obj]'s `kind` is `Secret` as the gateway's sealing compares it (`SecretSealing.isSecret`): in any case,
-         * with space around it (`kind: secret` is one, A2 brief from A1's review). [obj] is a core Secret when it names
-         * no group, so a custom kind called Secret in its own group keeps its fields at the top.
+         * Whether [obj]'s `kind` is `Secret` as the gateway's sealing compares it (`SecretSealing.isSecret`): in any
+         * case, with space around it (`kind: secret` is one). [obj] is a core Secret when it names no group, so a
+         * custom kind called Secret in its own group keeps its fields at the top.
          */
         private fun namesSecret(obj: JsonObject): Boolean {
             val kind = (obj["kind"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return false

@@ -13,7 +13,7 @@ import kotlin.test.Test
 /**
  * A shell's upgrade is sent once (kube-kmp 0.5.0): one refused as such (a 501 or 505) says that nothing started; one a
  * proxy answered with 502, 503 or 504, which may have passed it on, says only that the shell did not open; one whose
- * connect failed says that nothing was sent (B1 review).
+ * connect failed says that nothing was sent.
  */
 @OptIn(ExperimentalTestApi::class)
 class TerminalFailureTextTest {

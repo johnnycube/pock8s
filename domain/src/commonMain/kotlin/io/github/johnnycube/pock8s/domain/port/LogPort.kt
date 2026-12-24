@@ -7,7 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.LogSource
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The log subresource of one cluster session (backlog M5-1), reached through [ClusterSession.logs]. Which pods and
+ * The log subresource of one cluster session, reached through [ClusterSession.logs]. Which pods and
  * containers a target has comes from [ResourcePort]; this port only reads one container's log.
  */
 fun interface LogPort {

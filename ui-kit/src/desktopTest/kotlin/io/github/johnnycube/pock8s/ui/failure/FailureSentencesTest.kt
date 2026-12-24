@@ -74,8 +74,8 @@ class FailureSentencesTest {
     }
 
     /**
-     * poctos UX review, ux-3: where one of the three common failures is all a screen shows, it also says what to do. A
-     * write that was not sent and every other failure keep their sentence.
+     * Where one of the three common failures is all a screen shows, it also says what to do. A write that was not sent
+     * and every other failure keep their sentence.
      */
     @Test
     fun aWholeScreensFailureSaysWhatToDo() = runComposeUiTest(testTimeout = 5.minutes) {

@@ -25,9 +25,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What the Values tab draws of a reveal of one revision's values, notes and chart defaults (M7-5;
- * M4-12). It holds the [RevealedHelmValues], never their text: the screen asks for the text only while it draws it, and
- * values whose reveal ended give none. Nothing here is saved: no saved state, no log; [toString] says "hidden".
+ * What the Values tab draws of a reveal of one revision's values, notes and chart defaults. It holds the
+ * [RevealedHelmValues], never their text: the screen asks for the text only while it draws it, and values whose reveal
+ * ended give none. Nothing here is saved: no saved state, no log; [toString] says "hidden".
  */
 @Immutable
 data class HelmRevealModel(
@@ -38,7 +38,7 @@ data class HelmRevealModel(
     val secondsLeft: Long = 0,
     /** Why the reveal ended or could not open. */
     val notice: HelmRevealNotice? = null,
-    /** The notes are collapsed until asked for, marked "may contain secrets" (owner decision on the A10 review). */
+    /** The notes are collapsed until asked for, marked "may contain secrets". */
     val notesOpen: Boolean = false,
     val defaultsOpen: Boolean = false,
 ) {
@@ -83,9 +83,9 @@ sealed interface HelmRevealNotice {
 }
 
 /**
- * The reveal of one revision's values on the release screen (M7-5 on M4-12): asks for the verification of exactly the
- * revision's storage Secret, by the uid its read showed, opens the reveal at once, reads and decodes the values once, and
- * drops them at every end.
+ * The reveal of one revision's values on the release screen: asks for the verification of exactly the revision's
+ * storage Secret, by the uid its read showed, opens the reveal at once, reads and decodes the values once, and drops
+ * them at every end.
  *
  * Every grant is watched ([RevealGrant.awaitEnd]): the two minutes, the lock and the background end it without the screen,
  * and the values are wiped by the grant itself (`RevealedHelmValues` is held by it). [end] ends it on Hide, on another

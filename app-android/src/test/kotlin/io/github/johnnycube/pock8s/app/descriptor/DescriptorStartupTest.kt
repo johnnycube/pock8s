@@ -27,9 +27,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * M6-2, M6-4: the packs load at start on the background dispatcher, never in the caller's frame (the main thread at
- * start), and without the database; the user's trusted files follow each open of the database, which is the gate's alone
- * (review finding H1). A file not yet trusted, as a process death before its prompt leaves it, never loads.
+ * The packs load at start on the background dispatcher, never in the caller's frame (the main thread at start), and
+ * without the database; the user's trusted files follow each open of the database, which is the gate's alone. A file
+ * not yet trusted, as a process death before its prompt leaves it, never loads.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DescriptorStartupTest {
@@ -112,7 +112,7 @@ class DescriptorStartupTest {
         assertEquals(2, startup.loadedFor.value)
     }
 
-    /** Review finding dbgate-2: a reset's new database opens while the old one's files still load. */
+    /** A reset's new database opens while the old one's files still load. */
     @Test
     fun `an open that comes while a load runs brings one more, with the new database's files`() = descriptorTest {
         val reading = CompletableDeferred<Unit>().also { pause = it }

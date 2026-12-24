@@ -29,8 +29,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Prometheus on one cluster (M7-4), through this session's client and nothing else, so its
- * credentials, its TLS trust and its consent apply as to every read.
+ * Prometheus on one cluster, through this session's client and nothing else, so its credentials, its TLS trust and its
+ * consent apply as to every read.
  *
  * The detection is one list of Services across namespaces per label of [PrometheusLimits.SELECTORS], bounded by
  * [PrometheusLimits.MAX_SERVICES] and [PrometheusLimits.MAX_SERVICE_BYTES]; of each Service only its namespace, name and

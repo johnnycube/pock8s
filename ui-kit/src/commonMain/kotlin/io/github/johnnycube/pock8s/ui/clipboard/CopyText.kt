@@ -25,31 +25,31 @@ fun interface TextCopier {
     fun copy(text: String, sensitive: Boolean)
 
     /**
-     * A Secret's value the user asked to copy (M4-12): exactly these characters, never [pasteSafe]'s version of them,
-     * flagged sensitive and cleared like any sensitive copy; or nothing, and false. Nothing longer than
-     * [SECRET_COPY_LIMIT] is copied. A copier that cannot promise this copies nothing, which is the default.
+     * A Secret's value the user asked to copy: exactly these characters, never [pasteSafe]'s version of them, flagged
+     * sensitive and cleared like any sensitive copy; or nothing, and false. Nothing longer than [SECRET_COPY_LIMIT] is
+     * copied. A copier that cannot promise this copies nothing, which is the default.
      */
     fun copySecret(text: String): Boolean = false
 
     /**
      * Empties the clipboard, whatever it holds: only on the user's own tap of "Clear the clipboard", offered once after a
-     * paste whose text held a Secret's values (M4-8 A6), never unasked. False when it could not, which is the default.
+     * paste whose text held a Secret's values, never unasked. False when it could not, which is the default.
      */
     fun clearClipboard(): Boolean = false
 
     /**
      * Each time the clipboard may hold something else than it held: its clip changed (another copy, here or in another
      * app), or the app came back from the background, where the user may have copied elsewhere. The offer to clear a
-     * pasted text goes then (M4-8 A6 review, item 11): it would no longer say what the clipboard holds. Nothing by default.
+     * pasted text goes then: it would no longer say what the clipboard holds. Nothing by default.
      */
     val clipboardChanges: Flow<Unit> get() = emptyFlow()
 
     /**
      * Whether a sensitive copy of the app is still on the clipboard as far as the copier knows: true from such a copy
      * until it is cleared or replaced, here or by another app, or the app locks, whose clear runs then or as soon as the
-     * app can read the clipboard. A notice that says when the copy will be cleared goes when this turns false (third
-     * device walk, S9: "Copied…" stayed after the lock had cleared it). A state, not an event, since the lock removes the
-     * screens that would hear it. Null when the copier cannot tell, which is the default: the notice stays until dismissed.
+     * app can read the clipboard. A notice that says when the copy will be cleared goes when this turns false
+     * ("Copied…" stayed after the lock had cleared it). A state, not an event, since the lock removes the screens that
+     * would hear it. Null when the copier cannot tell, which is the default: the notice stays until dismissed.
      */
     val sensitiveCopyHeld: StateFlow<Boolean>? get() = null
 }

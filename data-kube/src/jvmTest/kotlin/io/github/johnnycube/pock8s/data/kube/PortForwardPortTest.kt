@@ -256,10 +256,10 @@ class PortForwardPortTest {
     }
 
     /**
-     * The app locks while the adapter opens the client, after the claim and before it reads the pod: the ticket is asked
-     * again right before the listener, so no port opens (M4-2 review M4). (A hook inside the pod's read would need a client
-     * of its own that writes, which these tests cannot build without kube-kmp's writes artifact; kube-kmp asks every
-     * connection's ticket itself since step A3, data-kube-writes' `PortForwardChannelTest`.)
+     * The app locks while the adapter opens the client, after the claim and before it reads the pod: the ticket is
+     * asked again right before the listener, so no port opens. (A hook inside the pod's read would need a client of its
+     * own that writes, which these tests cannot build without kube-kmp's writes artifact; kube-kmp asks every
+     * connection's ticket itself, see data-kube-writes' `PortForwardChannelTest`.)
      */
     @Test
     fun aLockWhileTheClientOpensOpensNoPort(): Unit = runBlocking {
@@ -286,9 +286,9 @@ class PortForwardPortTest {
     }
 
     /**
-     * The adapter claims with the guard it was built with, the app's one write authority (review of 9 December 2026), so
-     * a ticket of a second authority forwards nothing: one straight from another guard, without a permit or a window, and
-     * one a second gate granted after a confirmation. The rig's own authority still forwards on the same port.
+     * The adapter claims with the guard it was built with, the app's one write authority, so a ticket of a second
+     * authority forwards nothing: one straight from another guard, without a permit or a window, and one a second gate
+     * granted after a confirmation. The rig's own authority still forwards on the same port.
      */
     @Test
     fun aTicketOfASecondAuthorityForwardsNothing(): Unit = runBlocking {

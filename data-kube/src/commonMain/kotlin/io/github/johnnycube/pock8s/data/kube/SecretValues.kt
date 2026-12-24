@@ -18,7 +18,7 @@ import io.github.johnnycube.pock8s.domain.port.SecretValuePort
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The one read of a Secret's values that is not masked (backlog M4-12, M4-8 design 6.3): the session's [SecretValuePort].
+ * The one read of a Secret's values that is not masked: the session's [SecretValuePort].
  *
  * Before any request it checks the grant: issued by the app's one reveal authority, [reveals], which the graph hands the
  * gateway (by identity, as the write channel checks a ticket's guard); handed in with that authority's own factory, which
@@ -44,7 +44,7 @@ internal class KubeSecretValuePort(
 ) : SecretValuePort {
     override suspend fun read(grant: RevealGrant, path: ObjectPath, factory: RevealFactory): SecretValueRead {
         val authority = reveals ?: return SecretValueRead.Refused
-        // A manifest's sealed values come from its seal, never from the cluster (M4-8 A6): nothing is read under such a grant.
+        // A manifest's sealed values come from its seal, never from the cluster: nothing is read under such a grant.
         if (!grant.grantedBy(authority) || !authority.owns(factory) || grant.ofManifest) return SecretValueRead.Refused
         if (!grant.holds()) return SecretValueRead.Ended
         if (grant.cluster != cluster || endpoint?.let(grant::reaches) != true) return SecretValueRead.Refused

@@ -86,11 +86,11 @@ private class AndroidKeystoreEntry(
 }
 
 /**
- * An AES-256-GCM key in the AndroidKeyStore (owner decisions in docs/decisions/0001).
+ * An AES-256-GCM key in the AndroidKeyStore (docs/decisions/0001).
  *
  * - StrongBox when the device has one, else the TEE. A key the platform reports as software backed is deleted and
- *   [InsecureKeystoreException] thrown: the vault never falls back silently (security review, Vault 1). Only a
- *   debuggable build may pass a [softwareKeys] policy that keeps it, for the emulator.
+ *   [InsecureKeystoreException] thrown: the vault never falls back silently. Only a debuggable build may pass a
+ *   [softwareKeys] policy that keeps it, for the emulator.
  * - `setUnlockedDeviceRequired(true)` for both keys: nothing decrypts while the device is locked, even with the app
  *   process alive.
  * - [userAuthentication] true (the vault key): the key works for one operation after a strong biometric or device
@@ -100,10 +100,10 @@ private class AndroidKeystoreEntry(
  *   changing the PIN, pattern or password keep it; removing the screen lock invalidates it, which [decryptCipher]
  *   reports as [WrappingKeyInvalidatedException]. `setInvalidatedByBiometricEnrollment` has no effect on such a key,
  *   so it is not called and the builder's default (true) stays, unused. A key for biometrics alone, which a new
- *   enrolment would invalidate, is rejected (owner, 7 December 2026): it loses the device credential as the way back
- *   in and destroys the vault with every enrolment. A signal for a new enrolment is backlog M2-10.
- * - [userAuthentication] false (the database key): no per-use authentication, by owner decision; the database holds no
- *   credentials and must open behind the lock screen.
+ *   enrolment would invalidate, is rejected: it loses the device credential as the way back in and destroys the vault
+ *   with every enrolment. Whether to signal a new enrolment is open (spec, "Open questions").
+ * - [userAuthentication] false (the database key): no per-use authentication; the database holds no credentials and
+ *   must open behind the lock screen.
  *
  * This is the one place that decides whether a key is lost for good or whether Android only gave no answer: only the
  * platform's permanent invalidation and a key that is not there (looked for twice on API 30) are a loss. Everything else,

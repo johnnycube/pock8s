@@ -22,10 +22,10 @@ import kotlin.test.assertIs
 import kotlin.time.Instant
 
 /**
- * The 0.5 design's plants for actions (section 9, A4) on the engine and the parser: hostile descriptors that try a kind
- * outside the descriptor, a kind that grants rights, a status patch below T3, a lowering `risk`, template injection into
- * names, paths and JSON, and a user-sourced action. The domain checks the engine's requests again
- * (`DescriptorActionsTest`); the guard tiers them.
+ * Planted faults for actions on the engine and the parser: hostile descriptors that try a kind outside the descriptor,
+ * a kind that grants rights, a status patch below T3, a lowering `risk`, template injection into names, paths and JSON,
+ * and a user-sourced action. The domain checks the engine's requests again (`DescriptorActionsTest`); the guard tiers
+ * them.
  */
 class ActionPlantsTest {
     private fun descriptor(vararg actions: String, match: String = """{"group": "example.com", "kind": "Widget"}""") = """
@@ -153,8 +153,8 @@ class ActionPlantsTest {
     }
 
     /**
-     * Plants of the A4a review: an admission webhook or policy, an APIService, a CRD, a CSR change how the cluster works
-     * for everyone; no action writes one, as a create's target or as the matched kind.
+     * An admission webhook or policy, an APIService, a CRD, a CSR change how the cluster works for everyone; no action
+     * writes one, as a create's target or as the matched kind.
      */
     @Test
     fun noActionWritesAKindThatControlsTheCluster() {
@@ -176,8 +176,8 @@ class ActionPlantsTest {
     }
 
     /**
-     * The A4a review: a create is cluster-wide only when its target says `scope: Cluster`; it then goes out without a
-     * namespace, and a body that names one is refused by the parser and, should one get through, by the engine.
+     * A create is cluster-wide only when its target says `scope: Cluster`; it then goes out without a namespace, and a
+     * body that names one is refused by the parser and, should one get through, by the engine.
      */
     @Test
     fun aClusterScopedCreateIsDeclaredAndHasNoNamespace() {
@@ -199,10 +199,10 @@ class ActionPlantsTest {
     }
 
     /**
-     * The A4a re-review: a patch carries the uid of the object it was rendered for, so the API server refuses one
-     * recreated under its name (409) and the preview shows it: `metadata.uid` in a merge or strategic patch, a leading
-     * `test` in a JSON patch. The tier is the same as without it; an object without a uid gets no patch; a scale goes
-     * without (the channel reads the object before it).
+     * A patch carries the uid of the object it was rendered for, so the API server refuses one recreated under its name
+     * (409) and the preview shows it: `metadata.uid` in a merge or strategic patch, a leading `test` in a JSON patch.
+     * The tier is the same as without it; an object without a uid gets no patch; a scale goes without (the channel
+     * reads the object before it).
      */
     @Test
     fun aPatchCarriesTheUidOfItsObject() {
@@ -234,7 +234,7 @@ class ActionPlantsTest {
         assertEquals(PlanResult.Refused(PlanRefusal.OBJECT_UNREADABLE), plan(descriptor(merge), obj = noUid))
     }
 
-    /** The runtime lists each action with the call it declares, which the domain holds the rendered call to (A4a review). */
+    /** The runtime lists each action with the call it declares, which the domain holds the rendered call to. */
     @Test
     fun theCatalogCarriesEachActionsDeclaredCall() {
         val runtime = DescriptorsRuntime()

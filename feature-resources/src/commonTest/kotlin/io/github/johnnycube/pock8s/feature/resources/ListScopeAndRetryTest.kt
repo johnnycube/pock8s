@@ -48,7 +48,7 @@ class ListScopeAndRetryTest {
         Fixtures.podRow("api", namespace = "shop"),
     )
 
-    /** M28: two pods of one name could not be told apart. */
+    /** Regression: two pods of one name could not be told apart. */
     @Test
     fun aListAcrossAllNamespacesNamesTheNamespaceOfEachRow() = runTest(dispatcher) {
         val viewModel = listOfPods(NamespaceScope.All)
@@ -82,7 +82,7 @@ class ListScopeAndRetryTest {
         assertEquals(null, state.message, "no notice of a lost column")
     }
 
-    /** H4: Retry collects the list anew, and the last known rows and their age outlast it. */
+    /** Retry collects the list anew, and the last known rows and their age outlast it. */
     @Test
     fun aRetryKeepsTheLastRowsAndTheTimeTheClusterWasLost() = runTest(dispatcher) {
         val viewModel = listOfPods(ListHarness.shop)
@@ -101,7 +101,7 @@ class ListScopeAndRetryTest {
         assertEquals(lost, assertIs<ListPhase.Unreachable>(viewModel.state.value.phase).since)
     }
 
-    /** M29: a ConfigMap has no health, so its row claims none; a pod whose state could not be read stays Unknown. */
+    /** A ConfigMap has no health, so its row claims none; a pod whose state could not be read stays Unknown. */
     @Test
     fun onlyAKindWithHealthShowsOne() = runTest(dispatcher) {
         val kind = ListHarness.configMaps.groupKind

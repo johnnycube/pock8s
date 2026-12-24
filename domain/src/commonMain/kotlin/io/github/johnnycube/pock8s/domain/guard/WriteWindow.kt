@@ -133,8 +133,8 @@ class WriteWindow private constructor(
 
     /**
      * Moves only when the app locks ([locked]), not on a trip to the background as [lockEpoch] does: a port-forward
-     * outlives its window and the background, and ends on the lock. A ticket remembers it, so a
-     * connection of a forward accepted after the lock is refused ([WriteTicket.sessionHolds]).
+     * outlives its window and the background, and ends on the lock. A ticket remembers it, so a connection of a forward
+     * accepted after the lock is refused ([WriteTicket.sessionHolds]).
      */
     internal val lockGeneration: Long get() = generation.value
 

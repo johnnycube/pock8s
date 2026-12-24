@@ -118,8 +118,8 @@ sealed interface DryRunState {
  * is the user's answer, as the Implicit button of [WriteConfirmation] would be, so the control it was on stands inside
  * [ObscuredTouchGuard] like that button. Null for every other friction, which needs the sheet. It lives here because
  * only this file makes [Confirmation] values: the compiler keeps them in `ui-kit`, whose build file alone opts in to
- * their constructors, and `WriteGateArchitectureTest` keeps them in this file (backlog M4-7). `WriteGate` decides again
- * on the stored profile, so an implicit answer for a plan that went stale is refused there.
+ * their constructors, and `WriteGateArchitectureTest` keeps them in this file. `WriteGate` decides again on the stored
+ * profile, so an implicit answer for a plan that went stale is refused there.
  */
 fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction) {
     Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit()
@@ -141,9 +141,9 @@ fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction
  * come from the server: all of them are drawn as untrusted text, on the buttons and in what a screen reader hears too,
  * so a right-to-left override or an invisible character cannot make the button say something else.
  *
- * A built-in pack's action (0.5 step A4b) shows its one [call] between the consequence and the dry run, made from the
- * request that the dry run sent and the send will send ([CallBlock]). Its button stays disabled until the server accepted
- * that dry run ([confirmOpen] false), and its confirmation carries the dry run's [receipt] where there is one (a create).
+ * A built-in pack's action shows its one [call] between the consequence and the dry run, made from the request that the
+ * dry run sent and the send will send ([CallBlock]). Its button stays disabled until the server accepted that dry run
+ * ([confirmOpen] false), and its confirmation carries the dry run's [receipt] where there is one (a create).
  */
 
 @Composable
@@ -219,10 +219,10 @@ fun WriteConfirmation(
 }
 
 /**
- * The confirmation of an edit or an apply (M4-1 design 3.8): the diff of the accepted dry run is what the user confirms,
- * so [diff] stands between the target and the buttons, and the [receipt] of that dry run goes into the confirmation.
- * The guard confirms only with the receipt it gave for exactly these bytes, at most ten minutes ago and with no lock
- * since; a screen that shows another diff, or none, cannot make one that holds.
+ * The confirmation of an edit or an apply: the diff of the accepted dry run is what the user confirms, so [diff] stands
+ * between the target and the buttons, and the [receipt] of that dry run goes into the confirmation. The guard confirms
+ * only with the receipt it gave for exactly these bytes, at most ten minutes ago and with no lock since; a screen that
+ * shows another diff, or none, cannot make one that holds.
  *
  * [friction] is the guard's for the edit: the diff with a plain button, the button held for a second on production or
  * behind a window ([Friction.DiffConfirm]), or, at T3, the object's name typed below the diff
@@ -231,9 +231,9 @@ fun WriteConfirmation(
  * untrusted text, as in [WriteConfirmation].
  *
  * The diff can be long, so the confirmation takes the height it is given: [lead], the target and the diff scroll, and
- * the buttons, with the typed name where one is asked, stay at the bottom (A4 UX review: Save stays in reach). Where
- * they would take more than half the height (a large font, a phone held sideways, the keyboard up), everything scrolls
- * as one, the diff first.
+ * the buttons, with the typed name where one is asked, stay at the bottom (Save stays in reach). Where they would take
+ * more than half the height (a large font, a phone held sideways, the keyboard up), everything scrolls as one, the diff
+ * first.
  * [cancelLabel] names what cancelling does where "Cancel" would say too little: on the edit screen it keeps the draft.
  */
 @Composable
@@ -303,10 +303,9 @@ fun DiffConfirmation(
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // The footer (a typed name above all) can take nearly the whole height and leave the diff a sliver: at a large
-        // font, on a phone held sideways, with the keyboard up (M4-8 A4b review L7, re-review L-c). Then the diff and the
-        // footer scroll as one, the diff first, so what is confirmed is always reachable above the confirmation. Both
-        // ways are one tree, only their modifiers differ: the name being typed keeps its text and focus when the height
-        // changes.
+        // font, on a phone held sideways, with the keyboard up. Then the diff and the footer scroll as one, the diff
+        // first, so what is confirmed is always reachable above the confirmation. Both ways are one tree, only their
+        // modifiers differ: the name being typed keeps its text and focus when the height changes.
         var footerHeight by remember { mutableIntStateOf(0) }
         val height = constraints.maxHeight
         val oneScroll = constraints.hasBoundedHeight && footerHeight > height * ONE_SCROLL_FOOTER_SHARE
@@ -378,8 +377,8 @@ private fun TypedConfirmation(
     val numeric = friction.expected == Friction.TypedConfirmation.Expected.OBJECT_COUNT ||
         friction.expected == Friction.TypedConfirmation.Expected.PORT
     // The keyboard takes the room the buttons had: with the field they scroll into what is left above it, so what ends the
-    // confirmation is not behind the keyboard (emulator walk F11). Once each time it opens: who scrolls up to read the
-    // target again while the field has the focus stays there.
+    // confirmation is not behind the keyboard. Once each time it opens: who scrolls up to read the target again while
+    // the field has the focus stays there.
     val shown = remember { BringIntoViewRequester() }
     val fieldLine = remember { BringIntoViewRequester() }
     var block by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -441,7 +440,7 @@ private fun TypedConfirmation(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    // The name typed is an object's, maybe a Secret's: the keyboard is asked not to learn it (A4 security review L1).
+                    // The name typed is an object's, maybe a Secret's: the keyboard is asked not to learn it.
                     PrivateKeyboard {
                         OutlinedTextField(
                             value = typed,

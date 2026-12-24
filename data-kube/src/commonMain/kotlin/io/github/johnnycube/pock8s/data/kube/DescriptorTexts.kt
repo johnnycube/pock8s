@@ -14,9 +14,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Descriptor YAML into the domain's trees (0.5 design, section 2): kube-kmp's reader with [YamlLimits.Small] (256 KiB,
- * depth 64, at most 10,000 values made by aliases, 100 documents), the position of every value, and nothing of the text in
- * a problem: the library's reasons are fixed words, and this adds only lines and counts. App-scoped and pure.
+ * Descriptor YAML into the domain's trees: kube-kmp's reader with [YamlLimits.Small] (256 KiB, depth 64, at most 10,000
+ * values made by aliases, 100 documents), the position of every value, and nothing of the text in a problem: the
+ * library's reasons are fixed words, and this adds only lines and counts. App-scoped and pure.
  *
  * The descriptor engine applies its own, smaller limits to each document (64 KiB of JSON once read, depth 16).
  */
@@ -48,7 +48,7 @@ class KubeDescriptorTexts : DescriptorTexts {
     private fun refused(code: DescriptorProblem.Code, line: Int? = null, args: List<String> = emptyList()) =
         DescriptorTextReading.Refused(DescriptorProblem(code, line = line, args = args))
 
-    /** The library's kind of problem as a code; its reason is English prose and stays out (A1 review, M4). */
+    /** The library's kind of problem as a code; its reason is English prose and stays out. */
     private fun code(error: YamlDecodeException): DescriptorProblem.Code = when (error.kind) {
         YamlDecodeException.Kind.SYNTAX -> DescriptorProblem.Code.YAML_SYNTAX
         YamlDecodeException.Kind.LIMIT -> DescriptorProblem.Code.YAML_LIMIT

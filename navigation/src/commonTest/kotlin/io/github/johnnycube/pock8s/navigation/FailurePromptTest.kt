@@ -15,7 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The owner's report after v0.1.0: "login expired" must lead to the login by itself, once, and never bounce back. */
+/** Regression test after 0.1.0: "login expired" must lead to the login by itself, once, and never bounce back. */
 class FailurePromptTest {
     private val lab = ClusterId("lab")
     private val list = Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All)

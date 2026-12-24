@@ -50,13 +50,13 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
 /**
- * A running forward's connections (M4-5 step A3): kube-kmp asks the channel's check before the
- * upgrade of every connection the listener accepts, and the check asks the ticket's session
+ * A running forward's connections: kube-kmp asks the channel's check before the upgrade of every connection the
+ * listener accepts, and the check asks the ticket's session
  * ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.sessionHolds]), not its 15 seconds or the window. So a
  * connection after the lock, after the lock's deadline in the background (with the lock's own timer not fired), after
- * the forward's maximum duration, or to another server than the confirmed one is refused and ends the forward; one after
- * the window closed or the app went to the background is forwarded. The forwards here are not in the registry the lock
- * stops (`PortForwards`), so only the check ends them. Real sockets, so these tests run blocking, each bounded.
+ * the forward's maximum duration, or to another server than the confirmed one is refused and ends the forward; one
+ * after the window closed or the app went to the background is forwarded. The forwards here are not in the registry the
+ * lock stops (`PortForwards`), so only the check ends them. Real sockets, so these tests run blocking, each bounded.
  */
 class PortForwardChannelTest {
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
@@ -209,9 +209,9 @@ class PortForwardChannelTest {
     }
 
     /**
-     * Defence only (B1 review): kube-kmp 0.5.0 opens each connection once, so the check never sees a connection's second
-     * attempt. Made to see one here, it refuses it, opens nothing, and names that connection in neutral words, never
-     * "Nothing was changed; confirm again", as the forward may have carried traffic before.
+     * Defence only: kube-kmp 0.5.0 opens each connection once, so the check never sees a connection's second attempt.
+     * Made to see one here, it refuses it, opens nothing, and names that connection in neutral words, never "Nothing
+     * was changed; confirm again", as the forward may have carried traffic before.
      */
     @Test
     fun aConnectionsSecondAttemptIsRefusedAsThatConnection(): Unit = runBlocking {
@@ -225,8 +225,8 @@ class PortForwardChannelTest {
 
     /**
      * A connection that is not the confirmed request (another port here) is refused as such, a fault of the app or the
-     * library: its own failure, not a stop as if the app had locked (followups 246). Planted: the MISMATCH branch dropped,
-     * the end is Stopped(LOCKED) again.
+     * library: its own failure, not a stop as if the app had locked. Planted: the MISMATCH branch dropped, the end is
+     * Stopped(LOCKED) again.
      */
     @Test
     fun aConnectionThatIsNotTheConfirmedRequestFailsAsAMismatch(): Unit = runBlocking {

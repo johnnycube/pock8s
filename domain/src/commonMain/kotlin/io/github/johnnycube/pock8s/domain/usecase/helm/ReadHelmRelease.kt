@@ -21,8 +21,8 @@ import io.github.johnnycube.pock8s.domain.port.HelmDecoder
 import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
 
 /**
- * One revision of a release (M7-5): one GET of its storage Secret, decoded within [HelmLimits], its
- * manifest sealed, its values left out.
+ * One revision of a release: one GET of its storage Secret, decoded within [HelmLimits], its manifest sealed, its
+ * values left out.
  *
  * - The decoder hands out neither the user's values nor the notes, which may hold secrets: both are shown only through a
  *   reveal of the storage Secret (`RevealHelmValues`).

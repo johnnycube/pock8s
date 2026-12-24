@@ -7,7 +7,7 @@ import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 
 /**
- * Fingerprints of masked values (M4-1 design 3.5): HMAC-SHA-256 under a random key of this process, which never leaves
+ * Fingerprints of masked values: HMAC-SHA-256 under a random key of this process, which never leaves
  * memory. Both gateways, the read side and the write channel, mask with the same instance, so the diff of an edit can say
  * "unchanged" or "changed by the server" about a Secret value it never holds. A fingerprint reveals whether two values
  * are equal within one run of the app, as the length already says something about them; without the key it cannot be

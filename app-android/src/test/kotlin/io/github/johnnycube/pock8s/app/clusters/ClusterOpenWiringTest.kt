@@ -41,7 +41,7 @@ class ClusterOpenWiringTest {
         assertNull(requests.current())
     }
 
-    /** Review N1 of S5 through the graph: the app lock tells the holder of every trip to the background. */
+    /** Through the graph: the app lock tells the holder of every trip to the background. */
     @Test
     fun `the app lock tells the holder that the app went to the background`() {
         val requests = graph.clusterOpenRequests

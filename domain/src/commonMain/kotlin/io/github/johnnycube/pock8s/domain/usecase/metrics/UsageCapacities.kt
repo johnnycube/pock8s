@@ -9,9 +9,9 @@ import io.github.johnnycube.pock8s.domain.model.UsageCapacity
 import io.github.johnnycube.pock8s.domain.model.UsageTarget
 
 /**
- * Which usage a detail shows and what it is measured against (M7-3), from the object's own fields: a node's
- * `status.allocatable`, a pod's container requests and limits, a workload's pod template times the pods measured.
- * A request is the sum of the containers that set one; a limit is known only when every container sets one, since one
+ * Which usage a detail shows and what it is measured against, from the object's own fields: a node's
+ * `status.allocatable`, a pod's container requests and limits, a workload's pod template times the pods measured. A
+ * request is the sum of the containers that set one; a limit is known only when every container sets one, since one
  * without a limit may use the whole node. Init containers are not counted, as `kubectl top` does not.
  */
 object UsageCapacities {

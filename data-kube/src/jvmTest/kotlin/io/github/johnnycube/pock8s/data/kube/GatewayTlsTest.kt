@@ -263,7 +263,7 @@ class GatewayTlsTest {
         }
     }
 
-    /** H2 of the 1.0 review: after 15 minutes the key does not sign, and the app told the user not to trust the server. */
+    /** Regression: after 15 minutes the key does not sign, and the app told the user not to trust the server. */
     @Test
     fun aClientKeyThatNeedsAuthenticationIsNoUntrustedServer() = runBlocking<Unit> {
         val clientCa = ca("client-ca")
@@ -324,7 +324,7 @@ class GatewayTlsTest {
         }
     }
 
-    /** M1: after a reset of the vault the cluster is still there; its missing credential is no missing object. */
+    /** After a reset of the vault the cluster is still there; its missing credential is no missing object. */
     @Test
     fun aMissingVaultEntryIsAMissingCredential() = runBlocking<Unit> {
         val server = server()

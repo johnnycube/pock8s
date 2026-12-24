@@ -145,9 +145,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
 /**
- * The write channel (M4-5, step A4) against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`, as
- * the other live tests reach it: skipped when the variable is unset, never the default kubeconfig, only the context of
- * that cluster, kubectl on the path for the setup ([KubectlAdmin]). Each test works in a namespace of its own,
+ * The write channel against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`, as the other live
+ * tests reach it: skipped when the variable is unset, never the default kubeconfig, only the context of that cluster,
+ * kubectl on the path for the setup ([KubectlAdmin]). Each test works in a namespace of its own,
  * `POCK8S_IT_NAMESPACE_PREFIX` (default `pock8s-it-`) plus `wc-` and its subject, deleted at the end.
  *
  * What the channel's unit tests show with kube-kmp's fake, here with kube-kmp's real client, its OkHttp engine and the
@@ -155,8 +155,8 @@ import kotlin.time.TestTimeSource
  * deletes and their dry runs); a lock while a write waits in the engine's queue sends nothing; a write answered with 429
  * or with the API server's own 401 is sent once and fails (kube-kmp 0.5.0), and after the 401 the next write carries the
  * renewed credentials; an exec carries its command in order to the named container with a terminal; a forward's
- * connections end with the lock, its deadline and the maximum duration and outlive the window; an edited server,
- * TLS server name or CA is `SERVER_CHANGED`; and a lab registration of the production server gets production's friction.
+ * connections end with the lock, its deadline and the maximum duration and outlive the window; an edited server, TLS
+ * server name or CA is `SERVER_CHANGED`; and a lab registration of the production server gets production's friction.
  *
  * Two of these cannot be made to happen by the API server on demand, so a local proxy in front of the cluster stands in
  * for that part: it holds the reads that fill the engine's dispatcher, and it answers one write with 429 and a
@@ -167,7 +167,7 @@ class LiveWriteChannelTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
     private val prefix = "$SUITE-"
 
-    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes. */
     private val adminWrites = KubectlAdmin(path, CONTEXT)
     private val vault = FakeCredentialVault()
 
@@ -302,8 +302,8 @@ class LiveWriteChannelTest {
 
         /**
          * A create, with a ticket of [authority] straight to the session's write port. No screen sends a create, and the
-         * guard confirms one only on the receipt of an accepted dry run, which only the domain's use cases ask for (M4-8
-         * design, finding 2); the channel's part is the same either way.
+         * guard confirms one only on the receipt of an accepted dry run, which only the domain's use cases ask for; the
+         * channel's part is the same either way.
          */
         suspend fun created(cluster: ClusterId, request: ActionRequest): WriteResult =
             sessions.session(cluster).writes.send(authority.ticket(cluster, request))
@@ -320,11 +320,11 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 1 of A4: every body kube-kmp serialises is the one the channel rendered, byte for byte, or the check would
-     * refuse it as a mismatch (`TicketRefused`). The standard actions run in `LiveStandardActionsTest`; here the rest of
-     * the shapes: a create from a pretty-printed body with its members out of order and every kind of JSON escape, a
-     * create with numbers, a JSON, a merge and a strategic merge patch, a delete that orphans and one in the background,
-     * each dry run first where the app offers one, and each read back from the server.
+     * Every body kube-kmp serialises is the one the channel rendered, byte for byte, or the check would refuse it as a
+     * mismatch (`TicketRefused`). The standard actions run in `LiveStandardActionsTest`; here the rest of the shapes: a
+     * create from a pretty-printed body with its members out of order and every kind of JSON escape, a create with
+     * numbers, a JSON, a merge and a strategic merge patch, a delete that orphans and one in the background, each dry
+     * run first where the app offers one, and each read back from the server.
      */
     @Test
     fun aCreateEachPatchTypeAndEachDeleteGoOutAsTheChannelRenderedThem() = live {
@@ -443,10 +443,10 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 2 of A4: a lock while a write waits in OkHttp's queue sends nothing. The proxy holds 256 reads, which fill the
-     * dispatcher of kube-kmp's engine for that host, so the write waits in its queue after the check said yes right
-     * before kube-kmp handed it over; the app locks; the reads end. The engine asks the check again where the write
-     * leaves the queue, and it refuses. The control, without the lock, is applied by the cluster.
+     * A lock while a write waits in OkHttp's queue sends nothing. The proxy holds 256 reads, which fill the dispatcher
+     * of kube-kmp's engine for that host, so the write waits in its queue after the check said yes right before
+     * kube-kmp handed it over; the app locks; the reads end. The engine asks the check again where the write leaves the
+     * queue, and it refuses. The control, without the lock, is applied by the cluster.
      */
     @Test
     fun aLockWhileAWriteWaitsInTheEnginesQueueSendsNothing() = live {
@@ -477,9 +477,9 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 3 of A4, the 429 half, since kube-kmp 0.5.0: the proxy answers the write with 429 and `Retry-After: 2`. The
-     * client does not send it again after the wait: the write fails with the 429 and its wait, sent once, and the cluster has nothing.
-     * The same with a lock while the client would have waited: there is no further attempt to stop.
+     * A 429, since kube-kmp 0.5.0: the proxy answers the write with 429 and `Retry-After: 2`. The client does not send
+     * it again after the wait: the write fails with the 429 and its wait, sent once, and the cluster has nothing. The
+     * same with a lock while the client would have waited: there is no further attempt to stop.
      */
     @Test
     fun aThrottledWriteIsSentOnceAndNotAgainAfterTheWait() = live {
@@ -503,9 +503,9 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 3 of A4, the 401 half, against the API server itself, since kube-kmp 0.5.0: the client's attempt carries a
-     * token the server does not know and gets the API server's own 401. The client asks the credential source to renew,
-     * as an OIDC source would, and does not send the write again: it fails once, told as a renewed sign-in, with the renewed credentials
+     * A 401, against the API server itself, since kube-kmp 0.5.0: the client's attempt carries a token the server does
+     * not know and gets the API server's own 401. The client asks the credential source to renew, as an OIDC source
+     * would, and does not send the write again: it fails once, told as a renewed sign-in, with the renewed credentials
      * kept for the next request, and nothing changed. Confirmed again, the write goes out with them and is applied, without a
      * further renewal. A lock while the source renews changes nothing: there is no further attempt to stop. Only an OIDC
      * session renews in the app; the source here stands in for it, the client, its engine, the channel and the server are
@@ -545,8 +545,8 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 4 of A4: the API server accepts the exec upgrade the channel's check let out, with the command's words in
-     * their order, the named container of a pod with two, and a terminal (stdin and tty).
+     * The API server accepts the exec upgrade the channel's check let out, with the command's words in their order, the
+     * named container of a pod with two, and a terminal (stdin and tty).
      */
     @Test
     fun anExecRunsItsCommandInOrderInTheNamedContainerWithATerminal() = live {
@@ -582,11 +582,11 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 5 of A4: a running forward to a real pod opens a connection per local connection, each after the
-     * channel's check asked the ticket's session. One after the window closed and past the ticket's own seconds is
-     * forwarded; one after the lock, after the lock's deadline in the background (the lock's own timer not fired), or
-     * after the forward's maximum duration is refused and ends the forward. The forwards are not in the registry the
-     * lock stops, so only the check ends them; the deadlines run on a test clock.
+     * A running forward to a real pod opens a connection per local connection, each after the channel's check asked the
+     * ticket's session. One after the window closed and past the ticket's own seconds is forwarded; one after the lock,
+     * after the lock's deadline in the background (the lock's own timer not fired), or after the forward's maximum
+     * duration is refused and ends the forward. The forwards are not in the registry the lock stops, so only the check
+     * ends them; the deadlines run on a test clock.
      */
     @Test
     fun aForwardsConnectionsEndWithTheLockItsDeadlineAndTheMaximumDurationNotWithTheWindow() = live {
@@ -650,11 +650,11 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 6 of A4: the user edits the registration's server (the same API server, written `localhost`), adds a TLS
-     * server name, or changes its CA, after the session's client was built. A write confirmed then names the edited
-     * server; the session's client still reports the old one, so the check refuses it as `SERVER_CHANGED` and the server
-     * gets nothing. A session opened for the edited registration sends (the server answers to that name and that bundle),
-     * so the refusal was the edit and nothing else. Another CA only has no control: its session cannot connect.
+     * The user edits the registration's server (the same API server, written `localhost`), adds a TLS server name, or
+     * changes its CA, after the session's client was built. A write confirmed then names the edited server; the
+     * session's client still reports the old one, so the check refuses it as `SERVER_CHANGED` and the server gets
+     * nothing. A session opened for the edited registration sends (the server answers to that name and that bundle), so
+     * the refusal was the edit and nothing else. Another CA only has no control: its session cannot connect.
      */
     @Test
     fun anEditedServerTlsServerNameOrCaIsServerChangedAndSendsNothing() = live {
@@ -692,15 +692,15 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 7 of A4: one k3d server registered twice, as a lab cluster with a view account's token and as production
-     * with the admin's certificate. Alone, the lab registration writes with lab friction, and the server refuses the view
-     * account. Next to the production one it needs a write window and production's confirmation, though it is still the
-     * lab registration and its own account that write (refused by the server again). The production registration writes
+     * One k3d server registered twice, as a lab cluster with a view account's token and as production with the admin's
+     * certificate. Alone, the lab registration writes with lab friction, and the server refuses the view account. Next
+     * to the production one it needs a write window and production's confirmation, though it is still the lab
+     * registration and its own account that write (refused by the server again). The production registration writes
      * inside its window as the admin.
      */
     @Test
     fun aLabRegistrationOfTheProductionServerGetsProductionFriction() = live {
-        val namespace = prefix + "q96"
+        val namespace = prefix + "twice"
         val cluster = cluster(namespace)
         adminWrites.create(CONFIG_MAPS.inNamespace(namespace), configMap("target", namespace))
         val viewer = serviceAccount(namespace, "viewer", "view")

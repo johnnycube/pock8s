@@ -53,14 +53,14 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * Backlog M7-5, "decoding verified for Helm 3 and Helm 4 releases", the gateway's half against the throwaway k3d cluster
- * `pock8s-test` (`POCK8S_IT_KUBECONFIG`, as [LiveRevealTest] reaches it). Real helm binaries, `POCK8S_IT_HELM3` and
- * `POCK8S_IT_HELM4` (skipped when unset), install a small chart of this test's own (a ConfigMap, a Secret, notes) and
- * upgrade it once, each in a namespace of its own labelled for [KubectlAdmin.sweep]; the session then lists the storage
- * Secrets by their labels and reads the newest by one GET, as a service account that may read Secrets in that namespace
- * only. The payload it hands over is inflated here and must be the release helm wrote. The decoder's half runs on
- * fixtures of the same two helm versions (`data-helm`, `HelmReleaseDecoderTest`). Everything is uninstalled and deleted.
- * Every value is fake test data.
+ * Decoding verified for Helm 3 and Helm 4 releases, the gateway's half against the throwaway k3d cluster `pock8s-test`
+ * (`POCK8S_IT_KUBECONFIG`, as [LiveRevealTest] reaches it). Real helm binaries, `POCK8S_IT_HELM3` and `POCK8S_IT_HELM4`
+ * (skipped when unset), install a small chart of this test's own (a ConfigMap, a Secret, notes) and upgrade it once,
+ * each in a namespace of its own labelled for [KubectlAdmin.sweep]; the session then lists the storage Secrets by their
+ * labels and reads the newest by one GET, as a service account that may read Secrets in that namespace only. The
+ * payload it hands over is inflated here and must be the release helm wrote. The decoder's half runs on fixtures of the
+ * same two helm versions (`data-helm`, `HelmReleaseDecoderTest`). Everything is uninstalled and deleted. Every value is
+ * fake test data.
  */
 class LiveHelmTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()

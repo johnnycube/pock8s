@@ -49,10 +49,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Kinds that the server lists but does not watch (owner's report, 23 December 2026: PodMetrics on a phone in a train
- * said "Reconnecting" and "Unreachable" for ever). metrics-server's discovery offers `get` and `list` only, and it answers
- * a watch with 405 MethodNotAllowed. The list must be listed at an interval, never watched, never shown as a lost
- * connection, and a 405 must be told as what it is.
+ * Kinds that the server lists but does not watch (regression: PodMetrics on a phone in a train said "Reconnecting" and
+ * "Unreachable" for ever). metrics-server's discovery offers `get` and `list` only, and it answers a watch with 405
+ * MethodNotAllowed. The list must be listed at an interval, never watched, never shown as a lost connection, and a 405
+ * must be told as what it is.
  */
 class UnwatchableKindsTest {
     private val pods = ObjectRef(GroupKind("metrics.k8s.io", "PodMetrics"), "team-a", "web-1")
@@ -170,8 +170,8 @@ class UnwatchableKindsTest {
     }
 
     /**
-     * A failure no list cures waits for the user (review F1). Retry collects the list again while its shared flow still
-     * runs (it stops five seconds after the last screen left): that must list again, not replay the failure it cached.
+     * A failure no list cures waits for the user. Retry collects the list again while its shared flow still runs (it
+     * stops five seconds after the last screen left): that must list again, not replay the failure it cached.
      */
     @Test
     fun aListThatFailedListsAgainWhenTheScreenCollectsItAgain() = runTest {
@@ -225,7 +225,7 @@ class UnwatchableKindsTest {
         }
     }
 
-    /** The same for a detail (review F2): its Retry collects the object again, which must list again. */
+    /** The same for a detail: its Retry collects the object again, which must list again. */
     @Test
     fun aDetailThatFailedListsAgainWhenTheScreenCollectsItAgain() = runTest {
         val rig = Rig(this)
@@ -245,9 +245,9 @@ class UnwatchableKindsTest {
     }
 
     /**
-     * A Retry lists again for every screen that shows the list, not only for the one that collected it again (review
-     * N2): a second screen on the same list, and a table of another descriptor version that shares the same listing,
-     * leave the failure too instead of keeping it until they are left.
+     * A Retry lists again for every screen that shows the list, not only for the one that collected it again: a second
+     * screen on the same list, and a table of another descriptor version that shares the same listing, leave the
+     * failure too instead of keeping it until they are left.
      */
     @Test
     fun aRetryListsAgainForEveryScreenOnTheSameListing() = runTest {
@@ -374,7 +374,7 @@ class UnwatchableKindsTest {
         // The server's words are cut like those of every other answer.
         val long = assertIs<KubeFailure.NotAllowed>(KubeFailures.of(KubeFixtures.apiError(405, message = "x".repeat(5000)), watch))
         assertEquals(MAX_SERVER_TEXT, long.message?.length)
-        // Without a subject, or for a write, a 405 keeps the server's own words and audit code (review F7).
+        // Without a subject, or for a write, a 405 keeps the server's own words and audit code.
         assertEquals(KubeFailure.Server(405, MESSAGE), KubeFailures.of(METHOD_NOT_ALLOWED))
         assertEquals(KubeFailure.Server(405, MESSAGE), KubeFailures.of(METHOD_NOT_ALLOWED, RequestSubject("create", "", "pods", "team-a")))
         // The screens name the kind.

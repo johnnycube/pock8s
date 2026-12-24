@@ -39,10 +39,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The confirmation of an apply and of an edit on a phone held sideways at 1.5 times the font (640 by 360 dp), at T3 (M4-8
- * A4b re-review L-c): the typed name and the buttons would leave the diff a sliver, so the whole review scrolls as one.
- * The diff comes first and has the height to be read, the confirmation is reached by scrolling, and the name typed there
- * confirms.
+ * The confirmation of an apply and of an edit on a phone held sideways at 1.5 times the font (640 by 360 dp), at T3:
+ * the typed name and the buttons would leave the diff a sliver, so the whole review scrolls as one. The diff comes
+ * first and has the height to be read, the confirmation is reached by scrolling, and the name typed there confirms.
  */
 @OptIn(ExperimentalTestApi::class)
 class ConfirmationReachTest {
@@ -102,7 +101,7 @@ class ConfirmationReachTest {
         const val HEIGHT = 360
     }
 
-    /** Emulator walk F4: a phone held sideways is wide and stays a phone, so nothing stands in two halves of its low window. */
+    /** A phone held sideways is wide and stays a phone, so nothing stands in two halves of its low window. */
     @Test
     fun aPhoneHeldSidewaysHasNoColumnsAndNoDiffSideBySide() {
         fun held(content: @androidx.compose.runtime.Composable () -> Unit, block: DesktopComposeUiTest.() -> Unit) =
@@ -125,8 +124,8 @@ class ConfirmationReachTest {
     }
 
     /**
-     * Second review M1: the review's buttons are above the software keyboard, on the edit screen and on the apply screen, on
-     * a phone in portrait (the footer pinned) and on one held sideways (everything scrolls as one).
+     * The review's buttons are above the software keyboard, on the edit screen and on the apply screen, on a phone in
+     * portrait (the footer pinned) and on one held sideways (everything scrolls as one).
      */
     @Test
     fun theButtonsOfAReviewStandAboveTheKeyboard() {

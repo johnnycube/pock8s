@@ -30,8 +30,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * Home in the states backlog M7-1 asks screenshots of: all healthy, mixed with an unreachable cluster and its last
- * known data, every cluster away, logins and certificates, a partial summary under RBAC, loading, and long hostile names.
+ * Home in the states the screenshots show: all healthy, mixed with an unreachable cluster and its last known data,
+ * every cluster away, logins and certificates, a partial summary under RBAC, loading, and long hostile names.
  * Production is pinned; the time is [now].
  */
 internal object HomeSamples {
@@ -125,8 +125,8 @@ internal object HomeSamples {
     )
 
     /**
-     * Lab was added and never pinned: Home did not contact it (owner decision, 22 December 2026) and offers the review
-     * of its server, where the user pins it on "First connection".
+     * Lab was added and never pinned: Home did not contact it and offers the review of its server, where the user pins
+     * it on "First connection".
      */
     val notTrustedYet: HomeState = state(
         mapOf(

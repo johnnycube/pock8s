@@ -103,7 +103,7 @@ class ActionGuardDecisionTest {
 
     @Test
     fun aClusterBehindAWindowGetsProductionFrictionWhateverItsEnvironment() {
-        // Review M6: every import starts behind a window, so an unrecognised name is treated as production.
+        // Every import starts behind a window, so an unrecognised name is treated as production.
         val imported = labCluster.copy(writePolicy = WritePolicy.WRITE_WINDOW)
         window.openNow(imported.id)
         val scale = guard.decide(request(ActionVerb.SCALE), imported)
@@ -112,14 +112,14 @@ class ActionGuardDecisionTest {
             proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.ConfirmSheet(holdToConfirm = true), 5.seconds),
             guard.decide(request(ActionVerb.DELETE, GroupKind.POD, owned = true), imported),
         )
-        // A scale without a count could be to zero there: the name is typed (M4-2 review L3).
+        // A scale without a count could be to zero there: the name is typed.
         val blind = request(ActionVerb.SCALE).revised(replicas = null)
         val decided = guard.decide(blind, imported) as GuardDecision.Proceed
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, decided.tier)
         assertIs<Friction.TypedConfirmation>(decided.friction)
     }
 
-    /** M4-2 review L3, the reviewer's probe: on production a scale to zero asks for more than a scale to one. */
+    /** On production a scale to zero asks for more than a scale to one. */
     @Test
     fun onProductionAScaleToZeroAsksForTheNameAndAScaleToOneForTheHold() {
         val production = labCluster.copy(environment = Environment.PRODUCTION, writePolicy = WritePolicy.OPEN)
@@ -160,8 +160,8 @@ class ActionGuardDecisionTest {
         assertIs<GuardDecision.Refused>(guard.decide(scale("""{"spec":{"replicas":2},"x":{"replicas":0}}"""), labCluster))
         val jsonPatch = scale("""[{"op":"replace","path":"/spec/replicas","value":0}]""", type = PatchType.JSON)
         assertIs<GuardDecision.Refused>(guard.decide(jsonPatch, labCluster))
-        // Review, LOW 80: the count is all a scale may carry, and only to the scale subresource. Anything else would be
-        // sent on a confirmation that names a replica count.
+        // The count is all a scale may carry, and only to the scale subresource. Anything else would be sent on a
+        // confirmation that names a replica count.
         assertIs<GuardDecision.Refused>(guard.decide(scale(scaleBody).revised(subresource = null), labCluster))
         assertIs<GuardDecision.Refused>(guard.decide(scale(scaleBody).revised(subresource = "status"), labCluster))
         for (extra in listOf(
@@ -183,9 +183,9 @@ class ActionGuardDecisionTest {
     }
 
     /**
-     * 0.5 design, section 5: a declared call (a descriptor's patch, scale, create or delete) never writes a kind that grants
-     * rights or holds credentials, on any cluster; the standard delete of a Role, which carries what `PrepareAction` read,
-     * and an edit or an apply (tiered T3) are other writes and go on.
+     * A declared call (a descriptor's patch, scale, create or delete) never writes a kind that grants rights or holds
+     * credentials, on any cluster; the standard delete of a Role, which carries what `PrepareAction` read, and an edit
+     * or an apply (tiered T3) are other writes and go on.
      */
     @Test
     fun aDeclaredCallOfAKindThatGrantsRightsIsRefused() {
@@ -216,9 +216,9 @@ class ActionGuardDecisionTest {
     }
 
     /**
-     * The A4a review: a declared call of an admission webhook or policy, an APIService, a CRD or a CSR is refused like a
-     * kind that grants rights; only the domain binds a declared call to its object's uid, and only a patch, a scale or a
-     * delete of one object takes one.
+     * A declared call of an admission webhook or policy, an APIService, a CRD or a CSR is refused like a kind that
+     * grants rights; only the domain binds a declared call to its object's uid, and only a patch, a scale or a delete
+     * of one object takes one.
      */
     @Test
     fun aDeclaredCallOfAKindThatControlsTheClusterIsRefused() {
@@ -245,7 +245,7 @@ class ActionGuardDecisionTest {
             val update = ActionRequest(ActionVerb.UPDATE, kind, null, listOf("x"), body = "{}")
             assertIs<GuardDecision.Proceed>(guard.decide(update, labCluster), "$kind")
         }
-        // A declared call of a Secret is refused, a create too, not tiered (A4a re-review); its edit is an update.
+        // A declared call of a Secret is refused, a create too, not tiered; its edit is an update.
         val secret = listOf(
             ActionRequest(ActionVerb.PATCH, GroupKind.SECRET, "shop", listOf("x"), patchType = PatchType.MERGE, body = "{}"),
             ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "shop", listOf("x"), body = "{}"),
@@ -267,8 +267,8 @@ class ActionGuardDecisionTest {
     @Test
     fun aWriteWithoutItsObjectsIsRefused() {
         assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.RESTART, names = emptyList()), labCluster))
-        // A create is confirmed on the receipt of its dry run, which binds the name (M4-8 review): one with
-        // `generateName` and no name has nothing to bind, so it is refused at once, not planned and refused at the send.
+        // A create is confirmed on the receipt of its dry run, which binds the name: one with `generateName` and no
+        // name has nothing to bind, so it is refused at once, not planned and refused at the send.
         for (namespace in listOf("shop", null)) {
             assertEquals(
                 GuardDecision.Refused(ActionGuard.CREATE_NEEDS_A_NAME),
@@ -278,9 +278,8 @@ class ActionGuardDecisionTest {
     }
 
     /**
-     * An update and an apply write one whole object (M4-1, M4-8): the guard refuses each request that would be another
-     * write under their verb, for both verbs alike (M4-8 review M4: a guard that checked only one of them passed every
-     * test before).
+     * An update and an apply write one whole object: the guard refuses each request that would be another write under
+     * their verb, for both verbs alike (a guard that checked only one of them passed every test before).
      */
     @Test
     fun anUpdateAndAnApplyWriteOneWholeObject() {
@@ -318,9 +317,9 @@ class ActionGuardDecisionTest {
     }
 
     /**
-     * A shell on production is confirmed by typing its container's name, so the container gets the
-     * same care as a name: blank, padded or not a name Kubernetes allows is refused, on every cluster. A shell without
-     * one at all (no body the gateway could read) is refused too.
+     * A shell on production is confirmed by typing its container's name, so the container gets the same care as a name:
+     * blank, padded or not a name Kubernetes allows is refused, on every cluster. A shell without one at all (no body
+     * the gateway could read) is refused too.
      */
     @Test
     fun aShellIsConfirmedByItsContainerWhichMustBeAName() {

@@ -90,8 +90,8 @@ class AppLockTest {
     }
 
     /**
-     * S9: the unlock prompt holds the window's focus, and a clipboard clear refused under it is tried again when it
-     * closes, whatever the outcome: unlocked, cancelled, failed, or closed by a lock.
+     * The unlock prompt holds the window's focus, and a clipboard clear refused under it is tried again when it closes,
+     * whatever the outcome: unlocked, cancelled, failed, or closed by a lock.
      */
     @Test
     fun `every close of the unlock prompt is told`() = runTest {
@@ -167,7 +167,7 @@ class AppLockTest {
         assertEquals(VaultState.Locked, vault.state.value)
     }
 
-    /** The owner's report after v0.1.0: a login that took over a minute in the browser was lost to the lock. */
+    /** Regression after 0.1.0: a login that took over a minute in the browser was lost to the lock. */
     @Test
     fun `a login in the browser keeps the background timeout from locking`() = runTest {
         val lock = unlocked()
@@ -253,8 +253,8 @@ class AppLockTest {
             time,
             backgroundScope,
             onLock = {
-                // The proof is offered while the cleanup runs. The lock's closeAll revoked it already (review of R1, L4),
-                // before onLock revokes the verifier's proofs once more.
+                // The proof is offered while the cleanup runs. The lock's closeAll revoked it already, before onLock
+                // revokes the verifier's proofs once more.
                 openedDuringCleanup = authority.openWriteWindow(prod, proof) is OpenWriteWindow.Result.Opened
             },
         )
@@ -270,8 +270,8 @@ class AppLockTest {
 
     @Test
     fun `a proof issued after the lock began and redeemed during its cleanup leaves no window open`() = runTest {
-        // Review of R1, N1: a prompt still showing when the lock began issues its proof after the first closeAll, so
-        // the revocation did not reach it, and the open reads the new epoch. The lock's final closeAll ends it.
+        // A prompt still showing when the lock began issues its proof after the first closeAll, so the revocation did
+        // not reach it, and the open reads the new epoch. The lock's final closeAll ends it.
         val prod = ClusterId("prod")
         var openedDuringCleanup = false
         val lock = AppLock(
@@ -585,8 +585,8 @@ class AppLockTest {
     }
 
     /**
-     * Backlog M2-8, a lock with the screen on: the lock screen is there at once and no refresh starts from then on; the vault waits behind
-     * it for the refresh already sent, and an unlock asked for meanwhile prompts only once the vault has locked.
+     * A lock with the screen on: the lock screen is there at once and no refresh starts from then on; the vault waits
+     * behind it for the refresh already sent, and an unlock asked for meanwhile prompts only once the vault has locked.
      */
     @Test
     fun `the lock screen comes at once while the vault waits for a refresh in flight`() = runTest {
@@ -625,7 +625,7 @@ class AppLockTest {
         assertTrue(refreshes.send(), "the unlock lets refreshes start again")
     }
 
-    /** Backlog M2-8, background timeout: a hanging refresh keeps the vault open for the bound only. */
+    /** Background timeout: a hanging refresh keeps the vault open for the bound only. */
     @Test
     fun `the background lock waits for a hanging refresh no longer than the bound`() = runTest {
         val lock = unlocked()
@@ -644,8 +644,8 @@ class AppLockTest {
     }
 
     /**
-     * Backlog M2-8, screen off and device lock: the device may suspend right away, and the wait's timer does not count
-     * deep sleep, so the vault locks at once and does not keep its key in memory through the sleep.
+     * Screen off and device lock: the device may suspend right away, and the wait's timer does not count deep sleep, so
+     * the vault locks at once and does not keep its key in memory through the sleep.
      */
     @Test
     fun `a screen-off lock with a refresh in flight locks the vault at once`() = runTest {
@@ -661,7 +661,7 @@ class AppLockTest {
         assertEquals(1, onLockCalls)
     }
 
-    /** Backlog M2-8: the power button pressed while a background lock still waits for a refresh cuts the wait. */
+    /** The power button pressed while a background lock still waits for a refresh cuts the wait. */
     @Test
     fun `a screen off during a running wait locks the vault at once`() = runTest {
         val lock = unlocked()

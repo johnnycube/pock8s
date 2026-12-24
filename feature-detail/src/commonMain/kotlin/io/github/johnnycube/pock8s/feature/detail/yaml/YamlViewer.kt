@@ -102,7 +102,7 @@ class YamlViewerState(
 
     /**
      * Whether the view should jump to the current hit, once: a new query or a step does, a return to the tab does not.
-     * The emulator check S10 saw the view jump back to the hit after Edit YAML and Back, away from the line scrolled to.
+     * On an emulator the view jumped back to the hit after Edit YAML and Back, away from the line scrolled to.
      */
     internal fun takeJump(): Boolean {
         val hit = query to current
@@ -142,10 +142,10 @@ fun rememberYamlViewerState(): YamlViewerState {
 }
 
 /**
- * Read-only YAML with highlighting, folding by indentation, line numbers, search and copy (backlog M3-7). Lines are
- * a virtualised list keyed by line number; each visible line is highlighted from precomputed tokens, so scrolling a
- * 5,000-line object does constant work per frame. Cluster text passes the untrusted-text escaping per token: control,
- * bidi and zero-width characters show as `\uXXXX`.
+ * Read-only YAML with highlighting, folding by indentation, line numbers, search and copy. Lines are a virtualised list
+ * keyed by line number; each visible line is highlighted from precomputed tokens, so scrolling a 5,000-line object does
+ * constant work per frame. Cluster text passes the untrusted-text escaping per token: control, bidi and zero-width
+ * characters show as `\uXXXX`.
  */
 @Composable
 fun YamlViewer(
@@ -257,8 +257,8 @@ fun YamlViewer(
  * number measured in the font as drawn, plus a little, so it stands whole on one line at every font size. Never narrower
  * than [atLeast], the width in sp the gutter had before, so it keeps its look where that fitted. A width in sp alone
  * fell short on Android 14 and newer, which scale large sizes less than small ones (non-linear font scaling): at the
- * largest font size four digits were cut to three on the YAML tab and wrapped over two rows in the editor (emulator
- * check S11), while a desktop test, which scales linearly, saw them whole.
+ * largest font size four digits were cut to three on the YAML tab and wrapped over two rows in the editor (seen on an
+ * emulator), while a desktop test, which scales linearly, saw them whole.
  */
 @Composable
 internal fun rememberGutterWidth(digits: Int, style: TextStyle, atLeast: TextUnit): Dp {
@@ -295,7 +295,7 @@ internal fun YamlLineRow(
 ) {
     val gutter = Pock8sTheme.colors.textMuted
     // Without spaces to pad it, so the number never wraps onto the row's second line, where at twice the font size it read
-    // as the next line's number (emulator check S10); as wide as the widest number in the font as drawn (S11).
+    // as the next line's number; as wide as the widest number in the font as drawn.
     Row(
         modifier
             .fillMaxWidth()

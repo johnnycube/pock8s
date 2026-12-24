@@ -17,14 +17,14 @@ import io.github.johnnycube.pock8s.domain.port.NameIndexPort
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The names of a session's objects for the search across clusters (backlog M7-2). One Table page per kind, never a
- * spec, a status or a value. Where the namespace of every row is known before the request (a cluster-scoped kind, or a
- * list in one namespace) the page carries no object at all (`includeObject=None`) and the name comes from the table's
- * name column. A list across all namespaces needs each row's namespace, which no server-side column holds (kubectl adds
- * its NAMESPACE column itself), so it asks for metadata (`includeObject=Metadata`), the way Secrets are listed
- * (decision 0001); that metadata includes `managedFields` and annotations, which no API option leaves out. Of each row
- * only the namespace and the name leave this class; the page is garbage when the call returns.
- * No discovery: the kinds are fixed stable parts of every Kubernetes API, so a search costs no request to find them.
+ * The names of a session's objects for the search across clusters. One Table page per kind, never a spec, a status or a
+ * value. Where the namespace of every row is known before the request (a cluster-scoped kind, or a list in one
+ * namespace) the page carries no object at all (`includeObject=None`) and the name comes from the table's name column.
+ * A list across all namespaces needs each row's namespace, which no server-side column holds (kubectl adds its
+ * NAMESPACE column itself), so it asks for metadata (`includeObject=Metadata`), the way Secrets are listed (decision
+ * 0001); that metadata includes `managedFields` and annotations, which no API option leaves out. Of each row only the
+ * namespace and the name leave this class; the page is garbage when the call returns. No discovery: the kinds are fixed
+ * stable parts of every Kubernetes API, so a search costs no request to find them.
  */
 internal class KubeNameIndexPort(
     private val holder: ClientHolder,

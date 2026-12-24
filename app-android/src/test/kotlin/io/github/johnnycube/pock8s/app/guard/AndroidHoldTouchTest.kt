@@ -22,7 +22,7 @@ import kotlin.test.assertEquals
 /**
  * The hold to confirm on Android's own touch events, sent through the view system (spec, "Production guard rails"). A
  * touch the platform cancels reaches the button as a release that Compose has already consumed, stamped with the time
- * of the last move: a second after the press if the finger moved then. It must confirm nothing (review F1).
+ * of the last move: a second after the press if the finger moved then. It must confirm nothing.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)

@@ -30,8 +30,8 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class ApplyClipboardTest {
     /**
-     * A text that may hold a Secret and is not taken says so in one way (A6 third review): "Not taken." and a whole
-     * sentence, whether the reader could not read it or a value could not be sealed.
+     * A text that may hold a Secret and is not taken says so in one way: "Not taken." and a whole sentence, whether the
+     * reader could not read it or a value could not be sealed.
      */
     @Test
     fun aTextNotTakenSaysSoInOneWay() = uiTest(compactLight) {
@@ -67,8 +67,8 @@ class ApplyClipboardTest {
     }
 
     /**
-     * Replace from clipboard with a manifest in the editor (A4a re-review): the screen asks first and reads nothing until
-     * the confirmation's Replace is tapped, then reads once; Back to editing reads nothing and keeps the text.
+     * Replace from clipboard with a manifest in the editor: the screen asks first and reads nothing until the
+     * confirmation's Replace is tapped, then reads once; Back to editing reads nothing and keeps the text.
      */
     @Test
     fun replaceFromTheClipboardReadsOnlyOnTheConfirmingTap() = uiTest(compactLight) {
@@ -101,8 +101,8 @@ class ApplyClipboardTest {
     }
 
     /**
-     * A6 review, item 11: the offer to clear the clipboard goes when the clipboard changed or the app was in the
-     * background (the copier says either), since its words would no longer be true; after a paste not taken it says so.
+     * The offer to clear the clipboard goes when the clipboard changed or the app was in the background (the copier
+     * says either), since its words would no longer be true; after a paste not taken it says so.
      */
     @Test
     fun theOfferToClearGoesWhenTheClipboardChanged() = uiTest(compactLight) {
@@ -161,8 +161,8 @@ class ApplyClipboardTest {
     }
 
     /**
-     * Second device walk: Copy below a shown sealed value said nothing. It says when the clipboard clears the value, as
-     * Copy on a Secret's overview does, and that nothing was copied when the system refused the copy.
+     * Regression: Copy below a shown sealed value said nothing. It says when the clipboard clears the value, as Copy on
+     * a Secret's overview does, and that nothing was copied when the system refused the copy.
      */
     @Test
     fun copyOfASealedValueSaysWhenTheClipboardClearsItOrThatItWasRefused() = uiTest(compactLight) {
@@ -182,8 +182,8 @@ class ApplyClipboardTest {
     }
 
     /**
-     * Third device walk, S9: "Copied…" stayed after the lock had cleared the clipboard. It goes when the copier says the
-     * copy left the clipboard: cleared, replaced, or the app locked.
+     * Regression: "Copied…" stayed after the lock had cleared the clipboard. It goes when the copier says the copy left
+     * the clipboard: cleared, replaced, or the app locked.
      */
     @Test
     fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = uiTest(compactLight) {

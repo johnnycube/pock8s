@@ -28,7 +28,7 @@ import kotlin.time.TimeSource
  *   for it.
  * - A single match opens without a question only for a request that brought a locked pock8s to the front ([Pending.askFirst])
  *   and only if the app has not gone to the background since it arrived: the user who leaves without unlocking does not
- *   unlock for it on the return ([wentToBackground], review N1 of S5). That mark stays with the request, whatever lock
+ *   unlock for it on the return ([wentToBackground]). That mark stays with the request, whatever lock
  *   follows the trip: a lock found on the return reports a time older than the request and keeps it, asking.
  *
  * The app lock reports [lockBegan], [unlocked] and [wentToBackground]; everything else reads [signals] and claims

@@ -9,8 +9,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * What the log viewer follows (spec, "Logs, terminal and editing"; backlog M5-1). Routes store the target and the
- * options, never lines: logs may contain secrets, and secret contents never reach disk.
+ * What the log viewer follows (spec, "Logs, terminal and editing"). Routes store the target and the options, never
+ * lines: logs may contain secrets, and secret contents never reach disk.
  */
 sealed interface LogTarget {
     /** The object the target names: the pod, or the workload. */

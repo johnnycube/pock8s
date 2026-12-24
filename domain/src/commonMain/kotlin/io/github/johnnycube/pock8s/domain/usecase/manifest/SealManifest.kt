@@ -12,10 +12,10 @@ import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * Seals a manifest's Secret values the moment its text enters the app (M4-8 design 6.1, step A6): a paste or an
- * opened file goes through here before the editor shows it. The read gateway takes every value of a `v1` Secret's `data`
- * and `stringData` out of the text and puts a token in its place; the values stay in the domain's [ManifestSeals],
- * dropped at the next lock. A text the gateway cannot seal is refused whole.
+ * Seals a manifest's Secret values the moment its text enters the app: a paste or an opened file goes through here
+ * before the editor shows it. The read gateway takes every value of a `v1` Secret's `data` and `stringData` out of the
+ * text and puts a token in its place; the values stay in the domain's [ManifestSeals], dropped at the next lock. A text
+ * the gateway cannot seal is refused whole.
  *
  * The domain checks what it can see without YAML: the seal is the graph's authority's and holds, each of its tokens stands
  * exactly once in the text, the nonce is fresh (not in the text that came in), and a text without a seal comes back as it
@@ -26,9 +26,9 @@ class SealManifest private constructor(private val sessions: ClusterSessions, pr
     suspend operator fun invoke(cluster: ClusterId, text: String): Outcome<ManifestSealing> = sealed(cluster, text, null, inEditor = false)
 
     /**
-     * Seals a change of the editor's text (A6 review, item 5): [text] is the editor's text with the change in, [screens]
-     * the seal its tokens belong to, or null when it holds none. The values the change brought in are added to a new seal
-     * under the same nonce; every token of [screens] stays where it is. The screen takes the new seal and drops [screens].
+     * Seals a change of the editor's text: [text] is the editor's text with the change in, [screens] the seal its
+     * tokens belong to, or null when it holds none. The values the change brought in are added to a new seal under the
+     * same nonce; every token of [screens] stays where it is. The screen takes the new seal and drops [screens].
      */
     suspend fun inEditor(cluster: ClusterId, text: String, screens: SealedValues?): Outcome<ManifestSealing> {
         if (screens != null && (!screens.sealedBy(seals) || !screens.holds())) {

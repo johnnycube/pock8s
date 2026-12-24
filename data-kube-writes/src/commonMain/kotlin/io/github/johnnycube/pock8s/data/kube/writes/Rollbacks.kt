@@ -23,7 +23,7 @@ internal object Rollbacks {
      * `test` of the Deployment's uid: `replace` of `/spec/template` without the template hash label, then `replace` of
      * `/metadata/annotations` with the ReplicaSet's annotations, except those of [ROLLBACK_SKIPPED_ANNOTATIONS], which keep
      * the Deployment's values (kubectl's `annotationsToSkip`). The second op carries the change cause and the tool
-     * annotations of that revision back, as kubectl does (M4-2 review L2).
+     * annotations of that revision back, as kubectl does.
      *
      * Null when the ReplicaSet is no longer that Deployment's or no longer carries [revision], or the Deployment is not
      * the one with [deploymentUid]: then nothing is sent, because it is not what the user confirmed.
@@ -49,8 +49,8 @@ internal object Rollbacks {
 
     /**
      * kubectl's `annotationsToSkip` of `rollout undo`: the Deployment's own bookkeeping, never copied from a ReplicaSet. The
-     * last three are kubectl master's newer keys of workload-aware scheduling (M4-2 review N3): the workload and pod
-     * group a Deployment belongs to are its own, and an old ReplicaSet's values would move it to another.
+     * last three are kubectl master's newer keys of workload-aware scheduling: the workload and pod group a Deployment
+     * belongs to are its own, and an old ReplicaSet's values would move it to another.
      */
     val ROLLBACK_SKIPPED_ANNOTATIONS = setOf(
         "kubectl.kubernetes.io/last-applied-configuration",

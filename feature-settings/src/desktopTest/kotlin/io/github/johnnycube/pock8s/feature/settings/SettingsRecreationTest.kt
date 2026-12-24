@@ -16,7 +16,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 
-/** Review L5: rotation or split screen keeps where the user had scrolled to. The choices themselves live in the store. */
+/** Rotation or split screen keeps where the user had scrolled to. The choices themselves live in the store. */
 @OptIn(ExperimentalTestApi::class)
 class SettingsRecreationTest {
     private val compactLight = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)

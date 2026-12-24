@@ -33,7 +33,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** The reveal authority (M4-12, M4-8 design 6.3): a grant only from a fresh proof for exactly one Secret, for two minutes. */
+/** The reveal authority: a grant only from a fresh proof for exactly one Secret, for two minutes. */
 class SecretRevealsTest {
     private val time = TestTime()
     private val verifier = FakeReauthProofVerifier(time)
@@ -77,8 +77,8 @@ class SecretRevealsTest {
 
     @Test
     fun aGrantReachesOnlyTheServerAndTrustItWasIssuedFor() = runTest {
-        // Review of R1, L1: the registration's trust changed inside the two minutes. A session built for the new trust
-        // reads nothing under the grant, as a ticket's write is not sent on a client that trusts another CA.
+        // The registration's trust changed inside the two minutes. A session built for the new trust reads nothing
+        // under the grant, as a ticket's write is not sent on a client that trusts another CA.
         val grant = grant()
         val ca = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
         val changed = listOf(
@@ -96,7 +96,7 @@ class SecretRevealsTest {
 
     @Test
     fun aRegistrationWhoseServerDoesNotParseReachesNothing() = runTest {
-        // Review of R1, N4: two servers that do not parse are both "no address"; equal, they must not count as the same.
+        // Two servers that do not parse are both "no address"; equal, they must not count as the same.
         val broken = Fixtures.cluster(
             "odd",
             endpoint = Endpoint(Fixtures.endpoint().server.copy(basePath = "/a/../b"), TlsMode.Verified(TrustRoots.System)),
@@ -110,7 +110,7 @@ class SecretRevealsTest {
 
     @Test
     fun theTwoMinutesCountFromThePrompt() = runTest {
-        // Review of R1, L3: the proof was handed in 20 seconds after the prompt passed.
+        // The proof was handed in 20 seconds after the prompt passed.
         val proof = verifier.issue(purpose())
         time.advanceBy(20.seconds)
         val grant = assertIs<RevealOpening.Opened>(open(proof = proof)).grant
@@ -121,7 +121,7 @@ class SecretRevealsTest {
 
     @Test
     fun aProofMadeBeforeATripToTheBackgroundOpensNothingAfterIt() = runTest {
-        // Review of R1, L4: the trip revoked it; the epoch read after the return would not have noticed.
+        // The trip revoked it; the epoch read after the return would not have noticed.
         val proof = verifier.issue(purpose())
         authority.window.closeAll()
         assertEquals(RevealOpening.ProofRejected, open(proof = proof))
@@ -197,7 +197,7 @@ class SecretRevealsTest {
 
     @Test
     fun aLockWhileTheClusterIsLookedUpOpensNothing() = runTest {
-        // Review of R1, L8: the one check after the grant is issued notices a lock at any point since the epoch was read.
+        // The one check after the grant is issued notices a lock at any point since the epoch was read.
         val repository = FakeClusterRepository(listOf(lab))
         lateinit var window: WriteWindow
         val looking = object : ClusterRepository by repository {
@@ -266,7 +266,7 @@ class SecretRevealsTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun theAuthorityWipesTheValuesAtTheLockAndAtTheTimeoutWithoutACaller() = runTest {
-        // Review of R1, L2: no screen asks; the authority's watcher wipes the values all the same.
+        // No screen asks; the authority's watcher wipes the values all the same.
         val watched = TestWriteAuthority(time, verifier, FakeSha256, FakeClusterRepository(listOf(lab)), revealScope = backgroundScope)
         val path = ObjectPath(listOf(ObjectPath.Step.Key("data"), ObjectPath.Step.Key("password")))
         suspend fun opened(): RevealGrant = assertIs<RevealOpening.Opened>(

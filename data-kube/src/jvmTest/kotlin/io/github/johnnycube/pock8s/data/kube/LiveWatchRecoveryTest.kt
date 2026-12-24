@@ -52,8 +52,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Review findings H4 and M19 against a real API server that goes away and comes back: lists recover by themselves, a
- * Retry (a new collection) asks at once, and so does a discovery that failed.
+ * Against a real API server that goes away and comes back: lists recover by themselves, a Retry (a new collection) asks
+ * at once, and so does a discovery that failed.
  *
  * It pauses and stops the cluster's server container, so it needs a k3d cluster of its own and never runs on the shared
  * one: `POCK8S_IT_PAUSE_SERVER` names the container, which must be the server of `POCK8S_IT_CONTEXT`

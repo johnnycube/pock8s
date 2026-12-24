@@ -237,7 +237,7 @@ internal const val MESSAGE_LENGTH: Int = 4096
 internal const val TREES_TAG = "detail-trees"
 internal const val WRITE_ACTIONS_TAG = "detail-writes"
 
-/** The pack's actions of the detail (0.5 step A4b). */
+/** The pack's actions of the detail. */
 internal const val PACK_ACTIONS_TAG = "detail-pack-actions"
 internal const val ACTION_HINT_TAG = "detail-action-hint"
 internal const val ACTION_HINT_CLOSE_TAG = "detail-action-hint-close"
@@ -274,9 +274,9 @@ fun rememberDetailViewState(): DetailViewState {
 }
 
 /**
- * The detail of any object (backlog M3-5). Stateless: [state] in, [onIntent] out. [onClose] is the pane's close
- * button on medium and expanded windows; [onBack] the full-screen back on compact windows. Exactly one is set by the
- * shell, and neither when a screenshot shows the content alone.
+ * The detail of any object. Stateless: [state] in, [onIntent] out. [onClose] is the pane's close button on medium and
+ * expanded windows; [onBack] the full-screen back on compact windows. Exactly one is set by the shell, and neither when
+ * a screenshot shows the content alone.
  */
 @Composable
 fun DetailScreen(
@@ -288,12 +288,12 @@ fun DetailScreen(
     onClose: (() -> Unit)? = null,
     view: DetailViewState = rememberDetailViewState(),
     onCopySensitive: (String) -> Unit = {},
-    /** A Secret's value, copied exactly or not at all (M4-12); false when nothing was copied. */
+    /** A Secret's value, copied exactly or not at all; false when nothing was copied. */
     onCopySecret: (String) -> Boolean = { false },
 ) {
     // Esc closes an open description before the shell takes it for Back. Keys arrive here while the focus is inside the
     // detail, which it is after a row was described; the platform's back gesture is the app's to route. Esc also hides
-    // a Secret's values (M4-12), and no key shows one: Show always asks for the verification first.
+    // a Secret's values, and no key shows one: Show always asks for the verification first.
     val revealing = state.reveal.phase != RevealPhase.Closed
     val closesField = Modifier.onPreviewKeyEvent { event ->
         ((state.field != null || revealing) && event.key == Key.Escape).also { closes ->
@@ -415,7 +415,7 @@ private fun DetailContent(
                     view.yaml,
                     shown,
                     description.orEmpty(),
-                    // The overview's own model of Edit YAML, absent where the kind offers no update (owner, 13 December 2026).
+                    // The overview's own model of Edit YAML, absent where the kind offers no update.
                     edit = state.actions.writes.firstOrNull { it.action == null },
                 )
             }
@@ -436,8 +436,8 @@ private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Un
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconAction(Pock8sIcons.Back, stringResource(Res.string.back), onBack) else Spacer(Modifier.width(12.dp))
         // With large text the status moves beside the namespace, under the name, which gets the width and two lines:
-        // beside the badge, a Secret's or a Deployment's name showed as "secret…" at twice the font size on a narrow phone
-        // (followups 398). The header keeps its two lines, so the YAML tab's first line stays in view on a small phone.
+        // beside the badge, a Secret's or a Deployment's name showed as "secret…" at twice the font size on a narrow
+        // phone. The header keeps its two lines, so the YAML tab's first line stays in view on a small phone.
         val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
         val badge: @Composable () -> Unit = {
             state.overview?.let { overview ->
@@ -701,10 +701,10 @@ private val FINALIZER = FieldPath(listOf(FieldStep.Key("metadata"), FieldStep.Ke
 private val CONDITION = FieldPath(listOf(FieldStep.Key("status"), FieldStep.Key("conditions"), FieldStep.Item))
 
 /**
- * Makes a row lead to the description of the field it shows (backlog M3-5). A row with nothing else to do opens it on
- * a tap. A row with a tap of its own ([tap]: a branch folds, a label filters) keeps it and opens the description on a
- * long press or a right click. Either way `d` opens it for the focused row, as k9s describes, and screen readers get
- * it as a named action, so no way in is a gesture only.
+ * Makes a row lead to the description of the field it shows. A row with nothing else to do opens it on a tap. A row
+ * with a tap of its own ([tap]: a branch folds, a label filters) keeps it and opens the description on a long press or
+ * a right click. Either way `d` opens it for the focused row, as k9s describes, and screen readers get it as a named
+ * action, so no way in is a gesture only.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -762,7 +762,7 @@ private fun LazyListScope.tree(
     /** Where [lines] hang in the object: `spec`, `status`, or the object itself. */
     root: FieldPath,
     describe: (FieldPath) -> Unit,
-    /** A Secret's values that can be shown after a verification (M4-12); only in the object's own section. */
+    /** A Secret's values that can be shown after a verification; only in the object's own section. */
     reveals: RevealRows? = null,
 ) {
     if (lines.isEmpty()) return
@@ -779,7 +779,7 @@ private fun LazyListScope.tree(
     }
 }
 
-/** What the rows of a Secret's values need to show and hide them (M4-12). */
+/** What the rows of a Secret's values need to show and hide them. */
 private class RevealRows(
     val model: RevealModel,
     val secretName: String,
@@ -1123,7 +1123,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         others.forEach { write -> WriteButton(write, onIntent) }
                     }
-                    // Delete stands apart from the others and from Edit YAML, in the colour of failure (M4-2 review L5).
+                    // Delete stands apart from the others and from Edit YAML, in the colour of failure.
                     deletes.forEach { write -> WriteButton(write, onIntent, Modifier.padding(top = 8.dp), destructive = true) }
                 }
             }
@@ -1148,9 +1148,9 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
 }
 
 /**
- * A built-in pack's actions, after the standard ones, under "From the Flux pack" (0.5 design, section 5). An allowed one
- * opens the confirmation with its exact call, and nothing runs before the dry run. One the cluster denies, or whose
- * permission could not be checked, is greyed out: a tap opens the hint, never the confirmation.
+ * A built-in pack's actions, after the standard ones, under "From the Flux pack". An allowed one opens the confirmation
+ * with its exact call, and nothing runs before the dry run. One the cluster denies, or whose permission could not be
+ * checked, is greyed out: a tap opens the hint, never the confirmation.
  */
 @Composable
 private fun PackActions(model: PackActionsModel, onIntent: (DetailIntent) -> Unit) {
@@ -1182,7 +1182,7 @@ private const val DISABLED_ALPHA = 0.38f
 
 /**
  * A write of the detail. One the cluster denies stays visible and greyed out, with the reason as its spoken state, and a
- * tap opens the hint; one still being checked is disabled until the cluster answered (M4-2 review L6).
+ * tap opens the hint; one still being checked is disabled until the cluster answered.
  */
 @Composable
 private fun WriteButton(
@@ -1205,10 +1205,9 @@ private fun WriteButton(
 
 /**
  * An action button of the detail. A [blocked] one is greyed out as a disabled one, but a tap still reaches it and opens
- * the hint ([onExplain]) instead of running it: owner decision of 22 December 2026, "greyed out, and a tap says that it
- * needs permissions". A screen reader hears "Not available" and the reason as its state, and a double tap opens the hint
- * too: it is not marked disabled, since Android offers no click on a disabled node. One still [checking] is disabled and
- * does nothing.
+ * the hint ([onExplain]), which says that it needs permissions, instead of running it. A screen reader hears "Not
+ * available" and the reason as its state, and a double tap opens the hint too: it is not marked disabled, since Android
+ * offers no click on a disabled node. One still [checking] is disabled and does nothing.
  */
 @Composable
 private fun ActionButton(
@@ -1533,12 +1532,12 @@ private fun YamlTab(
 }
 
 /**
- * Edit YAML at the top of the YAML tab (owner, 13 December 2026): the overview's [WriteButton] on the overview's model,
- * so it is enabled, disabled with its reason or absent exactly as there. On a phone at the normal font size it is one
- * row: a denied edit says its permission beside the button, so the YAML's first lines move down by that row only. Below
- * [YAML_EDIT_BESIDE_MIN_WIDTH] or with large text the reason stands whole on its own line under the button (review G1:
- * beside it at twice the font size on 320 dp it wrapped into eight narrow lines and left no line of the YAML). The check
- * to copy for an admin is on the overview, whose line names every denied action.
+ * Edit YAML at the top of the YAML tab: the overview's [WriteButton] on the overview's model, so it is enabled,
+ * disabled with its reason or absent exactly as there. On a phone at the normal font size it is one row: a denied edit
+ * says its permission beside the button, so the YAML's first lines move down by that row only. Below
+ * [YAML_EDIT_BESIDE_MIN_WIDTH] or with large text the reason stands whole on its own line under the button (beside it
+ * at twice the font size on 320 dp it wrapped into eight narrow lines and left no line of the YAML). The check to copy
+ * for an admin is on the overview, whose line names every denied action.
  */
 @Composable
 private fun YamlEditRow(edit: WriteActionModel, onIntent: (DetailIntent) -> Unit) {
@@ -1572,7 +1571,7 @@ private const val YAML_EDIT_BESIDE_MAX_FONT_SCALE = 1.3f
 
 @Composable
 private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit) {
-    // A notice that says when the clipboard clears the copy goes when the copy is gone, or after a lock (S9).
+    // A notice that says when the clipboard clears the copy goes when the copy is gone, or after a lock.
     if (message == DetailMessage.CopiedValue || message == DetailMessage.CopiedSensitive) {
         WhenSensitiveCopyGone { onIntent(DetailIntent.CopyCleared) }
     }

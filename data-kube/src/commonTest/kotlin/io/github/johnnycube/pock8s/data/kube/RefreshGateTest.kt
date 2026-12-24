@@ -22,7 +22,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** The gateway's side of backlog M2-8: what counts as a refresh in flight, and what a stopped gate refuses. */
+/**
+ * The gateway's side of the lock waiting for token refreshes: what counts as a refresh in flight, and what a stopped
+ * gate refuses.
+ */
 class RefreshGateTest {
     private val identity = OidcIdentity("https://login.example.com/realms/ops", "kubernetes", setOf("openid"))
     private var sent = 0

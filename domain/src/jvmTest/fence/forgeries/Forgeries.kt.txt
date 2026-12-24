@@ -1,5 +1,5 @@
-// Shapes that built a write capability or a second write authority outside `domain` before the review of 9 December
-// 2026, or that a breach would try next. Each line that must not compile names the diagnostics it gets.
+// Shapes that once built a write capability or a second write authority outside `domain`, or that a breach would try
+// next. Each line that must not compile names the diagnostics it gets.
 package fence
 
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
@@ -87,7 +87,7 @@ import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 
-// The forged ticket of the review: a type alias called an internal constructor without a diagnostic.
+// The forged ticket: a type alias called an internal constructor without a diagnostic.
 typealias Ticket = WriteTicket
 typealias Window = WriteWindow
 typealias Guard = ActionGuard
@@ -134,14 +134,14 @@ fun change(d: StandardChange.Delete) = d.copy(uid = "other")  // expect: INVISIB
 // Destructuring a ticket, as a data class would allow.
 fun destructure(t: WriteTicket) { val (cluster, request) = t }  // expect: COMPONENT_FUNCTION_MISSING, COMPONENT_FUNCTION_MISSING
 
-// The port-forward port (M5-4) takes a ticket and nothing else, and a forward's ticket is made like any other: not by
+// The port-forward port takes a ticket and nothing else, and a forward's ticket is made like any other: not by
 // constructor, not by the guard's test entry, not as a request handed straight to the port.
 fun forwardTicket(c: ClusterId, t: PortForwardTarget, m: ComparableTimeMark, g: ActionGuard, s: ConfirmedServer) = Ticket(c, PortForwardRequests.request(t), false, m, g, 0L, null, s, 0L, m)  // expect: INVISIBLE_REFERENCE
 suspend fun forwardTestTicket(g: ActionGuard, c: ClusterId, t: PortForwardTarget) = g.ticketForTests(c, PortForwardRequests.request(t))  // expect: OPT_IN_USAGE_ERROR
 suspend fun forwardRequest(p: PortForwardPort, t: PortForwardTarget, s: CoroutineScope) = p.open(PortForwardRequests.request(t), s)  // expect: ARGUMENT_TYPE_MISMATCH
 
-// A request's standard change is attached in `domain` only (M4-5 step A2): by name, by position, by copy, through an
-// alias, a scope function or a reference, the change cannot be set, swapped or dropped outside it.
+// A request's standard change is attached in `domain` only: by name, by position, by copy, through an alias, a scope
+// function or a reference, the change cannot be set, swapped or dropped outside it.
 typealias Request = ActionRequest
 fun requestNamed(c: StandardChange) = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "a", listOf("b"), change = c)  // expect: INVISIBLE_REFERENCE
 fun requestPositional(r: ActionRequest) = ActionRequest(r.verb, r.target, r.namespace, r.names, null, null, null, null, r.minimumTier, r.change)  // expect: INVISIBLE_REFERENCE
@@ -160,8 +160,8 @@ fun confirmedServer(e: io.github.johnnycube.pock8s.domain.model.Endpoint) = Conf
 fun confirmedServerCopy(s: ConfirmedServer) = s.copy(address = null)  // expect: INVISIBLE_REFERENCE
 fun claimed(t: WriteTicket, g: ActionGuard) = t.claim(g)  // expect: UNRESOLVED_REFERENCE
 
-// A confirmation is made by ui-kit's confirmation sheet alone (backlog M4-7): no constructor of any kind, no alias, no
-// reference, no copy, no kind of its own, and no opt-in by annotation outside `domain`.
+// A confirmation is made by ui-kit's confirmation sheet alone: no constructor of any kind, no alias, no reference, no
+// copy, no kind of its own, and no opt-in by annotation outside `domain`.
 typealias Held = Confirmation.Sheet
 fun confirmationSheet() = Confirmation.Sheet(held = true)  // expect: OPT_IN_USAGE_ERROR
 fun confirmationTyped() = Confirmation.Typed("web-1")  // expect: OPT_IN_USAGE_ERROR
@@ -174,8 +174,8 @@ class OwnConfirmation : Confirmation  // expect: SEALED_INHERITOR_IN_DIFFERENT_M
 @OptIn(io.github.johnnycube.pock8s.domain.guard.ConfirmationMaker::class)  // expect: INVISIBLE_REFERENCE
 fun confirmationOptedIn() = Confirmation.Sheet(held = true)
 
-// The receipt of an accepted dry run confirms an edit (backlog M4-1): only the guard gives one, for a dry run of its own,
-// and only the domain builds an edit's request, a forced apply or a preview that carries a receipt.
+// The receipt of an accepted dry run confirms an edit: only the guard gives one, for a dry run of its own, and only the
+// domain builds an edit's request, a forced apply or a preview that carries a receipt.
 typealias Receipt = DryRunReceipt
 fun receiptDirect(c: ClusterId, s: ConfirmedServer, m: ComparableTimeMark, g: ActionGuard) = DryRunReceipt(c, ActionVerb.UPDATE, GroupKind.CONFIG_MAP, "a", "b", false, RiskTier.T0_READ, "d", s, 0L, m, g)  // expect: INVISIBLE_REFERENCE
 fun receiptAlias(c: ClusterId, s: ConfirmedServer, m: ComparableTimeMark, g: ActionGuard) = Receipt(c, ActionVerb.UPDATE, GroupKind.CONFIG_MAP, "a", "b", false, RiskTier.T0_READ, "d", s, 0L, m, g)  // expect: INVISIBLE_REFERENCE
@@ -189,9 +189,9 @@ fun forcedTestRequest() = ActionRequest.forTests(ActionVerb.APPLY, GroupKind.CON
 fun previewReady() = EditPreview::Ready  // expect: INVISIBLE_REFERENCE
 fun conflictOfMine() = ::EditConflict  // expect: INVISIBLE_REFERENCE
 
-// An edit's base and body come from the read gateway through the domain's factory (M4-1 review L1, L2): no screen makes
-// a base without its floor or an edit whose body differs from its tree, reads the body or the request that carries it,
-// or keeps floors of its own.
+// An edit's base and body come from the read gateway through the domain's factory: no screen makes a base without its
+// floor or an edit whose body differs from its tree, reads the body or the request that carries it, or keeps floors of
+// its own.
 typealias Base = EditBase
 fun baseDirect(r: ObjectRef, c: FieldNode.Fields) = EditBase(r, "v1", "u", "1", "", c)  // expect: INVISIBLE_REFERENCE
 fun baseAlias(r: ObjectRef, c: FieldNode.Fields) = Base(r, "v1", "u", "1", "", c)  // expect: INVISIBLE_REFERENCE
@@ -220,9 +220,9 @@ fun ownFloors() = ::EditFloors  // expect: INVISIBLE_REFERENCE
 fun ownFloorsForTests() = EditFloors.forTests()  // expect: OPT_IN_USAGE_ERROR
 fun floorRaised(f: EditFloors, b: EditBase) = f.raise(b, RiskTier.T3_DESTRUCTIVE_WIDE)  // expect: INVISIBLE_REFERENCE
 
-// The re-review's capture (M4-1, N1): sessions of a feature's own, which hand the domain's factory to the feature when an
-// edit use case runs on them. The wrapper compiles, as any implementation of a port does; the use cases' constructors
-// are private, so no feature runs one on it.
+// A capture of the factory: sessions of a feature's own, which hand the domain's factory to the feature when an edit
+// use case runs on them. The wrapper compiles, as any implementation of a port does; the use cases' constructors are
+// private, so no feature runs one on it.
 var capturedFactory: EditFactory? = null
 var capturedRevealFactory: RevealFactory? = null
 var capturedSealFactory: SealFactory? = null
@@ -266,7 +266,7 @@ fun prepareForTests(s: ClusterSessions) = PrepareEdit.forTests(CapturingSessions
 fun conflictForTests(s: ClusterSessions) = ReadEditConflict.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
 fun floorsOf(f: EditFloors, b: EditBase) = f.of(b)  // expect: INVISIBLE_REFERENCE
 
-// A manifest's documents, its prepared body and its conflicts come from the read gateway and the domain (M4-8): no screen
+// A manifest's documents, its prepared body and its conflicts come from the read gateway and the domain: no screen
 // makes a document of a text it did not read, a manifest whose body differs from its tree or the live object it read,
 // reads the body or the request that carries it, or makes the conflict that is the only way to `force`.
 typealias Document = ManifestDocument
@@ -300,8 +300,8 @@ fun captureReading(s: ClusterSessions, m: ManifestSeals) = ReadManifest(Capturin
 fun prepareManifestReference() = ::PrepareManifest  // expect: INVISIBLE_REFERENCE
 fun prepareManifestForTests(s: ClusterSessions, m: ManifestSeals) = PrepareManifest.forTests(CapturingSessions(s), m)  // expect: OPT_IN_USAGE_ERROR
 fun readManifestForTests(s: ClusterSessions, m: ManifestSeals) = ReadManifest.forTests(CapturingSessions(s), m)  // expect: OPT_IN_USAGE_ERROR
-// A copy with another body, object, cluster or conflict (M4-8 review M3): none of them is a data class, so there is no
-// `copy` to call; and their factories and the binding to a cluster are the domain's.
+// A copy with another body, object, cluster or conflict: none of them is a data class, so there is no `copy` to call;
+// and their factories and the binding to a cluster are the domain's.
 fun documentCopy(d: ManifestDocument) = d.copy(text = "other")  // expect: UNRESOLVED_REFERENCE
 fun readingCopy(r: ManifestReading) = r.copy(text = "other")  // expect: UNRESOLVED_REFERENCE
 fun manifestCopy(m: PreparedManifest) = m.copy(body = "{}")  // expect: UNRESOLVED_REFERENCE
@@ -311,15 +311,15 @@ fun manifestFactory(d: ManifestDocument, r: ObjectRef, c: FieldNode.Fields) = Pr
 fun readyFactory(p: ManifestPreview.Ready, m: PreparedManifest, r: ActionRequest) = ManifestPreview.Ready.of(m, r, p.receipt, p.diff, emptyList(), false, p.tier, p.friction, true, p.stored, null, emptyList(), emptyList())  // expect: INVISIBLE_REFERENCE
 fun documentBound(d: ManifestDocument, c: ClusterId) = d.boundTo(c)  // expect: INVISIBLE_REFERENCE
 
-// A descriptor's action (0.5 step A4a): only the domain renders and vets its one call, and the preview and the run carry
-// that request; no screen makes a prepared action or a ready preview with another request, reads the request, or copies.
+// A descriptor's action: only the domain renders and vets its one call, and the preview and the run carry that request;
+// no screen makes a prepared action or a ready preview with another request, reads the request, or copies.
 fun descriptorPreparedReference() = ::PreparedDescriptorAction  // expect: INVISIBLE_REFERENCE
 fun descriptorPreparedFactory(p: PreparedDescriptorAction, e: ComfortEntry, r: ActionRequest) = PreparedDescriptorAction.of(p.cluster, p.obj, e, "a", "A", p.permission, r, "f")  // expect: INVISIBLE_REFERENCE
 fun descriptorPreparedRequest(p: PreparedDescriptorAction) = p.request  // expect: INVISIBLE_REFERENCE
 fun descriptorPreparedCopy(p: PreparedDescriptorAction) = p.copy(actionId = "other")  // expect: UNRESOLVED_REFERENCE
 fun descriptorReadyReference() = ::DescriptorReady  // expect: INVISIBLE_REFERENCE
 fun descriptorReadyFactory(p: DescriptorActionPreview.Ready, m: PreviewMark) = DescriptorActionPreview.Ready.of(p.action, p.cluster, p.tier, p.friction, p.cancelDelay, null, emptyList(), m)  // expect: INVISIBLE_REFERENCE
-// A preview's mark and a call's uid binding (0.5 A4a review): only the guard marks, only the domain binds.
+// A preview's mark and a call's uid binding: only the guard marks, only the domain binds.
 fun previewMarkDirect(g: ActionGuard, t: kotlin.time.ComparableTimeMark) = PreviewMark(0, t, g)  // expect: INVISIBLE_REFERENCE
 fun previewMarkOfGuard(g: ActionGuard) = g.previewMark()  // expect: INVISIBLE_REFERENCE
 fun previewMarkRead(p: DescriptorActionPreview.Ready) = p.mark  // expect: INVISIBLE_REFERENCE
@@ -327,10 +327,11 @@ fun requestOnObject(r: ActionRequest) = r.onObject("uid-other")  // expect: INVI
 fun descriptorReadyCopy(p: DescriptorActionPreview.Ready) = p.copy(receipt = null)  // expect: UNRESOLVED_REFERENCE
 fun readingBound(r: ManifestReading, c: ClusterId) = r.boundTo(c)  // expect: INVISIBLE_REFERENCE
 
-// The reveal of a Secret's values (M4-12): a grant comes only from the app's one reveal authority after a fresh proof; no
+// The reveal of a Secret's values: a grant comes only from the app's one reveal authority after a fresh proof; no
 // constructor, alias, reference, factory or copy makes one, and no destructuring reads one apart. A second authority is
-// built only by the test fixture. A revealed value comes only from the domain's factory, which only the reveal's use case
-// holds and hands the gateway; the use cases' constructors are private, so no feature runs them on sessions of its own.
+// built only by the test fixture. A revealed value comes only from the domain's factory, which only the reveal's use
+// case holds and hands the gateway; the use cases' constructors are private, so no feature runs them on sessions of its
+// own.
 typealias Grant = RevealGrant
 typealias Reveals = SecretReveals
 typealias Revealed = RevealedValue
@@ -366,7 +367,7 @@ fun openRevealForTests(a: SecretReveals) = OpenSecretReveal.forTests(a)  // expe
 fun captureReveal(s: ClusterSessions, l: SecurityLog, k: Clock, a: SecretReveals) = RevealSecretValue(CapturingSessions(s), l, k, a)  // expect: INVISIBLE_REFERENCE
 fun revealReference() = ::RevealSecretValue  // expect: INVISIBLE_REFERENCE
 fun revealForTests(s: ClusterSessions, l: SecurityLog, k: Clock, a: SecretReveals) = RevealSecretValue.forTests(CapturingSessions(s), l, k, a)  // expect: OPT_IN_USAGE_ERROR
-// The authority's own factory, the only one its gateway accepts (review of R1, L5): neither its getter nor the test door.
+// The authority's own factory, the only one its gateway accepts: neither its getter nor the test door.
 fun revealsFactory(a: SecretReveals) = a.valueFactory  // expect: INVISIBLE_REFERENCE
 fun revealsFactoryForTests(a: SecretReveals) = a.factoryForTests()  // expect: OPT_IN_USAGE_ERROR
 // No subclass stands in for a capability: each is final with a private constructor, so neither a subclass nor its
@@ -377,8 +378,8 @@ class SubFactory : RevealFactory()  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERE
 class SubReveals(w: WriteWindow, c: ClusterRepository, s: CoroutineScope) : SecretReveals(w, c, TimeSource.Monotonic, s)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
 class SubOpen(a: SecretReveals) : OpenSecretReveal(a)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
 class SubReveal(s: ClusterSessions, l: SecurityLog, k: Clock, a: SecretReveals) : RevealSecretValue(s, l, k, a)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
-// A manifest's sealed values (M4-8 A6): only the authority seals, only the domain reads a value, and the screen's handle
-// gives places, lengths and a drop, never a value; none of the capabilities is open, a data class or made outside.
+// A manifest's sealed values: only the authority seals, only the domain reads a value, and the screen's handle gives
+// places, lengths and a drop, never a value; none of the capabilities is open, a data class or made outside.
 typealias Sealed2 = SealedValues
 fun sealedDirect(a: ManifestSeals) = SealedValues("n", emptyList(), a, 0L)  // expect: INVISIBLE_REFERENCE
 fun sealedAlias(a: ManifestSeals) = Sealed2("n", emptyList(), a, 0L)  // expect: INVISIBLE_REFERENCE

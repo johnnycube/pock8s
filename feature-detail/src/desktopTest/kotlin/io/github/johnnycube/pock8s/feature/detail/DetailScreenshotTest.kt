@@ -24,27 +24,27 @@ class DetailScreenshotTest {
     fun unknownCrdOverview() = ScreenshotMatrix.capture("detail-crd") { DetailFixtures.Screen(DetailFixtures.widgetOverview(), it.size) }
 
     /**
-     * M6-2, step A3: a descriptor's sections and relations at the overview's top, every relation state in place, the
-     * count past the cap; on an expanded window the relations stand two to a row. Tall, so every relation is in the image.
+     * A descriptor's sections and relations at the overview's top, every relation state in place, the count past the cap;
+     * on an expanded window the relations stand two to a row. Tall, so every relation is in the image.
      */
     @Test
     fun descriptorOverview() = ScreenshotMatrix.capture("detail-descriptor", height = 2000) {
         DetailFixtures.Screen(DetailFixtures.describedWidget(), it.size)
     }
 
-    /** M6-2, step A3: a broken descriptor's banner over the generic detail. */
+    /** A broken descriptor's banner over the generic detail. */
     @Test
     fun brokenDescriptorOverview() = ScreenshotMatrix.capture("detail-descriptor-broken") {
         DetailFixtures.Screen(DetailFixtures.brokenDescriptorWidget(), it.size)
     }
 
-    /** M6-4: the user's descriptor names its file and the built-in it replaces; headings dressed as the app's say whose they are. */
+    /** The user's descriptor names its file and the built-in it replaces; headings dressed as the app's say whose they are. */
     @Test
     fun yourDescriptorOverview() = ScreenshotMatrix.capture("detail-descriptor-yours", sizes = listOf(ScreenshotSize.COMPACT)) {
         DetailFixtures.Screen(DetailFixtures.yoursWidget(), it.size)
     }
 
-    /** Owner decision of 22 December 2026: a pack's action it may not run is greyed out; a tap opens why. */
+    /** A pack's action it may not run is greyed out; a tap opens why. */
     @Test
     fun packActionDeniedWithItsHint() = ScreenshotMatrix.capture(
         "detail-pack-action-denied",
@@ -120,8 +120,8 @@ class DetailScreenshotTest {
     }
 
     /**
-     * Backlog M4-3, "three test roles render as specified": a deployment for cluster-admin, a namespace viewer and the
-     * narrow role, which scales but may not restart, edit, delete or read the log.
+     * The three test roles: a deployment for cluster-admin, a namespace viewer and the narrow role, which scales but may
+     * not restart, edit, delete or read the log.
      */
     @Test
     fun deploymentOfTheThreeRoles() = mapOf(
@@ -140,20 +140,20 @@ class DetailScreenshotTest {
 
     /**
      * The YAML tab at twice the font on a 320 dp phone: the header's name and status on lines of their own, the toolbar's
-     * count, Collapse, Expand and Copy whole (followups 398, 423).
+     * count, Collapse, Expand and Copy whole.
      */
     @Test
     fun yamlLargeFont() = ScreenshotMatrix.captureLargeFont("detail-yaml", height = 1000) {
         DetailFixtures.Screen(DetailFixtures.deploymentYaml(), ScreenshotSize.COMPACT)
     }
 
-    /** Owner, 13 December 2026: Edit YAML at the YAML tab's top, denied with its reason, as on the overview. */
+    /** Edit YAML at the YAML tab's top, denied with its reason, as on the overview. */
     @Test
     fun yamlEditDenied() = ScreenshotMatrix.capture("detail-yaml-edit-denied") {
         DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), it.size)
     }
 
-    /** Review of Y1, G1: at twice the font size the reason stands under the button, whole. */
+    /** At twice the font size the reason stands under the button, whole. */
     @Test
     fun yamlEditDeniedLargeFont() = ScreenshotMatrix.captureLargeFont("detail-yaml-edit-denied", height = 640) {
         DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), ScreenshotSize.COMPACT)
@@ -215,8 +215,8 @@ class DetailScreenshotTest {
     }
 
     /**
-     * Field descriptions (backlog M3-5): the sheet over the overview, from the bottom on a narrow detail and as a
-     * dialog on a wide one. A simple field first.
+     * Field descriptions: the sheet over the overview, from the bottom on a narrow detail and as a dialog on a wide
+     * one. A simple field first.
      */
     @Test
     fun fieldDescription() = ScreenshotMatrix.capture("detail-field") {

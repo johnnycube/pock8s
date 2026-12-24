@@ -47,7 +47,7 @@ native Helm rollback, an account, a sync service and a push relay.
 ## Where to get it
 
 Today each release is one signed APK on GitHub Releases, which [Obtainium](../install/#obtainium) can follow.
-F-Droid follows once the repository is public, which the owner decides when the main features are stable. Both carry the same signature, the project's own.
+F-Droid follows once the repository is public, which is decided when the main features are stable. Both carry the same signature, the project's own.
 
 Google Play is not part of 1.0; it can follow later. A Google Play version would be signed with a different key: the
 project's release key is not handed to Google. Android does not let an app signed with one key update an app signed

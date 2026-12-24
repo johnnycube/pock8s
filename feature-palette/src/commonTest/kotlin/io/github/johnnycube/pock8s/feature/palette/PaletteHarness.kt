@@ -117,7 +117,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
     fun namespaces(cluster: ClusterConfig): MutableStateFlow<ListState> =
         sessions.session(cluster.id).resources.table(ObserveNamespaces.NAMESPACES.groupKind, NamespaceScope.ClusterWide)
 
-    /** Makes the active cluster answer as one of the three test roles (backlog M4-3) in the namespace in view. */
+    /** Makes the active cluster answer as one of the three test roles in the namespace in view. */
     fun actAs(role: AccessRole) = sessions.session(lab.id).actAs(role, "default")
 
     fun viewModel(scope: CoroutineScope, savedState: SavedStateHandle = SavedStateHandle()): PaletteViewModel =

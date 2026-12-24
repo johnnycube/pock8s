@@ -7,7 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.MetricsPayload
 import io.github.johnnycube.pock8s.domain.model.Outcome
 
 /**
- * metrics-server's API on one cluster (backlog M7-3): GETs of `metrics.k8s.io/v1beta1`, each bounded by its own body
+ * metrics-server's API on one cluster: GETs of `metrics.k8s.io/v1beta1`, each bounded by its own body
  * limit (`MetricsLimits`), and of the metrics APIService. A session port of the read gateway; it decodes nothing and
  * writes nothing. A forbidden read fails with `Forbidden` naming the list or get permission of the metrics API; a
  * metrics API that does not answer fails as the server said (503, 404).

@@ -137,7 +137,7 @@ class ObserveDescribedObjectTest {
         }
     }
 
-    /** The reviewer's plant "100 references leading to 100 GETs": 50 targets shown, in 8 reads, the rest counted or cut. */
+    /** 100 references do not lead to 100 GETs: 50 targets shown, in 8 reads, the rest counted or cut. */
     @Test
     fun theCapsHoldWhateverTheObjectHolds() = runTest {
         session.discovery.ready(Fixtures.catalog)
@@ -200,7 +200,7 @@ class ObserveDescribedObjectTest {
         assertEquals(listOf(listOf(present), listOf(ObjectRef(configMap, "shop", "other"))), session.resources.lookups)
     }
 
-    /** Review of A3, item 3: a relation whose count changes but whose targets stay is not looked up again. */
+    /** A relation whose count changes but whose targets stay is not looked up again. */
     @Test
     fun aChangedCountWithTheSameTargetsLooksNothingUp() = runTest {
         session.discovery.ready(Fixtures.catalog)
@@ -223,7 +223,7 @@ class ObserveDescribedObjectTest {
         assertEquals(listOf(listOf(present)), session.resources.lookups)
     }
 
-    /** Review of A3, item 3: targets that change fast are looked up in rounds, the latest set each time, never in a burst. */
+    /** Targets that change fast are looked up in rounds, the latest set each time, never in a burst. */
     @Test
     fun rapidChangesAreLookedUpInRounds() = runTest {
         session.discovery.ready(Fixtures.catalog)
@@ -252,8 +252,8 @@ class ObserveDescribedObjectTest {
     private fun relationState(seen: DescribedObject?): RelationState? = seen?.relations?.single()?.targets?.first()?.state
 
     /**
-     * Review M23: a lookup that failed (a dropped connection) is asked again, less and less often, only for what failed,
-     * and the failure stays shown meanwhile. Before, "could not be reached" stood until the detail was opened again.
+     * A lookup that failed (a dropped connection) is asked again, less and less often, only for what failed, and the
+     * failure stays shown meanwhile. Before, "could not be reached" stood until the detail was opened again.
      */
     @Test
     fun aFailedLookupIsAskedAgainUntilItAnswers() = runTest {
@@ -463,7 +463,7 @@ class ObserveDescribedObjectTest {
         assertEquals(1, session.resources.lookups.count { it == listOf(present) }, "the failed target is gone and not asked for")
     }
 
-    /** Review of A3, item 5: a target in the scope its kind has; a namespaced kind without a namespace is not looked up. */
+    /** A target in the scope its kind has; a namespaced kind without a namespace is not looked up. */
     @Test
     fun aTargetIsLookedUpInTheScopeOfItsKind() = runTest {
         session.discovery.ready(Fixtures.catalog)
@@ -483,7 +483,7 @@ class ObserveDescribedObjectTest {
         assertEquals(listOf(listOf(ObjectRef(node, null, "n1"))), session.resources.lookups)
     }
 
-    /** Review of A3, item 4: a target past the first page and one over the read's size say why they were not looked up. */
+    /** A target past the first page and one over the read's size say why they were not looked up. */
     @Test
     fun aTargetNotLookedUpSaysWhy() = runTest {
         session.discovery.ready(Fixtures.catalog)
@@ -520,7 +520,7 @@ class ObserveDescribedObjectTest {
         assertEquals(DescribedObject(KindComfort.Applied(entry), unread = true), observe(cluster, widget, details).first())
     }
 
-    /** Review M22: what the descriptor's rules said of the object's health was dropped here, and the detail said another. */
+    /** Regression: what the descriptor's rules said of the object's health was dropped here, and the detail said another. */
     @Test
     fun theRulesHealthComesWithTheObject() = runTest {
         session.discovery.ready(Fixtures.catalog)
@@ -540,8 +540,8 @@ class ObserveDescribedObjectTest {
     }
 
     /**
-     * 0.5 step A4b: the pack's actions whose `when` holds now, each with the permission its call needs on this object, asked
-     * in its namespace and by its name, with the subresource of a status patch; an imported descriptor offers none.
+     * The pack's actions whose `when` holds now, each with the permission its call needs on this object, asked in its
+     * namespace and by its name, with the subresource of a status patch; an imported descriptor offers none.
      */
     @Test
     fun aPacksActionsComeWithThePermissionTheirCallNeeds() = runTest {

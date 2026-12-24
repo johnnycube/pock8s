@@ -133,7 +133,7 @@ class DetailInteractionTest {
         assertEquals(listOf<DetailIntent>(DetailIntent.OpenLogs("sidecar"), DetailIntent.OpenLogs()), intents)
     }
 
-    /** Backlog M5-3: Shell on the pod and on a container card send their intents; the terminal does the rest. */
+    /** Shell on the pod and on a container card send their intents; the terminal does the rest. */
     @Test
     fun shellOnThePodAndOnAContainerSendTheirIntents() = uiTest(compactLight) {
         val intents = mutableListOf<DetailIntent>()
@@ -150,9 +150,8 @@ class DetailInteractionTest {
     }
 
     /**
-     * Owner decision of 22 December 2026: a pack's action it may not run is greyed out, and a tap asks for its hint, never
-     * its start. The hint names the call's permission, copies the check for an admin and closes; one the cluster could not
-     * check says so.
+     * A pack's action it may not run is greyed out, and a tap asks for its hint, never its start. The hint names the
+     * call's permission, copies the check for an admin and closes; one the cluster could not check says so.
      */
     @Test
     fun aGreyedPackActionAsksForItsHintAndTheHintNamesThePermission() = uiTest(compactLight) {
@@ -233,8 +232,8 @@ class DetailInteractionTest {
     }
 
     /**
-     * Acceptance M4-3 for the narrow role: every denied action names its permission and has its own command to copy;
-     * Scale, which the role may do, is enabled.
+     * For the narrow role every denied action names its permission and has its own command to copy; Scale, which the
+     * role may do, is enabled.
      */
     @Test
     fun theNarrowRolesDeniedActionsEachNameTheirPermissionAndCopyTheirCommand() = uiTest(compactLight) {
@@ -290,8 +289,8 @@ class DetailInteractionTest {
     }
 
     /**
-     * Owner, 13 December 2026: the YAML tab has Edit YAML at its top, the overview's own model. Enabled, it opens the
-     * edit by a tap and from the hardware keyboard, and it is named for screen readers.
+     * The YAML tab has Edit YAML at its top, the overview's own model. Enabled, it opens the edit by a tap and from the
+     * hardware keyboard, and it is named for screen readers.
      */
     @Test
     fun theYamlTabsEditYamlOpensTheEditByTapAndByKey() = uiTest(compactLight) {
@@ -374,7 +373,7 @@ class DetailInteractionTest {
     }
 
     /**
-     * Review of Y1, G1: denied at twice the font size on a 320 dp phone, the reason beside the button wrapped into eight
+     * Regression: denied at twice the font size on a 320 dp phone, the reason beside the button wrapped into eight
      * narrow lines and left no line of the YAML on 320 by 640. It stands whole on its own line under the button there,
      * and the viewer's toolbar, whose line count wrapped a letter a line, flows onto a second line.
      */
@@ -515,9 +514,9 @@ class DetailInteractionTest {
     }
 
     /**
-     * M3-7: a 5,000-line object scrolls through without work proportional to its length. Three checks that do not
-     * depend on the machine's speed (see [Budget]): the lazy list composes a screenful of lines, the jumps cost about
-     * what the same jumps through 250 lines cost, and a ceiling far above both.
+     * A 5,000-line object scrolls through without work proportional to its length. Three checks that do not depend on
+     * the machine's speed (see [Budget]): the lazy list composes a screenful of lines, the jumps cost about what the
+     * same jumps through 250 lines cost, and a ceiling far above both.
      */
     @Test
     fun fiveThousandLineYamlScrollsWithinBudget() = uiTest(expandedDark) {
@@ -577,9 +576,9 @@ class DetailInteractionTest {
     }
 
     /**
-     * Third device walk, S9: "Copied…" stayed on screen after the lock had cleared the clipboard. The notice goes as soon
-     * as the copier says the copy left the clipboard, also when that happened while the screen was not composed (the
-     * lock removes it): the copier's state, not an event, says so.
+     * Regression: "Copied…" stayed on screen after the lock had cleared the clipboard. The notice goes as soon as the
+     * copier says the copy left the clipboard, also when that happened while the screen was not composed (the lock
+     * removes it): the copier's state, not an event, says so.
      */
     @Test
     fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = uiTest(compactLight) {

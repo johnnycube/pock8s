@@ -25,7 +25,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** `force` only as its own T3 step after a field-manager conflict (M4-8 design 5.4). */
+/** `force` only as its own T3 step after a field-manager conflict. */
 class ForceManifestTest {
     private val h = ManifestHarness()
     private val live = live()
@@ -97,7 +97,7 @@ class ForceManifestTest {
         assertTrue(assertIs<ManifestPreview.Ready>(h.force(h.lab.id, conflict)).forced)
     }
 
-    /** A conflict of one cluster forces nothing on another (review M2). */
+    /** A conflict of one cluster forces nothing on another. */
     @Test
     fun aConflictIsForcedOnlyOnItsCluster() = runTest {
         val conflict = conflict()

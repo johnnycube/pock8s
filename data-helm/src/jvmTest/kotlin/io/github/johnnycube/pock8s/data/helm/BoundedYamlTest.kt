@@ -12,7 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The YAML of a release's values and chart defaults (M7-5): exact output on fixtures, every string that YAML could read as
+ * The YAML of a release's values and chart defaults: exact output on fixtures, every string that YAML could read as
  * something else quoted, and the cap kept before the text is made, as the JSON renderer before it kept it.
  */
 class BoundedYamlTest {

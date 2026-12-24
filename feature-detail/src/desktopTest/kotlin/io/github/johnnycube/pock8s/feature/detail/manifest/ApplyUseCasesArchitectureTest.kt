@@ -20,10 +20,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The apply screen's use cases are exactly the read side (A4a) and the manifest's own write path (A4b): a prepare, its
- * dry run, the forced dry run that takes nothing but a conflict, the leave, the apply through the guard and the write
- * window, and the sealing of a Secret's values at entry with their reveal (A6). No other write (no delete, no standard
- * action, no edit) and no function type, through which one could be handed in as a lambda.
+ * The apply screen's use cases are exactly the read side and the manifest's own write path: a prepare, its dry run, the
+ * forced dry run that takes nothing but a conflict, the leave, the apply through the guard and the write window, and
+ * the sealing of a Secret's values at entry with their reveal. No other write (no delete, no standard action, no edit)
+ * and no function type, through which one could be handed in as a lambda.
  */
 class ApplyUseCasesArchitectureTest {
     private val useCases = listOf(

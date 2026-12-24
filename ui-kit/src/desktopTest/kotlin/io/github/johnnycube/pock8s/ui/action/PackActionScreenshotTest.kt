@@ -10,8 +10,8 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import kotlin.test.Test
 
 /**
- * The confirmation of a pack's action with its Call block (0.5 steps A4b and A5b): Flux's suspend at T2, a patch outside the
- * reviewed rows at T3 with the typed name, a create at T2, and while the dry run runs.
+ * The confirmation of a pack's action with its Call block: Flux's suspend at T2, a patch outside the reviewed rows at
+ * T3 with the typed name, a create at T2, and while the dry run runs.
  */
 class PackActionScreenshotTest {
     @Test

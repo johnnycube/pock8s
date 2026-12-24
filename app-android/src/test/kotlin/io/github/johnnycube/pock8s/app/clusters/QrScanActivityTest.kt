@@ -186,8 +186,8 @@ class QrScanActivityTest {
     }
 
     /**
-     * Uniformity with poctos (its step B0): the scanner bound its use cases to its own lifecycle, so CameraX let go of the
-     * camera only at the activity's stop, and Android may stop a finishing activity seconds after it finished, while the
+     * As in poctos. Regression: the scanner bound its use cases to its own lifecycle, so CameraX let go of the camera
+     * only at the activity's stop, and Android may stop a finishing activity seconds after it finished, while the
      * display sleeps. Now the camera is released the moment the scan ends, before Android pauses or stops it, and once:
      * one unbind on the provider after the bind.
      */
@@ -274,8 +274,8 @@ class QrScanActivityTest {
     }
 
     /**
-     * poctos's L2: a provider that fails after the scan was cancelled (the import stopped waiting first) must not turn the
-     * cancel into "no camera".
+     * As in poctos: a provider that fails after the scan was cancelled (the import stopped waiting first) must not turn
+     * the cancel into "no camera".
      */
     @Test
     fun `a provider failing after a cancel keeps the cancel`() {

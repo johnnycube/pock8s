@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import io.github.johnnycube.kubekmp.client.LogLine as KubeLogLine
 
-/** The log port of a session over `KubeClient.logs` (backlog M5-1), against the library's fake client. */
+/** The log port of a session over `KubeClient.logs`, against the library's fake client. */
 class LogPortTest {
     private val source = LogSource("shop", "web-1", "nginx")
     private val pod = PODS.obj("web-1", "shop")

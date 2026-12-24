@@ -30,7 +30,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Decoding Helm's stored releases (M7-5): real storage Secrets written by helm 3.22.2 and helm 4.3.3 (a small chart with a
+ * Decoding Helm's stored releases: real storage Secrets written by helm 3.22.2 and helm 4.3.3 (a small chart with a
  * Secret in its manifest, a hook and user values; made on a throwaway cluster, uids and resource versions replaced), and
  * hostile payloads built here: a gzip bomb, a cut and a broken stream, too large, not base64, not JSON, too deep, too many
  * values, no release.
@@ -113,12 +113,12 @@ class HelmReleaseDecoderTest {
     }
 
     /**
-     * Review A10, item 1: values about 126 deep around many numbers pass the caps of the JSON as text but render, indented, to
+     * Values about 126 deep around many numbers pass the caps of the JSON as text but render, indented, to
      * hundreds of millions of characters. The renderer stops at the cap instead of making that text first.
      */
     @Test
     fun valuesThatWouldRenderPastTheCapAreRefusedWhileRendering() = runTest {
-        // The review's payload: 490,000 numbers 126 levels deep, some 1 MB as JSON. Refused now before it is parsed.
+        // 490,000 numbers 126 levels deep, some 1 MB as JSON. Refused now before it is parsed.
         assertEquals(
             HelmRefusal.TOO_COMPLEX,
             assertIs<HelmValuesDecoding.Refused>(decoder.values(HelmPayload(deepValues(490_000)))).refusal,

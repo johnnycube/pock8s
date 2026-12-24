@@ -21,10 +21,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The write channel's bytecode (M4-5 design 8.2), over every class of the module's main output, read with the JDK's
- * class-file API: resolved code, so an alias, a reference or a scope function hides no call. The compiler keeps every
- * other module from naming a writer (`checkCompileClasspaths`, `checkWriteFence`); this keeps the module itself to one
- * writer, built with a [TicketCheck]. The rules and their names are the same in poctos (`data-talos-writes`):
+ * The write channel's bytecode, over every class of the module's main output, read with the JDK's class-file API:
+ * resolved code, so an alias, a reference or a scope function hides no call. The compiler keeps every other module from
+ * naming a writer (`checkCompileClasspaths`, `checkWriteFence`); this keeps the module itself to one writer, built with
+ * a [TicketCheck]. The rules and their names are the same in poctos (`data-talos-writes`):
  *
  * - exactly one call of kube-kmp's `writer`, in [writerFor], and none of `writer$default` (which picks `SendCheck.Always`
  *   inside the library);
@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
  * - no `invokedynamic` makes a `SendCheck` (a lambda or a reference converted to one), and nothing reads `SendCheck.Always`;
  * - no public declaration of the module names a type of the writes artifact: its committed ABI dump (`api/`, which
  *   `check` keeps current) is read against the classes of the artifact's own jar, not a package, since the writes
- *   artifact also holds types in the client's package (design 6.2).
+ *   artifact also holds types in the client's package.
  */
 class WriterBytecodeTest {
     private val output: File = File(TicketCheck::class.java.protectionDomain.codeSource.location.toURI())

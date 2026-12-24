@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
- * The Argo CD pack's contract on real Argo CD objects (M6-3, step A6b), read and rendered at [AT].
+ * The Argo CD pack's contract on real Argo CD objects, read and rendered at [AT].
  *
  * The fixtures were recorded on 23 December 2026 from Argo CD v3.6.7 (core install, image `quay.io/argoproj/argocd:v3.6.7`,
  * all three kinds served at `argoproj.io/v1alpha1`) on k3s, by [LiveArgoCdPackTest] with `POCK8S_IT_ARGO_CD_RECORD` on the
@@ -71,7 +71,7 @@ class ArgoCdPackContractTest : PackContractTest("argo-cd", minimumFixtures = 19,
         assertTrue(Regex("[0-9a-f]{40}").matches(healthy.cell("Revision")), healthy.cell("Revision"))
         assertEquals("ComparisonError", reading("application-missing-path.json").field("First condition"))
         assertEquals("Healthy", reading("application-missing-path.json").cell("Health"))
-        // The failures a pause must not hide (review argo-1): Argo CD's own health says Suspended for both.
+        // The failures a pause must not hide: Argo CD's own health says Suspended for both.
         val refused = reading("application-suspended-sync-failed.json")
         assertEquals(listOf("OutOfSync", "Suspended"), listOf(refused.cell("Sync"), refused.cell("Health")))
         assertEquals("Failed", refused.field("Phase"))
@@ -93,8 +93,8 @@ class ArgoCdPackContractTest : PackContractTest("argo-cd", minimumFixtures = 19,
     /**
      * Refresh and hard refresh are one merge patch of the refresh annotation, Sync one merge patch of the `operation` field
      * with an empty sync operation: each bound to the uid, T3 as a patch of a custom kind, and Sync offered only while no
-     * operation is set and bound to the version read, so the server refuses it once an operation started since (review
-     * argo-2; [LiveArgoCdPackTest] sees the 409).
+     * operation is set and bound to the version read, so the server refuses it once an operation started since
+     * ([LiveArgoCdPackTest] sees the 409).
      */
     @Test
     fun refreshAndSyncAreOneMergePatchOfTheApplication() {

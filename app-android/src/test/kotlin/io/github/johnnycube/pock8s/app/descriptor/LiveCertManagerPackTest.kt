@@ -46,16 +46,15 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The cert-manager pack on a live cert-manager install (M6-3, step A5c), with kubectl as the oracle of every path
- * ([LivePackOracle]): the test makes issuers, certificates and requests in fixed states (ready, failed, issuing, of a
- * short life, denied, and one whose `issuerRef` names no kind), reads each through the real gateway and the real engine
- * and compares it with kubectl; every relation's target must exist but the Secrets that are missing on purpose. Then
- * Renew runs on a ready Certificate and on two failed ones: prepared, dry-run by the server (the object checked
- * untouched), sent through the gate, and its effect checked with kubectl down to cert-manager's answer, a new
- * CertificateRequest of the next revision, issued, and the Certificate at that revision. cert-manager writes a failed
- * Certificate's Issuing condition first or second, whichever of its controllers came first; when both failed ones have
- * it at the same place, the test swaps the second one's conditions by a status patch, so each run sends the Renew of
- * both places.
+ * The cert-manager pack on a live cert-manager install, with kubectl as the oracle of every path ([LivePackOracle]):
+ * the test makes issuers, certificates and requests in fixed states (ready, failed, issuing, of a short life, denied,
+ * and one whose `issuerRef` names no kind), reads each through the real gateway and the real engine and compares it
+ * with kubectl; every relation's target must exist but the Secrets that are missing on purpose. Then Renew runs on a
+ * ready Certificate and on two failed ones: prepared, dry-run by the server (the object checked untouched), sent
+ * through the gate, and its effect checked with kubectl down to cert-manager's answer, a new CertificateRequest of the
+ * next revision, issued, and the Certificate at that revision. cert-manager writes a failed Certificate's Issuing
+ * condition first or second, whichever of its controllers came first; when both failed ones have it at the same place,
+ * the test swaps the second one's conditions by a status patch, so each run sends the Renew of both places.
  *
  * Needs a throwaway k3d cluster with cert-manager (`POCK8S_RIG_PACKS=cert-manager tools/pack-rig.sh up`):
  * `POCK8S_IT_KUBECONFIG` and `POCK8S_IT_CERT_MANAGER_CONTEXT`, else the test is skipped. The denied request needs an

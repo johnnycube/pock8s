@@ -36,7 +36,7 @@ object ForwardNotifications {
 
     /** [codes] names each cluster as the dock does; [now] is the wall clock, for the chronometer's base. */
     fun build(context: Context, running: List<PortForwardEntry>, codes: Map<ClusterId, String>, now: Long): Notification {
-        // Never "0 port-forwards running" (M5-4 review L4): with nothing running the service shows [stopping] or nothing.
+        // Never "0 port-forwards running": with nothing running the service shows [stopping] or nothing.
         require(running.isNotEmpty()) { "no forward to show" }
         // A cluster whose code is not known yet is left out of its line until it is, never named by its internal id.
         val lines = running.map { ForwardNotificationText.line(it, codes[it.cluster]) }

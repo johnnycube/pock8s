@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 
-/** What a cluster row of Home says, for every state a cluster can be in (backlog M7-1). Never colour alone: a word each. */
+/** What a cluster row of Home says, for every state a cluster can be in. Never colour alone: a word each. */
 class ClusterHealthTest {
     private val now = Fixtures.Now
     private val lab = ClusterId("lab")
@@ -161,7 +161,7 @@ class ClusterHealthTest {
         assertEquals(emptyList(), kept.gaps)
     }
 
-    /** Findings H2 and M1: neither says the server is untrusted, and each has its own way on. */
+    /** Neither failure says the server is untrusted, and each has its own way on. */
     @Test
     fun aClientKeyAndAMissingCredentialAreNamedAndResolvedByTheUser() {
         val key = ClusterHealth.of(ClusterStatus(failure = KubeFailure.ClientKeyNeedsAuthentication))

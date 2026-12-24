@@ -68,9 +68,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Review finding H2 from end to end, on an emulator with the PIN 1111 set: the real Keystore, the real gateway with OkHttp on
- * the platform's TLS, and the real prompt, which is bound to the vault's key and not to the client's. Only the 15 minutes are
- * shorter ([VALIDITY]). The vault here has its own file and its own keys, so the app's stays as it is.
+ * The prompt for a client key from end to end, on an emulator with the PIN 1111 set: the real Keystore, the real
+ * gateway with OkHttp on the platform's TLS, and the real prompt, which is bound to the vault's key and not to the
+ * client's. Only the 15 minutes are shorter ([VALIDITY]). The vault here has its own file and its own keys, so the
+ * app's stays as it is.
  */
 @RunWith(AndroidJUnit4::class)
 class ClientKeyPromptDeviceTest {

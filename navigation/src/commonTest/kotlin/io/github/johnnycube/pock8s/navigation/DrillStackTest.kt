@@ -48,7 +48,7 @@ class DrillStackTest {
         assertEquals(DrillStack(pods), DrillStack(deployments).replaceTop(pods))
     }
 
-    /** What stays is the stack and, for a list filtered in place, the unfiltered list Back returns to (M4-1 A5). */
+    /** What stays is the stack and, for a list filtered in place, the unfiltered list Back returns to. */
     @Test
     fun theKeptRoutesAreTheStackAndTheListsBackReturnsTo() {
         val stack = DrillStack(deployments).push(pod)
@@ -63,8 +63,8 @@ class DrillStackTest {
     }
 
     /**
-     * The owner's rule: Back on a list that a tapped label filtered drops the filter and stays on the list; the
-     * next Back goes where it went before.
+     * Back on a list that a tapped label filtered drops the filter and stays on the list; the next Back goes where it
+     * went before.
      */
     @Test
     fun backOnAListFilteredByATappedLabelDropsTheFilterFirst() {

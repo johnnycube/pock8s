@@ -62,9 +62,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * A built-in pack's action from the tap to the cluster (0.5 design, section 5; backlog M6-2, step A4a), and the design's
- * plants: a hostile or faulty runtime may hand over any request; the domain sends only the one call a descriptor may make,
- * on the object it was offered on, exactly as the confirmation showed and the dry run sent it.
+ * A built-in pack's action from the tap to the cluster. A hostile or faulty runtime may hand over any request; the
+ * domain sends only the one call a descriptor may make, on the object it was offered on, exactly as the confirmation
+ * showed and the dry run sent it.
  */
 class DescriptorActionsTest {
     private val time = TestTime(Instant.parse("2026-12-22T09:30:00.750Z"))
@@ -195,9 +195,8 @@ class DescriptorActionsTest {
     private fun writes(on: ClusterId = lab.id) = sessions.session(on).writes
 
     /**
-     * The design's acceptance: "a pack action is sent exactly as the dry run and the confirmation showed it, through
-     * `ActionGuard`". One request object travels prepare, preview and run; the clock moves on, and nothing renders `now`
-     * again (plant: "`now` rendered again before the send").
+     * A pack action is sent exactly as the dry run and the confirmation showed it, through `ActionGuard`. One request
+     * object travels prepare, preview and run; the clock moves on, and nothing renders `now` again before the send.
      */
     @Test
     fun aPackActionIsSentExactlyAsTheDryRunAndTheConfirmationShowedIt() = runTest {
@@ -215,7 +214,7 @@ class DescriptorActionsTest {
         assertEquals(Pair("pack-kustomization", "Reconcile"), prepared.descriptor to prepared.label)
 
         val previewed = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared))
-        // Flux's reconcile, bound to the object's uid, is its reviewed row (step A5b): T2, a sheet off production.
+        // Flux's reconcile, bound to the object's uid, is its reviewed row: T2, a sheet off production.
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, previewed.tier)
         assertEquals(Friction.ConfirmSheet(holdToConfirm = false), previewed.friction)
         assertEquals(null, previewed.receipt)
@@ -231,7 +230,7 @@ class DescriptorActionsTest {
         assertEquals(call, CallPreview.of(sent), "bytes previewed == bytes sent")
         assertEquals("uid-web", sent.expectedUid, "bound to the object read before the dry run")
         assertEquals(1, runtime.planCount, "rendered once")
-        // 0.5 step A4b: the dry run's line and both lines of the send name the pack's action; the offer asked the same.
+        // The dry run's line and both lines of the send name the pack's action; the offer asked the same.
         assertEquals(listOf(true, false, false), log.entries.map { it.dryRun })
         val fingerprint = DescriptorFileReader.hex(FakeSha256.digest(packText.encodeToByteArray()))
         assertEquals(setOf("pack: pack-kustomization/reconcile sha256:$fingerprint"), log.entries.map { it.origin }.toSet())
@@ -286,10 +285,10 @@ class DescriptorActionsTest {
     }
 
     /**
-     * Plant: "a create in another namespace" is refused. A create goes without a namespace only when the pack declares its
-     * kind cluster-scoped and the cluster serves it so, and is T3; discovery alone never decides (0.5 A4a review): a kind
-     * the cluster serves cluster-scoped and the pack does not declare so is refused, as is the other way round, and a
-     * namespace on a declared cluster-scoped create. The permission is asked without a namespace then.
+     * A create in another namespace is refused. A create goes without a namespace only when the pack declares its kind
+     * cluster-scoped and the cluster serves it so, and is T3; discovery alone never decides: a kind the cluster serves
+     * cluster-scoped and the pack does not declare so is refused, as is the other way round, and a namespace on a
+     * declared cluster-scoped create. The permission is asked without a namespace then.
      */
     @Test
     fun aCreateStaysInTheObjectsNamespaceOrIsClusterWideAsDeclaredAtT3() = runTest {
@@ -323,8 +322,8 @@ class DescriptorActionsTest {
     }
 
     /**
-     * The engine renders the call the action declares, or nothing goes out (0.5 A4a review): a runtime that hands over
-     * another verb, kind, subresource or patch type than the descriptor declares for the action is refused.
+     * The engine renders the call the action declares, or nothing goes out: a runtime that hands over another verb,
+     * kind, subresource or patch type than the descriptor declares for the action is refused.
      */
     @Test
     fun aCallOtherThanTheDeclaredOneIsRefused() = runTest {
@@ -356,8 +355,8 @@ class DescriptorActionsTest {
     }
 
     /**
-     * A patch, a scale or a delete has no receipt; its preview holds it to its dry run instead (0.5 A4a review): after a
-     * lock or a trip to the background, or once older than a receipt lasts, the send is refused and nothing goes out.
+     * A patch, a scale or a delete has no receipt; its preview holds it to its dry run instead: after a lock or a trip
+     * to the background, or once older than a receipt lasts, the send is refused and nothing goes out.
      */
     @Test
     fun aPreviewWithoutAReceiptIsSentOnlyWhileItHolds() = runTest {
@@ -375,7 +374,7 @@ class DescriptorActionsTest {
         assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(lab.id, fresh, Confirmation.Sheet(held = false)).last())
     }
 
-    /** Plants: "a RoleBinding create at T2", a ClusterRole create, a patch of a ServiceAccount: refused, never tiered. */
+    /** A RoleBinding create, a ClusterRole create, a patch of a ServiceAccount: refused, never tiered. */
     @Test
     fun aCallThatGrantsRightsIsRefused() = runTest {
         val rbac = "rbac.authorization.k8s.io"
@@ -392,8 +391,8 @@ class DescriptorActionsTest {
     }
 
     /**
-     * Plants of the A4a review: a create of an admission webhook or policy, an APIService, a CRD or a CSR changes how the
-     * cluster works for everyone, and is refused like a kind that grants rights, never tiered.
+     * A create of an admission webhook or policy, an APIService, a CRD or a CSR changes how the cluster works for
+     * everyone, and is refused like a kind that grants rights, never tiered.
      */
     @Test
     fun aCallThatChangesHowTheClusterWorksIsRefused() = runTest {
@@ -418,9 +417,9 @@ class DescriptorActionsTest {
     }
 
     /**
-     * Plants: "a kind outside the descriptor" (the engine patches a Deployment from a Kustomization's action), another
-     * object's name or namespace, a standard change smuggled in, a scale of `status`, a delete with a body, a create
-     * without a valid name (`now`'s colons, a name made of `{{ name }}` text).
+     * Never sent: a kind outside the descriptor (the engine patches a Deployment from a Kustomization's action),
+     * another object's name or namespace, a standard change smuggled in, a scale of `status`, a delete with a body, a
+     * create without a valid name (`now`'s colons, a name made of `{{ name }}` text).
      */
     @Test
     fun aCallThatIsNotTheOneADescriptorMayMakeIsRefused() = runTest {
@@ -437,7 +436,7 @@ class DescriptorActionsTest {
             "colons" to create(backup, "web-2026-12-22T09:30:00Z"),
             "braces" to create(backup, "{{ name }}"),
             "unserved" to create(GroupKind("example.com", "Ghost"), "web-ghost"),
-            // The A4a re-review: a patch must carry the uid of the object read, and no call writes a Secret.
+            // A patch must carry the uid of the object read, and no call writes a Secret.
             "noUid" to patch(web, """{"metadata":{"annotations":{"a":"b"}}}"""),
             "otherUid" to patch(web, reconcileBody(other)),
             "secretPatch" to patch(ObjectRef(GroupKind.SECRET, "shop", "web")),
@@ -465,7 +464,7 @@ class DescriptorActionsTest {
         assertTrue(writes().dryRuns.isEmpty() && writes().sent.isEmpty())
     }
 
-    /** The A4b re-review: a built-in descriptor from a pack the app cannot fingerprint is not run without its origin. */
+    /** A built-in descriptor from a pack the app cannot fingerprint is not run without its origin. */
     @Test
     fun aPackWithoutAFingerprintIsNotRun() = runTest {
         rig(
@@ -476,7 +475,7 @@ class DescriptorActionsTest {
         assertTrue(writes().dryRuns.isEmpty() && writes().sent.isEmpty())
     }
 
-    /** The A4b review: a body the confirmation could not show whole is never prepared; one of exactly the bound is. */
+    /** A body the confirmation could not show whole is never prepared; one of exactly the bound is. */
     @Test
     fun aBodyLongerThanTheConfirmationShowsIsRefused() = runTest {
         fun padded(length: Int): String {
@@ -495,8 +494,8 @@ class DescriptorActionsTest {
     }
 
     /**
-     * Plant: "a user-sourced action". An imported descriptor's actions are view-only (decided for 0.5): refused
-     * before the runtime is asked, even by a runtime that would plan one.
+     * An imported descriptor's actions are view-only: refused before the runtime is asked, even by a runtime that would
+     * plan one.
      */
     @Test
     fun anImportedDescriptorsActionIsNeverPrepared() = runTest {
@@ -520,7 +519,7 @@ class DescriptorActionsTest {
         assertEquals(DescriptorActionPreparation.Gone, prepare(lab.id, web, "reconcile"))
     }
 
-    /** Plant: "a send without a write window". Production needs its window for the dry run and for the send. */
+    /** No send without a write window. Production needs its window for the dry run and for the send. */
     @Test
     fun productionNeedsItsWindowForTheDryRunAndTheSend() = runTest {
         rig(entry(kustomization, actions = arrayOf("reconcile")), on = prod.id, plans = mapOf((kustomization to "reconcile") to patch(web)))

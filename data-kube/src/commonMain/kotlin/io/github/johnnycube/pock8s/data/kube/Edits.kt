@@ -35,15 +35,14 @@ class EditMasking(val fingerprints: MaskFingerprints, val random: SecureRandomBy
 }
 
 /**
- * The read side of the YAML edit (M4-1 design 3.3 and 3.5): opens an object as text with
- * a token for each masked value, checks an edited text, puts the masked values back from the object at the base's
- * `resourceVersion`, and renders the canonical body the dry run sends, the permit binds and the write channel compares
- * byte for byte. It sends no write.
+ * The read side of the YAML edit: opens an object as text with a token for each masked value, checks an edited text,
+ * puts the masked values back from the object at the base's `resourceVersion`, and renders the canonical body the dry
+ * run sends, the permit binds and the write channel compares byte for byte. It sends no write.
  *
  * No value that [io.github.johnnycube.pock8s.domain.model.SecretMasking] hides leaves this class except inside
  * [PreparedEdit.body]: not in the text, the tree, a problem or an exception. The port keeps nothing between calls, so a
- * draft outlives the session it was opened in (the lock closes sessions): the nonce is read back from the base's
- * text, and the values from the cluster.
+ * draft outlives the session it was opened in (the lock closes sessions): the nonce is read back from the base's text,
+ * and the values from the cluster.
  */
 internal class KubeEditPort(
     private val holder: ClientHolder,
@@ -65,8 +64,8 @@ internal class KubeEditPort(
     }
 
     /**
-     * [obj], read as [type], as the base the editor and the diff start from: masked with fingerprints, tokens in its text,
-     * its owners and list keys. A manifest's apply (M4-8) diffs against the same base, from the one read whose
+     * [obj], read as [type], as the base the editor and the diff start from: masked with fingerprints, tokens in its
+     * text, its owners and list keys. A manifest's apply diffs against the same base, from the one read whose
      * `resourceVersion` its body carries.
      */
     internal suspend fun base(type: ResourceType, ref: ObjectRef, obj: KubeObject, factory: EditFactory): Outcome<EditBase> {
@@ -122,7 +121,7 @@ internal class KubeEditPort(
         null
     }
 
-    /** An object past the limits of a read: neither its text nor its tree, only that it cannot be edited (S13). */
+    /** An object past the limits of a read: neither its text nor its tree, only that it cannot be edited. */
     private fun truncated(type: ResourceType, ref: ObjectRef, factory: EditFactory): EditBase = factory.base(
         ref = ref,
         apiVersion = type.gvk.let { if (it.groupKind.isCore) it.version else "${it.group}/${it.version}" },
@@ -135,7 +134,7 @@ internal class KubeEditPort(
 
     override suspend fun prepare(base: EditBase, text: String, factory: EditFactory): EditPreparation =
         when (val rendered = rendered(base, text)) {
-            // The one place an edit is made: from the body and the tree of the same text (domain review L2).
+            // The one place an edit is made: from the body and the tree of the same text.
             is Rendered.Body -> EditPreparation.Ready(factory.prepared(base, rendered.body, rendered.content, rendered.hints))
             is Rendered.Not -> rendered.preparation
         }
@@ -160,8 +159,8 @@ internal class KubeEditPort(
             }
         }
         val body = restored.toString()
-        // The channel refuses a body that is not its own canonical form; one past the limits or that reads back otherwise is no
-        // edit that can be sent (2.3, S13).
+        // The channel refuses a body that is not its own canonical form; one past the limits or that reads back
+        // otherwise is no edit that can be sent.
         val canonical = runCatching { KubeObject.parse(body) }.getOrNull()
         if (canonical == null || canonical.raw.toString() != body) {
             return Rendered.Not(EditPreparation.Failed(NOT_CANONICAL))
@@ -182,8 +181,8 @@ internal class KubeEditPort(
 
     /**
      * The edited document with each kept token replaced by its value, read now from the object, which must still be at
-     * the base's `resourceVersion` (S6): a newer object is a stale conflict, never a source of values, and another
-     * object under the same name has nothing to give. Each value must have the fingerprint the base showed.
+     * the base's `resourceVersion`: a newer object is a stale conflict, never a source of values, and another object
+     * under the same name has nothing to give. Each value must have the fingerprint the base showed.
      */
     private suspend fun restore(base: EditBase, checked: EditCheck.Passed): Outcome<JsonObject> {
         val type = when (val resolved = resolve(base.ref.kind)) {

@@ -29,8 +29,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Why a descriptor's action was not prepared, in the screen's words (M6-1 leftover, A1 re-review): the domain and the
- * engine hold the code only, and no code carries text of the object or the file.
+ * Why a descriptor's action was not prepared, in the screen's words: the domain and the engine hold the code only, and
+ * no code carries text of the object or the file.
  */
 @Composable
 fun planRefusalText(refusal: PlanRefusal): String = stringResource(planRefusalWords(refusal))

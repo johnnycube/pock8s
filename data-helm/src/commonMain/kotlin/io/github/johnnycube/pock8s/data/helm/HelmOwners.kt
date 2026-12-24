@@ -3,9 +3,9 @@ package io.github.johnnycube.pock8s.data.helm
 import io.github.johnnycube.pock8s.domain.model.HelmOwner
 
 /**
- * Who applies a release, from the labels and annotations of the objects of its sealed manifest (M7-5):
- * Flux's helm-controller labels every object it renders with `helm.toolkit.fluxcd.io/name` and `/namespace`;
- * Argo CD tracks its objects by the annotation `argocd.argoproj.io/tracking-id` or the label `argocd.argoproj.io/instance`.
+ * Who applies a release, from the labels and annotations of the objects of its sealed manifest: Flux's helm-controller
+ * labels every object it renders with `helm.toolkit.fluxcd.io/name` and `/namespace`; Argo CD tracks its objects by the
+ * annotation `argocd.argoproj.io/tracking-id` or the label `argocd.argoproj.io/instance`.
  *
  * A scan of lines, not a YAML parser: a key counts only within the object's own `labels:` or `annotations:`, a direct child
  * of `metadata:` at the start of a line, and a value only when it is a checked name. The text of a block scalar (`|`, `>`,

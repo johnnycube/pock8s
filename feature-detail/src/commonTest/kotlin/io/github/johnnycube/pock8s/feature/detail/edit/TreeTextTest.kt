@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The text of an edit's line diff (M4-1 design 3.7): the block YAML it diffs and the masked values in it. */
+/** The text of an edit's line diff: the block YAML it diffs and the masked values in it. */
 class TreeTextTest {
     private val noise = Noise(statusSubresource = true)
     private val masked: (Int?) -> String = { MaskedLabel.marker(it) }

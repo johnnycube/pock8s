@@ -1,6 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// The Helm screens (M7-5): releases, one release with its history, manifest, values and the diff of two revisions. Read-only.
+// The Helm screens: releases, one release with its history, manifest, values and the diff of two revisions. Read-only.
 // build-logic classifies the module as a feature: production code may use domain, ui-kit and navigation only; tests add domain-testing.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)

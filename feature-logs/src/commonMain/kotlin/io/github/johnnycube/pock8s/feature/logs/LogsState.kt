@@ -11,7 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import kotlin.time.Instant
 
-/** What the log viewer draws (backlog M5-1). Lines live in memory only; nothing of [rows] is ever saved. */
+/** What the log viewer draws. Lines live in memory only; nothing of [rows] is ever saved. */
 @Immutable
 data class LogsScreenState(
     val cluster: String,

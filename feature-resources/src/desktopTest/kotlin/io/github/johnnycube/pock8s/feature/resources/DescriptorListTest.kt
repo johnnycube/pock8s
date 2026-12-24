@@ -34,7 +34,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The list with a descriptor (backlog M6-2): its columns, its badge, and the generic list under a descriptor not used. */
+/** The list with a descriptor: its columns, its badge, and the generic list under a descriptor not used. */
 @OptIn(ExperimentalTestApi::class)
 class DescriptorListTest {
     private val harness = ListHarness()
@@ -73,7 +73,7 @@ class DescriptorListTest {
         ),
     )
 
-    /** Backlog M6-2's acceptance test, "Generic fallback on broken descriptor": the generic list, under the banner row. */
+    /** The generic fallback on a broken descriptor: the generic list, under the banner row. */
     @Test
     fun genericFallbackOnBrokenDescriptor() = uiTest(expandedLight) {
         useWidgetDescriptor()
@@ -121,7 +121,7 @@ class DescriptorListTest {
         viewModel.viewModelScope.cancel()
     }
 
-    /** 0.5 design, section 3: every reading runs on the list's computation dispatcher, never on the main thread. */
+    /** Every reading runs on the list's computation dispatcher, never on the main thread. */
     @Test
     fun readingsRunOnTheComputationDispatcher() = uiTest(compactLight) {
         val threads = Collections.synchronizedList(mutableListOf<String>())

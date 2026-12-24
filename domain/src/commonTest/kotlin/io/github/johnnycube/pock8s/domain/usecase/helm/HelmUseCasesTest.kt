@@ -55,8 +55,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * Helm releases (M7-5): the list and the history from labels only, one release read by one GET and
- * decoded with its manifest sealed and its seal dropped, the values only through a Secret's reveal.
+ * Helm releases: the list and the history from labels only, one release read by one GET and decoded with its manifest
+ * sealed and its seal dropped, the values only through a Secret's reveal.
  */
 class HelmUseCasesTest {
     private val time = TestTime()
@@ -119,7 +119,7 @@ class HelmUseCasesTest {
         assertEquals(1, page.unreadable)
     }
 
-    /** Review A10, item 6: the server orders by name, `v10` before `v2`, so a cut page may lack a release's newest revision. */
+    /** The server orders by name, `v10` before `v2`, so a cut page may lack a release's newest revision. */
     @Test
     fun aCutListMarksTheReleasesWhoseSecretsMayGoOn() = runTest {
         storage().entries += listOf(HelmFixtures.entry("api", 1), HelmFixtures.entry("web", 1), HelmFixtures.entry("web", 10))
@@ -139,7 +139,7 @@ class HelmUseCasesTest {
         assertEquals(listOf(false, false), (list(lab.id, null) as Outcome.Success).value.releases.map { it.mayBeIncomplete })
     }
 
-    /** Review A10, item 7: a namespace that is no DNS-1123 label reads nothing, wherever it comes from. */
+    /** A namespace that is no DNS-1123 label reads nothing, wherever it comes from. */
     @Test
     fun aHostileNamespaceReadsNothing() = runTest {
         val hostile = "team-a'; rm -rf ~ #"

@@ -6,11 +6,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * The values of the Secrets of one manifest, sealed the moment its text entered the app (M4-8 design 6.1, step A6):
- * the read gateway took each value of a Secret's `data` and `stringData` out of the text, before the text
- * reached the editor, and put a token in its place, `⟪masked:<nonce>:<n>⟫`, the n-th value of this import under [nonce].
- * The editor shows the tokens as locked chips; the values go back into the body the dry run and the apply send, in the
- * gateway's prepare, and nowhere else.
+ * The values of the Secrets of one manifest, sealed the moment its text entered the app: the read gateway took each
+ * value of a Secret's `data` and `stringData` out of the text, before the text reached the editor, and put a token in
+ * its place, `⟪masked:<nonce>:<n>⟫`, the n-th value of this import under [nonce]. The editor shows the tokens as locked
+ * chips; the values go back into the body the dry run and the apply send, in the gateway's prepare, and nowhere else.
  *
  * Only a [SealFactory] makes one, and only the graph's [ManifestSeals] has the factory whose seals count; the values are
  * read only through the domain's `EditFactory` ([EditFactory.unseal]), which the domain hands the gateway in the call,
@@ -133,9 +132,9 @@ class SealFactory private constructor(private val seals: ManifestSeals) {
     fun sealed(nonce: String, values: List<Value>): SealedValues = seals.seal(nonce, values)
 
     /**
-     * [base] with [values] after its own, under its nonce, the first of [values] being token `base.size`: a paste into the
-     * editor of a text that holds [base]'s tokens (M4-8 A6 review, item 5). Null when [base] is not this factory's seal or
-     * no longer holds. [base] itself stays as it is; the screen drops it once it takes the new text.
+     * [base] with [values] after its own, under its nonce, the first of [values] being token `base.size`: a paste into
+     * the editor of a text that holds [base]'s tokens. Null when [base] is not this factory's seal or no longer holds.
+     * [base] itself stays as it is; the screen drops it once it takes the new text.
      */
     fun extended(base: SealedValues, values: List<Value>): SealedValues? {
         if (!base.sealedBy(seals)) return null
@@ -159,9 +158,8 @@ class SealFactory private constructor(private val seals: ManifestSeals) {
 }
 
 /**
- * What sealing a manifest's text gave (`SealManifest`, M4-8 design 6.1): the text for the editor with a token for each
- * sealed value, or why the text was not taken. A text the app cannot seal never reaches the editor: the values would stand
- * in it.
+ * What sealing a manifest's text gave (`SealManifest`): the text for the editor with a token for each sealed value, or
+ * why the text was not taken. A text the app cannot seal never reaches the editor: the values would stand in it.
  */
 sealed interface ManifestSealing {
     /** [text] for the editor; [sealed] its values, or null when it held none. */
@@ -184,19 +182,18 @@ sealed interface ManifestSealing {
 data class SealedEntry(val number: Int, val path: ObjectPath)
 
 /**
- * The Secret a sealed value was taken from (M4-8 A6 review, item 7): its `kind` as written, folded to lower case, and its
- * `metadata.namespace` and `metadata.name` as written (null where it writes none), and [occurrence], how many objects of
- * the text with the same three stood before it. A token goes back only into the same Secret, so two Secrets with the same
- * key cannot swap their values. No value: a Secret's name is no secret.
+ * The Secret a sealed value was taken from: its `kind` as written, folded to lower case, and its `metadata.namespace`
+ * and `metadata.name` as written (null where it writes none), and [occurrence], how many objects of the text with the
+ * same three stood before it. A token goes back only into the same Secret, so two Secrets with the same key cannot swap
+ * their values. No value: a Secret's name is no secret.
  */
 data class SealedOwner(val kind: String, val namespace: String?, val name: String?, val occurrence: Int = 0)
 
 /**
- * Whether a manifest's text may hold a Secret, by one rule for the gateway and the editor (A6 review, items 4 and 5; narrowed
- * in the re-review, item 3): it holds the word `secret`, or a backslash, whose escapes could spell it in a double-quoted
- * scalar. The word counts in any case as the gateway folds a kind (upper-cased, then lower-cased: `ſ` is `s`), and only
- * where neither character beside it is a letter, a digit, `-`, `_`, `.` or `/`: `secretKeyRef`, `secretName`,
- * `imagePullSecrets` and `db-secret` do not hold it.
+ * Whether a manifest's text may hold a Secret, by one rule for the gateway and the editor: it holds the word `secret`,
+ * or a backslash, whose escapes could spell it in a double-quoted scalar. The word counts in any case as the gateway
+ * folds a kind (upper-cased, then lower-cased: `ſ` is `s`), and only where neither character beside it is a letter, a
+ * digit, `-`, `_`, `.` or `/`: `secretKeyRef`, `secretName`, `imagePullSecrets` and `db-secret` do not hold it.
  *
  * A kind the gateway takes as a Secret is `Secret` in that case with only space around it, inside the scalar, so the word
  * stands beside a space, a line break, a quote, a flow mapping's or sequence's punctuation (`{`, `}`, `[`, `]`, `,`, `:`

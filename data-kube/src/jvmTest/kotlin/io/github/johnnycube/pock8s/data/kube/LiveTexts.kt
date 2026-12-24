@@ -16,9 +16,9 @@ import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 
 /**
  * Every text a result, a failure, a preview or an action log row carries that may hold the server's words, for the live
- * tests' checks that no Secret value and no admission text got through (B1 review). Their `toString` hides the server's
- * text on purpose (`KubeFailure.AdmissionDenied` prints its code and the number of causes), so a check against it
- * proves nothing: this reads the message, each cause's field, reason and message, the warnings and the diff instead.
+ * tests' checks that no Secret value and no admission text got through. Their `toString` hides the server's text on
+ * purpose (`KubeFailure.AdmissionDenied` prints its code and the number of causes), so a check against it proves
+ * nothing: this reads the message, each cause's field, reason and message, the warnings and the diff instead.
  */
 internal fun textsOf(value: Any?): List<String> = when (value) {
     null -> emptyList()

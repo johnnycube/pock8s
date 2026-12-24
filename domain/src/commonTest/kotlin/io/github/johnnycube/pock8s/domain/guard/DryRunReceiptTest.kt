@@ -17,8 +17,8 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.TestTimeSource
 
 /**
- * The guard confirms an edit or an apply only on the receipt of an accepted dry run of exactly its bytes (M4-1),
- * issued by itself, at most ten minutes ago, for this cluster and server, with no lock since.
+ * The guard confirms an edit or an apply only on the receipt of an accepted dry run of exactly its bytes, issued by
+ * itself, at most ten minutes ago, for this cluster and server, with no lock since.
  */
 class DryRunReceiptTest {
     private val time = TestTimeSource()
@@ -63,7 +63,7 @@ class DryRunReceiptTest {
         // Nor for another object, another verb, another floor or a takeover.
         for (other in listOf(
             update.revised(names = listOf("other")),
-            // Another kind of the same tier, so only the receipt can refuse it (review L5).
+            // Another kind of the same tier, so only the receipt can refuse it.
             update.revised(target = GroupKind.SERVICE),
             update.revised(target = GroupKind.DEPLOYMENT),
             update.revised(namespace = "kube-system"),
@@ -122,9 +122,9 @@ class DryRunReceiptTest {
     }
 
     /**
-     * Every write confirmed on a diff needs the receipt of its dry run, a create too (M4-8 design, finding 2): a
-     * create of one namespaced object of a common kind is T2 and gets the diff confirmation, so without this a diff
-     * accepted with no receipt would confirm it.
+     * Every write confirmed on a diff needs the receipt of its dry run, a create too: a create of one namespaced object
+     * of a common kind is T2 and gets the diff confirmation, so without this a diff accepted with no receipt would
+     * confirm it.
      */
     @Test
     fun aCreateIsConfirmedOnlyOnTheReceiptOfItsDryRun() = runTest {

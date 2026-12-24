@@ -61,13 +61,13 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The reveal of a Secret's value (M4-12 step R2) against the throwaway k3d cluster `pock8s-test` named by
- * `POCK8S_IT_KUBECONFIG`, as [LiveManifestTest] reaches it: skipped when the variable is unset, never the default
- * kubeconfig, only the context of that cluster, kubectl on the path for the setup ([KubectlAdmin], which refuses a
- * context whose server is not on this computer). Each test works in a namespace of its own, `POCK8S_IT_NAMESPACE_PREFIX`
- * (default `pock8s-it-`) plus `rv-` and its subject, labelled `pock8s-it=<suite>` and deleted at the end; the first test
- * of a run sweeps what a killed run left ([KubectlAdmin.sweep]). Leak checks read the texts ([textsOf]), never
- * `toString`, which hides the server's words.
+ * The reveal of a Secret's value against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`, as
+ * [LiveManifestTest] reaches it: skipped when the variable is unset, never the default kubeconfig, only the context of
+ * that cluster, kubectl on the path for the setup ([KubectlAdmin], which refuses a context whose server is not on this
+ * computer). Each test works in a namespace of its own, `POCK8S_IT_NAMESPACE_PREFIX` (default `pock8s-it-`) plus `rv-`
+ * and its subject, labelled `pock8s-it=<suite>` and deleted at the end; the first test of a run sweeps what a killed
+ * run left ([KubectlAdmin.sweep]). Leak checks read the texts ([textsOf]), never `toString`, which hides the server's
+ * words.
  *
  * The pipeline is the app's: a passed prompt's proof ([FakeReauthProofVerifier], the one fake: the system's prompt needs a
  * device), the reveal authority's `OpenSecretReveal`, `RevealSecretValue` and the gateway's session with its
@@ -210,7 +210,7 @@ class LiveRevealTest {
 
     private suspend fun rig(subject: String): Rig = Rig(prefix + subject).start()
 
-    /** Design 12 R2 live 1: the value through the real gateway is the one kubectl reads, once logged, and Hide ends it. */
+    /** The value through the real gateway is the one kubectl reads, once logged, and Hide ends it. */
     @Test
     fun theValueShownIsTheOneKubectlReads() = live {
         val rig = rig("value")
@@ -232,7 +232,7 @@ class LiveRevealTest {
         assertEquals(1, rig.secretGets("db").size, "nothing sent after Hide")
     }
 
-    /** Design 12 R2 live 2: a grant of a second authority reaches no GET, through either use case. */
+    /** A grant of a second authority reaches no GET, through either use case. */
     @Test
     fun aSecondAuthoritysGrantSendsNoRequest() = live {
         val rig = rig("second")
@@ -250,7 +250,7 @@ class LiveRevealTest {
         assertTrue(rig.secretGets("db").isEmpty(), "no GET of the Secret reached the cluster: ${rig.proxy.requests()}")
     }
 
-    /** Design 12 R2 live 3: a value rotated by kubectl is read new on the next tap, and differs from the page's mask. */
+    /** A value rotated by kubectl is read new on the next tap, and differs from the page's mask. */
     @Test
     fun aRotatedValueShowsAsChanged() = live {
         val rig = rig("rotated")
@@ -272,7 +272,7 @@ class LiveRevealTest {
         assertEquals(uid, rig.uid("db"), "the same object")
     }
 
-    /** Design 12 R2 live 4: the Secret deleted and made again under its name is another object: Replaced, no value. */
+    /** The Secret deleted and made again under its name is another object: Replaced, no value. */
     @Test
     fun aRecreatedSecretIsReplaced() = live {
         val rig = rig("recreated")
@@ -289,8 +289,8 @@ class LiveRevealTest {
     }
 
     /**
-     * Design 12 R2 live 5: an account that may list Secrets but not get one is refused by the API server; the app shows
-     * the refusal as its own words (the verb, the resource, the namespace), none of the server's text.
+     * An account that may list Secrets but not get one is refused by the API server; the app shows the refusal as its
+     * own words (the verb, the resource, the namespace), none of the server's text.
      */
     @Test
     fun anAccountWithoutGetIsRefusedWithoutTheServersText() = live {

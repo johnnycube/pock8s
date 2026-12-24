@@ -52,7 +52,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Field descriptions in the detail (backlog M3-5): every way in, what the sheet says, and that it stays put. */
+/** Field descriptions in the detail: every way in, what the sheet says, and that it stays put. */
 @OptIn(ExperimentalTestApi::class)
 class FieldDescriptionTest {
     private val replicas = treeLineTag("spec.replicas")
@@ -399,7 +399,7 @@ class FieldDescriptionTest {
         assertTrue(expandedWidth <= 640f, "the dialog keeps a readable width: $expandedWidth")
     }
 
-    /** Emulator walk F2: the sheet closes on Back by the rule of every sheet, not by a handler of its own. */
+    /** The sheet closes on Back by the rule of every sheet, not by a handler of its own. */
     @Test
     fun systemBackClosesTheDescription() = uiTest(compactLight) {
         val live = DetailFixtures.describedDeployment()

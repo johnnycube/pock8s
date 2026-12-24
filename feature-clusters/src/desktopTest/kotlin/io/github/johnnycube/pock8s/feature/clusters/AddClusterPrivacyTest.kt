@@ -60,8 +60,8 @@ class AddClusterPrivacyTest {
     }
 
     /**
-     * Review M4: a field for a secret is not offered to the autofill service, which would ask to save the cluster's token.
-     * The token, the key, the client secret and the pasted kubeconfig all stay masked.
+     * A field for a secret is not offered to the autofill service, which would ask to save the cluster's token. The
+     * token, the key, the client secret and the pasted kubeconfig all stay masked.
      */
     @Test
     fun noSecretFieldIsOfferedToAutofill() {

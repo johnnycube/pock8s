@@ -9,8 +9,8 @@ plugins {
 }
 
 kotlin {
-    // Only the confirmation sheet makes a Confirmation (backlog M4-7): its constructors are marked internally in the
-    // domain (ConfirmationMaker), and only this flag opts in. checkCompileClasspaths refuses it in every other main
+    // Only the confirmation sheet makes a Confirmation: its constructors are marked internally in the domain
+    // (ConfirmationMaker), and only this flag opts in. checkCompileClasspaths refuses it in every other main
     // compilation, and WriteGateArchitectureTest keeps it here.
     compilerOptions.freeCompilerArgs.add("-opt-in=io.github.johnnycube.pock8s.domain.guard.ConfirmationMaker")
     android {

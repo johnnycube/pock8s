@@ -31,9 +31,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Backlog M2-1 on a device: the vault key is hardware backed and bound to user authentication, nothing decrypts
- * without a real authentication, a changed PIN keeps the key and a removed screen lock invalidates it. Uses its own
- * aliases and files, so the app's vault on the same device is untouched.
+ * The vault on a device: the vault key is hardware backed and bound to user authentication, nothing decrypts without a
+ * real authentication, a changed PIN keeps the key and a removed screen lock invalidates it. Uses its own aliases and
+ * files, so the app's vault on the same device is untouched.
  */
 @RunWith(AndroidJUnit4::class)
 class KeystoreVaultDeviceTest {
@@ -106,7 +106,7 @@ class KeystoreVaultDeviceTest {
         // A key that also accepts the device credential is bound to the screen lock's secure user id, not to the
         // enrolled biometrics (KeyStore2ParameterUtils.addSids, API 37), and the platform reports the flag for
         // biometric-only keys alone (AndroidKeyStoreSecretKeyFactorySpi). So it reads false with or without a
-        // fingerprint: a new enrolment keeps this key, removing the screen lock invalidates it (tested below, M2-9).
+        // fingerprint: a new enrolment keeps this key, removing the screen lock invalidates it (tested below).
         assertFalse(info.isInvalidatedByBiometricEnrollment)
         DeviceKeys.assertMatchesHardware(level, info)
     }
@@ -140,7 +140,7 @@ class KeystoreVaultDeviceTest {
 
     @Test
     fun changingThePinKeepsTheVaultKey() {
-        // The vault key is bound to the screen lock's secure user id, which a credential change keeps (M2-9).
+        // The vault key is bound to the screen lock's secure user id, which a credential change keeps.
         key.createCipher()
         // Each change fails the test unless the device accepts the new PIN; a first change that failed needs no undo.
         DeviceLock.changePin(DeviceLock.PIN, OTHER_PIN)

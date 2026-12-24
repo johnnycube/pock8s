@@ -69,7 +69,7 @@ class PortForwardService : Service() {
         val running = forwards.entries.value.filter { it.running }
         if (running.isEmpty()) {
             // A service started in the foreground must call startForeground even when it ends at once; it never shows
-            // "0 port-forwards running" (M5-4 review L4): Stop removes the notification instead of redrawing it.
+            // "0 port-forwards running": Stop removes the notification instead of redrawing it.
             if (!promoted) promote(ForwardNotifications.stopping(this))
             end()
             return START_NOT_STICKY
@@ -80,7 +80,7 @@ class PortForwardService : Service() {
         if (follow == null) {
             follow = scope.launch {
                 combine(forwards.entries, host.codes) { entries, codes -> entries.filter { it.running } to codes }.collect { (now, codes) ->
-                    // Each change is a chance to see that the notification can no longer show (M5-4 review L3).
+                    // Each change is a chance to see that the notification can no longer show.
                     host.checkVisible()
                     if (now.isEmpty()) {
                         end()

@@ -74,8 +74,8 @@ enum class WritePolicy {
 /**
  * The part of a cluster that guard rails and the context dock need.
  *
- * Plain data without checks in the constructor: rows loaded from the database must never crash the app (A21).
- * Rules are checked by [ClusterRules] where values are created or changed.
+ * Plain data without checks in the constructor: rows loaded from the database must never crash the app. Rules are
+ * checked by [ClusterRules] where values are created or changed.
  */
 data class ClusterProfile(
     val id: ClusterId,
@@ -95,9 +95,9 @@ data class ClusterProfile(
     val isProduction: Boolean get() = environment == Environment.PRODUCTION
 
     /**
-     * Whether exec and port-forward are writes here. Always on production, whatever [execCountsAsWrite] says: there a shell
-     * needs the write window and the typed confirmation. The stored choice is
-     * kept, so it applies again when the cluster's environment changes back.
+     * Whether exec and port-forward are writes here. Always on production, whatever [execCountsAsWrite] says: there a
+     * shell needs the write window and the typed confirmation. The stored choice is kept, so it applies again when the
+     * cluster's environment changes back.
      */
     val execIsAWrite: Boolean get() = execCountsAsWrite || isProduction
 

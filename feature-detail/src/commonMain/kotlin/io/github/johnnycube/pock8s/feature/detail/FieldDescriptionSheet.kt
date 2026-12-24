@@ -136,10 +136,10 @@ private val ANCHORED_FROM = 600.dp
 private val DIALOG_FROM = 840.dp
 
 /**
- * What the cluster's schema says about one field (backlog M3-5): its path, its type and the facts the schema states,
- * then its description. Everything the app says comes first and the cluster's own text last, so a description cannot
- * dress up as a fact above it. The description is plain text: no Markdown, no links, control and direction characters
- * escaped as everywhere.
+ * What the cluster's schema says about one field: its path, its type and the facts the schema states, then its
+ * description. Everything the app says comes first and the cluster's own text last, so a description cannot dress up as
+ * a fact above it. The description is plain text: no Markdown, no links, control and direction characters escaped as
+ * everywhere.
  *
  * Drawn inside the detail like the list's action sheet: a bottom sheet where the detail is narrow, a sheet of at most
  * 480dp or a dialog where it is wide. It never shows the field's value, so a hidden value stays hidden.

@@ -5,9 +5,9 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * How long the app may stay in the background before it locks (spec, "Security model"; owner decision of 7 December
- * 2026, M2-2). Ordered from the shortest. There is no "never": every choice ends in a lock. Screen off and device lock
- * lock whatever the choice; while Android has frozen the app in the background, on its return (the app's `AppLock`).
+ * How long the app may stay in the background before it locks (spec, "Security model"). Ordered from the shortest.
+ * There is no "never": every choice ends in a lock. Screen off and device lock lock whatever the choice; while Android
+ * has frozen the app in the background, on its return (the app's `AppLock`).
  */
 enum class LockTimeout(val duration: Duration) {
     IMMEDIATELY(Duration.ZERO),

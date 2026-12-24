@@ -13,11 +13,11 @@ import io.github.johnnycube.pock8s.ui.input.KeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.input.LocalKeyboardPrivacy
 
 /**
- * Asks the keyboard not to learn from or suggest for the text fields it wraps (M4-1): Compose's `KeyboardOptions`
- * has no switch for `IME_FLAG_NO_PERSONALIZED_LEARNING`, so each input session's request is wrapped and the flags are
- * set on its `EditorInfo` after Compose filled it in. A field of keys (`keysOnly`) also gets the input type of a visible
+ * Asks the keyboard not to learn from or suggest for the text fields it wraps: Compose's `KeyboardOptions` has no
+ * switch for `IME_FLAG_NO_PERSONALIZED_LEARNING`, so each input session's request is wrapped and the flags are set on
+ * its `EditorInfo` after Compose filled it in. A field of keys (`keysOnly`) also gets the input type of a visible
  * password, which keyboards answer with keys alone, as Termux's terminal asks: Gboard honoured the learning flag but not
- * `TYPE_TEXT_FLAG_NO_SUGGESTIONS` and kept its strip in the kind picker and the terminal (emulator check S11). It
+ * `TYPE_TEXT_FLAG_NO_SUGGESTIONS` and kept its strip in the kind picker and the terminal (seen on an emulator). It
  * changes the request to the keyboard only; the field's semantics do not mark it as a password. A keyboard that ignores
  * all of it is outside pock8s's reach, as in every app.
  */
@@ -33,9 +33,9 @@ object AndroidKeyboardPrivacy : KeyboardPrivacy {
 }
 
 /**
- * Gives every `PrivateKeyboard` below [content] the Android request (A4 security review L1). The app's root wraps all of
- * it, so every screen's private fields, the confirmation sheets' included, get it without providing it themselves. The
- * terminal's own input for Android ([AndroidTerminalKeyboard]) comes with it, so neither can be left out alone.
+ * Gives every `PrivateKeyboard` below [content] the Android request. The app's root wraps all of it, so every screen's
+ * private fields, the confirmation sheets' included, get it without providing it themselves. The terminal's own input
+ * for Android ([AndroidTerminalKeyboard]) comes with it, so neither can be left out alone.
  */
 @Composable
 fun ProvideKeyboardPrivacy(content: @Composable () -> Unit) {

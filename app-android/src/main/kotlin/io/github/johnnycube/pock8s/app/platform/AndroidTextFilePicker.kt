@@ -21,14 +21,14 @@ import kotlinx.coroutines.withContext
 import java.nio.CharBuffer
 
 /**
- * The manifest's Open file (M4-8 A4a): the system document picker for one file, read once through the shared
- * [DocumentReader] and checked by [TextIntake].
+ * The manifest's Open file: the system document picker for one file, read once through the shared [DocumentReader] and
+ * checked by [TextIntake].
  *
  * The picker is another app, and with the lock timeout "Immediately" pock8s locks 700 ms after it leaves the front, so
- * a pick often returns to a locked app. Only the picked document's address is kept across the
- * lock: the document is opened once [unlocked] says so, and its text handed over only if the app is still unlocked when
- * the read ends. A caller that is gone by then (the screen left, its coroutine cancelled) reads nothing. [unlocked]
- * gives its current value first (the app lock's state, mapped).
+ * a pick often returns to a locked app. Only the picked document's address is kept across the lock: the document is
+ * opened once [unlocked] says so, and its text handed over only if the app is still unlocked when the read ends. A
+ * caller that is gone by then (the screen left, its coroutine cancelled) reads nothing. [unlocked] gives its current
+ * value first (the app lock's state, mapped).
  *
  * App-scoped like the kubeconfig pickers: [attach] registers the result launcher in every new activity, so a result
  * that arrives after a rotation reaches the same waiting coroutine. No persisted URI permission is taken, nothing is
@@ -102,7 +102,7 @@ internal fun manifestFromBytes(bytes: ByteArray, chars: CharBuffer? = null): Fil
     }
 }
 
-/** Gives every screen below [content] the app's [picker] (M4-8): the root provides it, as it does the keyboard privacy. */
+/** Gives every screen below [content] the app's [picker]: the root provides it, as it does the keyboard privacy. */
 @Composable
 fun ProvideTextFilePicker(picker: TextFilePicker, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalTextFilePicker provides picker, content = content)

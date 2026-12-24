@@ -182,8 +182,8 @@ private val SIDE_BY_SIDE_WIDTH = 600.dp
 private fun sideBySide(width: Dp): Boolean = LocalLayoutClass.current != LayoutClass.COMPACT && width >= SIDE_BY_SIDE_WIDTH
 
 /**
- * The edit screen (M4-1): the editor with its notices and problems, then the dry run's diff and its confirmation, the
- * conflict view, and the outcome. [editor] is the ViewModel's, holding the draft; null until the object is open.
+ * The edit screen: the editor with its notices and problems, then the dry run's diff and its confirmation, the conflict
+ * view, and the outcome. [editor] is the ViewModel's, holding the draft; null until the object is open.
  */
 @Composable
 fun EditScreen(
@@ -195,7 +195,7 @@ fun EditScreen(
 ) {
     BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         // On a phone the keyboard leaves little room: while the user types, the target, the notices and the problems
-        // fold away, and the text gets the height (A4 UX review).
+        // fold away, and the text gets the height.
         val typing = !sideBySide(maxWidth) && editor?.editing == true && state.step is EditStep.Editing
         EditColumn(state, editor, typing, onIntent)
     }
@@ -457,7 +457,7 @@ private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -
     }
 }
 
-/** Says that the check or the save was refused, in the app's words: announced (review M31), the server's words below never. */
+/** Says that the check or the save was refused, in the app's words: announced, the server's words below never. */
 @Composable
 private fun ProblemsTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.announced().semantics { heading() }, style = MaterialTheme.typography.titleSmall)
@@ -481,7 +481,7 @@ private fun CauseRow(located: LocatedCause, onLine: (Int) -> Unit) {
     val place = located.line?.let { stringResource(Res.string.edit_problem_line, it) }
     val field = located.cause.field ?: located.cause.reason.orEmpty()
     val text = stringResource(Res.string.edit_cause, field, located.cause.message.orEmpty())
-    // Text from the cluster: untrusted, never logged (A3 review).
+    // Text from the cluster: untrusted, never logged.
     WholeUntrustedText(
         listOfNotNull(place, text).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
@@ -537,7 +537,7 @@ private fun Review(state: EditState, step: EditStep.Review, onIntent: (EditInten
                 onCancel = { onIntent(EditIntent.BackToEditor) },
                 modifier = Modifier.fillMaxSize().testTag(EDIT_REVIEW_TAG),
                 destructive = false,
-                // Cancelling keeps the draft: the button says where it goes (A4 UX review).
+                // Cancelling keeps the draft: the button says where it goes.
                 cancelLabel = stringResource(Res.string.edit_keep_editing),
                 lead = {
                     if (step.windowClosed) {
@@ -559,7 +559,7 @@ private fun Review(state: EditState, step: EditStep.Review, onIntent: (EditInten
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.status(HealthState.WARNING),
                             )
-                            // Text from the cluster: untrusted, never logged (A3 review).
+                            // Text from the cluster: untrusted, never logged.
                             preview.warnings.forEach { WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall) }
                             if (preview.warningsTruncated) {
                                 Text(stringResource(Res.string.edit_warnings_truncated), style = MaterialTheme.typography.bodySmall)
@@ -597,7 +597,7 @@ private fun Review(state: EditState, step: EditStep.Review, onIntent: (EditInten
     }
 }
 
-/** The conflict view (design 3.10): theirs, mine, the overlaps with a choice each, and Rebase, Overwrite, Cancel. */
+/** The conflict view: theirs, mine, the overlaps with a choice each, and Rebase, Overwrite, Cancel. */
 @Composable
 private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit) {
     val conflict = step.conflict
@@ -640,7 +640,7 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
                             )
                         } else {
                             // The warning's glyph carries the colour; the words stay in the text's colour, which reads
-                            // at 4.5:1 and more in both themes (A4 UX review).
+                            // at 4.5:1 and more in both themes.
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 StatusGlyph(HealthState.WARNING, size = 12.dp)
                                 Text(
@@ -663,7 +663,7 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
                         Labelled(stringResource(Res.string.edit_conflict_base), valueText(overlap.base))
                         Labelled(stringResource(Res.string.edit_conflict_their_value), valueText(overlap.theirs))
                         Labelled(stringResource(Res.string.edit_conflict_my_value), valueText(overlap.mine))
-                        // One choice of two: a radio group, read as such by TalkBack (A4 UX review).
+                        // One choice of two: a radio group, read as such by TalkBack.
                         Column(Modifier.selectableGroup()) {
                             SideChoice(stringResource(Res.string.edit_conflict_keep_theirs), chosen == MergeSide.THEIRS) {
                                 onIntent(EditIntent.Choose(overlap.path, MergeSide.THEIRS))

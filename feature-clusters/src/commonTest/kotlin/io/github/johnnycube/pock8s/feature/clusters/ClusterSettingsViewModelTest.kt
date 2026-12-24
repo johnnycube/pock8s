@@ -251,7 +251,7 @@ class ClusterSettingsViewModelTest {
         assertEquals(9, viewModel.state.value.typed, "a lower one would leave the fields waiting for an answer")
     }
 
-    /** Second review L4: the letters typed during the save are not saved, so nothing says so and Save stays. */
+    /** The letters typed during the save are not saved, so nothing says so and Save stays. */
     @Test
     fun `a name typed while it is saved stays and is not called saved`() = settingsTest { harness, viewModel ->
         val stored = CompletableDeferred<Unit>()

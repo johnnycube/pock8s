@@ -31,7 +31,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** Security review, Vault 5: client keys become non-exportable Keystore keys that need an unlocked, authenticated user. */
+/** Client keys become non-exportable Keystore keys that need an unlocked, authenticated user. */
 @RunWith(AndroidJUnit4::class)
 class ClientKeyDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()

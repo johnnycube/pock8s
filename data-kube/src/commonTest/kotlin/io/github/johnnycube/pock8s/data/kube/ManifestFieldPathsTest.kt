@@ -20,9 +20,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * "Leave those fields to their owners" (M4-8 design 5.4, S31): the server's paths of a field-manager conflict mapped to
- * the values of the decoded manifest and only then to lines; whole lines go and the rest of the text stays as written; a
- * path that names no value, or one the lines cannot take out, is listed and the text keeps it.
+ * "Leave those fields to their owners": the server's paths of a field-manager conflict mapped to the values of the
+ * decoded manifest and only then to lines; whole lines go and the rest of the text stays as written; a path that names
+ * no value, or one the lines cannot take out, is listed and the text keeps it.
  */
 class ManifestFieldPathsTest {
     private val deployment = """
@@ -206,8 +206,8 @@ class ManifestFieldPathsTest {
     }
 
     /**
-     * Every cut is read back before it is kept (review M3): a merge key that brings a value back is no change the lines
-     * show, so the cut that the lines allow is refused and the text stays as it was.
+     * Every cut is read back before it is kept: a merge key that brings a value back is no change the lines show, so
+     * the cut that the lines allow is refused and the text stays as it was.
      */
     @Test
     fun aCutTheTextWouldReadOtherwiseIsNotKept() = runTest {
@@ -226,8 +226,8 @@ class ManifestFieldPathsTest {
     }
 
     /**
-     * A mapping that carries an anchor or a tag is not cut into (review M3): another place may read the same lines. Told
-     * from the text alone, before any read of it.
+     * A mapping that carries an anchor or a tag is not cut into: another place may read the same lines. Told from the
+     * text alone, before any read of it.
      */
     @Test
     fun aMappingWithAnAnchorOrATagIsNotCutInto() {
@@ -260,7 +260,7 @@ class ManifestFieldPathsTest {
         assertEquals("shop", rig.read(labels.text).documents.single().target?.namespace)
     }
 
-    /** A text that refuses cut after cut is read again a bounded number of times (review M3), then nothing more is cut. */
+    /** A text that refuses cut after cut is read again a bounded number of times, then nothing more is cut. */
     @Test
     fun theCutterReadsTheTextAgainAtMostTwentyFourTimes() {
         val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  <<: {uid: from-merge}\n  uid: written\ndata:\n" +

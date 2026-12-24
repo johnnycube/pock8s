@@ -36,24 +36,24 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The read side of applying a manifest (M4-8 design, sections 3 and 4; step A2). It reads a pasted or opened text into
- * its objects and checks each against the cluster's discovery, prepares one object for its dry run, and takes fields out
- * of the text for "Leave those fields to their owners" and "Remove the server's fields". It sends no write.
+ * The read side of applying a manifest. It reads a pasted or opened text into its objects and checks each against the
+ * cluster's discovery, prepares one object for its dry run, and takes fields out of the text for "Leave those fields to
+ * their owners" and "Remove the server's fields". It sends no write.
  *
  * - The text is bounded before the reader sees it (512 KiB, 100 objects, the library's depth and alias bounds), and
  *   each body by its size before it is written (1 MiB), so an alias repeated many times cannot blow up.
  * - Problems name a line, a column and a field, never a value; failures are fixed sentences.
  * - [prepare] reads the object once, right before it renders the body: the live `resourceVersion` the body carries is
  *   that read's, the one the diff's base shows. A new object's body carries none.
- * - A Secret's `data` and `stringData` values are sealed at entry ([seal], step A6) and put back into the body
- *   alone ([prepare]); one typed into the text is refused. No problem, tree or reading of this port holds a value.
+ * - A Secret's `data` and `stringData` values are sealed at entry ([seal]) and put back into the body alone
+ *   ([prepare]); one typed into the text is refused. No problem, tree or reading of this port holds a value.
  * - A kind that a CustomResourceDefinition of the same text defines, unknown to the cluster's discovery, makes [read]
- *   refresh discovery and check again: after that CRD was applied, its kind is served. Once per CRD name in the session
- *   (review M2), so a text that keeps an unapplied CRD, or a CRD of a kind no cluster will serve, costs no discovery on
+ *   refresh discovery and check again: after that CRD was applied, its kind is served. Once per CRD name in the
+ *   session, so a text that keeps an unapplied CRD, or a CRD of a kind no cluster will serve, costs no discovery on
  *   every read, and never within [MIN_REFRESH_INTERVAL] of the last refresh, so typing a CRD's name letter by letter is
  *   not a refresh per letter. After [definitionApplied] names the CRD, its name stays refreshable, at that pace, until
  *   its kind is served or [APPLIED_WINDOW] passed: the server serves the kind only once it established the CRD, which
- *   can take longer than one refresh (A2 re-review). [prepare] never refreshes it.
+ *   can take longer than one refresh. [prepare] never refreshes it.
  */
 internal class KubeManifestPort(
     private val discovery: DiscoveryPort,
@@ -140,9 +140,9 @@ internal class KubeManifestPort(
     }
 
     /**
-     * Where a sealed value also stands in clear in [text] (A6 review, item 3), as a hint at each place, by the document it
-     * stands in (the Secret's when it stands between documents): at most [REPEATS_SHOWN], the last of them with how many
-     * more there are. Each names the Secret's document, never the value.
+     * Where a sealed value also stands in clear in [text], as a hint at each place, by the document it stands in (the
+     * Secret's when it stands between documents): at most [REPEATS_SHOWN], the last of them with how many more there
+     * are. Each names the Secret's document, never the value.
      */
     private fun repeatsOf(
         text: String,
@@ -197,7 +197,7 @@ internal class KubeManifestPort(
         val apiVersion = checkNotNull(mine.apiVersion)
         val root = mine.source.element as JsonObject
 
-        // The one read: its object is the diff's base and its resourceVersion the body's (design 4.1, 4.2).
+        // The one read: its object is the diff's base and its resourceVersion the body's.
         val live: EditBase? = when (val read = edits.read(type, target)) {
             is Outcome.Success -> when (val base = edits.base(type, target, read.value, factory)) {
                 is Outcome.Success -> base.value
@@ -210,7 +210,7 @@ internal class KubeManifestPort(
             }
         }
 
-        // The sealed values go back here, into the body alone (A6): the text, the problems and the hints keep the tokens.
+        // The sealed values go back here, into the body alone: the text, the problems and the hints keep the tokens.
         val unsealed = SecretSealing.restored(root, mine.sealed, document.sealed, factory)
             ?: return not(ManifestPreparation.Invalid(listOf(ManifestTexts.problem(Kind.SEALED_VALUES_DROPPED, mine.source))))
         val rendered = body(unsealed, target.namespace.takeIf { mine.namespaceFromDefault }, live?.resourceVersion)
@@ -219,7 +219,7 @@ internal class KubeManifestPort(
         }
         val body = withContext(work) { rendered.toString() }
         // The channel refuses a body that is not its own canonical form; one past the limits or that reads back otherwise is no
-        // apply that can be sent (M4-1 2.3, S13). UTF-8 must carry every character as the diff shows it.
+        // apply that can be sent. UTF-8 must carry every character as the diff shows it.
         val canonical = runCatching { KubeObject.parse(body) }.getOrNull()
         if (canonical == null || canonical.raw.toString() != body) {
             return not(ManifestPreparation.Failed(NOT_CANONICAL))
@@ -345,8 +345,7 @@ internal class KubeManifestPort(
     /**
      * [objects] checked against discovery. With [refresh], a kind unknown to it that a CRD of the same text defines may
      * be served since that CRD was applied: discovery is asked again, once per CRD name in the session and for a while
-     * after [definitionApplied] named it, never twice within [MIN_REFRESH_INTERVAL], and the objects checked again
-     * (design 3.3, review M2, A2 re-review).
+     * after [definitionApplied] named it, never twice within [MIN_REFRESH_INTERVAL], and the objects checked again.
      */
     private suspend fun checked(
         objects: List<ManifestObject>,
@@ -406,7 +405,7 @@ internal class KubeManifestPort(
     internal companion object {
         private const val STATUS = "status"
 
-        /** The places of a sealed value's repeats a reading lists; the last says how many more (A6 review, item 3). */
+        /** The places of a sealed value's repeats a reading lists; the last says how many more. */
         const val REPEATS_SHOWN = 20
 
         /** The least time between two refreshes of discovery a read asks for. */
@@ -422,9 +421,9 @@ internal class KubeManifestPort(
         val NOT_THE_DOCUMENT: KubeFailure = KubeFailure.Unexpected("The manifest's text no longer holds this object")
 
         /**
-         * The body of the apply (design 4.2): the object as decoded, with [namespace] put in after the name where the
-         * manifest names none, and [resourceVersion], the live object's, after the name and namespace, as kubectl writes
-         * it. Nothing else changes, and nothing is added for a new object.
+         * The body of the apply: the object as decoded, with [namespace] put in after the name where the manifest names
+         * none, and [resourceVersion], the live object's, after the name and namespace, as kubectl writes it. Nothing
+         * else changes, and nothing is added for a new object.
          */
         fun body(root: JsonObject, namespace: String?, resourceVersion: String?): JsonObject {
             if (namespace == null && resourceVersion == null) return root

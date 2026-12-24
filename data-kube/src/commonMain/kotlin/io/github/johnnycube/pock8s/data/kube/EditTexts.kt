@@ -20,7 +20,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonUnquotedLiteral
 
 /**
- * The text of an edit and its masked values (M4-1 design 3.3 and 3.5).
+ * The text of an edit and its masked values.
  *
  * A masked value (a Secret's `data` and `stringData` values, `last-applied-configuration` on every kind: whatever
  * [SecretMasking] hides) is written into the editor's text as a token, `⟪masked:<nonce>:<n>⟫`. `<nonce>` is random per
@@ -32,7 +32,7 @@ import kotlinx.serialization.json.JsonUnquotedLiteral
  * Pure: no client, no clock.
  */
 internal object EditTexts {
-    /** How every token starts. Nothing that holds it may reach a body: the write channel refuses one that does (S7). */
+    /** How every token starts. Nothing that holds it may reach a body: the write channel refuses one that does. */
     const val MARKER: String = "⟪masked:"
 
     private const val END = "⟫"
@@ -158,7 +158,7 @@ internal object EditTexts {
 
     /**
      * Whether [json], the text an opening shows, holds the token's marker anywhere but at a masked path: in a key, or
-     * in a value the cluster wrote (S5).
+     * in a value the cluster wrote.
      */
     fun holdsForeignMarker(json: JsonElement, masked: Set<ObjectPath>): Boolean {
         fun walk(node: JsonElement, path: ObjectPath): Boolean = when (node) {
@@ -213,7 +213,7 @@ internal class Opening(val nonce: String?, val masked: List<Pair<ObjectPath, Fie
 
     /**
      * The token for a masked value of a merged tree at [path]: only one the base holds at that very path, with the same
-     * fingerprint. A value from another version of the object has no token (S6).
+     * fingerprint. A value from another version of the object has no token.
      */
     fun tokenFor(path: ObjectPath, value: FieldNode.Masked): String? {
         val number = numberAt(path) ?: return null

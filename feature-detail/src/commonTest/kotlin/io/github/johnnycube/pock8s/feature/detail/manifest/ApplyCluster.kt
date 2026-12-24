@@ -45,7 +45,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
  * `---` lines and reads each document's kind, name and namespace, as the real one does for these simple texts. Tests
  * add problems per document ([problems]) or for the whole text ([textProblems]), and count the reads ([reads]).
  *
- * It is a small server too (A4b): [objects] are what the cluster stores; the gateway prepares a document into its body
+ * It is a small server too: [objects] are what the cluster stores; the gateway prepares a document into its body
  * (canonical JSON of the fixture's YAML, the default namespace filled in, the stored `resourceVersion` for an object that
  * exists) and the write channel answers its dry runs and applies as the API server would: a stale version is a 409,
  * fields [owners] holds are a field-manager conflict unless the apply forces, and an apply stores the object. Tests
@@ -58,7 +58,7 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
     val port: FakeManifestPort get() = rig.sessions.session(cluster).manifests
     val writes: FakeWritePort get() = rig.sessions.session(cluster).writes
 
-    /** The security log the reveal of a sealed value writes its line to (A6). */
+    /** The security log the reveal of a sealed value writes its line to. */
     val securityLog = FakeSecurityLog()
 
     /** One object the cluster stores: its version, its content, and who else wrote it. */
@@ -95,12 +95,12 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
 
     var textProblems: List<ManifestProblem> = emptyList()
 
-    /** The sealed values whose tokens stand in each document, by index (A6); the read's seal is the screen's. */
+    /** The sealed values whose tokens stand in each document, by index; the read's seal is the screen's. */
     var sealedEntries: Map<Int, List<SealedEntry>> = emptyMap()
 
     /**
-     * Seals [value] at [path] of every text that holds it, as the gateway would (A6): the text with a token in its place
-     * and the seal of the rig's authority; document 0 carries the token.
+     * Seals [value] at [path] of every text that holds it, as the gateway would: the text with a token in its place and
+     * the seal of the rig's authority; document 0 carries the token.
      */
     fun seals(value: String, path: ObjectPath = ObjectPath.of("data", "password"), nonce: String = NONCE) {
         unsealed = "⟪masked:$nonce:0⟫" to value
@@ -131,7 +131,7 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
     }
 
     init {
-        // The session a renewal opens answers the same (re-review N1).
+        // The session a renewal opens answers the same.
         rig.sessions.scriptNew = { session ->
             if (session.clusterId == cluster) {
                 session.manifests.reading = read
@@ -253,7 +253,7 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
     fun reading(text: String, namespace: String?): ManifestReading {
         if (textProblems.isNotEmpty()) return rig.authority.edits.manifestReading(text, namespace, emptyList(), textProblems)
         val parts = split(text)
-        // The Namespace documents of the text, by name: a document in one of them points at it (design 4.3).
+        // The Namespace documents of the text, by name: a document in one of them points at it.
         val namespaces = parts.mapIndexedNotNull { index, (_, body) ->
             if (body.any { it == "kind: Namespace" }) {
                 body.firstOrNull { it.startsWith("  name: ") }?.substringAfter(": ")?.let {

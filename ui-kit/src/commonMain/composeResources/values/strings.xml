@@ -447,7 +447,7 @@
     <string name="descriptor_problem_path_filter_no_value">has a filter without a value after its operator</string>
     <string name="descriptor_problem_path_filter_value">has a filter value that is not one quoted text or one word</string>
     <string name="descriptor_generic_view">The generic view is shown.</string>
-    <!-- Usage from metrics-server (M7-3). CPU and memory are written as kubectl top writes them: 250m, 980Mi. -->
+    <!-- Usage from metrics-server. CPU and memory are written as kubectl top writes them: 250m, 980Mi. -->
     <string name="prometheus_loading">Reading Prometheus</string>
     <string name="prometheus_off">Prometheus charts are off for this cluster. When on, pock8s reads Prometheus through the API server's service proxy, with built-in queries only.</string>
     <string name="prometheus_open_settings">Cluster settings</string>

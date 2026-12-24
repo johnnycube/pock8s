@@ -67,7 +67,7 @@ fun passOn(c: Confirmation, send: (Confirmation) -> Unit) = send(c)
 fun held(c: Confirmation) = (c as? Confirmation.Sheet)?.held == true
 fun same(a: Confirmation, b: Confirmation) = a == b
 
-// What the manifest screen and the read gateway do (M4-8): read a preview and a conflict, run the public use cases, and
+// What the manifest screen and the read gateway do: read a preview and a conflict, run the public use cases, and
 // implement the port, which hands back what the domain's factory made.
 fun review(p: ManifestPreview.Ready) = "${p.manifest.ref} ${p.diff.entries.size} ${p.tier} ${p.friction} ${p.forced} ${p.takesOver} ${p.control}"
 fun owners(c: ManifestConflict) = c.owned.map { it.manager } to c.manifest.document.lines
@@ -100,8 +100,8 @@ class GatewayManifests : ManifestPort {
     override suspend fun definitionApplied(name: String) = Unit
 }
 
-// What a reveal's screen and the read gateway do (M4-12): ask for the prompt's purpose, run the public use cases, read a
-// grant and end it, show a value, and implement the port, which makes a value only with the domain's factory.
+// What a reveal's screen and the read gateway do: ask for the prompt's purpose, run the public use cases, read a grant
+// and end it, show a value, and implement the port, which makes a value only with the domain's factory.
 fun purpose(c: ClusterId, r: ObjectRef) = ReauthPurpose.RevealSecretValues(c, r, "uid")
 suspend fun revealUseCases(o: OpenSecretReveal, v: RevealSecretValue, c: ClusterId, r: ObjectRef, p: ReauthProof, path: ObjectPath) =
     when (val opened = o(c, r, "uid", p)) {

@@ -39,10 +39,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The app has one write authority, and the real graph wires it so (review of 9 December 2026): one guard, which reads
- * cluster profiles from the graph's own repository, and whose tickets are the only ones the gateway's write, exec and
- * port-forward ports act on. A second guard or a gate on another repository would then get nothing past the ports or the
- * guard.
+ * The app has one write authority, and the real graph wires it so: one guard, which reads cluster profiles from the
+ * graph's own repository, and whose tickets are the only ones the gateway's write, exec and port-forward ports act on.
+ * A second guard or a gate on another repository would then get nothing past the ports or the guard.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
@@ -50,9 +49,9 @@ class WriteAuthorityWiringTest {
     private val graph = createGraphFactory<AppGraph.Factory>().create(ApplicationProvider.getApplicationContext<Application>())
 
     /**
-     * The guard's identity (M4-5, step A2): the write channel is a singleton of the graph, built by Metro with the graph's
-     * guard, the gateway's sessions take their ports from that channel and no other, and the write gate confirms with that
-     * same guard.
+     * The guard's identity: the write channel is a singleton of the graph, built by Metro with the graph's guard, the
+     * gateway's sessions take their ports from that channel and no other, and the write gate confirms with that same
+     * guard.
      */
     @Test
     fun `the graph has one guard, on its own repository and window, and the write channel sends only its tickets`() {
@@ -72,8 +71,8 @@ class WriteAuthorityWiringTest {
     }
 
     /**
-     * The masked values of an edit (M4-1): the graph holds one fingerprint key for the process, and the gateway's edit
-     * ports mask with it, so the fingerprints of an opened object and of the write channel's answer can be compared.
+     * The masked values of an edit: the graph holds one fingerprint key for the process, and the gateway's edit ports
+     * mask with it, so the fingerprints of an opened object and of the write channel's answer can be compared.
      */
     @Test
     fun `the graph has one fingerprint key and the gateway's edit ports mask with it`() {
@@ -92,8 +91,8 @@ class WriteAuthorityWiringTest {
 
     /**
      * The port-forward port of a session the graph's gateway opens is bound to that guard too: a ticket of a second
-     * authority opens nothing on it (M5-4). `PortForwardPortTest` shows that the gateway's own authority gets past the
-     * claim. The request names no namespace, and the ticket is refused before it is read, so nothing reaches a network.
+     * authority opens nothing on it. `PortForwardPortTest` shows that the gateway's own authority gets past the claim.
+     * The request names no namespace, and the ticket is refused before it is read, so nothing reaches a network.
      */
     @Test
     fun `a session of the graph's gateway forwards no ticket of a second authority`(): Unit = runBlocking {
@@ -109,8 +108,8 @@ class WriteAuthorityWiringTest {
     }
 
     /**
-     * A manifest's sealed values (M4-8 A6): the graph has one seal authority, on its one window, whose lock drops every
-     * seal, with its watchers on the app's scope.
+     * A manifest's sealed values: the graph has one seal authority, on its one window, whose lock drops every seal,
+     * with its watchers on the app's scope.
      */
     @Test
     fun `the graph has one seal authority, on its window and the app's scope`() {
@@ -122,7 +121,7 @@ class WriteAuthorityWiringTest {
     }
 
     /**
-     * The reveal of a Secret's values (M4-12): the graph has one reveal authority, on its one window, and the gateway's
+     * The reveal of a Secret's values: the graph has one reveal authority, on its one window, and the gateway's
      * sessions read values only on its grants. A grant of a second authority reads nothing on a session of the graph's
      * gateway; it is refused before any request, so nothing reaches a network.
      */
@@ -132,11 +131,11 @@ class WriteAuthorityWiringTest {
         assertSame(reveals, graph.secretReveals, "one reveal authority")
         assertTrue(reveals.checksWindow(graph.writeWindow), "it ends with the graph's lock epoch and redeems with its verifier")
         assertTrue(graph.kubeGateway.revealsOnlyGrantsOf(reveals))
-        // Review of R1, L9: the two minutes count on the clock that counts deep sleep, and they are two minutes.
+        // The two minutes count on the clock that counts deep sleep, and they are two minutes.
         assertTrue(reveals.countsOn(ElapsedRealtimeTimeSource), "elapsed realtime, not uptime")
         assertEquals(2.minutes, reveals.duration)
-        // Review of R1, N3: the watcher that wipes values at the lock and the timeout runs on the app's scope, which lives as
-        // long as the process; a cancelled or screen-bound scope would leave the wipe to the screens.
+        // The watcher that wipes values at the lock and the timeout runs on the app's scope, which lives as long as the
+        // process; a cancelled or screen-bound scope would leave the wipe to the screens.
         assertTrue(reveals.watchesOn(graph.appScope), "the watchers run on the app's scope")
         assertSame(graph.appScope, graph.appScope)
         assertTrue(graph.appScope.isActive)

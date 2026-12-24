@@ -14,45 +14,44 @@ import kotlin.test.assertTrue
  * notification, and no exception or check that carries a value. A change that needs one of them needs its own spec
  * section first.
  *
- * poctos's `ScannerArchitectureTest` (its step P1), with its wider patterns and narrowed words: a lazy message of `check`,
- * `require`, `checkNotNull`, `requireNotNull` or `assert`, after the call or inside it; `TODO`; `kotlin.error(`; a bare
+ * poctos's `ScannerArchitectureTest`, with its wider patterns and narrowed words: a lazy message of `check`, `require`,
+ * `checkNotNull`, `requireNotNull` or `assert`, after the call or inside it; `TODO`; `kotlin.error(`; a bare
  * `Exception(` or `Error(`; a space before the parenthesis; writers and print streams; every app directory; an intent with
  * an action, a URI or another intent; `bundleOf`; a provider's `call`; the log by reflection or by `java.util.logging`.
  * Each file is read whole, without its comments, so a call split over lines is seen as one, and so is code after a block
  * comment. Unlike poctos's first copy, a line that starts with `*` is code unless a comment is open: a spread argument
- * (`*arrayOf(Log.d(...))`) hid the rest of its line from that copy (P1 re-review). And an intent's type, component and
- * selector, in the Kotlin property form and the Java setter, count as its data (P1 re-review).
+ * (`*arrayOf(Log.d(...))`) hid the rest of its line from that copy. And an intent's type, component and selector, in
+ * the Kotlin property form and the Java setter, count as its data.
  *
  * The stripper knows no string literal. A plain string ends on its line, and a line that starts with one is no comment,
- * but a raw string spans lines, and one of its lines that starts with a comment's opening hid the code after it (U1
- * review). So raw strings are refused in these files outright: none of them needs one. The U1 review also added the
- * platform's own file calls (`android.system.Os`), an intent parsed from text (`Intent.parseUri`), a constructor reference
- * to an exception (`::IllegalStateException`, which takes its message where it is called), a cancellation with a cause
- * or message, loading a class or a method by name, and SQLite.
+ * but a raw string spans lines, and one of its lines that starts with a comment's opening hid the code after it. So raw
+ * strings are refused in these files outright: none of them needs one. Refused too are the platform's own file calls
+ * (`android.system.Os`), an intent parsed from text (`Intent.parseUri`), a constructor reference to an exception
+ * (`::IllegalStateException`, which takes its message where it is called), a cancellation with a cause or message,
+ * loading a class or a method by name, and SQLite.
  *
- * Level with poctos's copy since the P2 review: a component by name (`ComponentName`, `setClass`, `setClassName`; the one
- * allowed is the open-cluster entry's `Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))` exactly,
- * with any whitespace inside its parentheses, and its import without an alias; every other `ComponentName`, the same
- * call held in a value included, is refused; `setClassLoader` is the bundle's), a field by name (`getField(`) and the
- * lists of a class's methods and fields (`getMethods`, `getFields`, `.methods`, `.fields`, `.declaredMethods`,
- * `.declaredFields`). And the gaps the P2 review named: the event log (`EventLog`), a process (`exec(`,
- * `ProcessBuilder`), lines written to a path (`writeLines`, `appendLines`), an intent's category or chooser
- * (`addCategory`, `createChooser`), an exception's message by override (`override val message`, `localizedMessage`,
- * `getMessage`), a stack trace built by hand (`StackTraceElement`), and every call word (`forName`, `getMethod`,
- * `getField`, `Socket`, `URL`, `exec`, `getDir` in any case) with any whitespace before its parenthesis, a line break
- * included.
+ * As in poctos's copy: a component by name (`ComponentName`, `setClass`, `setClassName`; the one allowed is the
+ * open-cluster entry's `Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))` exactly, with any
+ * whitespace inside its parentheses, and its import without an alias; every other `ComponentName`, the same call held
+ * in a value included, is refused; `setClassLoader` is the bundle's), a field by name (`getField(`) and the lists of a
+ * class's methods and fields (`getMethods`, `getFields`, `.methods`, `.fields`, `.declaredMethods`, `.declaredFields`).
+ * And the event log (`EventLog`), a process (`exec(`, `ProcessBuilder`), lines written to a path (`writeLines`,
+ * `appendLines`), an intent's category or chooser (`addCategory`, `createChooser`), an exception's message by override
+ * (`override val message`, `localizedMessage`, `getMessage`), a stack trace built by hand (`StackTraceElement`), and
+ * every call word (`forName`, `getMethod`, `getField`, `Socket`, `URL`, `exec`, `getDir` in any case) with any
+ * whitespace before its parenthesis, a line break included.
  *
- * The F1 review closed what still slipped through: an import under another name (`import … as`, any import), a
- * backtick anywhere (a name in backticks is a word the scan does not know), a block comment that does not start its line
- * (it could stand between a word and its parenthesis; only the pickers' MIME type string for any type is allowed to
- * hold a comment's opening), a constructor by reflection (`getConstructor`, `getDeclaredConstructor`, `newInstance(`,
- * `.constructors`, `.declaredConstructors`) and TLS sockets (`javax.net`). From poctos's review of the same round: an
- * anonymous exception (`object : …Exception`, `Error`, `Throwable`), a message override with more modifiers (`override
- * final val message`), a trace section or heap dump (`Trace.`, `dumpHprof`), `MethodHandles`, a web view or a download
- * (`WebView`, `loadUrl`, `DownloadManager`), the recent apps' description (`TaskDescription`), a provider's insert
- * (`.insert(`, `bulkInsert`, `contentValuesOf`) and a thread's name (`Thread(`, `setName`, `currentThread`).
- * From the re-review: a `toString` of its own, except the two exact overrides that print a size (`ALLOWED_SPANS`), a
- * thread's name by property (`.name =`) or by `thread(name = …)`, and a provider's `.update(`.
+ * Refused too, as they slipped through before: an import under another name (`import … as`, any import), a backtick
+ * anywhere (a name in backticks is a word the scan does not know), a block comment that does not start its line (it
+ * could stand between a word and its parenthesis; only the pickers' MIME type string for any type is allowed to hold a
+ * comment's opening), a constructor by reflection (`getConstructor`, `getDeclaredConstructor`, `newInstance(`,
+ * `.constructors`, `.declaredConstructors`) and TLS sockets (`javax.net`). As in poctos: an anonymous exception
+ * (`object : …Exception`, `Error`, `Throwable`), a message override with more modifiers (`override final val message`),
+ * a trace section or heap dump (`Trace.`, `dumpHprof`), `MethodHandles`, a web view or a download (`WebView`,
+ * `loadUrl`, `DownloadManager`), the recent apps' description (`TaskDescription`), a provider's insert (`.insert(`,
+ * `bulkInsert`, `contentValuesOf`) and a thread's name (`Thread(`, `setName`, `currentThread`). Also a `toString` of
+ * its own, except the two exact overrides that print a size (`ALLOWED_SPANS`), a thread's name by property (`.name =`)
+ * or by `thread(name = …)`, and a provider's `.update(`.
  *
  * Examples of what is left to review: an exception class of the code's own (`throw Oops(text)`), an alias of a
  * forbidden name by `typealias` (`typealias L = Log`), a lazy message held in a value before the check (`val m = { text
@@ -81,10 +80,9 @@ class ScannerArchitectureTest {
     }
 
     /**
-     * An exception that carries no value is allowed, and so is a lambda after a call that is no check, and the false hits
-     * poctos's P1 review named that could be narrowed without opening a way out. A constant message
-     * (`IOException("closed")`) stays forbidden: the scan is the only guard, a constant becomes a template in one edit, and
-     * the code needs none.
+     * An exception that carries no value is allowed, and so is a lambda after a call that is no check, and so are the
+     * false hits that could be narrowed without opening a way out. A constant message (`IOException("closed")`) stays
+     * forbidden: the scan is the only guard, a constant becomes a template in one edit, and the code needs none.
      */
     @Test
     fun `an exception without a value is allowed`() {
@@ -95,7 +93,7 @@ class ScannerArchitectureTest {
             "if (width <= 0) throw IllegalArgumentException()",
             "check(ready)\nif (done) {\n    finish()\n}",
             "requireNotNull(host)\nlaunch {\n}",
-            // The false hits poctos's review named, narrowed where that opens nothing.
+            // The false hits, narrowed where that opens nothing.
             "val f = fingerprint(cert)",
             "val t = decompress(bytes)",
             "val data = plane.buffer",
@@ -134,7 +132,7 @@ class ScannerArchitectureTest {
     }
 
     @Test
-    fun `the scan sees the plants of the reviews`() {
+    fun `the scan sees every planted way out`() {
         listOf(
             "java.io.File(cacheDir, \"frame\").writeBytes(data)",
             "File(filesDir, \"scan\").appendBytes(data)",
@@ -164,7 +162,7 @@ class ScannerArchitectureTest {
             "notificationManager.notify(1, Notification.Builder(this, channel).build())",
             "contentResolver.openFileDescriptor(uri, \"w\")",
             "contentResolver.insert(uri, ContentValues().apply { put(\"t\", text) })",
-            // An exception built with a value, the breach the reviews planted, in every form named since.
+            // An exception built with a value, in every form.
             "throw IllegalStateException(text)",
             "throw IllegalArgumentException(\"bad: \$text\")",
             "throw Throwable(decoded.text)",
@@ -181,7 +179,7 @@ class ScannerArchitectureTest {
             "check(\n    a(b(c)),\n) { text }",
             "TODO(\"read \$text\")",
             "TODO()",
-            // poctos's P1 review's gaps.
+            // Code after a block comment, and more forms of the above.
             "/* x */ android.util.Log.d(\"scan\", text)",
             "/* x\n   y */ Log.d(\"scan\", text)",
             " * end of a KDoc */ Log.d(\"scan\", text)",
@@ -229,8 +227,8 @@ class ScannerArchitectureTest {
             "System.out.write(bytes)",
             "java.lang.System.err.print(text)",
             "System.setProperty(\"k\", text)",
-            // poctos's P1 re-review: a spread argument at the start of a line hid the rest of it, and an intent's type,
-            // component and selector carry text as its data does.
+            // A spread argument at the start of a line hid the rest of it, and an intent's type, component and selector
+            // carry text as its data does.
             "listOf(\n    *arrayOf(Log.d(\"scan\", text)),\n)",
             "  * arrayOf(android.util.Log.d(\"scan\", text))",
             "intent.type = text",
@@ -242,7 +240,7 @@ class ScannerArchitectureTest {
             "intent.selector = other",
             "intent.setSelector(other)",
             "intent.identifier = text",
-            // The U1 review: a raw string whose line starts a comment hid the code after it, and the ways out it named.
+            // A raw string whose line starts a comment hid the code after it, and more ways out.
             "val s = \"\"\"\n/* x\n\"\"\"\nLog.d(\"scan\", text)",
             "val s = \"\"\"\n/*\n\"\"\"\nprintln(text)",
             "val q = \"\"\"plain\"\"\"",
@@ -262,7 +260,7 @@ class ScannerArchitectureTest {
             "Other::class.java.getDeclaredField(\"f\")",
             "db.execSQL(\"insert into t values ('\$text')\")",
             "SQLiteDatabase.openOrCreateDatabase(file, null)",
-            // poctos's U1 re-review: a component by name, and reflection through a class's lists of members.
+            // A component by name, and reflection through a class's lists of members.
             "ComponentName(packageName, text)",
             "ComponentName.unflattenFromString(text)",
             "ComponentName(this, Other::class.java)",
@@ -277,8 +275,8 @@ class ScannerArchitectureTest {
             "Other::class.java.fields",
             "Other::class.java.getFields()",
             "Other::class.java.getField(\"f\")",
-            // The P2 review: the event log, a process, lines written to a path, an intent's category or chooser, an
-            // exception's message by override, a stack trace built by hand, and the call words with a space before `(`.
+            // The event log, a process, lines written to a path, an intent's category or chooser, an exception's
+            // message by override, a stack trace built by hand, and the call words with a space before `(`.
             "android.util.EventLog.writeEvent(1, text)",
             "EventLog.writeEvent(1, text)",
             "Runtime.getRuntime().exec(text)",
@@ -300,8 +298,8 @@ class ScannerArchitectureTest {
             "URL (text).openStream()",
             "getDir (\"scan\", 0)",
             "GETDIR (\"scan\", 0)",
-            // The F1 review: an import under another name, a backtick around a call word, a comment between a word and
-            // its parenthesis, a constructor by reflection, a component that is not the launcher's intent, TLS sockets.
+            // An import under another name, a backtick around a call word, a comment between a word and its
+            // parenthesis, a constructor by reflection, a component that is not the launcher's intent, TLS sockets.
             "import android.content.ComponentName as CN\nCN(packageName, text)",
             "import android.util.Log as L",
             "Class.`forName`(\"android.util.\" + \"Log\").`getMethod`(\"d\", String::class.java).invoke(null, \"t\", text)",
@@ -320,9 +318,8 @@ class ScannerArchitectureTest {
             "Intent.makeMainActivity(ComponentName(packageName, MainActivity::class.java.name))",
             "import android.content.ComponentName\nval c = ComponentName(this, MainActivity::class.java)",
             "javax.net.ssl.SSLSocketFactory.getDefault()",
-            // The poctos review of the same round: an anonymous exception, a message override with more modifiers, a
-            // trace or heap dump, method handles, a web view or a download, the recent apps' description, a provider's
-            // insert, a thread's name.
+            // An anonymous exception, a message override with more modifiers, a trace or heap dump, method handles, a
+            // web view or a download, the recent apps' description, a provider's insert, a thread's name.
             "throw object : IllegalStateException() {}",
             "throw object : java.lang.Error() {}",
             "val t = object : Throwable() {}",
@@ -340,8 +337,8 @@ class ScannerArchitectureTest {
             "Thread.currentThread().name = text",
             "thread.setName(text)",
             "Thread(text).start()",
-            // The re-review: a value in toString beyond the two overrides that print a size, a thread named by
-            // property or by kotlin.concurrent.thread, a provider's update.
+            // A value in toString beyond the two overrides that print a size, a thread named by property or by
+            // kotlin.concurrent.thread, a provider's update.
             "override fun toString() = text",
             "override final fun toString(): String = text",
             "override fun toString(): String = \"Text(\${text.length} chars)\"\n    .plus(text)",
@@ -353,9 +350,8 @@ class ScannerArchitectureTest {
             "worker .name = text",
             "thread(start = true, name = text) { }",
             "contentResolver.update(uri, values, null, null)",
-            // Level with poctos's copy (its F2 re-review's probes, pock8s step X2): a coroutine's name, androidx's trace,
-            // a shortcut, the screen reader, the platform's HTTP stack, method tracing, the thread builders, a message's
-            // object.
+            // As in poctos's copy: a coroutine's name, androidx's trace, a shortcut, the screen reader, the platform's
+            // HTTP stack, method tracing, the thread builders, a message's object.
             "launch(CoroutineName(text)) { }",
             "trace(text) { decode() }",
             "androidx.tracing.trace (text) { }",

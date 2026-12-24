@@ -63,13 +63,13 @@ class ActionFlowScreenshotTest {
         Host(it.layoutClass, ActionFlowState(step = TYPED.copy(dryRun = DryRun.Unanswered)))
     }
 
-    /** A dry run that never went out is not the server's refusal: it says why, and Dry run asks again (review M10). */
+    /** A dry run that never went out is not the server's refusal: it says why, and Dry run asks again. */
     @Test
     fun typedDryRunNotSent() = ScreenshotMatrix.capture("action-typed-dry-run-lapsed", height = 900) {
         Host(it.layoutClass, ActionFlowState(step = TYPED.copy(dryRun = DryRun.NotSent(NotSentReason.LAPSED))))
     }
 
-    /** A namespace takes everything in it along: the confirmation says so and no propagation was asked (review M8). */
+    /** A namespace takes everything in it along: the confirmation says so and no propagation was asked. */
     @Test
     fun deleteNamespace() = ScreenshotMatrix.capture("action-delete-namespace", height = 900) {
         Host(it.layoutClass, ActionFlowState(step = DELETE_NAMESPACE))
@@ -80,13 +80,13 @@ class ActionFlowScreenshotTest {
         Host(it.layoutClass, ActionFlowState(step = ActionStep.StillOut(WEB, StandardAction.RESTART, sent = true)))
     }
 
-    /** The earlier one only counts down: nothing says that it was sent (fix review W4). */
+    /** The earlier one only counts down: nothing says that it was sent. */
     @Test
     fun stillWaits() = ScreenshotMatrix.capture("action-still-waits", height = 500) {
         Host(it.layoutClass, ActionFlowState(step = ActionStep.StillOut(WEB, StandardAction.DELETE, sent = false)))
     }
 
-    /** Confirmed, and the cluster's session is still being opened (fix review W4). */
+    /** Confirmed, and the cluster's session is still being opened. */
     @Test
     fun connecting() = ScreenshotMatrix.capture("action-connecting", height = 500) {
         Host(

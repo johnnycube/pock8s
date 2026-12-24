@@ -33,7 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** What the search across clusters reads from a cluster (backlog M7-2): names only, one bounded page per kind. */
+/** What the search across clusters reads from a cluster: names only, one bounded page per kind. */
 class NameIndexPortTest {
     private val pods = GroupVersionResource("", "v1", "pods")
     private val secrets = GroupVersionResource("", "v1", "secrets")

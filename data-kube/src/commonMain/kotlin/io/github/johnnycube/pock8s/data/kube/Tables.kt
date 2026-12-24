@@ -40,9 +40,9 @@ internal object Tables {
     fun table(type: ResourceType, snapshot: InformerSnapshot<ReadRow>): ResourceTable = Builder(type, emptySet()).table(snapshot)
 
     /**
-     * The list's states. Each collection holds its own memo of rows by their Table row: an informer snapshot hands the same
-     * row object for an object that did not change, so only changed rows are built again (0.5 design, section 3: the
-     * gateway rebuilt every row on every snapshot). [keep] is what a descriptor reads; a Secret keeps nothing.
+     * The list's states. Each collection holds its own memo of rows by their Table row: an informer snapshot hands the
+     * same row object for an object that did not change, so only changed rows are built again (the gateway used to
+     * rebuild every row on every snapshot). [keep] is what a descriptor reads; a Secret keeps nothing.
      */
     fun states(phases: Flow<Phase<ReadRow>>, type: ResourceType, keep: Set<ObjectPath> = emptySet()): Flow<ListState> = flow {
         val builder = Builder(type, keep)
@@ -67,7 +67,7 @@ internal object Tables {
      * by identity (`KubeObject` is no data class), so a row is reused only for the very object the informer kept.
      */
     private class Builder(private val type: ResourceType, keep: Set<ObjectPath>) {
-        // Decision 0001 and the 0.5 design, section 6: a Secret's rows keep nothing of the object, whatever is asked.
+        // Decision 0001: a Secret's rows keep nothing of the object, whatever is asked.
         private val keep: Set<ObjectPath> = if (type.groupKind == GroupKind.SECRET) emptySet() else keep
         private var columns: List<KubeTableColumn>? = null
         private var tableColumns: List<TableColumn> = emptyList()
@@ -103,7 +103,7 @@ internal object Tables {
         val name = obj.name ?: return null
         val kind: GroupKind = type.groupKind
         val ref = Objects.ref(kind, obj).copy(name = name)
-        // Counted on the JSON, with the same cap: a part past it is never converted (A2 re-review, item 2).
+        // Counted on the JSON, with the same cap: a part past it is never converted.
         val keptJson = if (keep.isEmpty()) null else Kept.of(obj.raw, keep)
         val tooLarge = keptJson != null && Kept.nodes(keptJson) > KeptFields.MAX_NODES
         val kept = if (keptJson == null || tooLarge) null else Objects.fields(keptJson)

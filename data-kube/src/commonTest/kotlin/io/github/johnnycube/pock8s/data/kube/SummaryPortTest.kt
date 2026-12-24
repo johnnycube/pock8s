@@ -30,7 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
-/** What Home reads from a cluster (backlog M7-1): one bounded request per call, and the health the lists compute. */
+/** What Home reads from a cluster: one bounded request per call, and the health the lists compute. */
 class SummaryPortTest {
     private val pods = GroupVersionResource("", "v1", "pods")
     private val nodes = GroupVersionResource("", "v1", "nodes")

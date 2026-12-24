@@ -116,7 +116,7 @@ data class ResourceType(
     val canWatch: Boolean get() = WATCH in verbs
     val canGet: Boolean get() = GET in verbs
 
-    /** An object of this type can be edited as YAML: its save is an update (M4-1 design 3.3). */
+    /** An object of this type can be edited as YAML: its save is an update. */
     val canUpdate: Boolean get() = UPDATE in verbs
 
     /** A scale subresource is how unknown CRDs drill to their pods. */

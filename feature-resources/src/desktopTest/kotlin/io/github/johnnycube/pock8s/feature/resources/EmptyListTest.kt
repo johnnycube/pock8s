@@ -20,8 +20,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The empty list and the pane beside it: nothing exists, filtered to nothing with Clear filters, and no object
- * open, each an empty state a screen reader reads as one heading. Forbidden keeps its own block.
+ * The empty list and the pane beside it: nothing exists, filtered to nothing with Clear filters, and no object open,
+ * each an empty state a screen reader reads as one heading. Forbidden keeps its own block.
  */
 @OptIn(ExperimentalTestApi::class)
 class EmptyListTest {

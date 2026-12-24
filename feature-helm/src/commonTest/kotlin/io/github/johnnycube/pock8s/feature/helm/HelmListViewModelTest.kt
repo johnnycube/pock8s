@@ -28,7 +28,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
-/** The release list (M7-5): from labels only, every state a screen draws, Refresh and the failures. */
+/** The release list: from labels only, every state a screen draws, Refresh and the failures. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HelmListViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
@@ -126,7 +126,7 @@ class HelmListViewModelTest {
         val web = HelmRowKey("team-a", "web", 3)
         val api = HelmRowKey("team-a", "api", 2)
 
-        // The list comes from the labels alone; drawing or scrolling rows reads no value.
+        // Decided: the list comes from the labels alone; drawing or scrolling rows reads no value.
         viewModel.onIntent(HelmListIntent.RowShown(web))
         viewModel.onIntent(HelmListIntent.RowShown(api))
         viewModel.onIntent(HelmListIntent.RowHidden(api))

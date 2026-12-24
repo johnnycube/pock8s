@@ -42,8 +42,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Review finding H4: a watch that ended is asked again by a new collection, and a login that cannot be renewed on a bad
- * connection does not end it: kube-kmp's informer tries again, and the screens show what it says.
+ * A watch that ended is asked again by a new collection, and a login that cannot be renewed on a bad connection does
+ * not end it: kube-kmp's informer tries again, and the screens show what it says.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchRecoveryTest {

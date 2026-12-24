@@ -59,7 +59,7 @@ import kotlin.time.TimeSource
 class ListAcceptanceTest {
     private val harness = ListHarness()
 
-    /** Acceptance test of M3-4: the list reflects a change on the cluster within one second of the port emitting it. */
+    /** The list reflects a change on the cluster within one second of the port emitting it. */
     @Test
     fun listReflectsAChangeOnTheClusterWithinOneSecond() = uiTest(compactLight) {
         val table = harness.table(GroupKind.POD)
@@ -84,7 +84,7 @@ class ListAcceptanceTest {
         viewModel.viewModelScope.cancel()
     }
 
-    /** Fix review W1: a list that left the display hands its confirmed writes to the shell, and takes them back. */
+    /** A list that left the display hands its confirmed writes to the shell, and takes them back. */
     @Test
     fun aListOffTheDisplayHandsItsWritesToTheShell() {
         Dispatchers.setMain(Dispatchers.Unconfined)
@@ -116,8 +116,8 @@ class ListAcceptanceTest {
     }
 
     /**
-     * Emulator walk F3 with everything real but the cluster: a main thread that takes its time, a log that is slow to
-     * write, and Cancel in the middle of a countdown. The card goes and does not come back, from any of the list's states.
+     * With everything real but the cluster: a main thread that takes its time, a log that is slow to write, and Cancel
+     * in the middle of a countdown. The card goes and does not come back, from any of the list's states.
      */
     @Test
     fun aCancelledCountdownLeavesTheListForGoodOnASlowPhone() {

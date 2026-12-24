@@ -53,8 +53,8 @@ class MigrationTest {
     }
 
     /**
-     * Migration 5 (0.5 step A4b): the rows of the action log stay as written, without an origin; a pack's action writes its
-     * origin from then on, and the log is as append-only as before.
+     * Migration 5: the rows of the action log stay as written, without an origin; a pack's action writes its origin
+     * from then on, and the log is as append-only as before.
      */
     @Test
     fun `the action log of 0_4 keeps its rows and names a packs action from 0_5 on`() = runTest {
@@ -94,8 +94,8 @@ class MigrationTest {
     }
 
     /**
-     * Migration 6 (0.6 step A12): every cluster of 0.5 has the Prometheus charts off, the opt-in is stored from then on, and
-     * it goes with its cluster.
+     * Migration 6: every cluster of 0.5 has the Prometheus charts off, the opt-in is stored from then on, and it goes
+     * with its cluster.
      */
     @Test
     fun `the clusters of 0_5 start with the Prometheus charts off`() = runTest {

@@ -285,13 +285,13 @@ interface AppGraph {
     val writeWindow: WriteWindow
 
     /**
-     * The one reveal authority (M4-12): built by Metro from its private `@Inject` constructor on [writeWindow]; the
-     * gateway's sessions read a Secret's values only on its grants, which the graph test checks.
+     * The one reveal authority: built by Metro from its private `@Inject` constructor on [writeWindow]; the gateway's
+     * sessions read a Secret's values only on its grants, which the graph test checks.
      */
     val secretReveals: SecretReveals
 
     /**
-     * The one authority over a manifest's sealed values (M4-8 A6): built by Metro from its private `@Inject` constructor on
+     * The one authority over a manifest's sealed values: built by Metro from its private `@Inject` constructor on
      * [writeWindow], whose lock drops every seal; its watchers run on [appScope] (graph test).
      */
     val manifestSeals: ManifestSeals
@@ -299,14 +299,14 @@ interface AppGraph {
     /** The app's main-thread scope, which outlives every screen; the reveal's watchers run there (graph test). */
     val appScope: CoroutineScope
 
-    /** The reveal's use cases, for its screens (step R2 of M4-12). */
+    /** The reveal's use cases, for its screens. */
     val openSecretReveal: OpenSecretReveal
     val revealSecretValue: RevealSecretValue
 
     /** The app's one Helm decoder, which the release read and the values reveal share. */
     val helmDecoder: HelmDecoder
 
-    /** Helm releases (M7-5): the release list and one release, read-only. */
+    /** Helm releases: the release list and one release, read-only. */
     val helmUseCases: HelmUseCases
     val appLock: AppLock
 
@@ -369,20 +369,20 @@ interface AppGraph {
 
     /**
      * The one way a write reaches a cluster, with its plan and its dry run. The terminal takes its pieces through
-     * [terminalUseCases], the standard actions (M4-2) through `StandardActionUseCases`; the YAML edit (M4-1) will take
-     * them from here.
+     * [terminalUseCases], the standard actions through `StandardActionUseCases`; the YAML edit will take them from
+     * here.
      */
     val planWrite: PlanWrite
     val writeGate: WriteGate
     val previewWrite: PreviewWrite
 
     /**
-     * Descriptors (M6-1): the one runtime holds the catalog of the built-in packs and the user's files. The application
-     * loads it at start off the main thread (`DescriptorStartup`); the list reads it through `ObserveDescribedList` (M6-2).
+     * Descriptors: the one runtime holds the catalog of the built-in packs and the user's files. The application loads
+     * it at start off the main thread (`DescriptorStartup`); the list reads it through `ObserveDescribedList`.
      */
     val loadDescriptors: LoadDescriptors
 
-    /** Loads the packs and the user's trusted files (M6-4): at start and after every trust or removal. */
+    /** Loads the packs and the user's trusted files: at start and after every trust or removal. */
     val reloadDescriptors: ReloadDescriptors
 
     /** Runs those loads at start and after every open of [localDatabase]; the application starts it, the gate waits for it. */
@@ -524,8 +524,8 @@ interface AppGraph {
         AndroidKubeconfigPickers(application, appLock.state, reader)
 
     /**
-     * The manifest's Open file (M4-8); app-scoped so a result survives a rotation. A document picked while the app is
-     * locked is read after the unlock, never before.
+     * The manifest's Open file; app-scoped so a result survives a rotation. A document picked while the app is locked
+     * is read after the unlock, never before.
      */
     @Provides
     @SingleIn(AppScope::class)
@@ -534,7 +534,7 @@ interface AppGraph {
 
     /**
      * The one reader of picked documents, for the kubeconfig import and the manifest's Open file alike: its cap of
-     * [DocumentReader.READS_AT_ONCE] reads is the app's, not a screen's (U1 review).
+     * [DocumentReader.READS_AT_ONCE] reads is the app's, not a screen's.
      */
     @Provides
     @SingleIn(AppScope::class)
@@ -555,12 +555,12 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideHelmDecoder(): HelmDecoder = HelmDecoders.jvm()
 
-    /** metrics-server's answers read within the domain's limits (M7-3); pure, one for the app like the Helm decoder. */
+    /** metrics-server's answers read within the domain's limits; pure, one for the app like the Helm decoder. */
     @Provides
     @SingleIn(AppScope::class)
     fun provideMetricsDecoder(): MetricsDecoder = MetricsDecoders.json()
 
-    /** Prometheus's answers read strictly within the domain's limits (M7-4); pure, one for the app. */
+    /** Prometheus's answers read strictly within the domain's limits; pure, one for the app. */
     @Provides
     @SingleIn(AppScope::class)
     fun providePrometheusDecoder(): PrometheusDecoder = PrometheusDecoders.json()
@@ -574,7 +574,7 @@ interface AppGraph {
     @Provides
     fun provideDescriptorInspector(): DescriptorInspector = DescriptorsInspector()
 
-    /** The user's descriptor files (M6-4) in the encrypted database. */
+    /** The user's descriptor files in the encrypted database. */
     @Provides
     @SingleIn(AppScope::class)
     fun provideUserDescriptorStore(database: Pock8sDatabase): UserDescriptorStore = SqlUserDescriptorStore(database, Dispatchers.IO)
@@ -655,8 +655,8 @@ interface AppGraph {
     )
 
     /**
-     * A built-in pack's actions on the detail (0.5 step A4b): prepared, dry-run and sent through the domain's descriptor
-     * use cases, that is `PlanWrite`, `PreviewWrite` and `WriteGate`, like every other write.
+     * A built-in pack's actions on the detail: prepared, dry-run and sent through the domain's descriptor use cases,
+     * that is `PlanWrite`, `PreviewWrite` and `WriteGate`, like every other write.
      */
     @Provides
     fun providePackActionUseCases(
@@ -711,7 +711,7 @@ interface AppGraph {
         },
     )
 
-    /** The YAML editor's steps (M4-1): every save through the guard's dry-run receipt and the write gate. */
+    /** The YAML editor's steps: every save through the guard's dry-run receipt and the write gate. */
     @Provides
     fun provideEditUseCases(
         openEdit: OpenEdit,
@@ -726,8 +726,8 @@ interface AppGraph {
         EditUseCases(openEdit, prepareEdit, previewEdit, applyEdit, readEditConflict, rebaseEdit, requestWriteWindow, observeClusters)
 
     /**
-     * The apply screen (M4-8): it reads and checks a manifest, and applies one object at a time through the dry run, its
-     * diff, the confirmation of exactly it and the guard, as the edit screen saves.
+     * The apply screen: it reads and checks a manifest, and applies one object at a time through the dry run, its diff,
+     * the confirmation of exactly it and the guard, as the edit screen saves.
      */
     @Provides
     fun provideApplyUseCases(
@@ -921,7 +921,7 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideClusterSummaryStore(database: Pock8sDatabase): ClusterSummaryStore = SqlClusterSummaryStore(database, Dispatchers.IO)
 
-    /** The Prometheus charts' opt-in per cluster and the Service chosen (M7-4); configuration only. */
+    /** The Prometheus charts' opt-in per cluster and the Service chosen; configuration only. */
     @Provides
     @SingleIn(AppScope::class)
     fun providePrometheusSettingsStore(database: Pock8sDatabase): PrometheusSettingsStore =
@@ -1014,7 +1014,7 @@ interface AppGraph {
         timeSource: TimeSource.WithComparableMarks,
         clusters: ClusterRepository,
     ): KeystoreReauthVerifier {
-        // Each purpose's prompt names what it confirms; a reveal names the Secret, its namespace and the cluster (M4-12).
+        // Each purpose's prompt names what it confirms; a reveal names the Secret, its namespace and the cluster.
         val prompts = ReauthPrompts(application, clusters)
         return KeystoreReauthVerifier(vaultKey, authenticator, timeSource, Dispatchers.IO, prompts::promptFor)
     }
@@ -1069,9 +1069,9 @@ interface AppGraph {
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager(), it::failure) } },
             // The graph's one write channel: the sessions' write, exec and port-forward ports, bound to the graph's guard.
             channels = channels,
-            // The graph's one fingerprint key: every session's edit port and its write channel's answers mask with it (M4-1).
+            // The graph's one fingerprint key: every session's edit port and its write channel's answers mask with it.
             masking = EditMasking(fingerprints, random),
-            // The graph's one reveal authority: every session reads a Secret's values only on its grants (M4-12).
+            // The graph's one reveal authority: every session reads a Secret's values only on its grants.
             reveals = reveals,
             clock = clock,
             // Cached permissions age with the time that keeps counting in deep sleep.

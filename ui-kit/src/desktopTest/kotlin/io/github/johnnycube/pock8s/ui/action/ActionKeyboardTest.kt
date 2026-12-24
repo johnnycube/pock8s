@@ -44,7 +44,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** Fix review V1, on the write's own screen: typing in the list's filter does not hide the countdown and its Cancel. */
+/** On the write's own screen, typing in the list's filter does not hide the countdown and its Cancel. */
 @OptIn(ExperimentalTestApi::class)
 class ActionKeyboardTest {
     private val web = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
@@ -79,13 +79,13 @@ class ActionKeyboardTest {
         PackActionHost(PackActionState(notice = notice), LayoutClass.COMPACT, onEvent = {}, keyboard = keyboard)
     }
 
-    /** Emulator walk F11: the sheet stood a dock's height above the keyboard. */
+    /** Regression: the sheet stood a dock's height above the keyboard. */
     @Test
     fun aSheetStandsOnTheKeyboard() = standsOnTheKeyboard("Next") {
         ActionFlowHost(ActionFlowState(ActionStep.ScaleInput(web, "2", before = 2)), LayoutClass.COMPACT, onEvent = {}, keyboard = keyboard)
     }
 
-    /** Emulator walk F11: while the name is typed, the buttons that end the confirmation stay above the keyboard. */
+    /** While the name is typed, the buttons that end the confirmation stay above the keyboard. */
     @Test
     fun theButtonsOfATypedConfirmationStayAboveTheKeyboard() {
         val friction = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", false)

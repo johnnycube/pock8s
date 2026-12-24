@@ -6,9 +6,9 @@ import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 
 /**
- * Proof that the server accepted a dry run of exactly one request a moment ago (M4-1): the diff the
- * user accepts is the diff of the bytes the permit binds, and "dry run and diff precede every edit" holds in the guard,
- * not only on the screen.
+ * Proof that the server accepted a dry run of exactly one request a moment ago: the diff the user accepts is the diff
+ * of the bytes the permit binds, and that a dry run and a diff precede every edit holds in the guard, not only on the
+ * screen.
  *
  * [ActionGuard] alone makes receipts, after an accepted dry run of an [ActionVerb.UPDATE], [ActionVerb.APPLY] or
  * [ActionVerb.CREATE] of one object on a ticket it minted. A receipt carries the guard that issued it, and the guard accepts only its own, by identity

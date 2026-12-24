@@ -103,9 +103,9 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The apply of a manifest (M4-8 step A5) against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`,
- * as the other live tests reach it: skipped when the variable is unset, never the default kubeconfig, only the context of
- * that cluster, kubectl on the path for the setup ([KubectlAdmin]). Each test works in namespaces of its own,
+ * The apply of a manifest against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`, as the other
+ * live tests reach it: skipped when the variable is unset, never the default kubeconfig, only the context of that
+ * cluster, kubectl on the path for the setup ([KubectlAdmin]). Each test works in namespaces of its own,
  * `POCK8S_IT_NAMESPACE_PREFIX` (default `pock8s-it-`) plus `mf-` and its subject, deleted at the end with every
  * cluster-scoped object it made (policies, bindings, a webhook configuration, CRDs, cluster role bindings), each named
  * after its namespace.
@@ -116,7 +116,7 @@ import kotlin.time.Duration.Companion.minutes
  * is a [CapturingProxy] in front of the cluster with a service account's token: it records what reached the cluster, can
  * drop an answer, and can run a step between the channel's read and its apply.
  *
- * The refusals each test meets are printed as `A5 evidence:` lines with the server's text as the proxy saw it, and each
+ * The refusals each test meets are printed as evidence lines with the server's text as the proxy saw it, and each
  * refusal has a control next to it that passes. The webhook test needs `POCK8S_IT_WEBHOOK_HOST`, an address of this
  * computer that the cluster's API server reaches (for k3d, the gateway of its docker network); it serves the webhook from
  * this test there and is skipped without it.
@@ -274,8 +274,8 @@ class LiveManifestTest {
             assertIs<Outcome.Success<ManifestReading>>(readManifest(cluster.id, text, default), "read").value
 
         /**
-         * [text] as the apply screen takes it in (M4-8 A6): its Secrets' values sealed, then read with the seal. Fails when
-         * a value of [values] is still in the sealed text or a document's, naming it by its place in [values] only.
+         * [text] as the apply screen takes it in: its Secrets' values sealed, then read with the seal. Fails when a
+         * value of [values] is still in the sealed text or a document's, naming it by its place in [values] only.
          */
         suspend fun sealed(cluster: ClusterConfig, text: String, values: List<String>): ManifestReading {
             val sealing = assertIs<Outcome.Success<ManifestSealing>>(sealManifest(cluster.id, text), "seal").value
@@ -370,11 +370,11 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live cases 1 and 2. A new ConfigMap: the dry run and the apply reach the cluster as one server-side apply
-     * each, of the same bytes, whose SHA-256 the action log keeps for each row, without a `resourceVersion`, after the
-     * channel's read of the object; the server answers the apply that creates with 201. `pock8s` (Apply) owns its fields.
-     * Then the same manifest with one key changed and one dropped: an existing object, its `resourceVersion` in the body,
-     * the diff names both, the dropped key is pruned, the server answers 200.
+     * A new ConfigMap: the dry run and the apply reach the cluster as one server-side apply each, of the same bytes,
+     * whose SHA-256 the action log keeps for each row, without a `resourceVersion`, after the channel's read of the
+     * object; the server answers the apply that creates with 201. `pock8s` (Apply) owns its fields. Then the same
+     * manifest with one key changed and one dropped: an existing object, its `resourceVersion` in the body, the diff
+     * names both, the dropped key is pruned, the server answers 200.
      */
     @Test
     fun aNewThenAnExistingObjectAreDryRunAndAppliedAsTheBytesTheLogHashes() = live {
@@ -407,7 +407,7 @@ class LiveManifestTest {
         assertEquals(listOf("fieldManager" to "pock8s", "fieldValidation" to "Strict"), send.query.sortedBy { it.first })
         assertContentEquals(dryRun.body, send.body, "the apply sent exactly the bytes of the dry run")
         assertEquals(hex(SHA256(send.body)), rig.loggedDigest("settings", dryRun = false))
-        println("A5 evidence: a server-side apply that creates is answered ${send.answered}")
+        println("evidence: a server-side apply that creates is answered ${send.answered}")
         assertEquals(201, send.answered)
         assertEquals(mapOf("keep" to "one", "drop" to "two", "change" to "grüße \"three\""), rig.data("settings"))
         assertEquals(listOf("pock8s (Apply)"), rig.owners("settings", "keep"))
@@ -428,11 +428,11 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live case 3. kubectl created one key (`kubectl-create`, Update) and a second manager applied another
-     * (`pock8s-it-other`, Apply). The dry run of a manifest that sets both is a field-manager conflict that names each
-     * field and owner, every field named (the API server's 409 names each one); Leave takes both out of the text and the
-     * new dry run passes, their values stay theirs. Force runs its own dry run with `force=true`, at T3: the diff alone is
-     * refused, the typed name sends, and `pock8s` owns the fields after.
+     * kubectl created one key (`kubectl-create`, Update) and a second manager applied another (`pock8s-it-other`,
+     * Apply). The dry run of a manifest that sets both is a field-manager conflict that names each field and owner,
+     * every field named (the API server's 409 names each one); Leave takes both out of the text and the new dry run
+     * passes, their values stay theirs. Force runs its own dry run with `force=true`, at T3: the diff alone is refused,
+     * the typed name sends, and `pock8s` owns the fields after.
      */
     @Test
     fun aFieldManagerConflictNamesItsOwnersAndLeaveOrForceResolvesIt() = live {
@@ -442,8 +442,8 @@ class LiveManifestTest {
         admin.serverSideApply(rig.namespace, configMapJson(rig.namespace, "owned", mapOf("other" to "theirs")), "pock8s-it-other")
         val text = configMap("owned", data = mapOf("created" to "mine", "other" to "mine", "own" to "mine"))
         val conflict = assertIs<ManifestPreview.Conflict>(rig.preview(lab, rig.single(lab, text))).conflict
-        println("A5 evidence: field-manager conflict ${rig.proxy.writes().last().answered}: ${rig.proxy.writes().last().answer}")
-        println("A5 evidence: the conflict as the app holds it: ${conflict.owned}")
+        println("evidence: field-manager conflict ${rig.proxy.writes().last().answered}: ${rig.proxy.writes().last().answer}")
+        println("evidence: the conflict as the app holds it: ${conflict.owned}")
         val owners = conflict.owned.map { it.field to it.manager }.toSet()
         assertEquals(setOf(".data.created" to "kubectl-create", ".data.other" to "pock8s-it-other"), owners)
 
@@ -472,11 +472,11 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live cases 4 and 5. Stale: a client-side `kubectl apply` changes the object between the review and the
-     * confirmation; the apply is a stale 409 and changes nothing; a new review applies. Exists now: an object created by
-     * kubectl after the manifest was prepared is found by the channel's read, at the dry run and at the apply, and
-     * nothing is sent. Appeared since the preview: one created between the channel's read and its apply (made by the
-     * proxy as the read's answer passes) is applied over, and the answer's managers say so; the server answers 200.
+     * Stale: a client-side `kubectl apply` changes the object between the review and the confirmation; the apply is a
+     * stale 409 and changes nothing; a new review applies. Exists now: an object created by kubectl after the manifest
+     * was prepared is found by the channel's read, at the dry run and at the apply, and nothing is sent. Appeared since
+     * the preview: one created between the channel's read and its apply (made by the proxy as the read's answer passes)
+     * is applied over, and the answer's managers say so; the server answers 200.
      */
     @Test
     fun aStaleApplyChangesNothingAndANewObjectThatAppearsIsNeverTakenUnseen() = live {
@@ -487,7 +487,7 @@ class LiveManifestTest {
         admin.apply(rig.namespace, configMapJson(rig.namespace, "shared", mapOf("b" to "kubectl")))
         assertEquals(ManifestApplying.Stale, rig.apply(lab, reviewed))
         assertEquals(409, rig.proxy.writes().last().answered)
-        println("A5 evidence: stale apply ${rig.proxy.writes().last().answer}")
+        println("evidence: stale apply ${rig.proxy.writes().last().answer}")
         assertEquals(mapOf("a" to "1", "b" to "kubectl"), rig.data("shared"))
         assertIs<ManifestApplying.Applied>(rig.apply(lab, rig.ready(lab, rig.single(lab, configMap("shared", data = mapOf("a" to "2"))))))
         assertEquals(mapOf("a" to "2", "b" to "kubectl"), rig.data("shared"))
@@ -518,11 +518,11 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live cases 6 and 11, with a service account bound to `cluster-admin`. A Namespace and a ConfigMap in it,
-     * in one text: the ConfigMap's dry run before the Namespace exists names the namespace as missing (the server's 404
-     * names `namespaces`), and the document says which document makes it; after the Namespace is applied, it passes.
-     * A CRD and a custom resource of it: the custom resource's kind is unknown until the CRD is applied; then discovery
-     * refreshes, the text is read again, and it applies. Both are deleted after and are gone.
+     * With a service account bound to `cluster-admin`. A Namespace and a ConfigMap in it, in one text: the ConfigMap's
+     * dry run before the Namespace exists names the namespace as missing (the server's 404 names `namespaces`), and the
+     * document says which document makes it; after the Namespace is applied, it passes. A CRD and a custom resource of
+     * it: the custom resource's kind is unknown until the CRD is applied; then discovery refreshes, the text is read
+     * again, and it applies. Both are deleted after and are gone.
      */
     @Test
     fun aNamespaceBeforeItsObjectAndACrdBeforeItsCustomResource() = live {
@@ -544,7 +544,7 @@ class LiveManifestTest {
         assertEquals(0, documents[1].namespaceDocument)
         val early = rig.preview(root, rig.prepared(root, documents[1]))
         assertEquals(ManifestPreview.Refused(KubeFailure.NotFound(ObjectRef(GroupKind.NAMESPACE, null, made))), early)
-        println("A5 evidence: apply into a missing namespace: ${rig.proxy.writes().last().answered} ${rig.proxy.writes().last().answer}")
+        println("evidence: apply into a missing namespace: ${rig.proxy.writes().last().answered} ${rig.proxy.writes().last().answer}")
         assertIs<ManifestApplying.Applied>(rig.apply(root, rig.ready(root, rig.prepared(root, documents[0]))))
         assertIs<ManifestApplying.Applied>(rig.apply(root, rig.ready(root, rig.prepared(root, documents[1]))))
 
@@ -563,7 +563,7 @@ class LiveManifestTest {
         val before = rig.read(root, definition).documents
         assertFalse(before[1].ready, "the kind is not served yet: ${before[1].problems}")
         val defined = rig.ready(root, rig.prepared(root, before[0]))
-        println("A5 evidence: a CRD's review: $defined, tier ${defined.tier}, control ${defined.control}")
+        println("evidence: a CRD's review: $defined, tier ${defined.tier}, control ${defined.control}")
         assertIs<ManifestApplying.Applied>(rig.apply(root, defined))
         val served = eventually("the custom resource's kind") { rig.read(root, definition).documents[1].takeIf { it.ready } }
         assertIs<ManifestApplying.Applied>(rig.apply(root, rig.ready(root, rig.prepared(root, served))))
@@ -574,11 +574,11 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live case 7 and A5's table of real texts, the policies. ValidatingAdmissionPolicies with the reasons
-     * Forbidden (403) and Invalid (422) on ConfigMaps, and Forbidden on a custom resource of a group with hyphens, are
-     * refusals by admission control, with the policy and binding named; a policy without a binding refuses nothing; the
-     * reason Unauthorized is refused by the API server when the policy is created, so no policy can answer 401. The
-     * controls pass. A ValidatingAdmissionPolicy applied from a manifest is a cluster-scoped control kind at T3 with its notice.
+     * Real texts of refusals, the policies. ValidatingAdmissionPolicies with the reasons Forbidden (403) and Invalid
+     * (422) on ConfigMaps, and Forbidden on a custom resource of a group with hyphens, are refusals by admission
+     * control, with the policy and binding named; a policy without a binding refuses nothing; the reason Unauthorized
+     * is refused by the API server when the policy is created, so no policy can answer 401. The controls pass. A
+     * ValidatingAdmissionPolicy applied from a manifest is a cluster-scoped control kind at T3 with its notice.
      */
     @Test
     fun admissionPoliciesRefuseAsAdmissionControlOnCoreKindsAndCustomResources() = live {
@@ -593,7 +593,7 @@ class LiveManifestTest {
         val unauthorizedPolicy = policyJson("${rig.namespace}-unauthorized", "unauthorized", "Unauthorized")
         val unauthorized = admin.run("apply", "-f", "-", input = unauthorizedPolicy)
         closing += { admin.run("delete", "validatingadmissionpolicy", "${rig.namespace}-unauthorized", "--ignore-not-found") }
-        println("A5 evidence: a policy with reason Unauthorized: exit ${unauthorized.exit}: ${unauthorized.error.trim()}")
+        println("evidence: a policy with reason Unauthorized: exit ${unauthorized.exit}: ${unauthorized.error.trim()}")
         assertTrue("Unsupported value: \"Unauthorized\"" in unauthorized.error, unauthorized.error)
         val root = rig.register("mfpolicy", rig.account("root", clusterRole = CLUSTER_ADMIN))
 
@@ -602,7 +602,7 @@ class LiveManifestTest {
         }
         for ((label, code) in listOf("forbidden" to 403, "invalid" to 422)) {
             val denied = refusal(configMap("c-$label", labels = mapOf(label to "x")))
-            println("A5 evidence: policy $label on a ConfigMap: ${denied.code} ${denied.message}")
+            println("evidence: policy $label on a ConfigMap: ${denied.code} ${denied.message}")
             assertEquals(code, denied.code)
             assertTrue(denied.byWebhookOrPolicy)
             assertEquals(
@@ -612,7 +612,7 @@ class LiveManifestTest {
             )
         }
         val gadget = refusal(gadgetYaml("g1", mapOf("forbidden" to "x")))
-        println("A5 evidence: policy forbidden on a custom resource: ${gadget.code} ${gadget.message}")
+        println("evidence: policy forbidden on a custom resource: ${gadget.code} ${gadget.message}")
         assertEquals(403, gadget.code)
         assertTrue(gadget.message.startsWith("gadgets.$GROUP \"g1\" is forbidden: ValidatingAdmissionPolicy '"), gadget.message)
         assertTrue(gadget.byWebhookOrPolicy)
@@ -626,7 +626,7 @@ class LiveManifestTest {
             rig.ready(root, rig.single(root, configMap("c-warned", labels = mapOf("warned" to "x"))))
                 .takeIf { ready -> ready.warnings.any { "'${rig.namespace}-warned'" in it && "pock8s-it warned says no" in it } }
         }
-        println("A5 evidence: a policy's Warn: ${warned.warnings}")
+        println("evidence: a policy's Warn: ${warned.warnings}")
 
         // A policy from a manifest: a cluster-scoped control kind, T3, the name typed.
         val name = "${rig.namespace}-from-manifest"
@@ -639,7 +639,7 @@ class LiveManifestTest {
     }
 
     /**
-     * A5's table of real texts, the cluster's own admission plugins and the API server's own answers. A LimitRange, Pod
+     * Real texts of refusals, the cluster's own admission plugins and the API server's own answers. A LimitRange, Pod
      * Security in a restricted namespace, a ResourceQuota and a namespace being terminated refuse with 403 in their own
      * words: the cluster's refusal, never admission control's and never a missing permission. The API server's own 422
      * names the field; its 422 of an existing Secret (through the edit) keeps the field path and hides the words.
@@ -654,7 +654,7 @@ class LiveManifestTest {
         }
         fun clusters(failure: KubeFailure, what: String): KubeFailure.AdmissionDenied {
             val denied = assertIs<KubeFailure.AdmissionDenied>(failure, "$what: $failure")
-            println("A5 evidence: $what: ${denied.code} ${denied.message}")
+            println("evidence: $what: ${denied.code} ${denied.message}")
             assertEquals(403, denied.code)
             assertFalse(denied.byWebhookOrPolicy, what)
             return denied
@@ -697,21 +697,21 @@ class LiveManifestTest {
 
         // The API server's own 422: a ConfigMap's key, and a Secret's label through the edit (a Secret that exists).
         val invalid = rig.preview(root, rig.single(root, configMap("keys", data = mapOf("bad key!" to "x"))))
-        println("A5 evidence: the API server's own 422: ${rig.proxy.writes().last().answer}")
+        println("evidence: the API server's own 422: ${rig.proxy.writes().last().answer}")
         assertEquals(listOf("data[bad key!]"), assertIs<ManifestPreview.Invalid>(invalid, "$invalid").causes.map { it.field })
         admin.create(SECRETS.inNamespace(rig.namespace), parse(secretJson(rig.namespace)))
         val base = assertIs<EditOpening.Opened>(rig.openEdit(root.id, ObjectRef(GroupKind.SECRET, rig.namespace, "db"))).base
         val badLabel = base.text.replace("team: payments", "team: payments\n    \"bad key!\": x")
         val edit = assertIs<EditPreparation.Ready>(rig.prepareEdit(root.id, base, badLabel)).edit
         val secretInvalid = assertIs<EditPreview.Invalid>(rig.previewEdit(root.id, edit))
-        println("A5 evidence: the API server's own 422 of a Secret: ${rig.proxy.writes().last().answer.take(200)}")
+        println("evidence: the API server's own 422 of a Secret: ${rig.proxy.writes().last().answer.take(200)}")
         assertTrue(rig.proxy.writes().last().answer.contains("\"message\":\"Secret \\\"db\\\" is invalid: "), "the 422's beginning")
         assertEquals(listOf("metadata.labels"), secretInvalid.causes.map { it.field }.distinct())
         assertTrue(secretInvalid.causes.none { PASSWORD in "$it" })
     }
 
     /**
-     * A5's table of real texts, RBAC. A service account that may patch ConfigMaps but not create them: a manifest's new
+     * Real texts of refusals, RBAC. A service account that may patch ConfigMaps but not create them: a manifest's new
      * ConfigMap needs `create` (the API server checks it once the apply turns out to create). One that may write Roles
      * and RoleBindings: a Role that grants more than it holds needs `escalate`, a binding to `admin` needs `bind` on it.
      * Impersonation of the service account by the admin gives RBAC the same words. An owner reference with
@@ -727,7 +727,7 @@ class LiveManifestTest {
         admin.create(CONFIG_MAPS.inNamespace(rig.namespace), parse(configMapJson(rig.namespace, "parent", mapOf("a" to "1"))))
         fun forbidden(preview: ManifestPreview, what: String): KubeFailure.Forbidden {
             val failure = assertIs<KubeFailure.Forbidden>(assertIs<ManifestPreview.Refused>(preview, "$what: $preview").failure, what)
-            println("A5 evidence: RBAC $what: ${rig.proxy.writes().last().answer}")
+            println("evidence: RBAC $what: ${rig.proxy.writes().last().answer}")
             return failure
         }
         suspend fun missing(text: String, what: String) = forbidden(rig.preview(limited, rig.single(limited, text)), what).query
@@ -752,7 +752,7 @@ class LiveManifestTest {
 
         val user = "system:serviceaccount:${rig.namespace}:limited"
         val impersonated = admin.run("--as", user, "create", "configmap", "fresh", "-n", rig.namespace, "--dry-run=server")
-        println("A5 evidence: the same refusal for the admin impersonating the account: ${impersonated.error.trim()}")
+        println("evidence: the same refusal for the admin impersonating the account: ${impersonated.error.trim()}")
         assertTrue("User \"$user\" cannot create resource \"configmaps\"" in impersonated.error, impersonated.error)
 
         val parent = assertNotNull(admin.json(CONFIG_MAPS.obj("parent", rig.namespace)).uid)
@@ -760,15 +760,15 @@ class LiveManifestTest {
             """"metadata":{"name":"owner","namespace":"${rig.namespace}","labels":{"x":"y"},""" +
             """"ownerReferences":[{"apiVersion":"v1","kind":"ConfigMap","name":"parent","uid":"$parent","blockOwnerDeletion":true}]}}"""
         val blocking = rig.preview(limited, rig.single(limited, owned))
-        println("A5 evidence: blockOwnerDeletion without update on configmaps/finalizers: $blocking")
+        println("evidence: blockOwnerDeletion without update on configmaps/finalizers: $blocking")
         assertIs<ManifestPreview.Ready>(blocking, "k3s does not enable OwnerReferencesPermissionEnforcement")
     }
 
     /**
-     * Design A5 item 6 (A4b re-review): a service account that may read Secrets and nothing more. The label (a standard
-     * action), the edit (update), the apply of a manifest and the delete of an EXISTING Secret each read as the missing
-     * permission with its verb, at the dry run and at the send; no text of the server and no value of the Secret is in
-     * any result, failure, preview or action log row.
+     * A service account that may read Secrets and nothing more. The label (a standard action), the edit (update), the
+     * apply of a manifest and the delete of an EXISTING Secret each read as the missing permission with its verb, at
+     * the dry run and at the send; no text of the server and no value of the Secret is in any result, failure, preview
+     * or action log row.
      */
     @Test
     fun aSecretTheAccountMayOnlyReadIsAMissingPermissionWithoutAnyValue() = live {
@@ -831,7 +831,7 @@ class LiveManifestTest {
         val apply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, rig.namespace, "db", applyBody)
         assertEquals("patch", verbOf(rig.sessions.managed(reader.id).writes.send(rig.authority.ticket(reader.id, apply)), "apply"))
 
-        // The texts themselves, not toString, which hides the server's words (B1 review).
+        // The texts themselves, not toString, which hides the server's words.
         val results = seen.flatMap(::textsOf)
         val rows = rig.log.entries.flatMap(::textsOf)
         // A failure names what got through by a label, never the stored value itself.
@@ -845,13 +845,12 @@ class LiveManifestTest {
     }
 
     /**
-     * B1, a follow-up of A5's live run: a ValidatingAdmissionPolicy on the UPDATE of Secrets whose `messageExpression`
-     * quotes `oldObject.data.password`, the value the cluster stores. Its label `quote` refuses at the dry run, its label
-     * `quote-at-send` only at the send (`request.dryRun`), so both are seen. The edit and the apply of a manifest of the
-     * EXISTING Secret are refused by admission control with the policy's fixed prefix and nothing more: neither the value
-     * nor the policy's words are in a result, a preview or an action log row, whose detail is `ADMISSION_DENIED_403`. The
-     * API server did quote the value in its answer (printed as evidence by its form, never the value), and the Secret
-     * stays as it was.
+     * A ValidatingAdmissionPolicy on the UPDATE of Secrets whose `messageExpression` quotes `oldObject.data.password`,
+     * the value the cluster stores. Its label `quote` refuses at the dry run, its label `quote-at-send` only at the
+     * send (`request.dryRun`), so both are seen. The edit and the apply of a manifest of the EXISTING Secret are
+     * refused by admission control with the policy's fixed prefix and nothing more: neither the value nor the policy's
+     * words are in a result, a preview or an action log row, whose detail is `ADMISSION_DENIED_403`. The API server did
+     * quote the value in its answer (printed as evidence by its form, never the value), and the Secret stays as it was.
      */
     @Test
     fun aPolicyThatQuotesTheStoredSecretIsShownByItsPrefixAlone() = live {
@@ -883,7 +882,7 @@ class LiveManifestTest {
             // Evidence by length and digest: the message is checked below, and printed it could hold the value.
             val digest = hex(SHA256(denied.message.encodeToByteArray())).take(16)
             val length = denied.message.length
-            println("B1 evidence: $what: ${denied.code}, a message of $length chars (sha256 $digest), ${denied.causes.size} causes")
+            println("evidence: $what: ${denied.code}, a message of $length chars (sha256 $digest), ${denied.causes.size} causes")
             assertEquals(403, denied.code, what)
             assertTrue(denied.byWebhookOrPolicy, what)
             // Exactly the fixed prefix and the note that the rest is hidden: none of the policy's words, no value.
@@ -930,10 +929,10 @@ class LiveManifestTest {
             quoting.any { PASSWORD_B64 in it.answer } -> "as base64"
             else -> "not at all"
         }
-        println("B1 evidence: ${quoting.size} answers of the policy; they quoted the stored value $form")
+        println("evidence: ${quoting.size} answers of the policy; they quoted the stored value $form")
         assertEquals(4, quoting.size, "the policy answered the edit's and the apply's dry run and send")
         assertTrue(quoting.all { PASSWORD in it.answer || PASSWORD_B64 in it.answer }, "the cluster did quote the value")
-        // The texts themselves, not toString, which hides the server's words (B1 review).
+        // The texts themselves, not toString, which hides the server's words.
         val results = seen.flatMap(::textsOf)
         val rows = rig.log.entries.flatMap(::textsOf)
         // A failure names what got through by a label, never the stored value itself.
@@ -948,11 +947,12 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live case 10 (M4-8 A6). A Secret in a manifest, its values sealed when the text came in: a new Secret
-     * with `data` and `stringData`, applied and then changed, and the existing Secret `db` that kubectl created, whose
-     * value the text changes: a field manager's conflict, then Force with the typed name. The dry run and the apply send
-     * the same bytes, and the action log keeps no hash of them; the cluster holds exactly the entered values, compared by
-     * their SHA-256 and never printed, not even in a failure's message; no text of a reading, preview, conflict, result or action log row holds one.
+     * A Secret in a manifest, its values sealed when the text came in: a new Secret with `data` and `stringData`,
+     * applied and then changed, and the existing Secret `db` that kubectl created, whose value the text changes: a
+     * field manager's conflict, then Force with the typed name. The dry run and the apply send the same bytes, and the
+     * action log keeps no hash of them; the cluster holds exactly the entered values, compared by their SHA-256 and
+     * never printed, not even in a failure's message; no text of a reading, preview, conflict, result or action log row
+     * holds one.
      */
     @Test
     fun aManifestsSecretIsAppliedWithTheValuesEnteredAndNoTextHoldsThem() = live {
@@ -963,7 +963,7 @@ class LiveManifestTest {
         val password = "pock8s-it-FAKE-sealed-password-0815"
         val changed = "pock8s-it-FAKE-sealed-changed-1234"
         val taken = "pock8s-it-FAKE-sealed-taken-over-99"
-        // A6 review, item 8: values whose exact bytes a trim or a fold would change, and a Secret's copy and list item.
+        // Values whose exact bytes a trim or a fold would change, and a Secret's copy and list item.
         val newline = "pock8s-it-FAKE-sealed-newline-77\n"
         val blockLines = listOf("pock8s-it-FAKE-sealed-block-line-1", "pock8s-it-FAKE-sealed-block-line-2")
         val block = blockLines.joinToString("\n", postfix = "\n")
@@ -1061,13 +1061,13 @@ class LiveManifestTest {
             assertTrue(results.none { value in it }, "entered value $index in a preview, conflict or result")
             assertTrue(rows.none { value in it }, "entered value $index in the action log")
         }
-        println("A6 evidence: ${rig.log.entries.size} action log rows, ${results.size} result texts, no entered value in any")
+        println("evidence: ${rig.log.entries.size} action log rows, ${results.size} result texts, no entered value in any")
     }
 
     /**
-     * Design A5 item 7. The channel's read before an apply of a new object needs `get`: an account that may read, create
-     * and patch ConfigMaps prepares a new one, loses `get`, and its dry run is refused as a missing `get` with nothing
-     * sent. A namespace written right that does not exist is named as missing (the server's 404 names `namespaces`), one
+     * The channel's read before an apply of a new object needs `get`: an account that may read, create and patch
+     * ConfigMaps prepares a new one, loses `get`, and its dry run is refused as a missing `get` with nothing sent. A
+     * namespace written right that does not exist is named as missing (the server's 404 names `namespaces`), one
      * written wrong is a problem of the text, before any request.
      */
     @Test
@@ -1097,15 +1097,15 @@ class LiveManifestTest {
         // request (kube-kmp checks every namespace it puts in a path).
         val before = rig.proxy.requests().size
         val wrong = rig.prepare(root, rig.read(root, configMap("lost", "Bad_Namespace")).documents.single())
-        println("A5 evidence: a namespace written wrong: $wrong")
+        println("evidence: a namespace written wrong: $wrong")
         assertEquals(ManifestPreparation.Failed(KubeFailure.InvalidName("must be a DNS-1123 label")), wrong)
         assertEquals(before, rig.proxy.requests().size, "no request")
     }
 
     /**
-     * Design A5 item 8. The answer of an apply is lost (the proxy closes the connection after the cluster applied it): the
-     * outcome is unknown and nothing is sent again; the object was applied. The same for the dry run: it did not finish.
-     * And for a CRD, whose kind is then refreshed as after an applied one.
+     * The answer of an apply is lost (the proxy closes the connection after the cluster applied it): the outcome is
+     * unknown and nothing is sent again; the object was applied. The same for the dry run: it did not finish. And for a
+     * CRD, whose kind is then refreshed as after an applied one.
      */
     @Test
     fun anApplyWhoseAnswerIsLostIsUnknownAndNotSentAgain() = live {
@@ -1115,14 +1115,14 @@ class LiveManifestTest {
         var writes = rig.proxy.writes().size
         rig.proxy.dropNextWriteAnswer()
         val unfinished = assertIs<ManifestPreview.NotFinished>(rig.preview(lab, manifest))
-        println("A5 evidence: a dry run whose answer is lost: $unfinished")
+        println("evidence: a dry run whose answer is lost: $unfinished")
         assertEquals(1, rig.patchesSince(writes).size)
         val ready = rig.ready(lab, manifest)
         writes = rig.proxy.writes().size
         rig.proxy.dropNextWriteAnswer()
         val ended = assertIs<ManifestApplying.Ended>(rig.apply(lab, ready))
         val result = assertIs<WriteResult.Unknown>(assertIs<WriteProgress.Finished>(ended.progress).result)
-        println("A5 evidence: an apply whose answer is lost: $result")
+        println("evidence: an apply whose answer is lost: $result")
         assertEquals(UnknownReason.CONNECTION_LOST, result.reason)
         assertEquals(1, rig.patchesSince(writes).size, "sent once")
         assertEquals(mapOf("a" to "1"), rig.data("lost"), "the cluster applied it")
@@ -1150,9 +1150,9 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live case 8. A production registration: the dry run needs the write window, and nothing reaches the
-     * cluster before it is open; inside it a ConfigMap's diff must be held (a tap is refused, nothing is sent), and a
-     * ValidatingAdmissionPolicy, a kind that controls the cluster, needs its name typed.
+     * A production registration: the dry run needs the write window, and nothing reaches the cluster before it is open;
+     * inside it a ConfigMap's diff must be held (a tap is refused, nothing is sent), and a ValidatingAdmissionPolicy, a
+     * kind that controls the cluster, needs its name typed.
      */
     @Test
     fun onProductionTheDryRunNeedsTheWindowAHeldDiffAndATypedName() = live {
@@ -1182,8 +1182,8 @@ class LiveManifestTest {
     }
 
     /**
-     * Design 11.2 live case 9. A kind the cluster does not serve, and kinds the cluster serves without `patch` (a
-     * TokenReview, a SelfSubjectAccessReview), are problems of the text: nothing reaches the cluster.
+     * A kind the cluster does not serve, and kinds the cluster serves without `patch` (a TokenReview, a
+     * SelfSubjectAccessReview), are problems of the text: nothing reaches the cluster.
      */
     @Test
     fun anUnknownKindAndAKindWithoutPatchAreRefusedBeforeAnyRequest() = live {
@@ -1213,18 +1213,18 @@ class LiveManifestTest {
         """.trimMargin()
         val documents = rig.read(lab, text).documents
         for (document in documents) {
-            println("A5 evidence: ${document.apiVersion} ${document.target}: ${document.problems.map { it.kind }}")
+            println("evidence: ${document.apiVersion} ${document.target}: ${document.problems.map { it.kind }}")
             assertFalse(document.ready, "$document")
         }
         assertTrue(rig.proxy.writes().isEmpty(), "nothing was sent: ${rig.proxy.writes().map { it.path }}")
     }
 
     /**
-     * A5's table of real texts, the webhook (`POCK8S_IT_WEBHOOK_HOST`). A ValidatingWebhookConfiguration of this namespace
-     * calls a webhook this test serves, which denies by the object's label with the code it names. Every 4xx is one
-     * refusal by admission control with the webhook named: 403, 409 (never a field-manager conflict, so no Force), 422,
-     * 400 "without explanation", and 401 (kube-kmp reads a 401 as a rejected credential; the channel tells it as the
-     * webhook's, and with a token there is one call). A 500 from the webhook, and an unreachable webhook with
+     * Real texts of refusals, the webhook (`POCK8S_IT_WEBHOOK_HOST`). A ValidatingWebhookConfiguration of this
+     * namespace calls a webhook this test serves, which denies by the object's label with the code it names. Every 4xx
+     * is one refusal by admission control with the webhook named: 403, 409 (never a field-manager conflict, so no
+     * Force), 422, 400 "without explanation", and 401 (kube-kmp reads a 401 as a rejected credential; the channel tells
+     * it as the webhook's, and with a token there is one call). A 500 from the webhook, and an unreachable webhook with
      * `failurePolicy: Fail`, leave the outcome open: unknown, sent once.
      */
     @Test
@@ -1255,7 +1255,7 @@ class LiveManifestTest {
             val writes = rig.proxy.writes().size
             val calls = hook.calls.get()
             val preview = denied("code$code")
-            println("A5 evidence: webhook $code: $preview / ${rig.proxy.writes().last().answer}")
+            println("evidence: webhook $code: $preview / ${rig.proxy.writes().last().answer}")
             val failure = assertIs<KubeFailure.AdmissionDenied>(assertIs<ManifestPreview.Refused>(preview, "$code: $preview").failure)
             assertEquals(
                 KubeFailure.AdmissionDenied(code, "$webhook: pock8s-it webhook says no with code$code", byWebhookOrPolicy = true),
@@ -1281,7 +1281,7 @@ class LiveManifestTest {
         val writes = rig.proxy.writes().size
         val calls = hook.calls.get()
         val ended = assertIs<ManifestApplying.Ended>(rig.apply(lab, ready))
-        println("A5 evidence: webhook unreachable: ${rig.proxy.writes().last().answered} ${rig.proxy.writes().last().answer}")
+        println("evidence: webhook unreachable: ${rig.proxy.writes().last().answered} ${rig.proxy.writes().last().answer}")
         assertEquals(WriteResult.Unknown(UnknownReason.SERVER_ERROR), (ended.progress as WriteProgress.Finished).result)
         assertEquals(1, rig.patchesSince(writes).size, "sent once")
         assertTrue(hook.calls.get() - calls <= 1, "the reachable webhook was asked at most once")

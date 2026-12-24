@@ -14,8 +14,8 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
 
 /**
- * Text files as Kotlin string constants (0.5 design, section 2: the built-in descriptor packs in the app). Common code
- * gets them on every platform without resources or a class loader, which the architecture scans keep out of main code.
+ * Text files as Kotlin string constants (the built-in descriptor packs in the app). Common code gets them on every
+ * platform without resources or a class loader, which the architecture scans keep out of main code.
  *
  * The output is committed beside the code, as the write channel's ABI dump is: the source-folder fence lets no main
  * compilation read generated code but Compose's and SQLDelight's, and a committed file is read by every scan. Run the

@@ -23,9 +23,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * The keyboard privacy as the app wires it (A4 security review L2): a private field below [ProvideKeyboardPrivacy]
- * hands the platform an `EditorInfo` that asks for no learning and no suggestions, through Compose's real input
- * session; and the app's root provides it, so no screen has to. On API 30, like the other activity tests.
+ * The keyboard privacy as the app wires it: a private field below [ProvideKeyboardPrivacy] hands the platform an
+ * `EditorInfo` that asks for no learning and no suggestions, through Compose's real input session; and the app's root
+ * provides it, so no screen has to. On API 30, like the other activity tests.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.R])

@@ -184,7 +184,7 @@ object DetailFixtures {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
     }
 
-    /** A deployment as one of the three test roles sees it (backlog M4-3): the role's rules review answers the actions. */
+    /** A deployment as one of the three test roles sees it: the role's rules review answers the actions. */
     fun deploymentAs(role: AccessRole): DetailState = state(deployment, access = null) {
         session.actAs(role, "shop")
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
@@ -205,17 +205,17 @@ object DetailFixtures {
         obj(DetailHarness.widget).value = ObjectState.Ready(Fixtures.widgetDetail())
     }
 
-    /** A widget whose descriptor is at work: sections, and relations in every state (M6-2, step A3). */
+    /** A widget whose descriptor is at work: sections, and relations in every state. */
     fun describedWidget(): DetailState = state(DetailHarness.widget) { with(DescriptorDetails) { applied() } }
 
-    /** A widget under the user's own descriptor, in place of the built-in one (M6-4). */
+    /** A widget under the user's own descriptor, in place of the built-in one. */
     fun yoursWidget(sections: List<String> = DescriptorDetails.yours.sections): DetailState =
         state(DetailHarness.widget) { with(DescriptorDetails) { yours(sections) } }
 
     /** A widget whose user descriptor is broken: the banner over the generic detail. */
     fun brokenDescriptorWidget(): DetailState = state(DetailHarness.widget) { with(DescriptorDetails) { broken() } }
 
-    /** The pack's Suspend is denied to ada, and whether Reconcile is allowed the cluster could not say (A4b, owner 2026-12-22). */
+    /** The pack's Suspend is denied to ada, and whether Reconcile is allowed the cluster could not say. */
     val suspendDenied = ActionBlock(
         MissingPermission(AccessQuery("patch", "example.com", "widgets", name = "blue"), "shop", Fixtures.ada),
     )
@@ -241,7 +241,7 @@ object DetailFixtures {
         obj(pod).value = ObjectState.Ready(podDetail)
     }
 
-    /** A pod's overview with its usage from metrics-server against its requests and limits, and the last reads (M7-3). */
+    /** A pod's overview with its usage from metrics-server against its requests and limits, and the last reads. */
     fun podUsage(): DetailState = podOverview().let { state ->
         val key = UsageKey(GroupKind.POD, pod.namespace, pod.name)
         val history = listOf(120, 140, 135, 180, 240, 210, 190, 260, 250, 230, 245, 251).mapIndexed { index, milli ->
@@ -251,7 +251,7 @@ object DetailFixtures {
         state.copy(usage = UsageModel(UsageState.Ready(mapOf(key to history.last().usage), state.now, history), capacity))
     }
 
-    /** A pod's overview with its usage and its Prometheus charts over the last hour (M7-4). */
+    /** A pod's overview with its usage and its Prometheus charts over the last hour. */
     fun podPrometheus(): DetailState = podUsage().let { state ->
         fun points(scale: Long, base: (Int) -> Int) = (0..60).map { ChartPoint(state.now - (60 - it).minutes, base(it) * scale) }
         state.copy(
@@ -266,10 +266,10 @@ object DetailFixtures {
         )
     }
 
-    /** A pod's overview on a cluster with the Prometheus charts off, the default (M7-4). */
+    /** A pod's overview on a cluster with the Prometheus charts off, the default. */
     fun podPrometheusOff(): DetailState = podUsage().copy(prometheus = PrometheusState.Off)
 
-    /** A pod's overview where metrics-server's APIService is registered but not available (M7-3). */
+    /** A pod's overview where metrics-server's APIService is registered but not available. */
     fun podUsageUnavailable(): DetailState = podOverview().copy(
         usage = UsageModel(
             UsageState.Unavailable(
@@ -285,7 +285,7 @@ object DetailFixtures {
         it.copy(actions = it.actions.copy(logs = denied))
     }
 
-    /** `pods/exec` is denied (M5-3): Shell stays, disabled, with the permission to ask for, also on the container cards. */
+    /** `pods/exec` is denied: Shell stays, disabled, with the permission to ask for, also on the container cards. */
     fun shellDenied(tab: DetailTab = DetailTab.OVERVIEW): DetailState = podOverview(tab).let {
         val denied = ShellActionModel(MissingPermission(ActionPermissions.shell(it.ref).first(), "shop", Fixtures.ada))
         it.copy(actions = it.actions.copy(shell = denied))
@@ -324,7 +324,7 @@ object DetailFixtures {
             session.resources.yamls[deployment] = Outcome.Success(text)
         }
 
-    /** The YAML tab as one of the test roles sees it: its Edit YAML is the overview's (owner, 13 December 2026). */
+    /** The YAML tab as one of the test roles sees it: its Edit YAML is the overview's. */
     fun deploymentYamlAs(role: AccessRole): DetailState = state(deployment, DetailTab.YAML, access = null) {
         session.actAs(role, "shop")
         obj(deployment).value = ObjectState.Ready(deploymentDetail)

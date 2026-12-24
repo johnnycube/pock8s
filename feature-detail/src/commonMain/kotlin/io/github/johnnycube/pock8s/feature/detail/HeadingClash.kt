@@ -3,10 +3,10 @@ package io.github.johnnycube.pock8s.feature.detail
 /**
  * Whether a descriptor's heading could be read as one of the app's own section titles, so the screen says it is the
  * descriptor's. An exact match is not enough: "Status" with a Cyrillic a, "LabeIs" with a capital I, "Status:" or
- * "Sta tus" with a zero-width space look like the app's words and are not equal to them (A3 review). So both sides are
- * folded to a [skeleton] first. No fold knows every look-alike in Unicode, nor every accent that hides at a glance; so a
- * user's heading with any character outside printable ASCII ([isPlainAscii]) is marked too, whatever it spells.
- * Built-in descriptors are reviewed in this repository.
+ * "Sta tus" with a zero-width space look like the app's words and are not equal to them. So both sides are folded to a
+ * [skeleton] first. No fold knows every look-alike in Unicode, nor every accent that hides at a glance; so a user's
+ * heading with any character outside printable ASCII ([isPlainAscii]) is marked too, whatever it spells. Built-in
+ * descriptors are reviewed in this repository.
  */
 internal object HeadingClash {
     /** True when [heading] must carry the descriptor's mark: [appSkeletons] are the [skeleton]s of the app's titles. */

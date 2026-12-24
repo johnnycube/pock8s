@@ -17,7 +17,7 @@ import io.github.johnnycube.pock8s.domain.port.MetricsDecoder
 import io.github.johnnycube.pock8s.domain.port.MetricsPort
 
 /**
- * Stands in for metrics-server on a cluster (M7-3). Its answers are the plain text [FakeMetricsDecoder] reads, made with
+ * Stands in for metrics-server on a cluster. Its answers are the plain text [FakeMetricsDecoder] reads, made with
  * [FakeMetrics.payload]: no JSON in the domain's tests. [nodes] and [pods] answer every read until changed; set a failure to
  * see a 403, a 503 or a lost connection. Records every call.
  */

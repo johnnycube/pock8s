@@ -186,7 +186,7 @@ class DescriptorsScreenTest {
         assertEquals(listOf(DescriptorsIntent.Discard, DescriptorsIntent.ClosePrompt), intents)
     }
 
-    /** Review item 4: a prompt that changed takes the focus to what changed, and "Use descriptor" waits while it settles. */
+    /** A prompt that changed takes the focus to what changed, and "Use descriptor" waits while it settles. */
     @Test
     fun aChangedPromptFocusesTheChangeAndHoldsUse() = runDesktopComposeUiTest(
         width = compactLight.size.width,
@@ -203,7 +203,7 @@ class DescriptorsScreenTest {
         onNodeWithTag(DescriptorsTags.USE).assertIsEnabled()
     }
 
-    /** Review item 1: a file whose short name another file has says so in its prompt. */
+    /** A file whose short name another file has says so in its prompt. */
     @Test
     fun aSharedShortNameIsSaid() = runDesktopComposeUiTest(
         width = compactLight.size.width,

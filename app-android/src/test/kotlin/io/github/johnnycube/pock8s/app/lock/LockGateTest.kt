@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Security review, App lock 1: the first frame of a process is the lock screen; nothing of the app is composed. */
+/** The first frame of a process is the lock screen; nothing of the app is composed. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
 class LockGateTest {
@@ -42,7 +42,7 @@ class LockGateTest {
         // the prompt answers. Robolectric's prompt answers when it likes: run alone, "no screen lock" within 0.1 s, so the lock
         // is Locked again; in the full suite not within 10 s. Either is the lock screen with nothing of the app composed, which
         // is what this test is for; only Unlocked would not be (it once failed asking for Locked and seeing Unlocking). Why
-        // the prompt does not answer in the full suite is not known yet (backlog M9-14).
+        // the prompt does not answer in the full suite is not known yet.
         val state = lock.state.value
         assertTrue(state is LockState.Locked || state == LockState.Unlocking, "$state")
     }

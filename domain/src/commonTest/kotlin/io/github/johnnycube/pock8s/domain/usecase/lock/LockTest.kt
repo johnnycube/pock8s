@@ -56,7 +56,7 @@ class UnlockAppTest {
         assertEquals(1, sessions.resumeCount)
     }
 
-    /** The lock stopped the OIDC refreshes; only a successful unlock lets them start again (M2-8). */
+    /** The lock stopped the OIDC refreshes; only a successful unlock lets them start again. */
     @Test
     fun refreshesStartAgainOnlyAfterTheUnlock() = runTest {
         val vault = FakeCredentialVault()
@@ -199,7 +199,7 @@ class LockAppTest {
     private fun lockApp(vault: CredentialVault, refreshes: FakeTokenRefreshes, sessions: ClusterSessions = FakeClusterSessions()) =
         LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), TestWriteAuthority().window, refreshes)
 
-    /** Backlog M2-8: refreshes stop before anything else closes, so none starts while the lock runs. */
+    /** Refreshes stop before anything else closes, so none starts while the lock runs. */
     @Test
     fun stopsTheRefreshesFirst() = runTest {
         val sessions = FakeClusterSessions()
@@ -214,8 +214,8 @@ class LockAppTest {
     }
 
     /**
-     * Backlog M2-8: a refresh sent before the lock has spent the old refresh token at the provider. The vault waits for it,
-     * so the rotated one is stored, and locks as soon as it is.
+     * A refresh sent before the lock has spent the old refresh token at the provider. The vault waits for it, so the
+     * rotated one is stored, and locks as soon as it is.
      */
     @Test
     fun aRefreshInFlightStoresItsRotatedTokenBeforeTheVaultLocks() = runTest {
@@ -240,7 +240,7 @@ class LockAppTest {
         assertEquals(0, refreshes.abandoned)
     }
 
-    /** Backlog M2-8: a refresh that hangs is abandoned at the bound, and the vault locks then. A later lock does not wait for it. */
+    /** A refresh that hangs is abandoned at the bound, and the vault locks then. A later lock does not wait for it. */
     @Test
     fun aHangingRefreshIsAbandonedAtTheBound() = runTest {
         val sessions = FakeClusterSessions()
@@ -291,7 +291,7 @@ class LockAppTest {
         assertEquals(VaultState.Locked, vault.state.value)
     }
 
-    /** Backlog M2-8: the lock of a screen that went off does not wait; the device may suspend at once. */
+    /** The lock of a screen that went off does not wait; the device may suspend at once. */
     @Test
     fun aLockWithoutWaitingLocksTheVaultAtOnce() = runTest {
         val vault = FakeCredentialVault()
@@ -304,7 +304,7 @@ class LockAppTest {
         assertTrue(refreshes.stopped)
     }
 
-    /** Backlog M2-8: a wait that runs when the screen goes off ends, and the vault locks then. */
+    /** A wait that runs when the screen goes off ends, and the vault locks then. */
     @Test
     fun stopWaitingCutsARunningWait() = runTest {
         val vault = FakeCredentialVault()

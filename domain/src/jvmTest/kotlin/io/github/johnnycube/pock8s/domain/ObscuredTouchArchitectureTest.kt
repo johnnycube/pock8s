@@ -7,9 +7,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A tap that is itself a decision refuses a touch under another app's window (`ObscuredTouchGuard` in `ui-kit`, review
- * M5): every control of [GUARDED] stands inside the guard. A write off production has no sheet, so there the tap that
- * starts it is the confirmation: whoever sends without a sheet is listed too, and its controls belong in [GUARDED].
+ * A tap that is itself a decision refuses a touch under another app's window (`ObscuredTouchGuard` in `ui-kit`): every
+ * control of [GUARDED] stands inside the guard. A write off production has no sheet, so there the tap that starts it is
+ * the confirmation: whoever sends without a sheet is listed too, and its controls belong in [GUARDED].
  */
 class ObscuredTouchArchitectureTest {
     private val repository = File(".").canonicalFile.parentFile

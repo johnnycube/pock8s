@@ -51,7 +51,7 @@ class AccessViewModelTest {
 
     private fun AccessScreenState.line(resource: String): AccessRow? = rows.firstOrNull { it.resource == resource }
 
-    /** Acceptance M4-3: the three roles render what `kubectl auth can-i --list` prints for them. */
+    /** The three roles render what `kubectl auth can-i --list` prints for them. */
     @Test
     fun clusterAdminMayDoEverything() = runTest(dispatcher) {
         val state = ready(AccessRoles.clusterAdmin)

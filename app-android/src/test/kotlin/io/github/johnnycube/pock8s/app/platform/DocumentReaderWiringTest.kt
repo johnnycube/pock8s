@@ -13,7 +13,7 @@ import kotlin.test.assertSame
 
 /**
  * Through the real graph: the import's file picker and the manifest's Open file read through one [DocumentReader], so
- * its cap of reads at once is the app's (U1 review: a reader per picker let four hanging reads hold IO threads).
+ * its cap of reads at once is the app's (a reader per picker let four hanging reads hold IO threads).
  * `TextFilePickerTest` shows the shared cap itself. A plain `Application`, so no Keystore is needed.
  */
 @RunWith(RobolectricTestRunner::class)

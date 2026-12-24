@@ -87,7 +87,7 @@ data class FenceContext(
     val writesModule: String,
     val writeMarker: String,
     val fixtureMarker: String,
-    /** The domain's marker on the constructors of a confirmation (M4-7), by its qualified name. */
+    /** The domain's marker on the constructors of a confirmation, by its qualified name. */
     val confirmationMarker: String,
     /** The one module whose main compilations may enable [confirmationMarker]: the confirmation sheet's, `ui-kit`. */
     val confirmationModule: String,
@@ -103,15 +103,14 @@ data class FenceContext(
 )
 
 /**
- * The write fence of M4-5 on what each compilation really resolves, not on what a build file declares. A module that
- * does not have the library's writes artifact on its compile classpath cannot call a write, and no `@Suppress` changes
- * that, as long as every compilation raises a suppressed error to an error; so this is the guarantee. The flag sees
- * only the upper-case spelling of a name, which the compiler matches ignoring case (review of M4-7, H1): a lower-case
- * `missing_dependency_class` compiles, so the domain's `WriteGateArchitectureTest` refuses every other spelling. Even
- * then the compiler's back end fails on a call to a class that is not on the classpath; only passing on a value whose
- * type is missing, as `Any`, gets through.
- * `checkModuleDependencies` only reads declarations, and the `checkWriteFence` canary only shows that the compiler still
- * refuses. The same in pock8s and poctos.
+ * The write fence on what each compilation really resolves, not on what a build file declares. A module that does not
+ * have the library's writes artifact on its compile classpath cannot call a write, and no `@Suppress` changes that, as
+ * long as every compilation raises a suppressed error to an error; so this is the guarantee. The flag sees only the
+ * upper-case spelling of a name, which the compiler matches ignoring case: a lower-case `missing_dependency_class`
+ * compiles, so the domain's `WriteGateArchitectureTest` refuses every other spelling. Even then the compiler's back end
+ * fails on a call to a class that is not on the classpath; only passing on a value whose type is missing, as `Any`,
+ * gets through. `checkModuleDependencies` only reads declarations, and the `checkWriteFence` canary only shows that the
+ * compiler still refuses. The same in pock8s and poctos.
  *
  * - Every compilation gets the flag that raises a suppressed error to an error, and no other argument of its option;
  *   every other argument is an opt-in or one of [ARGUMENTS] (or starts like one of [ARGUMENT_PREFIXES]), so nothing
@@ -122,23 +121,22 @@ data class FenceContext(
  *   on the compiler's path that holds the library's writes package, whatever the file is named.
  * - The write opt-in appears in no compiler argument of any module but the write channel.
  * - The test fixtures' opt-in appears in no main compilation.
- * - The confirmation opt-in (M4-7) appears in no main compilation of any module but the confirmation sheet's (`ui-kit`):
- *   only the sheet makes a `Confirmation`. Test compilations get it from the root build file.
+ * - The confirmation opt-in appears in no main compilation of any module but the confirmation sheet's (`ui-kit`): only
+ *   the sheet makes a `Confirmation`. Test compilations get it from the root build file.
  * - A main compilation resolves a project, of this build or an included one, only from one of the build's main
  *   variants ([FenceContext.mainVariants]: the api and runtime elements of its targets that are not tests) and only
  *   with the project's own capability (`group:name`): a custom variant, or one with another capability, fails.
- * - Every file a main compilation reads is explained (review M3, T10), wherever it lies: a resolved artifact of a
- *   module or of a project of an included build from a main variant, or what Gradle's transforms made of one (the root
- *   build file resolves the Android classes view too); the main output of the module itself or of a project of this
- *   build it depends on (the class folders of their compilations that are not tests, the archives their main targets'
- *   own tasks pack, and the Android library jars of [ANDROID_OUTPUTS] of a variant not named like a test); the module's
- *   own Kotlin metadata transforms and Android R classes of a variant; or a platform's library ([isPlatformFile]: the
- *   Kotlin/Native distribution's platform libraries and standard library, an SDK platform's `android.jar`, the build
- *   tools' lambda stubs).
- *   A project of this build explains nothing by being resolved: an extra artifact its build file adds to a main variant
- *   (test output, A1 review pass 3) is no main output.
- *   Gradle's caches explain nothing by themselves: a `files(…)` dependency is not explained wherever it lies, and
- *   neither is a jar a build file packed from test output or a folder outside the build.
+ * - Every file a main compilation reads is explained, wherever it lies: a resolved artifact of a module or of a project
+ *   of an included build from a main variant, or what Gradle's transforms made of one (the root build file resolves the
+ *   Android classes view too); the main output of the module itself or of a project of this build it depends on (the
+ *   class folders of their compilations that are not tests, the archives their main targets' own tasks pack, and the
+ *   Android library jars of [ANDROID_OUTPUTS] of a variant not named like a test); the module's own Kotlin metadata
+ *   transforms and Android R classes of a variant; or a platform's library ([isPlatformFile]: the Kotlin/Native
+ *   distribution's platform libraries and standard library, an SDK platform's `android.jar`, the build tools' lambda
+ *   stubs). A project of this build explains nothing by being resolved: an extra artifact its build file adds to a main
+ *   variant (test output) is no main output. Gradle's caches explain nothing by themselves: a `files(…)` dependency is
+ *   not explained wherever it lies, and neither is a jar a build file packed from test output or a folder outside the
+ *   build.
  */
 object CompileClasspathRules {
     /** A word `test` or `tests` in a name, as in `domain-test.jar` or `helpers_tests`, but not `latest`. */
@@ -273,11 +271,11 @@ object CompileClasspathRules {
     private fun variantName(variant: String): String = CONFIGURATION.find(variant)?.groupValues?.get(1) ?: variant.substringBefore(' ')
 
     /**
-     * A library a platform brings, under one of [roots] (A1 review pass 3): in a Kotlin/Native distribution
-     * (`kotlin-native-prebuilt-…`) only its platform libraries (`klib/platform/…`), what the commonizer made of them for
-     * the shared Apple sets (`klib/commonized/…`) and the standard library (`klib/common/stdlib`), which every native and
-     * shared native compilation reads; in an Android SDK's `platforms` only a platform's `android.jar`, and in its
-     * `build-tools` only a version's `core-lambda-stubs.jar`. Anything else there explains nothing.
+     * A library a platform brings, under one of [roots]: in a Kotlin/Native distribution (`kotlin-native-prebuilt-…`)
+     * only its platform libraries (`klib/platform/…`), what the commonizer made of them for the shared Apple sets
+     * (`klib/commonized/…`) and the standard library (`klib/common/stdlib`), which every native and shared native
+     * compilation reads; in an Android SDK's `platforms` only a platform's `android.jar`, and in its `build-tools` only
+     * a version's `core-lambda-stubs.jar`. Anything else there explains nothing.
      */
     fun isPlatformFile(file: File, roots: List<File>): Boolean = roots.any { root ->
         val parts = if (file.startsWith(root)) file.relativeTo(root).invariantSeparatorsPath.split('/') else return@any false
@@ -454,7 +452,7 @@ abstract class CheckCompileClasspaths : DefaultTask() {
         )
         if (violations.isNotEmpty()) {
             throw GradleException(
-                "The write fence's compile classpath rule is broken (M4-5, build-logic CompileClasspaths.kt):\n" +
+                "The write fence's compile classpath rule is broken (build-logic CompileClasspaths.kt):\n" +
                     violations.joinToString(separator = "\n") { "  - $it" },
             )
         }
@@ -467,9 +465,9 @@ abstract class CheckCompileClasspaths : DefaultTask() {
 }
 
 /**
- * Gateways build for the JVM alone (M4-5 design, 6.5): the classpath fence does not hold on Kotlin/Native, where a
- * library's implementation dependencies reach the consumer (E3), so a gateway with another target could call a write.
- * Android consumes the JVM artifact. The root build file asks this for every target of a gateway and fails the build.
+ * Gateways build for the JVM alone: the classpath fence does not hold on Kotlin/Native, where a library's
+ * implementation dependencies reach the consumer, so a gateway with another target could call a write. Android consumes
+ * the JVM artifact. The root build file asks this for every target of a gateway and fails the build.
  */
 object GatewayTargetRules {
     /** The platform types a gateway may have: the JVM and the shared metadata of its source sets. */
@@ -479,7 +477,7 @@ object GatewayTargetRules {
     fun violation(module: String, kind: ModuleKind?, target: String, platformType: String): String? =
         if (kind in ModuleKind.GATEWAYS && platformType !in ALLOWED) {
             "$module is a gateway and builds for the JVM only, but declares the target '$target' ($platformType): " +
-                "the write fence is the compile classpath, which does not hold there (M4-5)."
+                "the write fence is the compile classpath, which does not hold there."
         } else {
             null
         }

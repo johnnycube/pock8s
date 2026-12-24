@@ -14,7 +14,7 @@ data class NamePage(val refs: List<ObjectRef>, val more: Boolean = false, val re
  * [SearchPolicy.MIN_QUERY] characters; a shorter line searches the list in view, and the switch is not shown.
  */
 enum class SearchScope {
-    /** The list in view of the active cluster, as before M7-2. */
+    /** The list in view of the active cluster. */
     CLUSTER,
 
     /** Every cluster: [SearchPolicy.kinds] by name, in live caches first, then one cluster after the other. */
@@ -22,9 +22,9 @@ enum class SearchScope {
 }
 
 /**
- * What the search across clusters (backlog M7-2) may cost. Per cluster: `/version` within [reachTimeout], then one page
- * of at most [pageLimit] names per kind of [kinds], [parallelReads] at a time, each within [readTimeout]. Clusters
- * without a live session are read one after the other, so a search holds at most one session beyond the live ones.
+ * What the search across clusters may cost. Per cluster: `/version` within [reachTimeout], then one page of at most
+ * [pageLimit] names per kind of [kinds], [parallelReads] at a time, each within [readTimeout]. Clusters without a live
+ * session are read one after the other, so a search holds at most one session beyond the live ones.
  */
 data class SearchPolicy(
     val kinds: List<GroupKind> = DEFAULT_KINDS,
@@ -50,8 +50,8 @@ data class SearchPolicy(
         val CLUSTER_SCOPED: Set<GroupKind> = setOf(GroupKind.NAMESPACE, GroupKind.NODE)
 
         /**
-         * The fixed set (owner decision D2): kinds every cluster serves and people look for by name. Secrets are in it:
-         * their names are shown in their list too, and the port reads names only.
+         * The fixed set: kinds every cluster serves and people look for by name. Secrets are in it: their names are
+         * shown in their list too, and the port reads names only.
          */
         val DEFAULT_KINDS: List<GroupKind> = listOf(
             GroupKind.NAMESPACE,

@@ -100,7 +100,7 @@ class LogsViewModelTest {
         assertEquals("LAB", state.cluster)
     }
 
-    /** Acceptance M5-1 on the screen: three pods merged, each in its order, each with its own tag and colour. */
+    /** Three pods merged on the screen, each in its order, each with its own tag and colour. */
     @Test
     fun aWorkloadMergesItsPodsWithATagAndColourEach() = runTest(dispatcher) {
         harness.workloadWithPods("api-a", "api-b", "api-c")

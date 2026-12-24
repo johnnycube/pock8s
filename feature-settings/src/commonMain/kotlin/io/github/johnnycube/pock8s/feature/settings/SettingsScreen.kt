@@ -198,7 +198,7 @@ private fun LockSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit
     }
 }
 
-/** The user's descriptor files, a screen of their own (M6-4). */
+/** The user's descriptor files, a screen of their own. */
 @Composable
 private fun DescriptorsSection(onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
     Section(stringResource(Res.string.descriptors_section_title), modifier) {

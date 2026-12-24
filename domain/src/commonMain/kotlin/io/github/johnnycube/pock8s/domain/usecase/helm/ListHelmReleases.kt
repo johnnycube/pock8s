@@ -12,9 +12,9 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * The Helm releases of [namespace] (all namespaces when null) on a cluster (M7-5): from the labels
- * of Helm's storage Secrets only, one metadata list, no value read. Each release shows its newest revision; one whose
- * revisions may go on past a cut page says so.
+ * The Helm releases of [namespace] (all namespaces when null) on a cluster: from the labels of Helm's storage Secrets
+ * only, one metadata list, no value read. Each release shows its newest revision; one whose revisions may go on past a
+ * cut page says so.
  */
 @Inject
 class ListHelmReleases(private val sessions: ClusterSessions) {

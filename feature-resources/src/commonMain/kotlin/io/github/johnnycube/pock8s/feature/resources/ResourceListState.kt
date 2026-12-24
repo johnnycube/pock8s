@@ -60,7 +60,7 @@ data class ResourceListState(
     /** Short code or name of the cluster, for "Reconnecting to lab". */
     val cluster: String = "",
     /**
-     * What a descriptor does for the kind (M6-2): the badge names the one at work; a broken or mismatched one is a row above
+     * What a descriptor does for the kind: the badge names the one at work; a broken or mismatched one is a row above
      * the generic list, which never shows without it.
      */
     val comfort: KindComfort = KindComfort.None,
@@ -70,7 +70,7 @@ data class ResourceListState(
     val lostSort: String? = null,
     /** The app's descriptors could not be loaded, so the list shows the server's columns only ([ListMessage.DescriptorsNotLoaded]). */
     val descriptorsFailed: Boolean = false,
-    /** Node and pod usage from metrics-server (M7-3), while the list is on screen; null for other kinds or where none is wired. */
+    /** Node and pod usage from metrics-server, while the list is on screen; null for other kinds or where none is wired. */
     val usage: UsageState? = null,
 ) {
     /** The usage metrics-server reported for [ref]'s row; null before the first read, when unavailable, or for a row it has none for. */
@@ -204,8 +204,8 @@ data class FilterModel(
     val routeSelector: String? = null,
     val fieldSelector: String? = null,
     /**
-     * The list's label filter: a label tapped in a detail or a selector typed in the field or the palette. Sent to
-     * the server with the route's selector. Back drops it first, and so does its chip.
+     * The list's label filter: a label tapped in a detail or a selector typed in the field or the palette. Sent to the
+     * server with the route's selector. Back drops it first, and so does its chip.
      */
     val labelFilter: LabelSelector? = null,
     /** Why the `-l` part of the submitted draft was refused; nothing was sent. The next edit clears it. */
@@ -231,7 +231,7 @@ data class ActionSheetModel(
     /** True while the access review of the write actions runs. */
     val checking: Boolean = false,
 ) {
-    /** A Namespace row offers "Apply YAML here", which opens the apply screen in it (M4-8 design 2.1). */
+    /** A Namespace row offers "Apply YAML here", which opens the apply screen in it. */
     val applyHere: Boolean get() = row.ref.kind == GroupKind.NAMESPACE
 
     /**
@@ -243,15 +243,14 @@ data class ActionSheetModel(
 }
 
 /**
- * A write action of the sheet: a standard action, or the YAML edit ([action] null, backlog M4-1), which is listed
- * disabled until it is built. [missing] is the permission the cluster would deny: the action stays visible and
- * disabled, and the sheet words the permission and offers its command when there is one.
- * [checked] is false while the access review is pending: the action is listed and disabled until the cluster
- * answered, so a tap in that time sends nothing the cluster would deny (M4-2 review L6).
+ * A write action of the sheet: a standard action, or the YAML edit ([action] null). [missing] is the permission the
+ * cluster would deny: the action stays visible and disabled, and the sheet words the permission and offers its command
+ * when there is one. [checked] is false while the access review is pending: the action is listed and disabled until the
+ * cluster answered, so a tap in that time sends nothing the cluster would deny.
  */
 @Immutable
 data class WriteActionModel(val action: StandardAction?, val missing: MissingPermission? = null, val checked: Boolean = true) {
-    /** A null action is Edit YAML (M4-1), which opens the edit screen instead of a standard action. */
+    /** A null action is Edit YAML, which opens the edit screen instead of a standard action. */
     val enabled: Boolean get() = missing == null && checked
 }
 
@@ -330,7 +329,7 @@ sealed interface ListIntent {
 
     data object DismissMessage : ListIntent
 
-    /** "Apply YAML": the apply screen on this cluster, with the list's namespace as its default (M4-8). Only navigates. */
+    /** "Apply YAML": the apply screen on this cluster, with the list's namespace as its default. Only navigates. */
     data object ApplyYaml : ListIntent
 
     /** "Apply YAML here" on a Namespace row: the apply screen with that namespace as its default. Only navigates. */

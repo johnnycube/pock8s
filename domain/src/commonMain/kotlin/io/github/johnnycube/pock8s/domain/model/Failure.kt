@@ -148,7 +148,7 @@ sealed interface KubeFailure {
      */
     data class ConsentRequired(val identity: IdentityId, val server: ServerOrigin, val otherClusters: Int) : KubeFailure
 
-    /** The cluster's credential cannot be used in this version, for example a cloud login before M8. */
+    /** The cluster's credential cannot be used in this version, for example a cloud login. */
     data class CredentialUnsupported(val reason: UnsupportedAuth) : KubeFailure
 
     /** Any other status from the API server. [message] is the server's `Status.message`, cut to [MAX_SERVER_TEXT]. */
@@ -190,8 +190,8 @@ sealed interface KubeFailure {
     data class Changed(val ref: ObjectRef) : KubeFailure
 
     /**
-     * The server refused a write with 409 Conflict (M4-1): the object changed since it was read ([ConflictReason.Stale]),
-     * or a server-side apply would change fields that other managers own ([ConflictReason.FieldManagers]). Nothing was
+     * The server refused a write with 409 Conflict: the object changed since it was read ([ConflictReason.Stale]), or a
+     * server-side apply would change fields that other managers own ([ConflictReason.FieldManagers]). Nothing was
      * changed. Never retried by itself: the conflict view shows what differs and the user decides.
      */
     data class Conflict(val reason: ConflictReason) : KubeFailure
@@ -206,19 +206,19 @@ sealed interface KubeFailure {
     }
 
     /**
-     * The cluster's admission checks refused a write (M4-8 A4b). [byWebhookOrPolicy]: a webhook or an admission policy,
-     * whose message the API server starts with the words that name who refused, `admission webhook "<name>" denied the
+     * The cluster's admission checks refused a write. [byWebhookOrPolicy]: a webhook or an admission policy, whose
+     * message the API server starts with the words that name who refused, `admission webhook "<name>" denied the
      * request:` or `ValidatingAdmissionPolicy '<name>' with binding '<binding>' denied request:`, maybe after
-     * `<resource> "<name>" is forbidden: `, with any 4xx; otherwise a 403 in other words than RBAC's own (Pod Security, a
-     * quota, a limit range, a namespace being deleted, a proxy in front of the API server), told as the cluster's refusal
-     * in neutral words. [code] is the status the refusal came with: never a missing permission, never an object that
-     * changed, never a field-manager conflict, whatever the code and the causes say, so nothing offers to rebase or to
-     * force over it. Told as one refusal with [message] whole, the prefix included: for a Secret that exists the write
-     * channel has left only the prefix and a note that the rest is hidden. [causes] as the server listed them (no field
-     * for such a Secret). Text from the cluster: drawn as untrusted text, never in the action log; [toString] prints none
-     * of it. "Nothing was changed", as the screens say it, speaks for the object, which the cluster did not store: a
-     * webhook may act on a system of its own before it refuses, and nothing the API server answers tells of that (B1
-     * review). [byWebhookOrPolicy] has no default: whoever makes one says whose refusal it is.
+     * `<resource> "<name>" is forbidden: `, with any 4xx; otherwise a 403 in other words than RBAC's own (Pod Security,
+     * a quota, a limit range, a namespace being deleted, a proxy in front of the API server), told as the cluster's
+     * refusal in neutral words. [code] is the status the refusal came with: never a missing permission, never an object
+     * that changed, never a field-manager conflict, whatever the code and the causes say, so nothing offers to rebase
+     * or to force over it. Told as one refusal with [message] whole, the prefix included: for a Secret that exists the
+     * write channel has left only the prefix and a note that the rest is hidden. [causes] as the server listed them (no
+     * field for such a Secret). Text from the cluster: drawn as untrusted text, never in the action log; [toString]
+     * prints none of it. "Nothing was changed", as the screens say it, speaks for the object, which the cluster did not
+     * store: a webhook may act on a system of its own before it refuses, and nothing the API server answers tells of
+     * that. [byWebhookOrPolicy] has no default: whoever makes one says whose refusal it is.
      */
     data class AdmissionDenied(
         val code: Int,
@@ -273,8 +273,8 @@ sealed interface ConflictReason {
 
     /**
      * A server-side apply without a `resourceVersion` was refused with 409, and the answer names no owner pock8s can
-     * read: nobody can say which fields `force` would take over, so it is not offered (M4-1 review L2). It is not
-     * [Stale] either: such an apply has no version to be stale against.
+     * read: nobody can say which fields `force` would take over, so it is not offered. It is not [Stale] either: such
+     * an apply has no version to be stale against.
      */
     data object Unlisted : ConflictReason
 }
@@ -350,7 +350,7 @@ enum class LoginStage {
 
 /**
  * The longest message of a server that a failure carries, in characters: the gateway and the write channel cut a longer
- * one (`serverText`), so an error answer of megabytes never reaches a screen (review finding M16).
+ * one (`serverText`), so an error answer of megabytes never reaches a screen.
  */
 const val MAX_SERVER_TEXT: Int = 1024
 

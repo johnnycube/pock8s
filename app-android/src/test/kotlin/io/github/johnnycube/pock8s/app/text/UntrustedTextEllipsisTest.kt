@@ -57,8 +57,8 @@ class UntrustedTextEllipsisTest {
     }
 
     /**
-     * M24: the hash at the end tells two pods of one Deployment apart. The width is what a list row leaves its name on a
-     * 320 dp phone at twice the font size.
+     * The hash at the end tells two pods of one Deployment apart. The width is what a list row leaves its name on a 320
+     * dp phone at twice the font size.
      */
     @Test
     fun `the name of a pod is whole in large text and a longer one is marked as cut`() {

@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Backlog M7-3 against a throwaway k3d cluster with k3s's own metrics-server (`POCK8S_IT_KUBECONFIG` and
+ * Usage from metrics-server against a throwaway k3d cluster with k3s's own metrics-server (`POCK8S_IT_KUBECONFIG` and
  * `POCK8S_IT_METRICS_CONTEXT`, checked by [io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard]): the usage the
  * app reads through the gateway, the decoder and [ObserveUsage] is what `kubectl top` prints for the same nodes and pods,
  * within a tolerance for the reads not falling on the same scrape. Then metrics-server is scaled to zero: the app says

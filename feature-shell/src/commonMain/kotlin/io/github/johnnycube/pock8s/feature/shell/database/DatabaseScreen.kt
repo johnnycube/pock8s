@@ -132,9 +132,9 @@ object DatabaseTags {
 }
 
 /**
- * Between the unlock and the shell (spec, "Persistence"), stateless: while the encrypted database opens, when it does not
- * (gap item 3d), and once after its key was lost. It shows nothing that came from a cluster. Try again is always first;
- * Reset local data comes below it only for a failure that [DatabaseFailure.offersReset], and asks before it does anything.
+ * Between the unlock and the shell (spec, "Persistence"), stateless: while the encrypted database opens, when it does
+ * not, and once after its key was lost. It shows nothing that came from a cluster. Try again is always first; Reset
+ * local data comes below it only for a failure that [DatabaseFailure.offersReset], and asks before it does anything.
  */
 @Composable
 fun DatabaseScreen(state: DatabaseScreenState, onIntent: (DatabaseIntent) -> Unit, modifier: Modifier = Modifier) {

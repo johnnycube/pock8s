@@ -26,8 +26,8 @@ import io.github.johnnycube.pock8s.ui.action.PackEvent
 import kotlin.time.Instant
 
 /**
- * What the detail view draws (backlog M3-5). Every part is derived from the generic object model, so a Deployment and
- * an unknown CRD go through the same code; only the Containers tab is specific, to Pods.
+ * What the detail view draws. Every part is derived from the generic object model, so a Deployment and an unknown CRD
+ * go through the same code; only the Containers tab is specific, to Pods.
  */
 @Immutable
 data class DetailState(
@@ -48,23 +48,23 @@ data class DetailState(
     val message: DetailMessage? = null,
     /** The description of one field, open over the detail because the user asked for it; null when none is. */
     val field: FieldSheet? = null,
-    /** The reveal of a Secret's values (M4-12): which are shown, the countdown, what ended it. Never saved. */
+    /** The reveal of a Secret's values: which are shown, the countdown, what ended it. Never saved. */
     val reveal: RevealModel = RevealModel(),
     /**
-     * What the kind's descriptor adds to the overview (M6-2): which descriptor is at work or why none is, its sections
-     * and its relations with their states. The generic overview stays under it, whatever it says.
+     * What the kind's descriptor adds to the overview: which descriptor is at work or why none is, its sections and its
+     * relations with their states. The generic overview stays under it, whatever it says.
      */
     val described: DescribedObject = DescribedObject(),
-    /** A built-in pack's actions on this object (0.5 step A4b): allowed ones to run, the others greyed out. */
+    /** A built-in pack's actions on this object: allowed ones to run, the others greyed out. */
     val packActions: PackActionsModel = PackActionsModel(),
     /** The pack action on screen: its confirmation with the Call block, countdown or outcome. */
     val packAction: PackActionState = PackActionState(),
     /** Why a greyed-out action may not run, after the user tapped it; null when no hint is open. */
     val hint: ActionHint? = null,
-    /** The usage of a node, a pod or a workload's pods from metrics-server (M7-3), while the overview is shown; null for other kinds. */
+    /** The usage of a node, a pod or a workload's pods from metrics-server, while the overview is shown; null for other kinds. */
     val usage: UsageModel? = null,
     /**
-     * The Prometheus charts of a node, a pod or a workload (M7-4), while the overview is shown; null for other kinds and where
+     * The Prometheus charts of a node, a pod or a workload, while the overview is shown; null for other kinds and where
      * none is wired. [PrometheusState.Off] when the cluster's opt-in is off, which reads nothing.
      */
     val prometheus: PrometheusState? = null,
@@ -166,7 +166,7 @@ sealed interface TreeValue {
 
     /**
      * Hidden secret value; [length] when known. [reveal] is where it stands in a Secret when it can be shown after a
-     * verification (`data.<key>`, `stringData.<key>`, M4-12); null for every other masked value.
+     * verification (`data.<key>`, `stringData.<key>`); null for every other masked value.
      */
     data class Hidden(val length: Int?, val reveal: ObjectPath? = null) : TreeValue
 
@@ -262,14 +262,13 @@ data class LogsActionModel(val missing: MissingPermission? = null) {
 enum class DrillWord { PODS, CONTAINERS, JOBS, NAMESPACE }
 
 /**
- * A write of the detail: a standard action, or the YAML edit ([action] null, backlog M4-1), which is listed disabled
- * until it is built. [missing] is the permission the cluster would deny: the action stays visible and disabled.
- * [checked] is false while the access review is pending: the action is listed and disabled until the cluster
- * answered, so a tap in that time sends nothing the cluster would deny (M4-2 review L6).
+ * A write of the detail: a standard action, or the YAML edit ([action] null). [missing] is the permission the cluster
+ * would deny: the action stays visible and disabled. [checked] is false while the access review is pending: the action
+ * is listed and disabled until the cluster answered, so a tap in that time sends nothing the cluster would deny.
  */
 @Immutable
 data class WriteActionModel(val action: StandardAction?, val missing: MissingPermission? = null, val checked: Boolean = true) {
-    /** A null action is Edit YAML (M4-1), which opens the edit screen instead of a standard action. */
+    /** A null action is Edit YAML, which opens the edit screen instead of a standard action. */
     val enabled: Boolean get() = missing == null && checked
 }
 
@@ -292,10 +291,10 @@ sealed interface DetailMessage {
 }
 
 /**
- * The actions of a built-in pack offered on this object, under "From the <pack>" after the standard actions (0.5 design,
- * section 5), each with its permission asked in the call's namespace. One the cluster denies, or whose permission could
- * not be checked, is greyed out ([PackActionModel.blocked], owner decision of 22 December 2026): a tap says why and
- * starts nothing. One still asked is not shown yet. [pack] is the app's name of it (`flux pack`); labels are the pack's.
+ * The actions of a built-in pack offered on this object, under "From the <pack>" after the standard actions, each with
+ * its permission asked in the call's namespace. One the cluster denies, or whose permission could not be checked, is
+ * greyed out ([PackActionModel.blocked]): a tap says why and starts nothing. One still asked is not shown yet. [pack]
+ * is the app's name of it (`flux pack`); labels are the pack's.
  */
 @Immutable
 data class PackActionsModel(val pack: String? = null, val actions: List<PackActionModel> = emptyList())
@@ -363,7 +362,7 @@ sealed interface DetailIntent {
     /** Opens the description of the field at [path], from the object's root; replaces the one that is open. */
     data class DescribeField(val path: FieldPath) : DetailIntent
 
-    /** Opens the object in the YAML editor (M4-1). */
+    /** Opens the object in the YAML editor. */
     data object Edit : DetailIntent
 
     /** A write: starts the standard action on this object. */
@@ -387,7 +386,7 @@ sealed interface DetailIntent {
 
     data object CloseField : DetailIntent
 
-    /** Shows one value of the Secret (M4-12): asks for the verification first when no reveal is open. */
+    /** Shows one value of the Secret: asks for the verification first when no reveal is open. */
     data class ShowValue(val path: ObjectPath) : DetailIntent
 
     /** Ends the reveal: every value is masked again, and showing one asks for a new verification. */
@@ -403,8 +402,8 @@ sealed interface DetailIntent {
     data object ValueNotCopied : DetailIntent
 
     /**
-     * The sensitive copy a "Copied" notice speaks of left the clipboard: cleared, replaced, or the app locked (third
-     * device walk, S9). The notice goes; any other message stays.
+     * The sensitive copy a "Copied" notice speaks of left the clipboard: cleared, replaced, or the app locked. The
+     * notice goes; any other message stays.
      */
     data object CopyCleared : DetailIntent
 
@@ -414,7 +413,7 @@ sealed interface DetailIntent {
      */
     data class FilterByLabel(val key: String, val value: String) : DetailIntent
 
-    /** Reads the Prometheus behind [source] from now on, among those the detection offered (M7-4). */
+    /** Reads the Prometheus behind [source] from now on, among those the detection offered. */
     data class ChoosePrometheus(val source: PrometheusSource) : DetailIntent
 
     /** Opens the cluster's settings, where the Prometheus charts are turned on and the Service is forgotten. */

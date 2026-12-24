@@ -25,8 +25,8 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
 /**
- * Review L2: the theme as the app wires it, not a test's own wrapper. The real activity, graph and settings store; the
- * lock screen is the first frame, and a changed theme reaches it and the window at once, without a restart.
+ * The theme as the app wires it, not a test's own wrapper. The real activity, graph and settings store; the lock screen
+ * is the first frame, and a changed theme reaches it and the window at once, without a restart.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
@@ -50,7 +50,7 @@ class AppThemeTest {
         Unit
     }
 
-    /** Review L6: Android draws the splash of the next start before the app runs; it follows the app's night mode. */
+    /** Android draws the splash of the next start before the app runs; it follows the app's night mode. */
     @Test
     fun `the system is told the app's night mode for its splash screen`() {
         for ((choice, mode) in listOf(

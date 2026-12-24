@@ -60,8 +60,8 @@ sealed interface WriteProgress {
 /**
  * Hands a granted ticket to the port that carries it out. The default sends one request through the session's
  * [io.github.johnnycube.pock8s.domain.port.WritePort]; `OpenExecSession` passes one that opens an exec session with the
- * ticket (M5-3), and port-forward will do the same (M5-4). A sender gets nothing but the ticket to act with, and every
- * port that changes a cluster takes one. Internal: no code outside the domain chooses how a ticket is sent.
+ * ticket, and port-forward does the same. A sender gets nothing but the ticket to act with, and every port that changes
+ * a cluster takes one. Internal: no code outside the domain chooses how a ticket is sent.
  */
 internal fun interface WriteSender {
     suspend fun send(session: ClusterSession, ticket: WriteTicket): WriteResult
@@ -72,8 +72,8 @@ internal fun interface WriteSender {
 }
 
 /**
- * The one way a write reaches a cluster (spec, "Production guard rails"; backlog M4-4). Every write passes it: the
- * YAML apply (M4-1), the standard actions (M4-2), descriptor actions, exec and port-forward (M5).
+ * The one way a write reaches a cluster (spec, "Production guard rails"). Every write passes it: the YAML apply, the
+ * standard actions, descriptor actions, exec and port-forward.
  *
  * 1. Loads the cluster from the repository, for the action log. The caller names the cluster, never its profile.
  * 2. Asks [ActionGuard] for a permit: the guard loads the profile from its own repository, the graph's, so a gate built
@@ -118,7 +118,7 @@ class WriteGate private constructor(
 
     /**
      * A built-in pack's action (`RunDescriptorAction`): the request as previewed, its log lines naming [origin], the
-     * pack's descriptor and action (0.5 step A4b). Internal: no code outside the domain names an origin.
+     * pack's descriptor and action. Internal: no code outside the domain names an origin.
      */
     internal fun sendFrom(
         cluster: ClusterId,
@@ -130,7 +130,7 @@ class WriteGate private constructor(
 
     /**
      * Whether this gate confirms with [guard], by identity: for the app's graph test, which asks it of the graph's one
-     * guard, the guard the write channel sends for (M4-5, spec 8.2).
+     * guard, the guard the write channel sends for.
      */
     fun confirmsWith(guard: ActionGuard): Boolean = this.guard === guard
 
@@ -186,8 +186,8 @@ class WriteGate private constructor(
                 settled = true
                 return@flow finishUnsent(permit, record, WriteResult.Failed(KubeFailure.UnknownCluster(cluster)))
             }
-            // The last point where a cancel stops the write. Nothing may suspend on the collector between the redeem and
-            // the send (review H2): a collector that waits here would let the write go out after a lock.
+            // The last point where a cancel stops the write. Nothing may suspend on the collector between the redeem
+            // and the send: a collector that waits here would let the write go out after a lock.
             emit(WriteProgress.Sending)
             settled = true
             val outcome = withContext(NonCancellable) {

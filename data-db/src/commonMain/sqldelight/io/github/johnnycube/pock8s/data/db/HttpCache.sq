@@ -1,8 +1,8 @@
 -- Discovery and OpenAPI documents of a cluster, by ETag. Safe to delete at any time.
 --
--- Only these documents: an object GET can hold Secret data, and Secret contents are never written to disk (security
--- review, finding 14). HttpCachePolicy decides in code; the CHECK on `path` refuses any other path even if a caller
--- bypasses it. Allowed: /api, /apis, /api/<version>, /apis/<group>, /apis/<group>/<version>, /openapi/v2, /openapi/v3 and below.
+-- Only these documents: an object GET can hold Secret data, and Secret contents are never written to disk.
+-- HttpCachePolicy decides in code; the CHECK on `path` refuses any other path even if a caller bypasses it. Allowed:
+-- /api, /apis, /api/<version>, /apis/<group>, /apis/<group>/<version>, /openapi/v2, /openapi/v3 and below.
 CREATE TABLE http_cache (
     cluster_id TEXT NOT NULL REFERENCES cluster (id) ON DELETE CASCADE,
     path TEXT NOT NULL CHECK (

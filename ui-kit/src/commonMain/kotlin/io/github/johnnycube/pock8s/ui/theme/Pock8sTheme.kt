@@ -39,8 +39,8 @@ fun Pock8sTheme(variant: ThemeVariant = ThemeVariant.DARK, content: @Composable 
 }
 
 /**
- * The palette of the user's [choice]. [ThemeChoice.SYSTEM] follows Android's dark theme setting,
- * [systemDark]: dark or light, never true black, which is a choice of its own.
+ * The palette of the user's [choice]. [ThemeChoice.SYSTEM] follows Android's dark theme setting, [systemDark]: dark or
+ * light, never true black, which is a choice of its own.
  */
 fun themeVariantOf(choice: ThemeChoice, systemDark: Boolean): ThemeVariant = when (choice) {
     ThemeChoice.SYSTEM -> if (systemDark) ThemeVariant.DARK else ThemeVariant.LIGHT

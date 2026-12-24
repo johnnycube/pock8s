@@ -36,7 +36,7 @@ import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Review M30: a sheet over a screen holds the keyboard while it is open, and Esc closes it. */
+/** A sheet over a screen holds the keyboard while it is open, and Esc closes it. */
 class OverlayKeysTest {
     private var dismissed = 0
 

@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlin.time.Instant
 
 /**
- * Stands in for Prometheus behind a Service (M7-4). [services] answers the detection per selector (none by default);
+ * Stands in for Prometheus behind a Service. [services] answers the detection per selector (none by default);
  * [answer] answers every query by its PromQL, [FakePrometheus.empty] when unscripted. Records every call.
  */
 class FakePrometheusPort : PrometheusPort {

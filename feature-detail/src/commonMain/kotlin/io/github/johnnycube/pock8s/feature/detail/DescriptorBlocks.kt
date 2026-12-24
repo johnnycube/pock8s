@@ -85,8 +85,8 @@ internal const val RELATIONS_TAG = "detail-relations"
 internal fun relationTargetTag(relation: String, index: Int): String = "relation:$relation:$index"
 
 /**
- * What the kind's descriptor adds to the overview (0.5 design, section 4), at its top, so a drill to an object's
- * managed objects opens with its relations in view.
+ * What the kind's descriptor adds to the overview, at its top, so a drill to an object's managed objects opens with its
+ * relations in view.
  *
  * A broken or mismatched descriptor is the banner, which says the generic overview follows. An applied one is one framed
  * group, headed by its badge (its name and where it comes from) and a line that says the group is the descriptor's: its

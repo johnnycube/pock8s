@@ -19,9 +19,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The app's regexes on the device's engine (device walk D1). `java.util.regex` on Android is ICU's engine, which refuses
- * patterns the JDK takes: a bare `}` in `SecretSealing`'s placeholder pattern failed that object's class initialisation,
- * so Apply YAML crashed at the first paste, keystroke or opened file, while every JVM test passed. The JVM's
+ * The app's regexes on the device's engine. `java.util.regex` on Android is ICU's engine, which refuses patterns the
+ * JDK takes: a bare `}` in `SecretSealing`'s placeholder pattern failed that object's class initialisation, so Apply
+ * YAML crashed at the first paste, keystroke or opened file, while every JVM test passed. The JVM's
  * `AndroidRegexArchitectureTest` walks every regex literal by ICU's rules; this test runs them on the real engine, so the
  * next device run fails loudly instead of the app.
  *

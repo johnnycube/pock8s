@@ -33,8 +33,8 @@ class RollbacksTest {
     )
 
     /**
-     * kubectl's `annotationsToSkip` (M4-2 review N3): the Deployment keeps its own bookkeeping and the newer scheduling
-     * keys of kubectl master, an old ReplicaSet's values never replace them, and a key the Deployment lacks is not added.
+     * kubectl's `annotationsToSkip`: the Deployment keeps its own bookkeeping and the newer scheduling keys of kubectl
+     * master, an old ReplicaSet's values never replace them, and a key the Deployment lacks is not added.
      */
     @Test
     fun anUndoKeepsTheDeploymentsSchedulingAnnotations() {

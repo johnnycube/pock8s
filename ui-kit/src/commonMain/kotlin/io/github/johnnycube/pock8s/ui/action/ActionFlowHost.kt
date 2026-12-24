@@ -524,7 +524,7 @@ private fun NoticeContent(
     val dismiss = { onEvent(ActionEvent.DismissNotice) }
     when (notice) {
         is ActionNotice.Done -> {
-            // As long as the platform's accessibility settings ask for an action's notice (M4-2 review L9).
+            // As long as the platform's accessibility settings ask for an action's notice.
             val accessibility = LocalAccessibilityManager.current
             LaunchedEffect(notice, accessibility) {
                 val shown = accessibility?.calculateRecommendedTimeoutMillis(

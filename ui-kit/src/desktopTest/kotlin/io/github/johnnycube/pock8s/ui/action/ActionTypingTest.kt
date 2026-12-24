@@ -22,7 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The sheets of an action while the user types into them and presses Back (emulator walk F1 and F2). */
+/** The sheets of an action while the user types into them and presses Back. */
 @OptIn(ExperimentalTestApi::class)
 class ActionTypingTest {
     private val web = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")

@@ -33,10 +33,10 @@ import kotlinx.coroutines.flow.map
 import kotlin.time.Instant
 
 /**
- * A live list with what a descriptor adds to it (0.5 design, section 3). [state] is the list as [ObserveResourceList]
- * gives it, with the descriptor's columns added after the server's and its health merged in while [comfort] is
- * [KindComfort.Applied]; for a broken or mismatched descriptor it is the generic list, and [comfort] says why, so the
- * screen never shows the generic list without that word.
+ * A live list with what a descriptor adds to it. [state] is the list as [ObserveResourceList] gives it, with the
+ * descriptor's columns added after the server's and its health merged in while [comfort] is [KindComfort.Applied]; for
+ * a broken or mismatched descriptor it is the generic list, and [comfort] says why, so the screen never shows the
+ * generic list without that word.
  */
 data class DescribedList(
     val state: ListState,
@@ -45,12 +45,12 @@ data class DescribedList(
     val unread: Int = 0,
     /** False until the app's descriptors are loaded: until then a missing descriptor column is not a lost one. */
     val catalogLoaded: Boolean = true,
-    /** The app's descriptors could not be loaded: the list is generic, and the screen says so once (A2 review L6). */
+    /** The app's descriptors could not be loaded: the list is generic, and the screen says so once. */
     val catalogFailed: Boolean = false,
 )
 
 /**
- * The generic list of [ObserveResourceList] with the descriptor of its kind applied (backlog M6-2): the paths' subtrees
+ * The generic list of [ObserveResourceList] with the descriptor of its kind applied: the paths' subtrees
  * kept in each row, each row read by the descriptor only when its uid or resourceVersion changed, and the reading joined
  * as typed cells and health. Every feature works on unknown kinds first: without a descriptor, and with a broken one,
  * the rows are exactly the generic ones.
@@ -140,7 +140,7 @@ internal class ListDescription(
             val result = when {
                 known != null && known.source === row -> known
                 // The same object at the same version reads the same; only the server's cells may be newer (a relist), and
-                // the generic health, whose rules depend on the time, is judged again on the new row (A2 re-review, item 6).
+                // the generic health, whose rules depend on the time, is judged again on the new row.
                 known != null && row.resourceVersion != null && known.resourceVersion == row.resourceVersion ->
                     described(row, entry, known.reading)
                 else -> read(row, entry, version)

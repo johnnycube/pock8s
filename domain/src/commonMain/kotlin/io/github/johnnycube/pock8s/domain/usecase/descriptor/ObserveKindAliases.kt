@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * The aliases descriptors give the kinds [cluster] serves (0.5 design, section 3: `ks` for a Flux Kustomization), for the
- * palette's kind index. Only a descriptor in use names a kind: a broken one, or one written for other versions than the
+ * The aliases descriptors give the kinds [cluster] serves (`ks` for a Flux Kustomization), for the palette's kind
+ * index. Only a descriptor in use names a kind: a broken one, or one written for other versions than the
  * cluster serves, gives no alias, as it gives no column. The index lets a core kind win every clash and refuses aliases
  * that are palette words, so a descriptor cannot take over `po` or `ns`.
  */

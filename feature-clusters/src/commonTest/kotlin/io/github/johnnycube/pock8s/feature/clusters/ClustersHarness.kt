@@ -123,7 +123,7 @@ class ClustersHarness(
     private val import = ImportKubeconfig(readClusters, identities, vault, store, SequentialIds("c"), time, log)
     private val authorize = AuthorizeSecuritySettings(verifier, audit)
 
-    /** The Prometheus charts' opt-in (M7-4): off for every cluster until a test or the screen turns it on. */
+    /** The Prometheus charts' opt-in: off for every cluster until a test or the screen turns it on. */
     val prometheusSettings = FakePrometheusSettingsStore()
 
     val useCases = ClustersUseCases(

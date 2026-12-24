@@ -16,9 +16,9 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Owner's report, 23 December 2026: a list of PodMetrics, which the server lists but does not watch, said "Reconnecting"
- * and "Unreachable for 4 s" for ever, and read like a bad mobile connection. Such a list says what it is in a quiet note
- * with a Refresh, and a verb the server refuses is told as that, never as a connection that failed.
+ * Regression: a list of PodMetrics, which the server lists but does not watch, said "Reconnecting" and "Unreachable for
+ * 4 s" for ever, and read like a bad mobile connection. Such a list says what it is in a quiet note with a Refresh, and
+ * a verb the server refuses is told as that, never as a connection that failed.
  */
 @OptIn(ExperimentalTestApi::class)
 class UnwatchableListTest {
@@ -53,7 +53,7 @@ class UnwatchableListTest {
         assertEquals(0, onAllNodesWithText("cannot be reached", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodesWithText("Reconnecting", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size)
-        // The same request gets the same answer: no Retry that could never change anything (review F6).
+        // The same request gets the same answer: no Retry that could never change anything.
         assertEquals(0, onAllNodesWithTag(RETRY_TAG).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodesWithText("Retry").fetchSemanticsNodes().size)
     }

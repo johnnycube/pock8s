@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings of one cluster: name and dock code, environment, server and TLS with the pin, the OIDC identity with the
- * redirect of its logins, the Prometheus charts' opt-in (M7-4), and removal.
+ * redirect of its logins, the Prometheus charts' opt-in, and removal.
  *
  * The environment changes through `ChangeClusterSafety` with the two-step re-authentication; server and trust are shown
  * here and changed on the trust screen. Removal always asks first, with the cluster's name and environment on the

@@ -82,7 +82,7 @@ class ImportedDescriptorsTest {
         val spellings = listOf("", "core", "Core", " CORE ").flatMap { group -> listOf("Secret", "secret", "SECRET").map { group to it } }
         for ((group, kind) in spellings) {
             val match = """{"group": "$group", "kind": "$kind"}"""
-            // A padded group is no DNS name and refused as such (A1 review, M2); every other spelling as a Secret.
+            // A padded group is no DNS name and refused as such; every other spelling as a Secret.
             val expected = if (group.isBlank() ||
                 group.trim() == group
             ) {
@@ -261,7 +261,7 @@ class ActionClassificationTest {
                          {"op": "replace", "path": "/spec/suspend", "value": true}]}""",
         )
         for (action in d.actions) {
-            // The content adds nothing; the kind decides: a patch of a custom kind is wide (security review M4).
+            // The content adds nothing; the kind decides: a patch of a custom kind is wide.
             assertEquals(RiskTier.T0_READ, planned(d, action.id).request.minimumTier, action.id)
             assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(planned(d, action.id)), action.id)
         }
@@ -278,7 +278,7 @@ class ActionClassificationTest {
         val zero = planned(d, "zero")
         assertEquals(ActionVerb.SCALE, zero.request.verb)
         assertEquals(0, zero.request.replicas)
-        // A descriptor's scale is never below T2 (M4-2 review M5); to zero on production it asks for the name.
+        // A descriptor's scale is never below T2; to zero on production it asks for the name.
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(zero))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(zero, production = true))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(planned(d, "status")), "a status patch of a custom kind")
@@ -296,7 +296,7 @@ class ActionClassificationTest {
         assertEquals("spec.actions[0].risk", problem(tooLow).field)
     }
 
-    /** A1 review, L1: a declared T1 never stands in for the floor the call itself has. */
+    /** A declared T1 never stands in for the floor the call itself has. */
     @Test
     fun aDeclaredLowRiskKeepsTheFloorOfTheCall() {
         val d = descriptor(
@@ -324,7 +324,7 @@ class ActionClassificationTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(unblock))
     }
 
-    /** A1 review, M3: a descriptor written for some versions plans nothing on an object of another. */
+    /** A descriptor written for some versions plans nothing on an object of another. */
     @Test
     fun anObjectOfAnotherVersionIsRefused() {
         val d = loaded(
@@ -347,12 +347,12 @@ class ActionClassificationTest {
     fun aDescriptorOnlyActsOnItsOwnKind() {
         val d = descriptor("""{"id": "a", "label": "A", "call": {"verb": "delete"}}""")
         val pod = ObjectDocument(json("""{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "p", "namespace": "shop"}}"""))
-        // The refusal names no kind from the cluster: a code, worded by the screen (A1 review, L5).
+        // The refusal names no kind from the cluster: a code, worded by the screen.
         assertEquals(PlanResult.Refused(PlanRefusal.OTHER_KIND), DescriptorEngine.plan(d, d.actions.single(), pod, "now"))
     }
 }
 
-/** A1 review, M2: a group or kind is checked before it reaches a problem, the catalog or a request. */
+/** A group or kind is checked before it reaches a problem, the catalog or a request. */
 class GroupAndKindRulesTest {
     private val hostile = "a".repeat(5_000) + "\u202E"
 
@@ -412,7 +412,7 @@ class GroupAndKindRulesTest {
         loaded(match("example.com", "W".repeat(63)))
     }
 
-    /** A1 review, L4: a list wraps other objects, a Secret among them, so no descriptor describes one. */
+    /** A list wraps other objects, a Secret among them, so no descriptor describes one. */
     @Test
     fun listKindsAreRefused() {
         for ((place, descriptor) in places) {

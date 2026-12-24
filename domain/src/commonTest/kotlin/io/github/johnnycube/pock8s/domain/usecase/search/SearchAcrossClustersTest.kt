@@ -48,7 +48,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** Backlog M7-2: an object found across three clusters, and what a dead, a signed-out and a forbidden cluster show. */
+/** An object found across three clusters, and what a dead, a signed-out and a forbidden cluster show. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchAcrossClustersTest {
     private val pin = CaFingerprint("aa".repeat(32))

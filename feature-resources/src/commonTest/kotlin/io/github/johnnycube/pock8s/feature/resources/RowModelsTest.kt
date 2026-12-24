@@ -46,9 +46,9 @@ class RowModelsTest {
     }
 
     /**
-     * M3-4 needs 5,000 rows to stay smooth; their display models must build far inside one watch interval. The cost
-     * is compared with that of 500 rows a moment earlier (linear work is 10 times, the limit is 25), so a busy
-     * machine does not fail it and a pass that is quadratic in the rows does.
+     * 5,000 rows must stay smooth; their display models must build far inside one watch interval. The cost is compared
+     * with that of 500 rows a moment earlier (linear work is 10 times, the limit is 25), so a busy machine does not
+     * fail it and a pass that is quadratic in the rows does.
      */
     @Test
     fun fiveThousandRowsBuildWithinBudget() {
@@ -94,13 +94,13 @@ class RowModelsTest {
         }
         val row = RowModels.build(table, table.rows).single()
         assertEquals(mapOf(3 to synced), row.times)
-        // A2 review L1: whether True is good depends on the condition (Stalled=True is not), so a cell has no glyph.
+        // Whether True is good depends on the condition (Stalled=True is not), so a cell has no glyph.
         assertEquals("Unknown", row.cells[4])
         assertEquals("True", row.primary, "the server's own column on line one stays bare")
         assertTrue(row.secondary.none { it.contains("Z") }, "no raw timestamp on line two: ${row.secondary}")
     }
 
-    /** A2 review L4: a name spoken in a state description is cleaned and capped as `UntrustedText` draws it. */
+    /** A name spoken in a state description is cleaned and capped as `UntrustedText` draws it. */
     @Test
     fun aSpokenNameIsCleanedAndCapped() {
         assertEquals("Ready", spokenName("Ready"))

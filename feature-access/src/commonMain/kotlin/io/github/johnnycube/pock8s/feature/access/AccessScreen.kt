@@ -93,8 +93,8 @@ private const val NAME_LENGTH: Int = 256
 private const val NAME_BREAKS: String = "./:@"
 
 /**
- * My Access (backlog M4-3): what the credential may do in one namespace of one cluster, line for line what
- * `kubectl auth can-i --list` prints. Stateless: [state] in, [onIntent] out.
+ * My Access: what the credential may do in one namespace of one cluster, line for line what `kubectl auth can-i --list`
+ * prints. Stateless: [state] in, [onIntent] out.
  *
  * Compact and medium windows show two-line rows (the resource or URL, then its verbs); expanded windows kubectl's
  * four columns. Resources, names, URLs, verbs, the user and the groups are the server's text and drawn as untrusted.

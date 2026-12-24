@@ -32,7 +32,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** Review finding H3: the data of versions up to 0.4.0, with a login for each cluster on one Keycloak client. */
+/** The data of versions up to 0.4.0, with a login for each cluster on one Keycloak client. */
 class JoinSameLoginsTest {
     private val clusters = FakeClusterRepository()
     private val identities = FakeIdentityRepository()

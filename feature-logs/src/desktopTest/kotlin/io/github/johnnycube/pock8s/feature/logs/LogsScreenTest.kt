@@ -289,8 +289,8 @@ class LogsScreenTest {
 
     /**
      * The filter is technical text that may name a host, a token or a Secret's key: the keyboard is asked for no
-     * suggestions and no learning (`PrivateKeyboard`, as the editor's search), in the narrow and the wide toolbar alike.
-     * Decided for both apps.
+     * suggestions and no learning (`PrivateKeyboard`, as the editor's search), in the narrow and the wide toolbar
+     * alike. Decided for both apps, pock8s and poctos.
      */
     @Test
     fun theFilterSitsInsideTheKeyboardPrivacy() {
@@ -305,7 +305,7 @@ class LogsScreenTest {
         }
     }
 
-    /** Emulator walk F2: with a line open, Back left the log. */
+    /** Regression: with a line open, Back left the log. */
     @Test
     fun systemBackClosesTheLineAndTheSources() {
         listOf(LogsFixtures.lineSheet() to LogsIntent.CloseLine, LogsFixtures.sourcesSheet() to null).forEach { (state, closes) ->

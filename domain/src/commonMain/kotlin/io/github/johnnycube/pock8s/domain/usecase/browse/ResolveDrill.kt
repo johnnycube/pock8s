@@ -36,7 +36,7 @@ sealed interface DrillResolution {
  * Resolves a row tap with [DrillRules] and fills in what the target needs: the workload's label selector, the node
  * name, the owner uid. Without a usable selector the row opens its detail: an empty selector would list every pod.
  *
- * v0.1 limits: pods mounting a claim, managed objects of GitOps kinds (descriptors, M6) and container logs (M5) open the
+ * Limits: pods mounting a claim, managed objects of GitOps kinds (descriptors) and container logs open the
  * detail view instead.
  */
 @Inject

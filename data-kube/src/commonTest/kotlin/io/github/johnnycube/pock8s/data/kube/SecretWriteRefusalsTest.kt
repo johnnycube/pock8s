@@ -28,10 +28,10 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 
 /**
- * A refused write to a Secret that exists hides the server's free text (M4-8 A3 review), so the refusal is judged on the
- * server's own answer, once, before that text is hidden (M4-8 A4b re-review): RBAC's 403 and a 403 without a message
- * stay a missing permission through the gateway's own mapping, for every verb that writes such a Secret, dry run and
- * send alike; never a refusal by the cluster's admission checks.
+ * A refused write to a Secret that exists hides the server's free text, so the refusal is judged on the server's own
+ * answer, once, before that text is hidden: RBAC's 403 and a 403 without a message stay a missing permission through
+ * the gateway's own mapping, for every verb that writes such a Secret, dry run and send alike; never a refusal by the
+ * cluster's admission checks.
  */
 class SecretWriteRefusalsTest {
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)

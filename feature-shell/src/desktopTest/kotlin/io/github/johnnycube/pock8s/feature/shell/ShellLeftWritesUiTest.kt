@@ -37,7 +37,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Fix review W1: a delete whose screen is not on the display can be cancelled on every screen, not only on Home. */
+/** A delete whose screen is not on the display can be cancelled on every screen, not only on Home. */
 class ShellLeftWritesUiTest {
     private val prod = ShellHarness.PROD.id
     private val web = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
@@ -72,8 +72,8 @@ class ShellLeftWritesUiTest {
     }
 
     /**
-     * Fix review V1: the keyboard, opened by a filter, an edit or a terminal, covers the dock and what is just above it. The
-     * bar then stands on the keyboard, and a screen that pads itself for the keyboard does not do so a second time.
+     * The keyboard, opened by a filter, an edit or a terminal, covers the dock and what is just above it. The bar then
+     * stands on the keyboard, and a screen that pads itself for the keyboard does not do so a second time.
      */
     @Test
     fun `the countdown and its Cancel stay above the keyboard`() {

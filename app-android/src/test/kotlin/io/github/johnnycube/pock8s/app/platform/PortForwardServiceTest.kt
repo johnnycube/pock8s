@@ -113,9 +113,9 @@ class PortForwardServiceTest {
         val lines = lines(notification)
         assertEquals(2, lines.size)
         assertTrue(lines.toString(), lines.any { "api‹U+202E›-1‹U+000A›fake" in it && "8080 → 127.0.0.1:41000" in it })
-        // Emulator walk F13: Android cuts a line at its end, so both ports come before the names.
+        // Android cuts a line at its end, so both ports come before the names.
         assertTrue(lines.toString(), lines.any { it.startsWith("8080 → 127.0.0.1:41000 · ") })
-        // M5-4 review L4: the first notification already names the cluster by its code.
+        // The first notification already names the cluster by its code.
         assertTrue(lines.toString(), lines.all { " · LAB shop/" in it })
         assertEquals("Stop all", notification.actions.single().title.toString())
         val channel = application.getSystemService(NotificationManager::class.java).getNotificationChannel(ForwardNotifications.CHANNEL)
@@ -126,13 +126,13 @@ class PortForwardServiceTest {
         ).startCommand(0, 2)
         eventually { shadowOf(service).isStoppedBySelf }
         assertTrue(forwards.entries.value.all { (it.state as? PortForwardState.Stopped)?.reason == PortForwardStopReason.USER })
-        // M5-4 review L4: Stop takes the notification away instead of drawing it for no forward, which `build` refuses.
+        // Stop takes the notification away instead of drawing it for no forward, which `build` refuses.
         val manager = application.getSystemService(NotificationManager::class.java)
         assertTrue(shadowOf(manager).allNotifications.isEmpty())
         assertTrue(runCatching { ForwardNotifications.build(application, emptyList(), emptyMap(), 0L) }.isFailure)
     }
 
-    /** M5-4 review L4: a cluster whose code is not read yet is left out of the line, never named by its internal id. */
+    /** A cluster whose code is not read yet is left out of the line, never named by its internal id. */
     @Test
     fun `without the code a line names no cluster`() {
         val host = PortForwardHost(application, forwards, notifications, emptyFlow(), scope) { }.also { it.register(screen) }
@@ -157,7 +157,7 @@ class PortForwardServiceTest {
         assertEquals(null, public.extras.getCharSequence(Notification.EXTRA_TEXT))
     }
 
-    /** M5-4 review L3: swiped away in the background, the notification no longer tells anyone; every forward stops. */
+    /** Swiped away in the background, the notification no longer tells anyone; every forward stops. */
     @Test
     fun `a swipe in the background stops every forward, on the screen it shows the notification again`() {
         host(onScreen = true)
@@ -178,7 +178,7 @@ class PortForwardServiceTest {
         assertEquals(PortForwardStopReason.NOT_VISIBLE, (forwards.entries.value.single().state as PortForwardState.Stopped).reason)
     }
 
-    /** M5-4 review L3: Android says the app's notifications were blocked while it is away; the service checks at once. */
+    /** Android says the app's notifications were blocked while it is away; the service checks at once. */
     @Test
     fun `notifications blocked in the background stop every forward`() {
         host()

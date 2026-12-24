@@ -4,10 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Regression tests for the findings of the independent review of 8 December 2026 (H1, M1 to M3, L1 to L3). */
-class ReviewFindingsTest {
+/** Regression tests of the terminal: saved cursors, resizes, margins, limits and reports. */
+class TerminalRegressionTest {
     @Test
-    fun `H1 a cursor saved on the main screen survives two resizes with the alternate screen between them`() {
+    fun `a cursor saved on the main screen survives two resizes with the alternate screen between them`() {
         val terminal = Terminal(80, 24)
         terminal.write("${CSI}24;1H${ESC}7")
         terminal.resize(80, 5)
@@ -19,7 +19,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `H1 the saved cursor moves with the text it was saved on`() {
+    fun `the saved cursor moves with the text it was saved on`() {
         val terminal = Terminal(10, 6)
         terminal.write("one\r\ntwo\r\nthree\r\nfour\r\n${CSI}3;2H${ESC}7${CSI}5;1H")
         terminal.resize(10, 4)
@@ -34,7 +34,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `M1 DECRC in origin mode clamps to the current margins and the report stays positive`() {
+    fun `DECRC in origin mode clamps to the current margins and the report stays positive`() {
         val host = RecordingHost()
         val terminal = Terminal(80, 24, host = host)
         terminal.write("${CSI}5;20r$CSI?6h${ESC}7${CSI}15;20r${ESC}8${CSI}6n$CSI?6n")
@@ -43,7 +43,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `M2 REP repeats at most to the end of the line`() {
+    fun `REP repeats at most to the end of the line`() {
         val terminal = Terminal(10, 3)
         terminal.write("ab${CSI}65535b")
         assertEquals("abbbbbbbbb", terminal.line(0).toText())
@@ -56,7 +56,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `M3 a height change keeps the line objects and their wrapping`() {
+    fun `a height change keeps the line objects and their wrapping`() {
         val terminal = Terminal(10, 6)
         terminal.write("0123456789abc\r\nnext\r\n$ ")
         val wrapped = terminal.line(0)
@@ -72,7 +72,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `L1 a line keeps at most one combining mark per cell`() {
+    fun `a line keeps at most one combining mark per cell`() {
         val terminal = Terminal(10, 2)
         terminal.write("á̂b́̂ć̂d́̂é̂f́̂")
         val marks = (0 until 10).sumOf { terminal.line(0).combiningMarks(it)?.size ?: 0 }
@@ -81,7 +81,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `L1 the scrollback holds no more cells than its budget`() {
+    fun `the scrollback holds no more cells than its budget`() {
         val terminal = Terminal(1_000, 5, scrollbackLines = TerminalLimits.MAX_SCROLLBACK)
         repeat(3_000) { terminal.write("x\r\n") }
         assertEquals(TerminalLimits.MAX_SCROLLBACK_CELLS / 1_000, terminal.scrollbackSize)
@@ -91,7 +91,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `L2 DECRC does not restore autowrap`() {
+    fun `DECRC does not restore autowrap`() {
         val terminal = Terminal(10, 3)
         terminal.write("$CSI?7l${ESC}7$CSI?7h${ESC}8abcdefghijk")
         assertEquals("abcdefghij", terminal.line(0).toText())
@@ -99,7 +99,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `L3 the reports of one write go to the host in one call and the bell rings once`() {
+    fun `the reports of one write go to the host in one call and the bell rings once`() {
         val host = RecordingHost()
         val terminal = Terminal(10, 3, host = host)
         terminal.write("${CSI}6n${CSI}c${CSI}5n\u0007\u0007\u0007")
@@ -111,7 +111,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `N2 a flood of queries gets at most 4 KiB of reports per write`() {
+    fun `a flood of queries gets at most 4 KiB of reports per write`() {
         val host = RecordingHost()
         var sent = 0
         val counting = object : TerminalHost {
@@ -133,7 +133,7 @@ class ReviewFindingsTest {
     }
 
     @Test
-    fun `N1 marks stay sorted and in order when they arrive out of order and cells move`() {
+    fun `marks stay sorted and in order when they arrive out of order and cells move`() {
         val terminal = Terminal(10, 3)
         terminal.write("abcdef")
         terminal.write("${CSI}1;5H\u0301\u0302") // two marks on d, after the line has none

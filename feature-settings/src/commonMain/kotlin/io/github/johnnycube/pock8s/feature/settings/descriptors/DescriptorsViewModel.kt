@@ -26,11 +26,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Settings › Descriptors (M6-4). The list comes from the store; the screen's own state is the open sheet, the removal
- * waiting for its confirmation and the last notice, all in memory only. A picked file goes to `ImportDescriptorFile`,
- * which stores it as not trusted when it passes, and the trust prompt opens on it; only "Use descriptor" makes it apply,
- * with the review the user saw. A new process has no prompt open, and its pending file is listed as not trusted with
- * Review, never in use.
+ * Settings › Descriptors. The list comes from the store; the screen's own state is the open sheet, the removal waiting
+ * for its confirmation and the last notice, all in memory only. A picked file goes to `ImportDescriptorFile`, which
+ * stores it as not trusted when it passes, and the trust prompt opens on it; only "Use descriptor" makes it apply, with
+ * the review the user saw. A new process has no prompt open, and its pending file is listed as not trusted with Review,
+ * never in use.
  */
 class DescriptorsViewModel(
     private val useCases: DescriptorsUseCases,

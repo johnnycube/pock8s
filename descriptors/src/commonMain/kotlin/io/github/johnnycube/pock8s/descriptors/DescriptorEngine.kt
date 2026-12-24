@@ -219,12 +219,12 @@ object DescriptorEngine {
             if (callName == null) return PlanResult.Refused(PlanRefusal.NO_NAME)
             if (!isObjectName(callName)) return PlanResult.Refused(PlanRefusal.INVALID_NAME)
         }
-        // A descriptor's scale is never below T2: the tier of a scale comes from the reviewed kinds in `domain`, and a pack
-        // could name a Deployment (M4-2 review M5).
+        // A descriptor's scale is never below T2: the tier of a scale comes from the reviewed kinds in `domain`, and a
+        // pack could name a Deployment.
         val scaleFloor = if (call.subresource == SCALE) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T0_READ
         val floor = maxOf(action.risk ?: RiskTier.T0_READ, contentFloor(call, body), scaleFloor)
         // A patch carries the uid of the object it was rendered for, so the API server refuses one recreated under its
-        // name since (409) and the preview shows it (0.5 A4a re-review). Added after the floor: it changes no tier.
+        // name since (409) and the preview shows it. Added after the floor: it changes no tier.
         val sent = if (call.verb == ApiCallSpec.Verb.PATCH && call.subresource != SCALE) {
             val uid = obj.uid ?: return PlanResult.Refused(PlanRefusal.OBJECT_UNREADABLE)
             withUid(body, call.patchType, uid) ?: return PlanResult.Refused(PlanRefusal.UNSUPPORTED_CALL)

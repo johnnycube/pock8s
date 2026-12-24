@@ -45,8 +45,8 @@ class PreviewWrite private constructor(
 
     /**
      * The dry run, and the guard's [DryRunReceipt] when the server accepted one of an edit or an apply: what the edit's
-     * confirmation needs (M4-1). Internal: only the domain's edit use cases ask for it. A built-in pack's action
-     * names its [origin] for the log line (0.5 step A4b).
+     * confirmation needs. Internal: only the domain's edit use cases ask for it. A built-in pack's action names its
+     * [origin] for the log line.
      */
     internal suspend fun dryRun(cluster: ClusterId, request: ActionRequest, origin: String? = null): DryRun {
         val config =

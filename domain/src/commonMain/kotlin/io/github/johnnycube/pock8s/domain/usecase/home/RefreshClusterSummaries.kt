@@ -46,7 +46,7 @@ data class SummaryResult(val cluster: ClusterId, val outcome: Outcome<ClusterSum
  * there, in the order the clusters answer. The flow completes when every cluster has answered or was given up.
  *
  * Every cluster runs on its own: one that is unreachable, slow, locked out or in need of a login is one result among
- * the others and delays none of them (backlog M7-1). A cluster is read through `ClusterSessions.glance`, so nothing
+ * the others and delays none of them. A cluster is read through `ClusterSessions.glance`, so nothing
  * runs while the app is locked, no login opens, no session slot is taken and no watch stays behind. What a summary
  * costs is fixed by [SummaryPolicy]: one `/version` request, then one page per kind in [AttentionRules.kinds], plus
  * one more page of pods on a cluster with more pods than a page, and one more per kind for a user who may list in

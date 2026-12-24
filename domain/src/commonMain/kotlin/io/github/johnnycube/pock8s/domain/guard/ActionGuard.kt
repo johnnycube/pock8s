@@ -56,8 +56,8 @@ sealed interface Friction {
 
             /**
              * A shell on production or behind a window: the container's name (`api`), not the generated pod name
-             * (`api-7d9c8f6b5-x2kqz`), which nobody types right on a phone. The
-             * confirmation still names the pod, and the permit binds both.
+             * (`api-7d9c8f6b5-x2kqz`), which nobody types right on a phone. The confirmation still names the pod, and
+             * the permit binds both.
              */
             CONTAINER_NAME,
 
@@ -83,8 +83,8 @@ sealed interface GuardDecision {
 
 /**
  * Marks the constructors of every [Confirmation]: only the design system's confirmation sheet makes one, from the
- * button the user held, the name the user typed or the diff the user accepted (backlog M4-7). A feature passes a
- * confirmation on and never makes one; one that built a held confirmation itself would skip the hold.
+ * button the user held, the name the user typed or the diff the user accepted. A feature passes a confirmation on and
+ * never makes one; one that built a held confirmation itself would skip the hold.
  *
  * The marker is internal: no source outside `domain` can name it, so `@OptIn` of it does not compile there, and the
  * build raises a suppressed visibility error to an error. Only a compiler flag opts in: `ui-kit`'s build file, for its
@@ -223,9 +223,9 @@ class GuardPermit private constructor(
 }
 
 /**
- * When a preview whose send has no receipt was made (a descriptor's patch, scale or delete; 0.5 A4a review): the guard's lock
- * epoch and the time on its clock. The send is refused once the app locked or went to the background since, or the mark
- * is older than a receipt may be ([ActionGuard.previewHolds]). Only the guard makes one.
+ * When a preview whose send has no receipt was made (a descriptor's patch, scale or delete): the guard's lock epoch and
+ * the time on its clock. The send is refused once the app locked or went to the background since, or the mark is older
+ * than a receipt may be ([ActionGuard.previewHolds]). Only the guard makes one.
  */
 class PreviewMark internal constructor(
     internal val lockEpoch: Long,
@@ -290,12 +290,12 @@ sealed interface Redemption {
  * so a caller with a repository of its own (a second gate, a breach) cannot lower the friction or skip the window.
  * Only [decide], a preview that mints nothing, takes the profile from the caller.
  *
- * A write gets the strictest friction of every registration of its server (backlog M9-8): the guard
- * decides on the cluster's own profile made as strict as the strictest profile among the registrations whose server is
- * the same parsed address ([strictestProfile]): production if one of them is, behind a write window if one of them is,
- * a shell counting as a write if it does on one of them. So a registration marked lab next to a production one of the
- * same API server is no weaker way to write: only the server is bound by the write channel, not the credentials.
- * The window asked for is the one of the registration the user writes through.
+ * A write gets the strictest friction of every registration of its server: the guard decides on the cluster's own
+ * profile made as strict as the strictest profile among the registrations whose server is the same parsed address
+ * ([strictestProfile]): production if one of them is, behind a write window if one of them is, a shell counting as a
+ * write if it does on one of them. So a registration marked lab next to a production one of the same API server is no
+ * weaker way to write: only the server is bound by the write channel, not the credentials. The window asked for is the
+ * one of the registration the user writes through.
  *
  * The private constructor is defence in depth: a type alias
  * cannot reach it, Metro's generated factory can, behind an error-level deprecation no module may suppress
@@ -315,12 +315,12 @@ class ActionGuard private constructor(
 
     fun decide(request: ActionRequest, cluster: ClusterProfile): GuardDecision {
         // A cluster behind a write window gets production friction too: every import starts behind one, whatever its
-        // environment, until the user says otherwise (decision 0001, review M6).
+        // environment, until the user says otherwise (decision 0001).
         val production = cluster.isProduction || cluster.writePolicy == WritePolicy.WRITE_WINDOW
         val tier = RiskClassifier.classify(request, production, cluster.execIsAWrite)
         if (tier == RiskTier.T0_READ) return GuardDecision.Proceed(tier, Friction.None)
-        // A create is confirmed on its dry run's receipt, which binds the name: one without a name (`generateName`) could
-        // be planned but never confirmed, so it is refused here, with its reason (M4-8 review).
+        // A create is confirmed on its dry run's receipt, which binds the name: one without a name (`generateName`)
+        // could be planned but never confirmed, so it is refused here, with its reason.
         if (request.names.isEmpty() && request.verb == ActionVerb.CREATE) return GuardDecision.Refused(CREATE_NEEDS_A_NAME)
         // Without names there is nothing to type for a wide action, and nothing to bind a permit to.
         if (request.names.isEmpty()) return GuardDecision.Refused("A write must name the objects it touches")
@@ -353,8 +353,8 @@ class ActionGuard private constructor(
     }
 
     /**
-     * [decide] for [clusterId] as the guard decides when it confirms: on the strictest profile of the registrations of its
-     * server. Null when the guard's repository does not know the cluster. Plans and previews ask this, so the
+     * [decide] for [clusterId] as the guard decides when it confirms: on the strictest profile of the registrations of
+     * its server. Null when the guard's repository does not know the cluster. Plans and previews ask this, so the
      * friction they show is the one [confirm] asks for.
      */
     suspend fun decide(request: ActionRequest, clusterId: ClusterId): GuardDecision? =
@@ -515,12 +515,12 @@ class ActionGuard private constructor(
     }
 
     /**
-     * The SHA-256 of an edit's or an apply's body in hex, as the permit and the receipt bind it: what the action log keeps
-     * of it. Null for every other verb.
+     * The SHA-256 of an edit's or an apply's body in hex, as the permit and the receipt bind it: what the action log
+     * keeps of it. Null for every other verb.
      */
     internal fun bodyDigest(request: ActionRequest): String? = if (request.verb in WHOLE_OBJECT_VERBS) digest(request.body) else null
 
-    /** When a preview without a receipt was made: this guard's lock epoch and clock now (0.5 A4a review). */
+    /** When a preview without a receipt was made: this guard's lock epoch and clock now. */
     internal fun previewMark(): PreviewMark = PreviewMark(writeWindow.lockEpoch, timeSource.markNow(), authority = this)
 
     /**
@@ -537,8 +537,8 @@ class ActionGuard private constructor(
     fun checksWindow(window: WriteWindow): Boolean = writeWindow === window
 
     /**
-     * [config]'s own profile, as strict as the strictest of every registration in the guard's repository whose server is
-     * the same parsed address: the highest environment, a write window if one of them has it, a shell or a
+     * [config]'s own profile, as strict as the strictest of every registration in the guard's repository whose server
+     * is the same parsed address: the highest environment, a write window if one of them has it, a shell or a
      * port-forward counting as a write if it does on one of them. Its id, name and code stay [config]'s, so the window
      * is the one of the registration the user writes through. A server that does not parse is the same as no other.
      */
@@ -557,9 +557,9 @@ class ActionGuard private constructor(
 
     /**
      * Whether [request] needs an open write window on [cluster]: every write behind [WritePolicy.WRITE_WINDOW], and a
-     * shell or a port-forward on production whatever the write setting says.
-     * `OPEN` relaxes the other writes of a production cluster, not these two: each opens a way into the cluster that
-     * lasts, where the other writes are one change the user confirmed.
+     * shell or a port-forward on production whatever the write setting says. `OPEN` relaxes the other writes of a
+     * production cluster, not these two: each opens a way into the cluster that lasts, where the other writes are one
+     * change the user confirmed.
      */
     private fun behindWindow(request: ActionRequest, cluster: ClusterProfile): Boolean =
         cluster.writePolicy == WritePolicy.WRITE_WINDOW || (cluster.isProduction && request.verb in ALWAYS_WINDOWED_ON_PRODUCTION)
@@ -617,16 +617,16 @@ class ActionGuard private constructor(
     /**
      * A declared call (a descriptor's patch, scale, create or delete: no standard change) of a kind that grants rights or
      * hands out credentials ([RiskClassifier.grantKinds]). No pack writes one, and a hostile or broken descriptor that
-     * tried is stopped here as well as in the parser and the domain (0.5 design, section 5). A standard delete of a Role
-     * carries the facts `PrepareAction` read and is not one; an edit or an apply is tiered as such.
+     * tried is stopped here as well as in the parser and the domain. A standard delete of a Role carries the facts
+     * `PrepareAction` read and is not one; an edit or an apply is tiered as such.
      */
     private fun grantsRights(request: ActionRequest): Boolean =
         request.target in RiskClassifier.grantKinds && request.change == null && request.verb in DECLARED_CALLS
 
     /**
-     * A declared call of a Secret: no descriptor reads a Secret's values or writes one (the parser refuses such a match or
-     * target), so one that reaches the guard is a fault or an attack (0.5 A4a re-review). The app's Secret edits are
-     * updates and applies, its standard actions carry their change.
+     * A declared call of a Secret: no descriptor reads a Secret's values or writes one (the parser refuses such a match
+     * or target), so one that reaches the guard is a fault or an attack. The app's Secret edits are updates and
+     * applies, its standard actions carry their change.
      */
     private fun writesASecret(request: ActionRequest): Boolean =
         request.target == GroupKind.SECRET && request.change == null && request.verb in DECLARED_CALLS
@@ -709,8 +709,8 @@ class ActionGuard private constructor(
 
         /**
          * The verbs confirmed on the diff of an accepted dry run ([DryRunReceipt]): every verb whose friction at T2 is
-         * [Friction.DiffConfirm], so a diff accepted without a receipt confirms none of them. `CREATE` since M4-8
-         * (design, finding 2), although no screen sends one yet.
+         * [Friction.DiffConfirm], so a diff accepted without a receipt confirms none of them. `CREATE` is one of them,
+         * although no screen sends one yet.
          */
         private val RECEIPT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY, ActionVerb.CREATE)
 
@@ -739,8 +739,8 @@ class ActionGuard private constructor(
         const val DRY_RUN_AGAIN: String = "Dry run again: the preview is missing, for other bytes, too old, or from before a lock"
 
         /**
-         * Why a create without a name is refused (M4-8 review): it is confirmed on the receipt of its dry run, which binds
-         * the object's name, and one that only has `generateName` has none to bind.
+         * Why a create without a name is refused: it is confirmed on the receipt of its dry run, which binds the
+         * object's name, and one that only has `generateName` has none to bind.
          */
         const val CREATE_NEEDS_A_NAME: String = "A create must name the object it creates"
         private const val SCALE_SUBRESOURCE = "scale"
@@ -758,15 +758,15 @@ class ActionGuard private constructor(
 
     /**
      * Set by [forTests] alone: the graph's guard never mints through [ticketForTests], whoever opted in, and the write
-     * channel's test entry builds a channel only on a guard built so (M4-5 A2 review L2).
+     * channel's test entry builds a channel only on a guard built so.
      */
     var builtForTests = false
         private set
 
     /**
-     * A ticket for [request] straight from this guard, without a permit, a window or a confirmation: the shape of the
-     * forged ticket of the review of 9 December 2026, bound to this guard. For `domain-testing`'s `TestWriteAuthority`
-     * only, whose tests show that a port of another guard refuses it.
+     * A ticket for [request] straight from this guard, without a permit, a window or a confirmation: the shape of a
+     * forged ticket, bound to this guard. For `domain-testing`'s `TestWriteAuthority` only, whose tests show that a
+     * port of another guard refuses it.
      */
     @SecondWriteAuthority
     suspend fun ticketForTests(cluster: ClusterId, request: ActionRequest, dryRun: Boolean = false): WriteTicket {

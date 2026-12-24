@@ -21,17 +21,17 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
  * log of a workload, the evictions of a drain) the query says so ([AccessQuery.anyName]) and a grant by name answers
  * unknown instead of denied.
  *
- * Verified against a server: list, get, logs, the patches, deletes and creates of the standard actions (M4-2; a run
+ * Verified against a server: list, get, logs, the patches, deletes and creates of the standard actions (a run
  * now creates a Job from a CronJob, so it asks for `create jobs`), and exec ([shell]) and port-forward ([forwarding]),
- * both verbs each, as kube-kmp measured them. To verify when its action is built: DRAIN with its backlog step (it also
- * patches the node to cordon it).
+ * both verbs each, as kube-kmp measured them. To verify when its action is built: DRAIN (it also patches the node to
+ * cordon it).
  */
 object ActionPermissions {
     /**
      * [type] is the kind of the object the action is offered on and [name] that object's name; without a name the
      * question is about the kind as a whole, which a grant by `resourceNames` never covers. [subresource] is the one a
      * declared patch writes (`status`), asked as `patch <plural>/status`, which a grant of `patch <plural>` does not
-     * cover (0.5 design, section 5); the other verbs ask their own subresource, whatever is passed.
+     * cover; the other verbs ask their own subresource, whatever is passed.
      */
     fun of(verb: ActionVerb, type: ResourceType, name: String? = null, subresource: String? = null): AccessQuery {
         fun onObject(query: AccessQuery) = name?.let(query::named) ?: query
@@ -75,12 +75,12 @@ object ActionPermissions {
     }
 
     /**
-     * The permission a descriptor action's one call needs, asked as it is sent (0.5 design, section 5): [target] is the
-     * type discovery serves for the call's target kind, so a create asks `create` on the created kind's plural, not on the
+     * The permission a descriptor action's one call needs, asked as it is sent: [target] is the type discovery serves
+     * for the call's target kind, so a create asks `create` on the created kind's plural, not on the
      * kind of the object the action is offered on; a patch asks its subresource (`patch <plural>/status`), a scale
      * `patch <plural>/scale`, each by the object's name. A create asks without a name: RBAC's `resourceNames` never limits
      * a create. The question comes with the namespace it is asked in, the call's ([CallPreview.namespace]), and none for a
-     * cluster-scoped kind, so no screen asks a namespaced question about a cluster-wide create (0.5 A4a review). [target]
+     * cluster-scoped kind, so no screen asks a namespaced question about a cluster-wide create. [target]
      * must be the call's target kind.
      */
     fun of(call: CallPreview, target: ResourceType): CallPermission {
@@ -93,7 +93,7 @@ object ActionPermissions {
     }
 
     /**
-     * The permission [call], as an action declares it, needs on [obj] before anything is rendered (0.5 step A4b): what
+     * The permission [call], as an action declares it, needs on [obj] before anything is rendered: what
      * [of] asks of the rendered call, since a vetted call patches, scales or deletes exactly [obj], or creates in its
      * namespace (in none for a kind the descriptor declares cluster-scoped). The detail offers a pack's action only when
      * this is allowed. Null when [kinds] does not serve the call's target, so there is nothing to ask and nothing to offer.

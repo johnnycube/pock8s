@@ -57,7 +57,7 @@ sealed interface HelmChartCell {
 }
 
 /**
- * What the release list draws (M7-5): the newest revision of each release from labels and, once the user asked for them, the
+ * What the release list draws: the newest revision of each release from labels and, once the user asked for them, the
  * chart of each row drawn, read from that revision's storage Secret.
  */
 @Immutable
@@ -77,8 +77,8 @@ data class HelmListState(
     val answeredAt: Instant? = null,
     val now: Instant = Instant.fromEpochSeconds(0),
     /**
-     * The user asked for the charts (Show charts). Until then the list reads no storage Secret (list
-     * and history from the labels alone); a new screen starts without.
+     * The user asked for the charts (Show charts). Until then the list reads no storage Secret (list and history come
+     * from the labels alone); a new screen starts without.
      */
     val chartsAsked: Boolean = false,
     /** The chart, chart version and app version of the rows drawn so far, by their newest revision. */
@@ -128,9 +128,8 @@ fun HelmStatus.health(): HealthState = when (this) {
 }
 
 /**
- * The Helm releases of a namespace or of all (backlog M7-5): one metadata list of Helm's storage
- * Secrets, their labels only, for the status, revision and update time. Read once when the screen opens and on Refresh: a
- * release list is no live table.
+ * The Helm releases of a namespace or of all: one metadata list of Helm's storage Secrets, their labels only, for the
+ * status, revision and update time. Read once when the screen opens and on Refresh: a release list is no live table.
  *
  * The chart and its versions are in the value, not the labels, so the list reads none until the user asks (Show charts). From
  * then on each row drawn reads the storage Secret of its newest revision ([ReadHelmRelease.chart]), one GET and one decoding

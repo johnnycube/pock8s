@@ -6,9 +6,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * The bounds of the Prometheus charts (backlog M7-4): read only, through the API server's proxy of
- * a Service and nothing else, built-in queries only, a fixed range and step, and a bounded answer. Nothing is stored but
- * the per-cluster opt-in and the Service the user chose ([PrometheusSetting]).
+ * The bounds of the Prometheus charts: read only, through the API server's proxy of a Service and nothing else,
+ * built-in queries only, a fixed range and step, and a bounded answer. Nothing is stored but the per-cluster opt-in and
+ * the Service the user chose ([PrometheusSetting]).
  */
 object PrometheusLimits {
     /** The two paths of Prometheus's HTTP API the app reads; the gateway refuses any other. */

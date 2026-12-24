@@ -4,7 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** A3 review: a descriptor's heading that only looks like an app section still says whose it is (M6-4 makes it real). */
+/**
+ * A descriptor's heading that only looks like an app section still says whose it is (imported descriptors make it
+ * real).
+ */
 class HeadingClashTest {
     private val app = setOf("Health", "Metadata", "Labels", "Conditions", "Status", "Relations").mapTo(HashSet(), HeadingClash::skeleton)
 
@@ -54,7 +57,7 @@ class HeadingClashTest {
         assertFalse(marked("\u039c\u03b5\u03c4\u03b1"))
     }
 
-    /** Review item 5: punctuation around an app title does not hide it. */
+    /** Punctuation around an app title does not hide it. */
     @Test
     fun punctuationDoesNotHideAnAppTitle() {
         assertTrue(marked("Status:"))
@@ -65,7 +68,7 @@ class HeadingClashTest {
         assertTrue(marked("Statu\u017F")) // long s
     }
 
-    /** Review item 5: a user's heading is plain only in printable ASCII; an accent that hides at a glance is marked. */
+    /** A user's heading is plain only in printable ASCII; an accent that hides at a glance is marked. */
     @Test
     fun aUsersHeadingIsPlainOnlyInAscii() {
         assertTrue(marked("St\u00e0tus", fromUser = true))

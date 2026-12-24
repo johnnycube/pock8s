@@ -9,7 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * The revisions of one release, newest first (M7-5, `helm history`): from the labels of its storage Secrets only. What a
+ * The revisions of one release, newest first (`helm history`): from the labels of its storage Secrets only. What a
  * revision's chart and description were needs its decoding ([ReadHelmRelease]).
  */
 @Inject

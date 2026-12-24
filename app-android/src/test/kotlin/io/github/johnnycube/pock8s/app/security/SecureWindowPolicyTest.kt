@@ -70,8 +70,8 @@ class SecureWindowPolicyTest {
     }
 
     /**
-     * Review M4: Compose marks a field for a secret as a password, so Android's autofill service offered to save a typed
-     * cluster token, and could read the form's other fields. No window of the app is shown to it.
+     * Compose marks a field for a secret as a password, so Android's autofill service offered to save a typed cluster
+     * token, and could read the form's other fields. No window of the app is shown to it.
      */
     @Test
     fun `no window of the app is shown to the autofill service`() {

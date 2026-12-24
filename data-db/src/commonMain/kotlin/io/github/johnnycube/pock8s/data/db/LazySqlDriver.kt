@@ -33,8 +33,8 @@ class LazySqlDriver(private val opener: () -> SqlDriver) : SqlDriver {
 
     /**
      * The drivers open their file, check the key and convert the schema only at the first statement, so one runs before the
-     * driver is kept, whoever asks first: a statement ahead of [open] that fails leaves nothing that [open] would take for
-     * an open database (review finding H1).
+     * driver is kept, whoever asks first: a statement ahead of [open] that fails leaves nothing that [open] would take
+     * for an open database.
      */
     private fun openOnce(): SqlDriver = lock.withLock {
         opened ?: opener().also { fresh ->

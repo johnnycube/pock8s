@@ -39,7 +39,7 @@ class TrustFactsTest {
             not.forEach { onNode(hasText(it, substring = true), useUnmergedTree = true).assertDoesNotExist() }
         }
 
-    /** M6: `tls-server-name` replaces the host the certificate is checked for, and neither screen said so. */
+    /** Regression: `tls-server-name` replaces the host the certificate is checked for, and neither screen said so. */
     @Test
     fun theReviewShowsTheNameTheCertificateIsCheckedFor() {
         val state = ClustersSamples.addReviewOf(
@@ -62,7 +62,7 @@ class TrustFactsTest {
     }
 
     /**
-     * M7: a given CA cannot be replaced in the app, and the screen offered only a Retry that fails again. The CA came with
+     * A given CA cannot be replaced in the app, and the screen offered only a Retry that fails again. The CA came with
      * a kubeconfig or was pasted into the add form; the app does not keep which, so the text holds for both.
      */
     @Test

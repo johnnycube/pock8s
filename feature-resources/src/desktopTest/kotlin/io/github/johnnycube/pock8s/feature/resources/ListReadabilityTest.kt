@@ -36,7 +36,7 @@ class ListReadabilityTest {
     private val intents = mutableListOf<ListIntent>()
     private val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
 
-    /** The row had a fixed 56 dp: at 200 % only the top of the status line was drawn (M24). */
+    /** The row had a fixed 56 dp: at 200 % only the top of the status line was drawn. */
     @Test
     fun atTwiceTheFontSizeNameStatusAndColumnsAreDrawnWhole() = runDesktopComposeUiTest(
         width = ScreenshotMatrix.LARGE_FONT_WIDTH,
@@ -61,7 +61,7 @@ class ListReadabilityTest {
         }
     }
 
-    /** H4: a list with rows whose watch gave up had no way to ask again. */
+    /** Regression: a list with rows whose watch gave up had no way to ask again. */
     @Test
     fun aStaleListWhoseWatchGaveUpOffersRetryAndSaysSo() = uiTest(compactLight) {
         setContent {

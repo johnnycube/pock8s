@@ -252,7 +252,7 @@ class PortForwardViewModelTest {
         assertEquals(Route.Detail(h.lab, PortForwardHarness.pod), h.navigator.stack.value.top)
     }
 
-    /** H2: the text alone was a dead end; the button beside it opens the phone's prompt. */
+    /** Regression: the text alone was a dead end; the button beside it opens the phone's prompt. */
     @Test
     fun aClientKeyThatNeedsThePromptHasItsButton() = runTest(dispatcher, timeout = 20.seconds) {
         val h = harness()

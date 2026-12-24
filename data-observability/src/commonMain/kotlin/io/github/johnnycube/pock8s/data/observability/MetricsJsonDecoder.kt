@@ -21,7 +21,7 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * metrics-server's answers (M7-3): `NodeMetricsList` and `PodMetricsList` of `metrics.k8s.io/v1beta1`, or one `NodeMetrics`
+ * metrics-server's answers: `NodeMetricsList` and `PodMetricsList` of `metrics.k8s.io/v1beta1`, or one `NodeMetrics`
  * or `PodMetrics`, and the `Available` condition of an APIService.
  *
  * The text is measured before it is parsed ([JsonShape]), so nesting or a count of values built to exhaust the parser is

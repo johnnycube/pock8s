@@ -159,7 +159,7 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
         val sections = filter(content, query)
         // A typed name narrows the restricted kinds too, so the counter never claims a match the query does not have.
         val restricted = content.restricted.filter { matches(it, query.trim()) }
-        // Beside the list and not in it: with four clusters it was the row above what the sheet shows (emulator walk F9).
+        // Beside the list and not in it: with four clusters it was the row above what the sheet shows.
         val window = content.writeWindow?.takeIf { query.isEmpty() && !content.loading }
         if (window != null && placement.growsUpward) WindowRow(window, onIntent)
         val list = rememberLazyListState()
@@ -362,7 +362,7 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
     }
 }
 
-/** The Helm releases of the context's namespace, or of all namespaces when all are chosen (M7-5). */
+/** The Helm releases of the context's namespace, or of all namespaces when all are chosen. */
 @Composable
 private fun HelmReleasesRow(onClick: () -> Unit) {
     Row(
@@ -593,7 +593,7 @@ private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> 
         },
     )
     // Cluster, namespace and kind names: technical text the keyboard is asked not to suggest from or learn, on a keyboard
-    // of keys (PrivateKeyboard): Gboard kept its strip of suggestions here with the two flags alone (emulator check S11).
+    // of keys (PrivateKeyboard): Gboard kept its strip of suggestions here with the two flags alone.
     PrivateKeyboard(keysOnly = true) {
         OutlinedTextField(
             value = query,

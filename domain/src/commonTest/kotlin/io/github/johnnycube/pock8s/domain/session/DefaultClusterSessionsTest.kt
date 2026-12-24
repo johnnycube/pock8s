@@ -113,9 +113,9 @@ class DefaultClusterSessionsTest {
     }
 
     /**
-     * Owner decision of 22 December 2026: a server is trusted only on the trust screen. An open of a cluster with verified
-     * TLS and no pin fails before anything connects: no pin saved, no consent moved, no session built. Nothing in the gate
-     * can pin: it has no probe and no security log.
+     * Decided: a server is trusted only on the trust screen. An open of a cluster with verified TLS and no pin fails
+     * before anything connects: no pin saved, no consent moved, no session built. Nothing in the gate can pin: it has
+     * no probe and no security log.
      */
     @Test
     fun anOpenNeverPinsAFirstCa() = runTest {
@@ -252,7 +252,7 @@ class DefaultClusterSessionsTest {
     private fun sessionsWith(access: LocalNetworkAccess) =
         DefaultClusterSessions(factory, clusters, consent, vault, time, CheckLocalNetwork(access), SessionPolicy(3, 5.minutes))
 
-    /** Review finding M14: the lock closes the sessions and locks the vault whatever a resolver does. */
+    /** The lock closes the sessions and locks the vault whatever a resolver does. */
     @Test
     fun aLockDoesNotWaitForANameLookupAndTheOpenBehindItGetsNothing() = runTest {
         val lookup = HangingLookup()

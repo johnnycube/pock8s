@@ -179,7 +179,7 @@ class SettingsViewModelTest {
         assertEquals(LockTimeout.IMMEDIATELY, store.settings.value.lockTimeout)
     }
 
-    /** Review M2: a failed write is a notice in the section it belongs to, not a crash, and nothing changes. */
+    /** A failed write is a notice in the section it belongs to, not a crash, and nothing changes. */
     @Test
     fun `a setting that cannot be saved says so`() = runTest(dispatcher) {
         store.failure = KubeFailure.Unexpected("settings file not writable")
@@ -198,7 +198,7 @@ class SettingsViewModelTest {
         assertNull(settings.state.value.themeNotice)
     }
 
-    /** Confirm review L1: a security log that cannot write is a notice too, and the timeout stays. */
+    /** A security log that cannot write is a notice too, and the timeout stays. */
     @Test
     fun `a change the security log cannot record says so`() = runTest(dispatcher) {
         log.failure = IllegalStateException("security log not writable")

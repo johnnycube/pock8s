@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.first
  *
  * Not when the database did not open: the sweep would see no clusters. And not in a process that moved a database aside for
  * a lost key, nor while that loss is not told to the user: every entry of the vault would look left behind, and the
- * credentials would go in the same moment as the list (gap item 3b). Once the user has been told, the first sweep in a later
+ * credentials would go in the same moment as the list. Once the user has been told, the first sweep in a later
  * process removes them.
  *
  * One for the app, so the graph test can tell that the lock runs this one.

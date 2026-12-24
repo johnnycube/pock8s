@@ -87,8 +87,8 @@ class ClusterPlatformRulesTest {
 
     /**
      * The characters decoded are zeroed whatever the decoding gave, held here as the very buffer. A malformed byte after
-     * the token leaves the token in the characters decoded so far (the reviews of S5b and P1: `strictUtf8` decoded with a
-     * decoder that threw, and zeroed nothing).
+     * the token leaves the token in the characters decoded so far (regression: `strictUtf8` decoded with a decoder that
+     * threw, and zeroed nothing).
      */
     @Test
     fun `the characters decoded from a file are zeroed`() {

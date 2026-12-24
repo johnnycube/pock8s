@@ -59,8 +59,8 @@ object DiffTags {
     const val MORE: String = "edit-diff-more"
 }
 
-// The line diffs of the edit's dry run, of a manifest's apply and of two revisions of a Helm release (M4-1 design 3.7,
-// M7-5). The caller draws each line's text ([line]): highlighted like the YAML viewer, every cluster character escaped.
+// The line diffs of the edit's dry run, of a manifest's apply and of two revisions of a Helm release. The caller draws
+// each line's text ([line]): highlighted like the YAML viewer, every cluster character escaped.
 
 // Inside a page that scrolls as a whole (the edit, the apply) a diff draws [PART] lines and more on the user's tap; in a lazy
 // list (Helm) it is one item per line. Either way a diff of 3,000 lines never composes in one frame.
@@ -218,8 +218,8 @@ private fun Half(line: DiffLine?, modifier: Modifier, render: @Composable (Strin
 }
 
 /**
- * One diff line as TalkBack reads it, a node of its own: "Removed, line 8: replicas: 2" (A4 UX review), in place of a
- * sign, two numbers and the text read one by one. [shown] is the line as drawn, cluster characters already escaped.
+ * One diff line as TalkBack reads it, a node of its own: "Removed, line 8: replicas: 2", in place of a sign, two
+ * numbers and the text read one by one. [shown] is the line as drawn, cluster characters already escaped.
  */
 @Composable
 private fun spokenLine(line: DiffLine, shown: String): String = when (line) {

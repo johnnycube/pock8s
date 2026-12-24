@@ -63,8 +63,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * One object per ticket: a delete, a patch of the object or of its `scale` or `status` subresource, a create from a
  * JSON body whose kind and name must be the ones the guard confirmed, an update or a server-side apply of an edited
- * object ([editObject], M4-1), or a standard action, whose request [StandardPatches] writes from the ticket's change. A
- * run now and an undo read their source (the CronJob, the ReplicaSet) first and send nothing when it is not the one the
+ * object ([editObject]), or a standard action, whose request [StandardPatches] writes from the ticket's change. A run
+ * now and an undo read their source (the CronJob, the ReplicaSet) first and send nothing when it is not the one the
  * user confirmed. Bulk writes, drain, exec and port-forward are not sent here and answer [WriteResult.Unsupported]
  * without a request.
  */
@@ -117,7 +117,7 @@ internal class KubeWritePort(
      * controller and the finalizers `PrepareAction` read, and nothing is sent when any of them changed since (a
      * finalizer added, the owner gone). The uid goes out as a precondition as well, so the server refuses an object
      * recreated after this read. A descriptor's delete carries the uid the domain read before its dry run
-     * ([ActionRequest.expectedUid]) as the same precondition (0.5 A4a review).
+     * ([ActionRequest.expectedUid]) as the same precondition.
      */
     private suspend fun deleteObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val name = request.names.single()
@@ -154,8 +154,8 @@ internal class KubeWritePort(
 
     /**
      * A declared patch or scale. One bound to the uid the domain read before its dry run ([ActionRequest.expectedUid])
-     * reads the object right before the send and sends nothing to one recreated under the same name since (0.5 A4a
-     * review): a patch has no precondition the server checks, and the patch's bytes are the ones the user confirmed.
+     * reads the object right before the send and sends nothing to one recreated under the same name since: a patch has
+     * no precondition the server checks, and the patch's bytes are the ones the user confirmed.
      */
     private suspend fun patchObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val name = request.names.single()
@@ -203,8 +203,8 @@ internal class KubeWritePort(
 
     /**
      * `kubectl rollout restart` of a Deployment, which kubectl refuses while the rollout is paused: the new template would
-     * wait, and roll out unasked at the next resume. The Deployment is read first, and nothing is sent when it is paused
-     * now (M4-2 review L1).
+     * wait, and roll out unasked at the next resume. The Deployment is read first, and nothing is sent when it is
+     * paused now.
      */
     private suspend fun restartDeployment(
         ticket: WriteTicket,
@@ -322,20 +322,20 @@ internal class KubeWritePort(
     }
 
     /**
-     * [call], with the server's refusal cleaned for a Secret ([values]) before any mapping reads it (M4-5's open item,
-     * closed in M4-8 A3): the answers of a create, a patch and a delete carry no object the domain sees, but a refusal's
-     * message and causes reach it through the gateway's mapping.
+     * [call], with the server's refusal cleaned for a Secret ([values]) before any mapping reads it: the answers of a
+     * create, a patch and a delete carry no object the domain sees, but a refusal's message and causes reach it through
+     * the gateway's mapping.
      */
     private suspend fun <T> scrubbed(values: SecretValues, call: suspend () -> T): T = try {
         call()
     } catch (refused: KubeException.Api) {
         val shown = values.scrubbed(refused)
-        // A webhook's or a policy's refusal is one, whatever its code (M4-8 A4b): never "no permission". Judged here, on
-        // the server's own answer: the scrubbed one of a Secret that exists holds a note in place of RBAC's words.
+        // A webhook's or a policy's refusal is one, whatever its code: never "no permission". Judged here, on the
+        // server's own answer: the scrubbed one of a Secret that exists holds a note in place of RBAC's words.
         Admission.denial(refused, shown)?.let { throw Admission.Refused(it) }
         throw Admission.Judged(shown)
     } catch (rejected: KubeException.Unauthenticated) {
-        // A webhook's 401 reaches here as a rejected credential (M4-8 A5); any other stays one.
+        // A webhook's 401 reaches here as a rejected credential; any other stays one.
         val refused = Admission.unauthenticated(rejected) ?: throw rejected
         throw Admission.Refused(checkNotNull(Admission.denial(refused, values.scrubbed(refused))))
     }
@@ -375,26 +375,26 @@ internal class KubeWritePort(
     }
 
     /**
-     * An update (`PUT` carrying the `resourceVersion` and uid the edit was opened at) or a server-side
-     * apply of one object (M4-1 design 3.9), sent as exactly the request's body: the bytes the dry run sent, the permit
-     * binds and the user's diff was computed from. Nothing renders the object again. [EditBodies] first checks that the
-     * body is its own canonical text, holds no token of a masked value and names the confirmed object, else nothing is
-     * built ([WriteResult.TicketRefused]); [TicketCheck] then compares every attempt with these bytes, the method and the
-     * whole query: `dryRun=All` exactly for a dry-run ticket, the field manager `pock8s`, strict field validation,
-     * and `force=true` exactly when the request, which the permit binds, asks for it on an apply.
+     * An update (`PUT` carrying the `resourceVersion` and uid the edit was opened at) or a server-side apply of one
+     * object, sent as exactly the request's body: the bytes the dry run sent, the permit binds and the user's diff was
+     * computed from. Nothing renders the object again. [EditBodies] first checks that the body is its own canonical text,
+     * holds no token of a masked value and names the confirmed object, else nothing is built
+     * ([WriteResult.TicketRefused]); [TicketCheck] then compares every attempt with these bytes, the method and the whole
+     * query: `dryRun=All` exactly for a dry-run ticket, the field manager `pock8s`, strict field validation, and
+     * `force=true` exactly when the request, which the permit binds, asks for it on an apply.
      *
-     * The answer, a dry run's too, reaches the domain masked ([EditAnswers]) with the server's warnings (G1). A conflict,
-     * a 422 and an apply's schema error become the domain's conflict and invalid failures ([EditAnswers.failure]);
+     * The answer, a dry run's too, reaches the domain masked ([EditAnswers]) with the server's warnings. A conflict, a
+     * 422 and an apply's schema error become the domain's conflict and invalid failures ([EditAnswers.failure]);
      * anything else is told as for every write. For a Secret, every text the server sends back is scrubbed of the values
      * the request carried first, and the free text of a refusal is hidden unless the object is new ([SecretValues]).
      *
-     * An apply without a `resourceVersion` (a manifest's new object, M4-8 design 7.3) reads its target first: server-side
-     * apply would merge it into an object someone made since the preview, adding the manifest's fields to an object the
-     * user never saw. When the object is there, nothing is built and the answer is [KubeFailure.Changed]; a 404 lets the
-     * apply go; any other failure of the read is that failure, with nothing sent, and never an unknown outcome. A 403 is
-     * such a failure: the user needs `get` on the kind to check the object is still new. A dry run takes the same path, so
-     * the dry run and the send agree. The ticket is asked before the read, so one that lapsed does not even read, and
-     * right after it, so a lock during the read is [WriteResult.Lapsed] also when it closed the client under it.
+     * An apply without a `resourceVersion` (a manifest's new object) reads its target first: server-side apply would
+     * merge it into an object someone made since the preview, adding the manifest's fields to an object the user never
+     * saw. When the object is there, nothing is built and the answer is [KubeFailure.Changed]; a 404 lets the apply go;
+     * any other failure of the read is that failure, with nothing sent, and never an unknown outcome. A 403 is such a
+     * failure: the user needs `get` on the kind to check the object is still new. A dry run takes the same path, so the
+     * dry run and the send agree. The ticket is asked before the read, so one that lapsed does not even read, and right
+     * after it, so a lock during the read is [WriteResult.Lapsed] also when it closed the client under it.
      *
      * The object can still appear between the read and the attempt that applies, which follows the read at once: kube-kmp
      * neither waits for a 429's `Retry-After` nor sends the apply again after a 401 (0.5.0), and the check refuses the
@@ -446,7 +446,7 @@ internal class KubeWritePort(
      * the domain's words, every other failure left to [write].
      */
     private suspend fun answered(request: ActionRequest, sent: KubeObject, call: suspend () -> KubeObject): WriteResult {
-        // A Secret's values never reach the domain in the server's words either (review M1), whatever answer it was.
+        // A Secret's values never reach the domain in the server's words either, whatever answer it was.
         val carried = SecretValues.of(sent.raw, request.target)
         // An apply without a version is a new object's: the existence read found none ([editObject]), so the request holds
         // the values a policy can quote. Not so if someone created the Secret after that read: a refusal that quotes a
@@ -460,20 +460,20 @@ internal class KubeWritePort(
         } catch (refused: KubeException.Api) {
             val scrubbed = values.scrubbed(refused)
             // Before the conflict mapping: a webhook's 409 is its refusal, never a stale version or owners to force over,
-            // for every kind (M4-8 A4b), and its 403 or 422 names the webhook.
+            // for every kind, and its 403 or 422 names the webhook.
             Admission.denial(refused, scrubbed)?.let { return WriteResult.Failed(it) }
             EditAnswers.failure(scrubbed, request.verb, versioned = sent.resourceVersion != null)?.let { WriteResult.Failed(it) }
                 ?: throw Admission.Judged(scrubbed) { subject -> named(subject, request, sent, refused) }
         } catch (rejected: KubeException.Unauthenticated) {
-            // A webhook's 401 reaches here as a rejected credential (M4-8 A5); any other stays one.
+            // A webhook's 401 reaches here as a rejected credential; any other stays one.
             val refused = Admission.unauthenticated(rejected) ?: throw rejected
             WriteResult.Failed(checkNotNull(Admission.denial(refused, values.scrubbed(refused))))
         }
     }
 
     /**
-     * What an update's or an apply's refusal was about, when the server's own answer says more than the request (M4-8 A5,
-     * each seen on k3s 1.37), else [subject] as it is:
+     * What an update's or an apply's refusal was about, when the server's own answer says more than the request (each
+     * seen on k3s 1.37), else [subject] as it is:
      *
      * - RBAC's 403 of a server-side apply names `create`: the API server checks `patch` first and `create` once the object
      *   turns out to be new, so a user who may patch and not create lacks `create` (no name: RBAC grants a create by none).
@@ -514,9 +514,9 @@ internal class KubeWritePort(
      * Sends the one request that changes the cluster; every write of this adapter goes through here, on the client's
      * writer with a [TicketCheck] for [expected] ([writerFor]). The ticket is asked first, without taking it again: the
      * reads before (discovery, the CronJob of a run now, the ReplicaSet of an undo, the object of a delete) can take
-     * seconds, and a lock, a trip to the background or a closed window in that time stops the write here (M4-2 review M4).
-     * Everything after, getting the client and every wait of kube-kmp, is covered by the check, which kube-kmp asks
-     * right before each attempt leaves: no wait sits between the last check and the request (M4-2 review N2).
+     * seconds, and a lock, a trip to the background or a closed window in that time stops the write here. Everything
+     * after, getting the client and every wait of kube-kmp, is covered by the check, which kube-kmp asks right before
+     * each attempt leaves: no wait sits between the last check and the request.
      *
      * A check that said no is [KubeException.NotSent], certain and never retried: [WriteResult.ServerChanged] when the
      * attempt would have gone to another server than the confirmed one, [WriteResult.Lapsed] when the ticket stopped
@@ -524,14 +524,14 @@ internal class KubeWritePort(
      * or the writer), [WriteResult.LapsedAfterAttempt] for the same lapse of a later attempt after the check had allowed
      * an earlier one, a failure with nothing sent ([NOT_SENT_UNREACHABLE]) when it was the client's second attempt after a
      * failed connect, else [WriteResult.TicketRefused] (a mismatch). A failed connect the client did not try again is told
-     * the same way. A write kube-kmp's
-     * run-time fence refused ([KubeFenceRefusedException]) is a fault of the library, with nothing sent, and says so in
-     * the action log ([LIBRARY_REFUSED_DETAIL]). A client the session closed ([KubeClientClosedException]: a lock, an
-     * eviction, a removal) sent nothing if it was closed before the request reached its engine, else the write may have
-     * been applied ([UnknownReason.SESSION_CLOSED]). Any other `IllegalStateException` says nothing about whether the
-     * request left, so it is unknown too ([UnknownReason.SENDER_ERROR]), never "nothing was sent". A failure that leaves open whether the server applied it is
-     * [WriteResult.Unknown], never a failure (review F1): the user must check the object before trying again, or a
-     * delete or create may run twice.
+     * the same way. A write kube-kmp's run-time fence refused ([KubeFenceRefusedException]) is a fault of the library,
+     * with nothing sent, and says so in the action log ([LIBRARY_REFUSED_DETAIL]). A client the session closed
+     * ([KubeClientClosedException]: a lock, an eviction, a removal) sent nothing if it was closed before the request
+     * reached its engine, else the write may have been applied ([UnknownReason.SESSION_CLOSED]). Any other
+     * `IllegalStateException` says nothing about whether the request left, so it is unknown too
+     * ([UnknownReason.SENDER_ERROR]), never "nothing was sent". A failure that leaves open whether the server applied
+     * it is [WriteResult.Unknown], never a failure: the user must check the object before trying again, or a delete or
+     * create may run twice.
      */
     private suspend fun write(
         ticket: WriteTicket,
@@ -573,7 +573,7 @@ internal class KubeWritePort(
         } catch (closed: KubeClientClosedException) {
             // maybeSent is set when kube-kmp hands the attempt to its engine, before the engine connects and shakes hands:
             // a full lock while that handshake hangs is maybeSent too, though nothing left. kube-kmp cannot tell them
-            // apart there and does not guess, so neither does pock8s: unknown (poctos A4's LOCK_APP case, 10 December 2026).
+            // apart there and does not guess, so neither does pock8s: unknown (as in poctos).
             if (closed.maybeSent) WriteResult.Unknown(UnknownReason.SESSION_CLOSED) else WriteResult.Failed(KubeFailure.SessionClosed)
         } catch (@Suppress("SwallowedException") fault: KubeFenceRefusedException) {
             // detekt: its text is for the library's developers, LIBRARY_REFUSED_DETAIL says what the log needs.
@@ -644,8 +644,7 @@ internal class KubeWritePort(
 
     /**
      * Waits for the session's discovery, but not for ever: a session closed during its first discovery stays Loading,
-     * and the gate sends without interruption (review M-A), so the wait ends when the session closes or after
-     * [DISCOVERY_WAIT].
+     * and the gate sends without interruption, so the wait ends when the session closes or after [DISCOVERY_WAIT].
      */
     private suspend fun resolve(kind: GroupKind): Outcome<ResourceType> {
         val state = withTimeoutOrNull(DISCOVERY_WAIT) {
@@ -682,7 +681,7 @@ internal class KubeWritePort(
         /** How a 404's details name a namespace: k3s 1.37 sends the resource, `namespaces`; a server may send the kind. */
         private val NAMESPACE_KINDS = setOf("namespaces", "Namespace")
 
-        /** The verbs that write one whole object from the request's body (M4-1). */
+        /** The verbs that write one whole object from the request's body. */
         val EDIT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY)
 
         fun resourceRef(type: ResourceType): ResourceRef =

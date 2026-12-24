@@ -38,9 +38,9 @@ class LockScreenUiTest {
     }
 
     /**
-     * Unlock stays first after every failure, so a Keystore that did not answer once costs no credentials (gap item 3a).
-     * Reset vault comes below it for each failure that may never pass, a damaged vault included (3c). It deletes what may
-     * still be intact, so a tap does not reset: only a hold, or a screen reader's long press, does (review V1).
+     * Unlock stays first after every failure, so a Keystore that did not answer once costs no credentials. Reset vault
+     * comes below it for each failure that may never pass, a damaged vault included. It deletes what may still be
+     * intact, so a tap does not reset: only a hold, or a screen reader's long press, does.
      */
     @Test
     fun `after a failure unlock stays first and the reset below it is held, not tapped`() {
@@ -70,7 +70,7 @@ class LockScreenUiTest {
         }
     }
 
-    /** What anyone holding the phone can bring about (wrong fingers, a prompt left alone) never offers the reset (review V1). */
+    /** What anyone holding the phone can bring about (wrong fingers, a prompt left alone) never offers the reset. */
     @Test
     fun `a cancel, a lockout, a closed prompt, no screen lock and a file that gave no answer offer no reset`() {
         listOf(
@@ -87,7 +87,7 @@ class LockScreenUiTest {
         }
     }
 
-    /** A reset that did not finish says so in its own words, not as an unlock that failed (review V2). */
+    /** A reset that did not finish says so in its own words, not as an unlock that failed. */
     @Test
     fun `each failure says its own words`() {
         mapOf(

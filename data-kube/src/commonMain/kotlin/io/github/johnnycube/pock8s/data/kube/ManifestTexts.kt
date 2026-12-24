@@ -14,12 +14,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The text of a manifest as the YAML reader sees it (M4-8 design 3.1, 3.2): the bounds, the stream of documents with the
- * position of every value in the whole text, and the objects in it, a `v1` `List` opened into its items. Pure: no client,
- * no discovery. Nothing here quotes the text: a problem is a kind, a line, a column and the path of a field.
+ * The text of a manifest as the YAML reader sees it: the bounds, the stream of documents with the position of every
+ * value in the whole text, and the objects in it, a `v1` `List` opened into its items. Pure: no client, no discovery.
+ * Nothing here quotes the text: a problem is a kind, a line, a column and the path of a field.
  */
 internal object ManifestTexts {
-    /** The largest text a manifest may be, in UTF-8 bytes: the kubeconfig's cap (design 3.1). */
+    /** The largest text a manifest may be, in UTF-8 bytes: the kubeconfig's cap. */
     const val MAX_TEXT_BYTES: Int = 512 * 1024
 
     /** The most objects a manifest may hold, the items of a `kind: List` one each. */
@@ -46,8 +46,8 @@ internal object ManifestTexts {
 
     /**
      * The most JSON all objects of a text may come to once their aliases are expanded. A text without aliases comes to
-     * about its own size; past this, aliases make it larger than any manifest needs, and each check that walks the objects
-     * would walk it all (design 3.1).
+     * about its own size; past this, aliases make it larger than any manifest needs, and each check that walks the
+     * objects would walk it all.
      */
     const val MAX_EXPANDED_BYTES: Int = 4 * 1024 * 1024
 
@@ -107,7 +107,7 @@ internal object ManifestTexts {
 
     /**
      * The objects of [stream] in the order of the text: every document that holds anything, and each item of a `v1`
-     * `List` in its place (design 3.2). Empty documents and documents of comments only are dropped without a notice.
+     * `List` in its place. Empty documents and documents of comments only are dropped without a notice.
      */
     fun objects(stream: Decoded.Stream): List<ManifestObject> {
         val lines = stream.lines
@@ -143,7 +143,7 @@ internal object ManifestTexts {
         return result
     }
 
-    /** A `kind: List` of `apiVersion: v1`, which kubectl opens into its items; a list in it is refused (design 3.2). */
+    /** A `kind: List` of `apiVersion: v1`, which kubectl opens into its items; a list in it is refused. */
     fun isList(obj: JsonObject): Boolean = text(obj["apiVersion"]) == "v1" && text(obj["kind"]) == "List"
 
     fun text(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -235,15 +235,15 @@ internal object ManifestTexts {
     }
 
     /**
-     * Whether a screen could misread [codePoint] in a key (review L1, A2 re-review): in the basic plane by its category,
-     * controls, a lone surrogate, format characters (bidi and zero-width marks), line and paragraph separators, combining
-     * and enclosing marks (which draw over their neighbours; the variation selectors are among them), spaces other than
-     * the ASCII one, private use and unassigned code points, and the [BLANKS], which draw nothing whatever their category.
-     * Outside it the standard library knows no categories, so only the ranges of the emoji and the CJK ideographs stay, and
-     * every other code point is escaped whatever its category: the tag characters U+E0001 to U+E007F, the supplementary
-     * variation selectors, format characters and combining marks among them. Escaping more than needed hides nothing a
-     * person needs. The kept ranges are whole blocks, so a code point in one that is not assigned yet stays too (a screen
-     * draws a box for it), and so do the regional indicators, of which two draw one flag.
+     * Whether a screen could misread [codePoint] in a key: in the basic plane by its category, controls, a lone
+     * surrogate, format characters (bidi and zero-width marks), line and paragraph separators, combining and enclosing
+     * marks (which draw over their neighbours; the variation selectors are among them), spaces other than the ASCII
+     * one, private use and unassigned code points, and the [BLANKS], which draw nothing whatever their category.
+     * Outside it the standard library knows no categories, so only the ranges of the emoji and the CJK ideographs stay,
+     * and every other code point is escaped whatever its category: the tag characters U+E0001 to U+E007F, the
+     * supplementary variation selectors, format characters and combining marks among them. Escaping more than needed
+     * hides nothing a person needs. The kept ranges are whole blocks, so a code point in one that is not assigned yet
+     * stays too (a screen draws a box for it), and so do the regional indicators, of which two draw one flag.
      */
     private fun misread(codePoint: Int): Boolean {
         if (codePoint > Char.MAX_VALUE.code) return SHOWN_OUTSIDE_THE_BASIC_PLANE.none { codePoint in it }

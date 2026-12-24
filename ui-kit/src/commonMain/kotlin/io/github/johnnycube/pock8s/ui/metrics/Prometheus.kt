@@ -65,8 +65,8 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Where a screen gets the Prometheus charts from (M7-4): `ObservePrometheus` and `ChoosePrometheusSource` in the app,
- * scripted in tests. The screen collects [observe] only while it is on display.
+ * Where a screen gets the Prometheus charts from: `ObservePrometheus` and `ChoosePrometheusSource` in the app, scripted
+ * in tests. The screen collects [observe] only while it is on display.
  */
 interface PrometheusFeed {
     fun observe(cluster: ClusterId, target: UsageTarget): Flow<PrometheusState>
@@ -76,7 +76,7 @@ interface PrometheusFeed {
 }
 
 /**
- * The Prometheus charts of one object (M7-4), or why there are none: off (with the way to the cluster's settings), no
+ * The Prometheus charts of one object, or why there are none: off (with the way to the cluster's settings), no
  * Prometheus found (with the labels looked for), the Services found to choose from (one too: none is read before the user
  * chose it), the permission it needs, a Prometheus the proxy
  * cannot reach, or a failure. Each chart says its own state: values with the latest, lowest and highest as text, no data,

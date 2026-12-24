@@ -41,8 +41,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The Flux pack on a live Flux install (M6-3, step A5), with kubectl as the oracle of every path: the test makes Flux
- * objects in fixed states (ready, progressing, failed, suspended), reads each through the real gateway (its list row with the kept
+ * The Flux pack on a live Flux install, with kubectl as the oracle of every path: the test makes Flux objects in fixed
+ * states (ready, progressing, failed, suspended), reads each through the real gateway (its list row with the kept
  * subtrees, and its detail) into the real engine, and compares every column, the health, every section field and every
  * relation with what `kubectl get -o jsonpath` says of the same path at the same resourceVersion; each relation's
  * targets must exist, by the gateway's lookup and by kubectl. Then each of the pack's actions runs on a test object:
@@ -191,7 +191,7 @@ class LivePacksTest {
                 val body = checkNotNull(prepared.call.body)
                 val before = jsonpath(kind, name, EFFECTS)
                 val ready = assertIs<DescriptorActionPreview.Ready>(preview(id, prepared), "$what: the server's dry run")
-                // The reviewed row of the action (step A5b): T2, the sheet without a hold off production.
+                // The reviewed row of the action: T2, the sheet without a hold off production.
                 assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, "$what: Flux's reviewed row")
                 assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction, what)
                 assertEquals(before, jsonpath(kind, name, EFFECTS), "$what: the dry run changed the object")

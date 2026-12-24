@@ -60,9 +60,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The follow of a log against a real cluster: a connection that dies without a word (review finding K1), the pod of a
- * finished Job, and a finished pod whose container never started. `POCK8S_IT_KUBECONFIG` names the throwaway cluster,
- * `POCK8S_IT_CONTEXT` its context (default `k3d-pock8s-test`); skipped without the first.
+ * The follow of a log against a real cluster: a connection that dies without a word, the pod of a finished Job, and a
+ * finished pod whose container never started. `POCK8S_IT_KUBECONFIG` names the throwaway cluster, `POCK8S_IT_CONTEXT`
+ * its context (default `k3d-pock8s-test`); skipped without the first.
  *
  * The dead connection is made by [Relay], a TCP relay in front of the API server: it drops every byte of the connections
  * it has, and takes new ones, as a NAT that forgot its mappings. Nothing is closed or reset: only the HTTP/2 ping of

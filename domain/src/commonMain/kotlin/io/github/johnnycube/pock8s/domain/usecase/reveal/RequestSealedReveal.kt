@@ -11,10 +11,10 @@ import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 import io.github.johnnycube.pock8s.domain.model.Outcome
 
 /**
- * Asks to show the sealed values of one Secret of a manifest (M4-8 design 6.3, step A6): a fresh prompt for this
- * manifest's Secret, `ReauthPurpose.RevealSecretValues(cluster, ref, "sealed:<nonce>")` (the prompt names the Secret,
- * its namespace and the cluster, as for a Secret on the cluster), then [OpenSealedReveal] with the proof at once. A proof
- * for a Secret on the cluster, or for another import of the same manifest, opens nothing here.
+ * Asks to show the sealed values of one Secret of a manifest: a fresh prompt for this manifest's Secret,
+ * `ReauthPurpose.RevealSecretValues(cluster, ref, "sealed:<nonce>")` (the prompt names the Secret, its namespace and
+ * the cluster, as for a Secret on the cluster), then [OpenSealedReveal] with the proof at once. A proof for a Secret on
+ * the cluster, or for another import of the same manifest, opens nothing here.
  */
 @Inject
 class RequestSealedReveal(private val prompt: ReauthPrompt, private val openSealedReveal: OpenSealedReveal) {

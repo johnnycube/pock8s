@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 
 /**
- * What a descriptor does for [kind] in [cluster]: the app-wide catalog joined with the cluster's discovery (0.5 design,
- * section 2). The kind must be served, and its preferred version must be one the descriptor names, if it names any.
+ * What a descriptor does for [kind] in [cluster]: the app-wide catalog joined with the cluster's discovery. The kind
+ * must be served, and its preferred version must be one the descriptor names, if it names any.
  *
  * Nothing while discovery loads: a screen keeps the generic view without a notice until the kind is known. A kind the
  * cluster does not serve, a failed discovery and a session that cannot open give [KindComfort.None]: the generic view,

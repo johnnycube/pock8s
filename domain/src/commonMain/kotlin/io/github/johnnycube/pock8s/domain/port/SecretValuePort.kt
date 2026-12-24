@@ -7,9 +7,9 @@ import io.github.johnnycube.pock8s.domain.model.RevealFactory
 import io.github.johnnycube.pock8s.domain.model.SecretValueRead
 
 /**
- * The one read of a Secret's values that the gateway does not mask (backlog M4-12, M4-8 design 6.3): a session port, which
- * only `RevealSecretValue` reaches (`WriteGateArchitectureTest`). Every other read (the detail, the YAML view, the edit
- * port, the write channel's answers) keeps masking as before.
+ * The one read of a Secret's values that the gateway does not mask: a session port, which only `RevealSecretValue`
+ * reaches (`WriteGateArchitectureTest`). Every other read (the detail, the YAML view, the edit port, the write
+ * channel's answers) keeps masking as before.
  */
 interface SecretValuePort {
     /**

@@ -42,9 +42,9 @@ import kotlin.time.TimeSource
  * The server's documents are cached, not the catalog: the store accepts only discovery and OpenAPI paths, and parsing
  * stays the library's job either way.
  *
- * A discovery that failed with no stored catalog is asked again by the next collection, which is what a screen's Retry is
- * (review finding M19). A reader that needs the catalog once ([current]) takes a lost connection younger than [RECENT]
- * as the answer. Nothing asks again by itself, and a catalog that is there stays for the session.
+ * A discovery that failed with no stored catalog is asked again by the next collection, which is what a screen's Retry
+ * is. A reader that needs the catalog once ([current]) takes a lost connection younger than [RECENT] as the answer.
+ * Nothing asks again by itself, and a catalog that is there stays for the session.
  */
 internal class KubeDiscoveryPort(
     private val holder: ClientHolder,

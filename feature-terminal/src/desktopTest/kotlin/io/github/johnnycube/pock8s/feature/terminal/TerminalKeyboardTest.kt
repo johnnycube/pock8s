@@ -24,7 +24,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/** Emulator walk F11: a band of about the dock's height lay between the shell and the keyboard. */
+/** Regression: a band of about the dock's height lay between the shell and the keyboard. */
 @OptIn(ExperimentalTestApi::class)
 class TerminalKeyboardTest {
     /** The screen above a dock of 92 dp, with a keyboard of [covered] dp over a phone of [height] dp. */

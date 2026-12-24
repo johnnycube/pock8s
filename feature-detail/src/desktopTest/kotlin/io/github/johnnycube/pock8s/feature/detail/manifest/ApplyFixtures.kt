@@ -140,7 +140,7 @@ object ApplyFixtures {
         viewModel.onIntent(ApplyIntent.Select(2))
     }
 
-    // A Secret's values sealed at entry (A6); every value is fake test data ---------------------------------------------
+    // A Secret's values sealed at entry; every value is fake test data --------------------------------------------------
 
     /** A pasted Secret: its value a token in the editor, its line under "Sealed values", and the offer to clear the clipboard. */
     fun sealed(): Live = Live(ApplyCluster().apply { seals(SEALED_VALUE) }).apply { paste(SEALED_SECRET) }
@@ -164,7 +164,7 @@ object ApplyFixtures {
     val SEALED_SECRET = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  namespace: shop\ndata:\n  password: $SEALED_VALUE\n" +
         "type: Opaque\n"
 
-    // The review (A4b) -----------------------------------------------------------------------------------------------
+    // The review -----------------------------------------------------------------------------------------------------
 
     private val WEB = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
 
@@ -274,7 +274,7 @@ object ApplyFixtures {
             verbs: get
     """.trimIndent() + "\n"
 
-    /** Every status of the vocabulary, drawn from state: the ones A4b sets as well as this step's. */
+    /** Every status of the vocabulary, drawn from state. */
     val STATUSES: List<ObjectStatus> = listOf(
         ObjectStatus.Problems(2),
         ObjectStatus.NotPreviewed,

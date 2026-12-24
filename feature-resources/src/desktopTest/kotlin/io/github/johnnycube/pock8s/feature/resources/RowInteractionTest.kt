@@ -186,7 +186,7 @@ class RowInteractionTest {
         assertEquals(ListIntent.Act(key, StandardAction.RESTART), intents.last())
         onNodeWithText("Pods").performTouchInput { click() }
         assertEquals(ListIntent.Read(ListFixtures.withSheet().sheet!!.row.key, ReadAction.DRILL), intents.last())
-        // Edit YAML (M4-1) is further down the sheet.
+        // Edit YAML is further down the sheet.
         onNodeWithText("Edit YAML").assertIsEnabled().performScrollTo().performTouchInput { click() }
         assertEquals(ListIntent.Act(key, null), intents.last())
     }
@@ -254,7 +254,7 @@ class RowInteractionTest {
         const val NOT_SAFE = "Not offered: a name in it is not safe to paste into a shell"
     }
 
-    /** Emulator walk F1, milder here: the filter lost its last letter when the list answered after the next one. */
+    /** Regression, milder here: the filter lost its last letter when the list answered after the next one. */
     @Test
     fun theFilterKeepsEveryCharacterWhileTheListAnswersLate() = uiTest(compactLight) {
         var state by mutableStateOf(ListFixtures.ready())
@@ -284,7 +284,7 @@ class RowInteractionTest {
         assertEquals("", shown(), "Clear, which is the list's own, empties the field")
     }
 
-    /** Emulator walk F2: with a row's actions open, Back left the list for Home. */
+    /** Regression: with a row's actions open, Back left the list for Home. */
     @Test
     fun systemBackClosesTheRowActions() = uiTest(compactLight) {
         val back = BackTester()
@@ -294,7 +294,6 @@ class RowInteractionTest {
         assertEquals(ListIntent.DismissActions, sent.last())
     }
 
-    /** Emulator walk F21. */
     @Test
     fun oneHiddenRowIsCountedInTheSingular() = uiTest(compactLight) {
         var state by mutableStateOf(ListFixtures.deployments().let { it.copy(totalRows = it.rows.size + 1) })

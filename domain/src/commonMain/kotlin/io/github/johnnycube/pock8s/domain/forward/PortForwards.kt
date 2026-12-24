@@ -87,10 +87,9 @@ data class PortForwardEntry(
  * - and when the forward's handle ends by itself: the cluster's session closed, or a failure every connection would
  *   repeat.
  *
- * Not when a write window closes: the window guards the start only (`StartPortForward`). The first
- * reason wins: a stop that comes after a failure changes nothing. An ended forward stays in [entries] with its state
- * until it is dismissed, so the tray can say why.
- * Safe to call from any thread: the state changes through atomic updates.
+ * Not when a write window closes: the window guards the start only (`StartPortForward`). The first reason wins: a stop
+ * that comes after a failure changes nothing. An ended forward stays in [entries] with its state until it is dismissed,
+ * so the tray can say why. Safe to call from any thread: the state changes through atomic updates.
  */
 class PortForwards(
     private val timeSource: TimeSource.WithComparableMarks,

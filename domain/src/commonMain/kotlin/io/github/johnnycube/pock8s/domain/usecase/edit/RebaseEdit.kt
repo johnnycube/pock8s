@@ -27,7 +27,7 @@ sealed interface RebaseOutcome {
 
     /**
      * The merge would keep a masked value that the object no longer holds as it was, at [paths]: its value could only
-     * come from an older version, which is never written back (S6). Choose theirs there, or edit again.
+     * come from an older version, which is never written back. Choose theirs there, or edit again.
      */
     data class MaskedValueChanged(val paths: List<ObjectPath>) : RebaseOutcome
 
@@ -35,10 +35,10 @@ sealed interface RebaseOutcome {
 }
 
 /**
- * Rebases an edit after a stale conflict (M4-1 design 3.10): the user's changes applied on the object as it is now, each
- * overlap resolved as [choices] say, theirs by default. The merge goes back to the editor; it is never sent by itself.
- * Keeping the user's value on any overlap overwrites someone else's change, so the edit's floor rises to T3, and the
- * object's name is typed after the new dry run.
+ * Rebases an edit after a stale conflict: the user's changes applied on the object as it is now, each overlap resolved
+ * as [choices] say, theirs by default. The merge goes back to the editor; it is never sent by itself. Keeping the
+ * user's value on any overlap overwrites someone else's change, so the edit's floor rises to T3, and the object's name
+ * is typed after the new dry run.
  */
 @Inject
 class RebaseEdit private constructor(private val sessions: ClusterSessions, private val floors: EditFloors) {
@@ -70,7 +70,7 @@ class RebaseEdit private constructor(private val sessions: ClusterSessions, priv
             is Outcome.Failure -> return RebaseOutcome.Failed(rendered.failure)
         }
         val floor = maxOf(floors.of(base), if (merged.keptMine) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T0_READ)
-        // Kept for the object at their version, so a base opened again at it gets the floor too (review L1).
+        // Kept for the object at their version, so a base opened again at it gets the floor too.
         floors.raise(theirs, floor)
         return RebaseOutcome.Rebased(theirs.raisedTo(floor), text, merged.keptMine)
     }
@@ -78,8 +78,8 @@ class RebaseEdit private constructor(private val sessions: ClusterSessions, priv
     companion object {
         /**
          * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
-         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
-         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory];
+         * the app's graph builds the one instance on its sessions.
          */
         @SecondWriteAuthority
         fun forTests(sessions: ClusterSessions, floors: EditFloors): RebaseEdit = RebaseEdit(sessions, floors)

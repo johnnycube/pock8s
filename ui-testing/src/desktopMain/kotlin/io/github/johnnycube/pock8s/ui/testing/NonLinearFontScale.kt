@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.sp
  * Android's font size of 200 % as Android 14 and newer apply it: large text grows less than small text (non-linear font
  * scaling, `FontScaleConverterFactory`'s table for 2.0). `Density(density, 2f)`, which the other large-font tests use,
  * doubles every size, so a width in sp grows exactly as the text in it; on a phone a gutter of 44 sp became about 50 dp
- * while 13 sp text in it became 25 dp, and four digits no longer fit (emulator check S11). Below 8 sp the scale is 2,
+ * while 13 sp text in it became 25 dp, and four digits no longer fit (seen on an emulator). Below 8 sp the scale is 2,
  * above 100 sp 1, as on Android.
  */
 class NonLinearFontScale(override val density: Float) : Density {

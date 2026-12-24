@@ -29,7 +29,7 @@ sealed interface TrustOutcome {
 }
 
 /**
- * The "Use descriptor" of the trust prompt (M6-4). Trusts exactly the file and the review the user saw: the stored
+ * The "Use descriptor" of the trust prompt. Trusts exactly the file and the review the user saw: the stored
  * bytes are read again and their review must equal [seen], so a changed file or a changed effect never rides on an
  * earlier decision. The store checks once more inside its transaction that the files it replaces are the ones the user
  * saw, so two trusts for one kind at once leave one trusted file and ask again for the other. The `DESCRIPTOR_TRUSTED`

@@ -129,7 +129,7 @@ import kotlin.time.TimeSource
 class LiveClusterTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
 
-    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes. */
     private val adminWrites = KubectlAdmin(path, CONTEXT)
     private val vault = FakeCredentialVault()
     private var keyManager: X509KeyManager? = null
@@ -418,9 +418,9 @@ class LiveClusterTest {
     }
 
     /**
-     * Backlog M4-4 against the real API server: a production cluster outside its write window gets nothing, a dry run
-     * inside it leaves the object, and the confirmed delete takes it, after the five seconds every delete waits. Works
-     * in a namespace of its own (`POCK8S_IT_NAMESPACE_PREFIX`, then `writes`), deleted at the end.
+     * The production guard rails against the real API server: a production cluster outside its write window gets
+     * nothing, a dry run inside it leaves the object, and the confirmed delete takes it, after the five seconds every
+     * delete waits. Works in a namespace of its own (`POCK8S_IT_NAMESPACE_PREFIX`, then `writes`), deleted at the end.
      */
     @Test
     fun aProductionWriteGoesOutOnlyInsideTheWindowAndADryRunLeavesTheObject() = runBlocking<Unit> {
@@ -497,7 +497,7 @@ class LiveClusterTest {
     }
 
     /**
-     * Backlog M5-3 against the real API server: a shell in a production pod opens only inside the write window and with
+     * The terminal against the real API server: a shell in a production pod opens only inside the write window and with
      * the pod's name typed, runs `sh` (busybox has no bash), sees its size and a resize, and its exit code comes back.
      * The pod runs `busybox:1.37` in a namespace of its own (`POCK8S_IT_NAMESPACE_PREFIX`, then `exec`), deleted at the
      * end.
@@ -585,10 +585,10 @@ class LiveClusterTest {
     }
 
     /**
-     * Backlog M5-4 against the real API server: a forward to a production pod starts only inside the write window and
-     * with the pod's port typed, listens on `127.0.0.1`, carries an HTTP request to busybox's `httpd` in the pod and its
-     * answer back, runs on after the window closes and stops with the lock. The pod runs in a namespace of its own (`POCK8S_IT_NAMESPACE_PREFIX`,
-     * then `pf`), deleted at the end.
+     * Port-forward against the real API server: a forward to a production pod starts only inside the write window and
+     * with the pod's port typed, listens on `127.0.0.1`, carries an HTTP request to busybox's `httpd` in the pod and
+     * its answer back, runs on after the window closes and stops with the lock. The pod runs in a namespace of its own
+     * (`POCK8S_IT_NAMESPACE_PREFIX`, then `pf`), deleted at the end.
      */
     @Test
     fun aForwardStartsOnlyInsideTheWindowCarriesHttpAndOutlivesTheWindow() = runBlocking<Unit> {
@@ -662,7 +662,7 @@ class LiveClusterTest {
                 delay(2.seconds)
                 fetch().let { answer -> assertTrue("hello-pf" in answer, answer) }
                 // stopAll returns with the state final, also when the forward's own end settles it on another thread
-                // (seen here on 10 December 2026 before PortForwards was fixed; PortForwardsStopTest makes that race certain).
+                // (seen here before PortForwards was fixed; PortForwardsStopTest makes that race certain).
                 forwards.stopAll(PortForwardStopReason.LOCKED)
                 assertEquals(
                     PortForwardState.Stopped(PortForwardStopReason.LOCKED, active.localPort),

@@ -20,8 +20,8 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 
 /**
- * A widget with a descriptor at work on its detail (M6-2, step A3): sections, and relations in every state a target can
- * be in, as the real use case makes them from a scripted reading and scripted lookups.
+ * A widget with a descriptor at work on its detail: sections, and relations in every state a target can be in, as the
+ * real use case makes them from a scripted reading and scripted lookups.
  */
 object DescriptorDetails {
     val widgetKind: GroupKind = Fixtures.widgets.groupKind

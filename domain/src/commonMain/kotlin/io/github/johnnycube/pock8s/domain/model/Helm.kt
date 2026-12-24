@@ -4,9 +4,9 @@ import io.github.johnnycube.pock8s.domain.guard.RevealGrant
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * What reading Helm releases may cost and hold (backlog M7-5). A release is kept in one Secret of
- * type `helm.sh/release.v1` per revision (Helm's Secret driver, the default of Helm 3 and Helm 4): its value `release` is
- * the release as JSON, gzipped and base64 encoded once more by Helm, inside the API's own base64.
+ * What reading Helm releases may cost and hold. A release is kept in one Secret of type `helm.sh/release.v1` per
+ * revision (Helm's Secret driver, the default of Helm 3 and Helm 4): its value `release` is the release as JSON,
+ * gzipped and base64 encoded once more by Helm, inside the API's own base64.
  */
 object HelmLimits {
     /** Largest `release` value read, as Helm stored it (its base64 text): 1 MiB. etcd keeps an object below 1.5 MiB. */
@@ -112,9 +112,9 @@ data class HelmRevisionEntry(
 }
 
 /**
- * One page of storage Secrets, by their labels only. [unreadable] counts Secrets labelled
- * `owner=helm` whose name or labels do not make a revision: they are counted, not hidden silently. [more] is true when the
- * server holds more than the page.
+ * One page of storage Secrets, by their labels only. [unreadable] counts Secrets labelled `owner=helm` whose name or
+ * labels do not make a revision: they are counted, not hidden silently. [more] is true when the server holds more than
+ * the page.
  */
 data class HelmRevisionPage(
     val entries: List<HelmRevisionEntry>,
@@ -286,7 +286,7 @@ sealed interface HelmManifest {
     data class Withheld(val problem: ManifestProblem.Kind?) : HelmManifest
 }
 
-/** A release as a screen shows it (M7-5): decoded, its manifest sealed, its values behind a reveal. */
+/** A release as a screen shows it: decoded, its manifest sealed, its values behind a reveal. */
 data class HelmRelease(
     val entry: HelmRevisionEntry,
     /** The uid of the storage Secret read: a reveal of the values is asked for this one. */
@@ -306,16 +306,16 @@ data class HelmRelease(
     val owner: HelmOwner? = null,
 ) {
     /**
-     * The command to roll back to this revision, for the user to copy: the app sends no rollback.
-     * Release and namespace are validated names, quoted all the same, as text from a cluster pasted into a shell.
+     * The command to roll back to this revision, for the user to copy: the app sends no rollback. Release and namespace
+     * are validated names, quoted all the same, as text from a cluster pasted into a shell.
      */
     val rollbackCommand: String get() = "helm rollback '${entry.release}' ${entry.revision} --namespace '${entry.namespace}'"
 }
 
 /**
- * A GitOps tool that applies a release, as the labels and annotations of the release's objects say it:
- * a relation the screen shows, read-only. Read from the sealed manifest only, so no value of a Secret can pass
- * for one. Text from a cluster, each a checked name.
+ * A GitOps tool that applies a release, as the labels and annotations of the release's objects say it: a relation the
+ * screen shows, read-only. Read from the sealed manifest only, so no value of a Secret can pass for one. Text from a
+ * cluster, each a checked name.
  */
 sealed interface HelmOwner {
     /** Flux's helm-controller: every object carries `helm.toolkit.fluxcd.io/name` and `/namespace` of its HelmRelease. */
@@ -354,11 +354,11 @@ sealed interface HelmReleaseRead {
 }
 
 /**
- * A release's values, notes and chart defaults, read for a reveal (M7-5; M4-12): the user's values,
- * the notes and the chart's default values of one revision, under a grant for its storage Secret. Only `RevealHelmValues`
- * makes one. Like a [RevealedValue], [text], [notes] and [defaults] return null once the grant stopped holding, and its own
- * copies of the characters are overwritten when the grant ends; the strings it returned, the decoder's text and tree and
- * the response body are not. Never in a `toString`, equal only to itself.
+ * A release's values, notes and chart defaults, read for a reveal: the user's values, the notes and the chart's default
+ * values of one revision, under a grant for its storage Secret. Only `RevealHelmValues` makes one. Like a
+ * [RevealedValue], [text], [notes] and [defaults] return null once the grant stopped holding, and its own copies of the
+ * characters are overwritten when the grant ends; the strings it returned, the decoder's text and tree and the response
+ * body are not. Never in a `toString`, equal only to itself.
  */
 class RevealedHelmValues private constructor(
     private val grant: RevealGrant,

@@ -60,8 +60,8 @@ internal object Phases {
      * named with [kind], and the informer is stopped there, so nothing asks again.
      *
      * Without credentials there are three cases:
-     * - They cannot be had for now ([isPassingCredential]), such as a login whose provider does not answer (review finding
-     *   H4): a lost connection. The data stays as stale, and the informer asks again by itself.
+     * - They cannot be had for now ([isPassingCredential]), such as a login whose provider does not answer: a lost
+     *   connection. The data stays as stale, and the informer asks again by itself.
      * - A person has to do something here, or the login cannot be read: [Phase.Failed] takes the place of the data, with the
      *   cause. The informer still asks again by itself, so a locked vault, a blocked local network, a client key that
      *   wants the phone's prompt or a store that failed once recover without a Retry.

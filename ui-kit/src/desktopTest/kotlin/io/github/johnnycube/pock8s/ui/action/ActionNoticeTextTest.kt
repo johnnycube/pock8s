@@ -32,7 +32,8 @@ import kotlin.test.assertTrue
 /**
  * The words of a write that was not sent, as the snackbar shows them: a confirmation that lapsed before the request went
  * out says so, and a refused one keeps its own words. Every sentence names the action and the object, and the line below
- * it the cluster, so it still reads after a cluster switch and below another screen (UX review 4); none says twice that nothing was sent.
+ * it the cluster, so it still reads after a cluster switch and below another screen; none says twice that nothing was
+ * sent.
  */
 @OptIn(ExperimentalTestApi::class)
 class ActionNoticeTextTest {
@@ -42,7 +43,7 @@ class ActionNoticeTextTest {
         onNodeWithText(LAPSED).assertExists()
     }
 
-    /** A lapse before a second attempt, after the first was let go, says "not sent again" (followups 248). */
+    /** A lapse before a second attempt, after the first was let go, says "not sent again". */
     @Test
     fun aLapseAfterAnAttemptSaysThatItWasNotSentAgain() = runDesktopComposeUiTest(width = 400, height = 400) {
         setContent { Notice(NotSentReason.LAPSED_AFTER_ATTEMPT) }
@@ -80,7 +81,7 @@ class ActionNoticeTextTest {
     /**
      * A write sent once (kube-kmp 0.5.0) says what its failure means: a connect that failed sent nothing, a renewed
      * sign-in sent nothing twice, and a 429 changed nothing and names the server's wait when it gave one up to an hour.
-     * A failure whose words say that nothing was changed is not prefixed with it again (B1 review): said once.
+     * A failure whose words say that nothing was changed is not prefixed with it again: said once.
      */
     @Test
     fun aWriteSentOnceSaysWhatItsFailureMeans() = runDesktopComposeUiTest(width = 400, height = 600) {
@@ -186,7 +187,7 @@ class ActionNoticeTextTest {
                 "too slowly."
     }
 
-    /** Emulator walk F7: every delete the server had not finished yet was said to wait for finalizers. */
+    /** Regression: every delete the server had not finished yet was said to wait for finalizers. */
     @Test
     fun onlyADeleteOfAnObjectWithFinalizersWaitsForThem() = runDesktopComposeUiTest(width = 400, height = 400) {
         var finalizers by mutableStateOf(false)

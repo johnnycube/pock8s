@@ -3,9 +3,8 @@ package io.github.johnnycube.pock8s.ui.input
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * The system's document picker for one text file, read once into memory (M4-8 design 2.2): a platform hook the app
- * provides at its root ([LocalTextFilePicker]), as it provides the keyboard's privacy. Common code
- * and its tests see only this.
+ * The system's document picker for one text file, read once into memory: a platform hook the app provides at its root
+ * ([LocalTextFilePicker]), as it provides the keyboard's privacy. Common code and its tests see only this.
  *
  * Contract for implementations:
  * - Opens the file read-only, reads it once into memory, bounded at [TextIntake.MAX_BYTES] and its byte order mark, and
@@ -28,7 +27,7 @@ interface TextFilePicker {
 }
 
 sealed interface FilePick {
-    /** The file's text, checked; sensitive until step A6 seals a Secret's values. */
+    /** The file's text, checked; sensitive until `SealManifest` seals a Secret's values. */
     class Picked(val text: IntakeText) : FilePick {
         override fun toString(): String = "Picked($text)"
     }

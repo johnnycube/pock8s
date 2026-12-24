@@ -20,9 +20,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The exported login link activity (M2-4): which URLs Android routes to it, what it takes from an intent, and that an
- * intent no login waits for is ignored. Whether a URL completes a login is the gateway's test (`OidcLoginTest`, a forged
- * app link logs nobody in) and the library's (`AppLinkRedirectsTest`).
+ * The exported login link activity: which URLs Android routes to it, what it takes from an intent, and that an intent
+ * no login waits for is ignored. Whether a URL completes a login is the gateway's test (`OidcLoginTest`, a forged app
+ * link logs nobody in) and the library's (`AppLinkRedirectsTest`).
  */
 @RunWith(RobolectricTestRunner::class)
 // A plain Application: the activity must cope without the app's graph, and no Keystore is needed.
@@ -101,7 +101,7 @@ class LoginLinkTest {
 
 /**
  * With a login waiting: the app comes to the front only for the URL that login took as its answer. A forged one must
- * not, because bringing the app forward closes the Custom Tab the user signs in with (security review of M2-4, finding 2).
+ * not, because bringing the app forward closes the Custom Tab the user signs in with.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], application = WaitingLoginApplication::class)

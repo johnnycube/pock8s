@@ -13,11 +13,11 @@ import io.github.johnnycube.pock8s.app.MainActivity
  * in the foreground.
  *
  * Exported, because the browser must start it, so any app can start it too, with any URL or none: everything in the
- * intent is untrusted (security review, "OIDC redirect" 2). Only the data string of a `VIEW` intent goes on, and the
- * gateway decides: a URL at another address, without a waiting login, or without the one state of a waiting login,
- * however malformed, neither completes nor ends a login (`AppLinkRedirects`), and then the app does not come to the
- * front either: that would close the Custom Tab while the user types a password. Nothing of the URL is logged or
- * stored. Windows get `FLAG_SECURE` from `SecureWindowPolicy`, as every other.
+ * intent is untrusted. Only the data string of a `VIEW` intent goes on, and the gateway decides: a URL at another
+ * address, without a waiting login, or without the one state of a waiting login, however malformed, neither completes
+ * nor ends a login (`AppLinkRedirects`), and then the app does not come to the front either: that would close the
+ * Custom Tab while the user types a password. Nothing of the URL is logged or stored. Windows get `FLAG_SECURE` from
+ * `SecureWindowPolicy`, as every other.
  */
 class LoginLinkActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {

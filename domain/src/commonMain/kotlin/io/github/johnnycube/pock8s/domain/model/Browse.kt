@@ -161,8 +161,8 @@ object RowView {
     /**
      * The order of a column's cells: by kind first (numbers, times, flags, text, missing), then within the kind. A
      * descriptor's number column may hold "1Gi" beside numbers; comparing a mixed pair as text while numbers compare as
-     * numbers is not transitive, and the sort then throws (A2 review M1). Numbers compare exactly, an integer beyond a
-     * double's precision included, and a [CellValue.LargeInteger] by its value, not its characters.
+     * numbers is not transitive, and the sort then throws. Numbers compare exactly, an integer beyond a double's
+     * precision included, and a [CellValue.LargeInteger] by its value, not its characters.
      */
     internal val cellOrder: Comparator<CellValue> = Comparator { a, b ->
         val byKind = rank(a).compareTo(rank(b))
@@ -263,10 +263,10 @@ sealed interface NavTarget {
     /** My Access: what the credential may do in [namespace], as `kubectl auth can-i --list` prints it. */
     data class Access(val cluster: ClusterId, val namespace: String) : NavTarget
 
-    /** Applying a manifest on [cluster] (M4-8), with [namespace] for objects that name none; null for none. */
+    /** Applying a manifest on [cluster], with [namespace] for objects that name none; null for none. */
     data class Apply(val cluster: ClusterId, val namespace: String?) : NavTarget
 
-    /** The Helm releases of [scope] on [cluster] (M7-5). */
+    /** The Helm releases of [scope] on [cluster]. */
     data class HelmReleases(val cluster: ClusterId, val scope: NamespaceScope) : NavTarget
 }
 

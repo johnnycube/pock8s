@@ -56,10 +56,10 @@ internal actual fun portForwardPort(cluster: ClusterId, connection: WriteConnect
  * caller. The forward runs on the client's writer with a [TicketCheck] ([writerFor]): kube-kmp asks it right before
  * the upgrade of every connection the listener accepts, and it says yes while the ticket's session holds
  * ([WriteTicket.sessionHolds]: no lock since the confirmation, the lock's deadline and the forward's maximum duration
- * not passed) and the upgrade goes to the confirmed server, pod and port. A refused connection ends
- * the forward: [PortForwardFailure.ServerChanged] for another server, [PortForwardFailure.ConnectionNotOpened] for a
- * second attempt (defence only), [PortForwardFailure.ConnectionMismatch] for a connection that is not the confirmed
- * request (a fault, never the cluster's), else stopped as locked.
+ * not passed) and the upgrade goes to the confirmed server, pod and port. A refused connection ends the forward:
+ * [PortForwardFailure.ServerChanged] for another server, [PortForwardFailure.ConnectionNotOpened] for a second attempt
+ * (defence only), [PortForwardFailure.ConnectionMismatch] for a connection that is not the confirmed request (a fault,
+ * never the cluster's), else stopped as locked.
  *
  * The listener binds `127.0.0.1` and no other address ([LoopbackAddress.IPV4], checked by a test that connects from the
  * device's other addresses): any app on the device reaches the pod through it with the user's credentials, a host on
@@ -162,9 +162,9 @@ internal class KubePortForwardPort(
                     }
                     try {
                         // Opening the client and reading the pod took time: a lock, a trip to the background or a
-                        // window that closed meanwhile starts nothing (M4-2 review M4). The window guards the start
-                        // only: every connection after asks the ticket's session through the check, and
-                        // PortForwards ends the forward on the lock and its deadline, Stop, its maximum duration and the rest.
+                        // window that closed meanwhile starts nothing. The window guards the start only: every
+                        // connection after asks the ticket's session through the check, and PortForwards ends the
+                        // forward on the lock and its deadline, Stop, its maximum duration and the rest.
                         if (!ticket.stillAllowed()) {
                             opened.complete(PortForwardOpening.Lapsed)
                             finish(PortForwardEnd.Stopped(PortForwardStopReason.LOCKED))

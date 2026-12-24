@@ -83,8 +83,8 @@ interface IdentityRepository {
 }
 
 /**
- * Per-identity server allow-list (owner decision: consent per new server). Kept apart from the identity row so the
- * decision is explicit in every code path that sends a token.
+ * Per-identity server allow-list (consent per new server). Kept apart from the identity row so the decision is explicit
+ * in every code path that sends a token.
  */
 interface IdentityConsentStore {
     suspend fun allowed(identity: IdentityId): Set<ServerBinding>
@@ -100,7 +100,7 @@ interface IdentityConsentStore {
 
 /**
  * Persisted navigation state: active cluster, last namespace and kind per cluster, recents, favourites and list
- * preferences. Kept out of the cluster row so saving a cluster never resets where the user was (A8).
+ * preferences. Kept out of the cluster row so saving a cluster never resets where the user was.
  */
 interface NavigationStateStore {
     fun selection(): Flow<ClusterSelection>
@@ -293,7 +293,7 @@ interface OidcLogin {
 }
 
 /**
- * The OIDC refreshes of the process, as the app lock sees them (backlog M2-8). A provider that rotates refresh tokens
+ * The OIDC refreshes of the process, as the app lock sees them. A provider that rotates refresh tokens
  * spends the old one when it answers a refresh, so a refresh that cannot store the new one into the vault loses the
  * login. The lock therefore stops new refreshes at once and lets those already sent store their tokens, for a bounded
  * time (`LockApp.REFRESH_WAIT`), before it locks the vault. Implemented by the gateway in `data-kube`.

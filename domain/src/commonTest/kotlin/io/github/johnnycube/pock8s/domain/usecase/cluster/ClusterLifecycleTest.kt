@@ -84,7 +84,7 @@ class RemoveClusterTest {
     private val store = ClusterStore(clusters, identities, consent, vault)
     private val remove = RemoveCluster(clusters, store, sessions, navigation, oidc, TestTime(), log, forwards)
 
-    /** A forward reaches the pod with the cluster's credentials, which the removal deletes: it stops first (M5-4). */
+    /** A forward reaches the pod with the cluster's credentials, which the removal deletes: it stops first. */
     @Test
     fun stopsTheForwardsOfTheClusterOnly() = runTest {
         val lab = Fixtures.cluster()
@@ -224,7 +224,7 @@ class RemoveClusterTest {
         assertTrue(log.events.isEmpty())
     }
 
-    /** Review M12: the person leaves the screen, or the app locks, while the rows go. The log must still say what went. */
+    /** The person leaves the screen, or the app locks, while the rows go. The log must still say what went. */
     @Test
     fun aRemovalWhoseCallerIsCancelledFinishesAndIsLogged() = runTest {
         val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
@@ -395,7 +395,7 @@ class LoginIdentityTest {
         assertTrue(sessions.renewed.isEmpty())
     }
 
-    /** Review finding M15: Android 17 blocks the provider on the LAN as it does a cluster there, and it looks like a timeout. */
+    /** Android 17 blocks the provider on the LAN as it does a cluster there, and it looks like a timeout. */
     @Test
     fun aProviderOnTheLocalNetworkNeedsThePermissionBeforeTheBrowserOpens() = runTest {
         network.permission = LocalNetworkPermission.NOT_ASKED

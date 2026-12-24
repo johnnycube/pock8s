@@ -160,7 +160,7 @@ class ObjectDiffTest {
         assertEquals(listOf(argo), diff(added, ownership = withEnclosing).entries.single().owners)
     }
 
-    /** A small Deployment as a manifest names it: no server fields, only what it applies (M4-8). */
+    /** A small Deployment as a manifest names it: no server fields, only what it applies. */
     private fun manifest(
         replicas: Int = 2,
         labels: FieldNode.Fields = obj("app" to text("web")),
@@ -256,7 +256,7 @@ class ObjectDiffTest {
             ),
             diff.entries.sortedBy { it.path.text },
         )
-        // Nothing says pock8s applied it (no owner, or another manager's update): the server removed it (review L2).
+        // Nothing says pock8s applied it (no owner, or another manager's update): the server removed it.
         val kubectl = FieldOwner("kubectl-edit", "Update")
         for (owners in listOf(FieldOwnership.NONE, FieldOwnership(mapOf(path("metadata", "labels", "tier") to listOf(kubectl))))) {
             val removed = ObjectDiff.ofApply(
@@ -288,8 +288,8 @@ class ObjectDiffTest {
     }
 
     /**
-     * pock8s owns a field by an edit's `Update` and by a manifest's `Apply` (M4-8 A1 re-review): both entries are kept, so
-     * the `Update` listed first does not hide the `Apply` and the removal is still "no longer applied".
+     * pock8s owns a field by an edit's `Update` and by a manifest's `Apply`: both entries are kept, so the `Update`
+     * listed first does not hide the `Apply` and the removal is still "no longer applied".
      */
     @Test
     fun aFieldPock8sOwnsByAnUpdateAndAnApplyIsStillNoLongerApplied() {

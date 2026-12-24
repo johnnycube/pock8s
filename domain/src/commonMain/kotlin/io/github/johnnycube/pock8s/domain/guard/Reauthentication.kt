@@ -28,9 +28,9 @@ sealed interface ReauthPurpose {
     data class UseClientKey(val cluster: ClusterId) : ReauthPurpose
 
     /**
-     * Shows the values of one Secret for a while (backlog M4-12): [ref] and [uid] name
-     * the object the screen read, so a proof for one Secret opens no reveal of another, nor of a Secret made again under
-     * the same name. The prompt names the Secret, its namespace and the cluster; the uid is no text for people.
+     * Shows the values of one Secret for a while: [ref] and [uid] name the object the screen read, so a proof for one
+     * Secret opens no reveal of another, nor of a Secret made again under the same name. The prompt names the Secret,
+     * its namespace and the cluster; the uid is no text for people.
      */
     data class RevealSecretValues(val cluster: ClusterId, val ref: ObjectRef, val uid: String) : ReauthPurpose
 }
@@ -58,8 +58,8 @@ interface ReauthProofVerifier {
 
     /**
      * How long ago the prompt behind [proof] passed, on the verifier's monotonic clock that counts deep sleep, for a proof
-     * this verifier issued and has neither redeemed nor revoked; null for any other. A reveal's two minutes count from the
-     * prompt, not from the moment the proof is handed in (M4-12).
+     * this verifier issued and has neither redeemed nor revoked; null for any other. A reveal's two minutes count from
+     * the prompt, not from the moment the proof is handed in.
      */
     fun ageOf(proof: ReauthProof): Duration?
 

@@ -15,9 +15,9 @@ import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * Reads a manifest's text into its documents (M4-8 design, section 3): the read gateway splits and checks it against the
- * cluster's discovery, with [defaultNamespace] where a document names none. Reads no object and sends nothing; the text
- * stays the screen's, in memory only.
+ * Reads a manifest's text into its documents: the read gateway splits and checks it against the cluster's discovery,
+ * with [defaultNamespace] where a document names none. Reads no object and sends nothing; the text stays the screen's,
+ * in memory only.
  */
 @Inject
 class ReadManifest private constructor(private val sessions: ClusterSessions, private val seals: ManifestSeals) {
@@ -29,7 +29,7 @@ class ReadManifest private constructor(private val sessions: ClusterSessions, pr
         defaultNamespace: String?,
         sealed: SealedValues? = null,
     ): Outcome<ManifestReading> {
-        // A seal of another authority puts nothing into a body; checked before the gateway sees it (A6 review, item 14).
+        // A seal of another authority puts nothing into a body; checked before the gateway sees it.
         if (sealed != null && !sealed.sealedBy(seals)) return Outcome.Failure(KubeFailure.Unexpected(OTHER_SEAL))
         val session = when (val opened = sessions.open(cluster)) {
             is Outcome.Success -> opened.value
@@ -44,7 +44,7 @@ class ReadManifest private constructor(private val sessions: ClusterSessions, pr
                 document.index == index && document.text == text && document.defaultNamespace == defaultNamespace
             }
         if (!ours) return Outcome.Failure(KubeFailure.Unexpected("The manifest was read from another text"))
-        // Each token where its value was sealed, of this text's seal, once in the whole text (A6): a gateway that slipped
+        // Each token where its value was sealed, of this text's seal, once in the whole text: a gateway that slipped
         // puts no value into another document's, another field's or another import's body.
         val tokens = reading.documents.flatMap { it.sealedValues }
         val sealedRight = reading.documents.all { document ->
@@ -57,8 +57,8 @@ class ReadManifest private constructor(private val sessions: ClusterSessions, pr
     }
 
     /**
-     * Whether [document] is the Secret [owner] names (A6 review, item 7): its name, and its namespace where the text wrote
-     * one. The gateway checks the kind as written and the occurrence; this is what the domain can see.
+     * Whether [document] is the Secret [owner] names: its name, and its namespace where the text wrote one. The gateway
+     * checks the kind as written and the occurrence; this is what the domain can see.
      */
     private fun owns(document: ManifestDocument, owner: SealedOwner?): Boolean {
         if (owner == null) return true

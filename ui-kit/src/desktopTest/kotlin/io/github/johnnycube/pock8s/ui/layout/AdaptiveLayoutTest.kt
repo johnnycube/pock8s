@@ -18,7 +18,7 @@ class AdaptiveLayoutTest {
         return checkNotNull(seen)
     }
 
-    /** Emulator walk F4: a phone held sideways is 915 dp wide and got the tablet's rail, table and panes. */
+    /** Regression: a phone held sideways is 915 dp wide and got the tablet's rail, table and panes. */
     @Test
     fun aPhoneKeepsItsLayoutWhenItIsTurned() {
         assertEquals(LayoutClass.COMPACT, classOf(412, 915))

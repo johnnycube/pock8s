@@ -55,7 +55,7 @@ class ObserveKindAliasesTest {
 
     /**
      * The palette asks the active cluster's aliases through the real gate: on a cluster never pinned that is no alias,
-     * and no pin, no consent and no session (owner decision of 22 December 2026, trust only on the trust screen).
+     * and no pin, no consent and no session (trust only on the trust screen).
      */
     @Test
     fun thePalettesKindsOfAnUnpinnedActiveClusterPinNothing() = runTest {

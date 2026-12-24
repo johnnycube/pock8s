@@ -35,7 +35,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
-/** The edit screen's steps over the domain's use cases and a fake cluster (M4-1 design 3.2, 3.6 to 3.12): each step and each failure. */
+/** The edit screen's steps over the domain's use cases and a fake cluster: each step and each failure. */
 class EditViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(dispatcher)
@@ -179,7 +179,7 @@ class EditViewModelTest {
         assertEquals(listOf(YamlDiagnostic(14)), draft.diagnostics)
     }
 
-    /** A field-manager conflict lists the owners and offers no force; one without names says so (A3 review). */
+    /** A field-manager conflict lists the owners and offers no force; one without names says so. */
     @Test
     fun otherManagersAreListedAndNeverForced() = runTest(dispatcher) {
         val server = EditCluster()
@@ -197,8 +197,8 @@ class EditViewModelTest {
     }
 
     /**
-     * A 422 that names no field is refused in words, never a silent return to the editor (M4-8 A4b): the screen showed
-     * nothing for it before, so a tap on Review seemed to do nothing.
+     * A 422 that names no field is refused in words, never a silent return to the editor: the screen showed nothing for
+     * it before, so a tap on Review seemed to do nothing.
      */
     @Test
     fun anInvalidAnswerWithoutCausesIsARefusalInWords() = runTest(dispatcher) {
@@ -216,8 +216,8 @@ class EditViewModelTest {
     }
 
     /**
-     * A webhook's or a policy's refusal is one refusal with its words and its causes, whatever its code (M4-8 A4b): a 409
-     * opens no conflict view and lists no owners, a 403 is no missing permission, a 422 keeps the webhook's name.
+     * A webhook's or a policy's refusal is one refusal with its words and its causes, whatever its code: a 409 opens no
+     * conflict view and lists no owners, a 403 is no missing permission, a 422 keeps the webhook's name.
      */
     @Test
     fun anAdmissionRefusalIsOneRefusalWhateverItsCode() = runTest(dispatcher) {
@@ -365,7 +365,7 @@ class EditViewModelTest {
             WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)) to { vm ->
                 assertEquals(EditStep.Editing(ownersUnlisted = true, atSave = true), vm.step)
             },
-            // A refused save is worded apart from a refused dry run (M4-8 A4b).
+            // A refused save is worded apart from a refused dry run.
             WriteResult.Failed(KubeFailure.Forbidden(AccessQuery("update", "apps", "deployments"), "shop")) to
                 { vm -> assertTrue(assertIs<EditStep.Editing>(vm.step).atSave) },
         )
@@ -499,7 +499,7 @@ class EditViewModelTest {
         assertIs<Route.Detail>(navigator.stack.value.top)
     }
 
-    /** A discarded draft is dropped, not only left: nothing of it, not even an undo step, is there to show again (A5). */
+    /** A discarded draft is dropped, not only left: nothing of it, not even an undo step, is there to show again. */
     @Test
     fun aDiscardedDraftIsDroppedWithItsUndo() = runTest(dispatcher) {
         val server = EditCluster()
@@ -518,7 +518,7 @@ class EditViewModelTest {
         assertIs<EditStep.Editing>(vm.step)
     }
 
-    /** Back from the diff and from the conflict view goes to the draft, not away from it (A4 UX review). */
+    /** Back from the diff and from the conflict view goes to the draft, not away from it. */
     @Test
     fun backFromTheReviewOrTheConflictReturnsToTheDraft() = runTest(dispatcher) {
         val server = EditCluster()

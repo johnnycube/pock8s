@@ -109,7 +109,7 @@ private const val WINDOW_MINUTES = 10
  * The start screen. Names (pod, service, port names, containers) come from the cluster and are drawn as untrusted
  * text. [onCopy] copies the local address, which holds no secret; [onOpen] hands it to the browser; [unopened] is the
  * address no app could open ([AddressOpener]). What became of the forward is announced in the app's own words: the state,
- * the address, a failure (review M32). Of a failure that carries the server's words only "Failed" is announced.
+ * the address, a failure. Of a failure that carries the server's words only "Failed" is announced.
  */
 @Composable
 fun PortForwardScreen(

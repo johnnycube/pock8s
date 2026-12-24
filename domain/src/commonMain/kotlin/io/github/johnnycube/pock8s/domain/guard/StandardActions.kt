@@ -44,9 +44,9 @@ sealed interface StandardChange {
      * must still have, so a recreated object is not deleted, and the facts its tier rests on: the kind of the controller
      * that owns it ([controller], null when none does) and whether it had finalizers.
      *
-     * Only the domain makes one (private constructor and `copy`, internal factory): a fact that lowers a tier comes from
-     * the object the domain read, never from a screen or an adapter (M4-2 review M2). An internal constructor would not
-     * do: another module calls one through a type alias (review of 9 December 2026). A delete without it is wide.
+     * Only the domain makes one (private constructor and `copy`, internal factory): a fact that lowers a tier comes
+     * from the object the domain read, never from a screen or an adapter. An internal constructor would not do: another
+     * module calls one through a type alias. A delete without it is wide.
      */
     @ConsistentCopyVisibility
     data class Delete private constructor(
@@ -90,11 +90,10 @@ enum class Propagation {
 }
 
 /**
- * The reviewed table of the standard actions: which verb may change what on which kinds. It is the only way a write gets
- * a tier below the one of a plain patch (spec, "The standard actions"; M4-4 security review): a verb with a row is
- * accepted only in the shape of its row, and nothing a descriptor declares can add a row. A row for a pack's action
- * ([PACK_PATCHES]: Flux reconcile, suspend, resume) comes with that pack's contract tests against the real operator and its
- * own review.
+ * The reviewed table of the standard actions: which verb may change what on which kinds. It is the only way a write
+ * gets a tier below the one of a plain patch (spec, "The standard actions"): a verb with a row is accepted only in the
+ * shape of its row, and nothing a descriptor declares can add a row. A row for a pack's action ([PACK_PATCHES]: Flux
+ * reconcile, suspend, resume) comes with that pack's contract tests against the real operator and its own review.
  */
 object StandardActions {
     /** A verb, the kinds it acts on (null: every kind) and the changes it may carry. */
@@ -123,11 +122,11 @@ object StandardActions {
     private val byVerb = ROWS.associateBy { it.verb }
 
     /**
-     * A built-in pack's patch whose exact bytes were reviewed (step A5b): a merge patch of the whole
-     * object, never a subresource, of one namespaced object of [kinds], bound to the uid the domain read
-     * ([ActionRequest.expectedUid]), whose body is [template] with `{uid}` that uid and `{now}` an RFC 3339 time in whole
-     * seconds in UTC, as the descriptor engine renders `{{ now }}`. Byte for byte: another key, another order, a space, a
-     * second object or another value is not this row. The domain reads no JSON, so the row compares the bytes.
+     * A built-in pack's patch whose exact bytes were reviewed: a merge patch of the whole object, never a subresource,
+     * of one namespaced object of [kinds], bound to the uid the domain read ([ActionRequest.expectedUid]), whose body
+     * is [template] with `{uid}` that uid and `{now}` an RFC 3339 time in whole seconds in UTC, as the descriptor
+     * engine renders `{{ now }}`. Byte for byte: another key, another order, a space, a second object or another value
+     * is not this row. The domain reads no JSON, so the row compares the bytes.
      */
     class PackPatch private constructor(val pack: String, val action: String, val kinds: Set<GroupKind>, val template: String) {
         /** True when [request] is exactly this row's patch. */
@@ -176,12 +175,11 @@ object StandardActions {
     )
 
     /**
-     * The reviewed patches of the built-in packs: T2, below the T3 of any other patch of a custom kind.
-     * Each was checked against the real operator: `FluxPackContractTest` holds the pack's rendered
-     * calls to these rows and fails when they part, and `LivePacksTest` sends them to a live Flux and checks the effect.
-     * A Flux controller reconciles when `reconcile.fluxcd.io/requestedAt` changes (as `flux reconcile` sets it) and stops
-     * or starts reconciling with `spec.suspend` (as `flux suspend` and `flux resume` set it); neither changes what the
-     * object asks for.
+     * The reviewed patches of the built-in packs: T2, below the T3 of any other patch of a custom kind. Each was
+     * checked against the real operator: `FluxPackContractTest` holds the pack's rendered calls to these rows and fails
+     * when they part, and `LivePacksTest` sends them to a live Flux and checks the effect. A Flux controller reconciles
+     * when `reconcile.fluxcd.io/requestedAt` changes (as `flux reconcile` sets it) and stops or starts reconciling with
+     * `spec.suspend` (as `flux suspend` and `flux resume` set it); neither changes what the object asks for.
      */
     val PACK_PATCHES: List<PackPatch> = listOf(
         PackPatch.of(

@@ -35,8 +35,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * Showing one value of a Secret (M4-12): only on a grant of the app's authority that holds, per value, logged once per
- * reveal without a key or a value, and gone when the reveal ends.
+ * Showing one value of a Secret: only on a grant of the app's authority that holds, per value, logged once per reveal
+ * without a key or a value, and gone when the reveal ends.
  */
 class RevealSecretValueTest {
     private val time = TestTime()
@@ -128,7 +128,7 @@ class RevealSecretValueTest {
             ObjectPath(listOf(ObjectPath.Step.Key("data"))),
             ObjectPath(listOf(ObjectPath.Step.Key("data"), ObjectPath.Step.Index(0))),
             ObjectPath(listOf(ObjectPath.Step.Key("data"), ObjectPath.Step.Key("password"), ObjectPath.Step.Key("x"))),
-            // It repeats every value: one tap would show them all (review of R1, M2).
+            // It repeats every value: one tap would show them all.
             LAST_APPLIED_PATH,
         )
         notCovered.forEach { assertEquals(SecretValueRead.NotCovered, reveal(grant, it), "$it") }

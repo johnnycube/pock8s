@@ -52,7 +52,7 @@ private val denied = KubeFailure.Forbidden(
     AccessSubject("ada@example.com", listOf("platform", "system:authenticated")),
 )
 
-/** Every state of the usage section (M7-3), as the detail shows it. */
+/** Every state of the usage section, as the detail shows it. */
 @OptIn(ExperimentalTestApi::class)
 class UsageSectionTest {
     @Composable
@@ -190,7 +190,7 @@ class UsageSectionTest {
         }
     }
 
-    /** Emulator walk F19: a value and its share are of one number, one read is not "1 reads", no colon before nothing. */
+    /** A value and its share are of one number, one read is not "1 reads", no colon before nothing. */
     @Test
     fun theWordsFitTheNumbers() {
         val small = Usage(1_100_000, 20L shl 20)

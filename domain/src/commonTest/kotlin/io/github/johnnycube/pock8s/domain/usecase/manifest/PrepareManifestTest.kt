@@ -21,7 +21,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** The domain's own checks of a prepared manifest (M4-8 design 4.5): what it can see in the tree, without JSON. */
+/** The domain's own checks of a prepared manifest: what it can see in the tree, without JSON. */
 class PrepareManifestTest {
     private val h = ManifestHarness()
     private val document = document()
@@ -130,7 +130,7 @@ class PrepareManifestTest {
         assertEquals(ManifestPreparation.Failed(KubeFailure.Timeout), h.prepare(h.lab.id, document))
     }
 
-    /** A document is prepared only on the cluster it was read on (review M2): its namespace and discovery are that one's. */
+    /** A document is prepared only on the cluster it was read on: its namespace and discovery are that one's. */
     @Test
     fun aDocumentIsPreparedOnlyOnTheClusterItWasReadOn() = runTest {
         h.preparesAs(h.prod.id) { prepared(it) }

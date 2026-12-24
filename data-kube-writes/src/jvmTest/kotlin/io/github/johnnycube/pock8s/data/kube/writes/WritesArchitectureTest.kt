@@ -7,12 +7,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * What is left on the sources of the gateway (`data-kube`) and its write channel (`data-kube-writes`) after step A3 of
- * M4-5. Which code can send a write is the compiler's (only this module has kube-kmp's writes artifact,
- * `checkCompileClasspaths`, canary `checkWriteFence`) and the bytecode's ([WriterBytecodeTest]: one writer, with a
- * [TicketCheck]); whether a write may leave is asked by kube-kmp right before each attempt ([KubeWriteChannelsTest]).
- * The scans of the names of the library's writes, of the statement before each call, of the waits in between and of the
- * standard actions' request builders are gone with A3 (design 4.3).
+ * What is left to check on the sources of the gateway (`data-kube`) and its write channel (`data-kube-writes`). Which
+ * code can send a write is the compiler's (only this module has kube-kmp's writes artifact, `checkCompileClasspaths`,
+ * canary `checkWriteFence`) and the bytecode's ([WriterBytecodeTest]: one writer, with a [TicketCheck]); whether a
+ * write may leave is asked by kube-kmp right before each attempt ([KubeWriteChannelsTest]).
  */
 class WritesArchitectureTest {
     private val sources: Map<String, String> = sourcesOf(File("src"), CHANNEL) + sourcesOf(File("../$GATEWAY/src"), GATEWAY)
@@ -31,8 +29,8 @@ class WritesArchitectureTest {
     }
 
     /**
-     * Only the channel's adapters and its check take a ticket's request or ask a ticket anything (M4-5, steps A2 and A3):
-     * the gateway wires their ports into its sessions and holds no guard to check a ticket with.
+     * Only the channel's adapters and its check take a ticket's request or ask a ticket anything: the gateway wires
+     * their ports into its sessions and holds no guard to check a ticket with.
      */
     @Test
     fun onlyTheChannelsAdaptersAndItsCheckUseATicket() {
@@ -78,7 +76,7 @@ class WritesArchitectureTest {
             """(\.|::)\s*($TICKET_CALLS)\b|(?<![\w.:])($TICKET_CALLS)\s*\(|\bserver\s*(\.|::)\s*admits\b|(?<![\w.:])admits\s*\(""",
         )
 
-        /** What a ticket answers or hands out; as a call, a bare call in a scope function, or a reference (N3). */
+        /** What a ticket answers or hands out; as a call, a bare call in a scope function, or a reference. */
         const val TICKET_CALLS = "takeSend|claim|claimForTests|issuedBy|stillAllowed|sessionHolds"
 
         fun code(source: String): String = KotlinSource.code(source)

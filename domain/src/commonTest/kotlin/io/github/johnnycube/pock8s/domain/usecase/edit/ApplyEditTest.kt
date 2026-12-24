@@ -56,7 +56,7 @@ class ApplyEditTest {
         h.log.entries.forEach { entry -> assertTrue("replicas" !in entry.toString() && "spec" !in entry.detail.orEmpty(), "$entry") }
     }
 
-    /** For a Secret the log keeps no hash of the body: of a short value it would be a guessing oracle (review L3). */
+    /** For a Secret the log keeps no hash of the body: of a short value it would be a guessing oracle. */
     @Test
     fun aSecretsEditIsLoggedWithoutAHash() = runTest {
         val secret = ObjectRef(GroupKind.SECRET, "shop", "db")

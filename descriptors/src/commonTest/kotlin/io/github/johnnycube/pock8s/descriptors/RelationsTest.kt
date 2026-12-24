@@ -48,7 +48,7 @@ private fun obj(spec: String = "{}", status: String = "{}") = node(
     ),
 ) as FieldNode.Fields
 
-/** Relations as a detail reads them (0.5 design, section 4): fixed shapes, declared kinds, a bounded number of references. */
+/** Relations as a detail reads them: fixed shapes, declared kinds, a bounded number of references. */
 class RelationsTest {
     private val kind = GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization")
     private val runtime = DescriptorsRuntime()
@@ -73,7 +73,7 @@ class RelationsTest {
         assertEquals(listOf(RelationRef.Target(OCI, "flux", "r")), elsewhere[0].refs)
     }
 
-    /** The reviewer's plant "a kind from data outside `kinds`": shown as the data's word, never a target. */
+    /** A kind from data outside `kinds` is shown as the data's word, never a target. */
     @Test
     fun aKindTheRelationDoesNotDeclareIsNotAllowedAndNeverATarget() {
         load()
@@ -163,7 +163,7 @@ class RelationsTest {
         )
     }
 
-    /** The reviewer's plant "100 references leading to 100 GETs": a relation reads 50 and counts the rest. */
+    /** 100 references do not lead to 100 GETs: a relation reads 50 and counts the rest. */
     @Test
     fun aLongListIsReadUpToTheCapAndCounted() {
         load()

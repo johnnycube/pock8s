@@ -30,9 +30,9 @@ import kotlin.test.assertTrue
  * an embedded CA and a client certificate and key (EC keys; an RSA kubeconfig does not fit one code), with random
  * blobs instead of keys: no key is generated or committed.
  *
- * The phone is the proof (step S7); these frames are synthetic, and which fill reads depends on how the modules fall
- * on the pixel grid. The test shows why the scanner asks for 1920x1080, what it reads there, and holds the decoder's
- * bounds and its zeroing.
+ * The phone is the proof; these frames are synthetic, and which fill reads depends on how the modules fall on the pixel
+ * grid. The test shows why the scanner asks for 1920x1080, what it reads there, and holds the decoder's bounds and its
+ * zeroing.
  */
 class QrDecodeTest {
     @Test
@@ -121,7 +121,7 @@ class QrDecodeTest {
         assertBlank(assertNotNull(reader.bitmap).blackMatrix)
     }
 
-    /** The zeroing must not break the next frames (the review's probe): one decoder, different and equal codes. */
+    /** The zeroing must not break the next frames: one decoder, different and equal codes. */
     @Test
     fun `one decoder reads a series of frames`() {
         val decoder = QrFrameDecoder()

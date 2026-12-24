@@ -17,7 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
-/** The opt-in and the choice of the Service (M7-4). */
+/** The opt-in and the choice of the Service. */
 class PrometheusSettingsTest {
     private val cluster = Fixtures.cluster().id
     private val store = FakePrometheusSettingsStore()

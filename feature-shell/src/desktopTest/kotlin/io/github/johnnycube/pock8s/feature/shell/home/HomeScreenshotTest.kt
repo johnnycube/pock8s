@@ -16,7 +16,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 
-/** Home across clusters (backlog M7-1) in the matrix: compact, medium and expanded, dark and light. */
+/** Home across clusters in the matrix: compact, medium and expanded, dark and light. */
 class HomeScreenshotTest {
     private fun home(name: String, state: HomeState, rows: List<ClusterRow>? = null) {
         val shell = HomeSamples.shell(rows)
@@ -48,7 +48,7 @@ class HomeScreenshotTest {
         }
     }
 
-    /** Emulator walk F4: a phone held sideways keeps the phone's Home, over the dock. */
+    /** A phone held sideways keeps the phone's Home, over the dock. */
     @Test
     fun `home on a phone held sideways`() {
         val shell = HomeSamples.shell()
@@ -65,7 +65,7 @@ class HomeScreenshotTest {
 
     /**
      * The system font at twice its size on the narrowest phone, 320 dp, as a user with low vision sets it: rows grow, the
-     * code stands above the name, and no name or version is cut or broken inside a word (followups 65).
+     * code stands above the name, and no name or version is cut or broken inside a word.
      */
     @Test
     fun `text at twice its size`() {
@@ -79,7 +79,7 @@ class HomeScreenshotTest {
 
     @Test fun `long hostile names`() = home("hostile", HomeSamples.hostile, HomeSamples.hostileRows)
 
-    /** At twice the font on a 320 dp phone: the gear and Manage on one line, Add whole below. */
+    /** The title actions at twice the font on a 320 dp phone: the gear and Manage on one line, Add whole below. */
     @Test
     fun `the title actions at twice the font on a narrow phone`() {
         val shell = HomeSamples.shell()

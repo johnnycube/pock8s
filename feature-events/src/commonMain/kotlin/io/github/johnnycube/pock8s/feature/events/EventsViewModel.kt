@@ -50,8 +50,8 @@ data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clu
 }
 
 /**
- * The event stream of one cluster and namespace (backlog M3-6): grouped by involved object and reason with counts
- * and last-seen age, or one line per event; optionally warnings only.
+ * The event stream of one cluster and namespace: grouped by involved object and reason with counts and last-seen age,
+ * or one line per event; optionally warnings only.
  *
  * The warning filter is applied here, not in the watch: toggling it must not reopen the watch (and flash a syncing
  * state), and the chip shows the warning count either way. Both toggles live in [savedState], so they survive process

@@ -12,9 +12,8 @@ import java.nio.ByteBuffer
 import java.util.concurrent.ExecutionException
 
 /**
- * A camera for the scanner's tests, the same as poctos's (its review of 0.5.1, L1): Robolectric has no camera, and the
- * real bind is what hands the scanner its release. It records the calls the scanner makes, in order: `bind` and
- * `unbindAll`.
+ * A camera for the scanner's tests, the same as poctos's: Robolectric has no camera, and the real bind is what hands
+ * the scanner its release. It records the calls the scanner makes, in order: `bind` and `unbindAll`.
  */
 internal class FakeScanCamera : ScanCamera {
     val calls = mutableListOf<String>()

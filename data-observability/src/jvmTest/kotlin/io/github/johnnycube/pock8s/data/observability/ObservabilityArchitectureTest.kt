@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The decoders' own rules (M7-3, M7-4), over their main sources: no file, no network, no log, and no refusal that carries a
+ * The decoders' own rules, over their main sources: no file, no network, no log, and no refusal that carries a
  * parser's message, which can quote the answer. The module rule (`ModuleDependencyRules`, kind DATA_OBSERVABILITY) keeps
  * clients and network libraries off the classpath; this keeps the JDK's own off the code. Lists of words, not proofs.
  */

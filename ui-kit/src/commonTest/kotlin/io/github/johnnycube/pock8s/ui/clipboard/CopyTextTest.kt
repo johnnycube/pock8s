@@ -69,7 +69,7 @@ class CopyTextTest {
         assertEquals("[31mERROR[0m payment declined\n", clipboard.copied?.text)
     }
 
-    /** M4-12: a Secret's value never falls back to a plain copy; without the app's copier nothing is copied. */
+    /** A Secret's value never falls back to a plain copy; without the app's copier nothing is copied. */
     @Test
     fun withoutACopierASecretsValueIsNotCopiedAtAll() = runComposeUiTest(testTimeout = 5.minutes) {
         val clipboard = RecordingClipboard()

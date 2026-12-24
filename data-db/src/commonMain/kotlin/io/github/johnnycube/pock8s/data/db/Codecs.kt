@@ -7,8 +7,8 @@ import kotlin.time.Instant
 /**
  * Column encodings shared by the adapters.
  *
- * Decoding never throws (A21): a value this version does not know falls back to the safest reading, so an odd row
- * shows up as a stricter cluster instead of a crash on start.
+ * Decoding never throws: a value this version does not know falls back to the safest reading, so an odd row shows up as
+ * a stricter cluster instead of a crash on start.
  */
 internal object Codecs {
     private const val NANOS_PER_SECOND = 1_000_000_000L

@@ -35,8 +35,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlin.io.encoding.Base64
 
 /**
- * What the channel checks of an update or an apply before it builds anything (M4-1 design 3.9 steps 2 and 3, S2, S7,
- * S9, S13): the request's body is the one rendering of the object, and it names the object the guard confirmed.
+ * What the channel checks of an update or an apply before it builds anything: the request's body is the one rendering
+ * of the object, and it names the object the guard confirmed.
  *
  * The body is the read gateway's canonical JSON (`EditTexts` in `data-kube`): the compact text kotlinx.serialization
  * writes for the tree, members in order. The channel never renders it again; it only reads it to see that reading and
@@ -48,8 +48,8 @@ import kotlin.io.encoding.Base64
 internal object EditBodies {
     /**
      * How every token of a masked value starts in the editor's text (`EditTexts.MARKER` in `data-kube`). A body that
-     * holds it would write a placeholder over a Secret value (S7). The body is canonical, so the marker cannot hide
-     * behind a JSON escape.
+     * holds it would write a placeholder over a Secret value. The body is canonical, so the marker cannot hide behind a
+     * JSON escape.
      */
     const val TOKEN_MARKER: String = "⟪masked:"
 
@@ -101,8 +101,8 @@ internal object EditBodies {
             // one from the path, but the body is what the user saw.
             text(metadata, "namespace") == request.namespace &&
             (metadata["namespace"] == null) == (request.namespace == null)
-        // An update is a compare-and-swap on the object the user opened (S10): its uid stops a write to an object
-        // recreated under the name, its version a write over a change made since.
+        // An update is a compare-and-swap on the object the user opened: its uid stops a write to an object recreated
+        // under the name, its version a write over a change made since.
         val pinned = request.verb != ActionVerb.UPDATE ||
             (!text(metadata, "uid").isNullOrEmpty() && !text(metadata, "resourceVersion").isNullOrEmpty())
         return if (named && pinned) obj to null else null to Refusal.TARGET
@@ -113,9 +113,9 @@ internal object EditBodies {
 }
 
 /**
- * The server's answer to an update or an apply as the domain may see it (M4-1 design 3.6, S8): the object converted to
- * the domain's neutral tree and masked with [SecretMasking] here, before it leaves the channel, each masked value with
- * its fingerprint under the process's key, and the server's warnings as untrusted text.
+ * The server's answer to an update or an apply as the domain may see it: the object converted to the domain's neutral
+ * tree and masked with [SecretMasking] here, before it leaves the channel, each masked value with its fingerprint under
+ * the process's key, and the server's warnings as untrusted text.
  *
  * The conversion and the fingerprints are those of the read gateway (`Objects.fields` and `EditTexts.masked` in
  * `data-kube`), duplicated because this module may not depend on that one; `EditAnswerFingerprintsTest` in `data-kube`
@@ -124,7 +124,7 @@ internal object EditBodies {
 internal object EditAnswers {
     /**
      * The answer as the domain may see it. [sent] holds the values of the Secret the request carried; they and the
-     * answer's own are scrubbed from the warnings, which an admission policy may write from the object (M4-1 review M1).
+     * answer's own are scrubbed from the warnings, which an admission policy may write from the object.
      */
     fun of(
         target: GroupKind,
@@ -138,8 +138,8 @@ internal object EditAnswers {
         return WriteAnswer(
             content = masked(target, answer, fingerprints),
             resourceVersion = answer.resourceVersion,
-            // Over a Secret that exists a warning may quote what only the stored object holds, which no scrub finds: it is
-            // hidden whole, as a refusal's text is (A3 review, decided for M4-8 A6). A create keeps the scrubbed warning.
+            // Over a Secret that exists a warning may quote what only the stored object holds, which no scrub finds: it
+            // is hidden whole, as a refusal's text is. A create keeps the scrubbed warning.
             warnings = warnings.map { if (values.stored) SecretValues.HIDDEN_WARNING else values.scrub(it.text) },
             warningsTruncated = truncated,
             managers = managers(answer.raw),
@@ -147,9 +147,9 @@ internal object EditAnswers {
     }
 
     /**
-     * The managers of [raw]'s `metadata.managedFields`, by name and operation only (M4-8 review H1): taken before the
-     * masking drops them, without a field set or a value, each once, bounded in number and length. The domain tells by
-     * them whether a dry-run apply of a new object met an object someone else made.
+     * The managers of [raw]'s `metadata.managedFields`, by name and operation only: taken before the masking drops
+     * them, without a field set or a value, each once, bounded in number and length. The domain tells by them whether a
+     * dry-run apply of a new object met an object someone else made.
      */
     fun managers(raw: JsonObject): List<AnswerManager> {
         val entries = (raw["metadata"] as? JsonObject)?.get("managedFields") as? JsonArray ?: return emptyList()
@@ -211,17 +211,17 @@ internal object EditAnswers {
     }
 
     /**
-     * The server's refusal of an update or an apply in the domain's words (design 3.9 step 6), or null for every other
-     * answer, which the gateway's one mapping names. [error] must already be scrubbed ([SecretValues.scrubbed]).
+     * The server's refusal of an update or an apply in the domain's words, or null for every other answer, which the
+     * gateway's one mapping names. [error] must already be scrubbed ([SecretValues.scrubbed]).
      *
-     * - An update's 409 (other than `AlreadyExists`) is stale: its version or uid is no longer the object's. Causes that
-     *   name field managers change nothing, since an update has no `force` to take them over (review L1).
+     * - An update's 409 (other than `AlreadyExists`) is stale: its version or uid is no longer the object's. Causes
+     *   that name field managers change nothing, since an update has no `force` to take them over.
      * - An apply's 409 whose causes are all field managers' and all name a field is a field-manager conflict, which
      *   `force` may take over. One with a cause of another kind or one that names no field fails closed: `force` would
-     *   take over a field nobody was shown (B1), so it is stale when the configuration carried a non-empty
-     *   `resourceVersion`, else [ConflictReason.Unlisted], and offers no `force` (review L2, A3 re-check).
+     *   take over a field nobody was shown, so it is stale when the configuration carried a non-empty
+     *   `resourceVersion`, else [ConflictReason.Unlisted], and offers no `force`.
      * - A 422, and an apply whose configuration does not fit the kind's schema (a 500 "failed to create typed patch
-     *   object" from a 1.37 server, kube-kmp's `isApplySchemaError`), are invalid (review L3).
+     *   object" from a 1.37 server, kube-kmp's `isApplySchemaError`), are invalid.
      *
      * Text from the cluster stays untrusted; the domain never logs it.
      */
@@ -229,7 +229,7 @@ internal object EditAnswers {
         !error.isConflict && error.code == CONFLICT -> null
         error.isConflict && verb == ActionVerb.UPDATE -> KubeFailure.Conflict(ConflictReason.Stale)
         // Only a list in which every cause is a field manager's and names its field says all that `force` would take
-        // over (A3 re-check, B1 review): a cause of another kind, or one without a field, fails closed.
+        // over: a cause of another kind, or one without a field, fails closed.
         error.isConflict && error.fieldManagerConflicts.isNotEmpty() &&
             error.causes.size == error.fieldManagerConflicts.size && error.fieldManagerConflicts.all { it.field != null } ->
             KubeFailure.Conflict(
@@ -267,7 +267,7 @@ internal object EditAnswers {
     private const val INVALID = 422
 }
 
-/** The cause as the domain carries it, each text cut to the longest a screen gets (review finding M16). */
+/** The cause as the domain carries it, each text cut to the longest a screen gets. */
 private fun StatusCause.asInvalid() = InvalidCause(field?.serverText(), reason?.serverText(), message?.serverText())
 
 /** At most [MAX_INVALID_CAUSES] of them, as many as a screen lists. Of a longer list the last one says how many are left out. */
@@ -280,12 +280,12 @@ private fun List<StatusCause>.asInvalid(): List<InvalidCause> {
 internal const val MAX_INVALID_CAUSES = 50
 
 /**
- * A refusal by a webhook or an admission policy, for every write and every kind (M4-8 A4b; decided 12 December 2026):
- * one refusal with the server's words, whatever its status. The API server starts the message of each with fixed words
- * ([SecretValues.byAdmission]): `admission webhook "<name>" denied the request:` or `ValidatingAdmissionPolicy '<name>'
- * with binding '<binding>' denied request:`, maybe after `<resource> "<name>" is forbidden: `. Read by its code alone
- * such a refusal says something else: a 403 "no permission" (as if RBAC were missing), a 409 "the object changed" or a
- * field-manager conflict (which would offer `force`), a 422 the causes without the webhook's name, or nothing at all.
+ * A refusal by a webhook or an admission policy, for every write and every kind: one refusal with the server's words,
+ * whatever its status. The API server starts the message of each with fixed words ([SecretValues.byAdmission]):
+ * `admission webhook "<name>" denied the request:` or `ValidatingAdmissionPolicy '<name>' with binding '<binding>'
+ * denied request:`, maybe after `<resource> "<name>" is forbidden: `. Read by its code alone such a refusal says
+ * something else: a 403 "no permission" (as if RBAC were missing), a 409 "the object changed" or a field-manager
+ * conflict (which would offer `force`), a 422 the causes without the webhook's name, or nothing at all.
  *
  * Only a 4xx is a refusal here: a 5xx with these words leaves open whether the write was stored, as every 5xx of a write
  * does, so it stays unknown. The words are read from the server's own answer, before the scrub of a Secret's values;
@@ -306,14 +306,14 @@ internal object Admission {
     }
 
     /**
-     * The server's own answer inside kube-kmp's [KubeException.Unauthenticated], when that 401 came from a webhook (M4-8
-     * A5): a webhook may deny with any code, 401 included (k3s 1.37 passes a webhook's `status.code` 401 through as it is;
-     * a ValidatingAdmissionPolicy cannot, the API server refuses the reason `Unauthorized` in its spec). kube-kmp reports
-     * every 401 of a write as [KubeException.Unauthenticated] with the server's answer as the cause, sent once (0.5.0); it
-     * asks the credential source to renew only after the API server's own refusal of the credentials, never after a
+     * The server's own answer inside kube-kmp's [KubeException.Unauthenticated], when that 401 came from a webhook: a
+     * webhook may deny with any code, 401 included (k3s 1.37 passes a webhook's `status.code` 401 through as it is; a
+     * ValidatingAdmissionPolicy cannot, the API server refuses the reason `Unauthorized` in its spec). kube-kmp reports
+     * every 401 of a write as [KubeException.Unauthenticated] with the server's answer as the cause, sent once (0.5.0);
+     * it asks the credential source to renew only after the API server's own refusal of the credentials, never after a
      * webhook's, so an OIDC sign-in keeps its token. The gateway's mapping would say "the cluster rejected the
-     * credentials". Null for every other 401, which stays that: only the whole of a webhook's words is taken, exactly as
-     * the API server writes them for a webhook's 401 ([SecretValues.byWebhook401]), with no lead and no policy's.
+     * credentials". Null for every other 401, which stays that: only the whole of a webhook's words is taken, exactly
+     * as the API server writes them for a webhook's 401 ([SecretValues.byWebhook401]), with no lead and no policy's.
      */
     fun unauthenticated(error: KubeException.Unauthenticated): KubeException.Api? = (error.cause as? KubeException.Api)?.takeIf {
         error.reason == UnauthenticatedReason.REJECTED && it.isUnauthorized && SecretValues.byWebhook401(it)
@@ -326,12 +326,12 @@ internal object Admission {
 
     /**
      * Thrown out of a writer's call with the server's refusal as the domain may see it ([error], scrubbed for a Secret)
-     * once [denial] found no admission refusal in the server's own answer. The scrubbed text of a Secret that exists is a
-     * note in place of the server's words, which [denial] must never judge again (M4-8 A4b re-review): RBAC's 403 would
-     * read as a refusal by admission.
+     * once [denial] found no admission refusal in the server's own answer. The scrubbed text of a Secret that exists is
+     * a note in place of the server's words, which [denial] must never judge again: RBAC's 403 would read as a refusal
+     * by admission.
      *
-     * [named] corrects what the request's own words would say of it, from the server's own answer (M4-8 A5): RBAC's 403 of
-     * a server-side apply that would create the object lacks `create`, which the API server checks after `patch`; RBAC's
+     * [named] corrects what the request's own words would say of it, from the server's own answer: RBAC's 403 of a
+     * server-side apply that would create the object lacks `create`, which the API server checks after `patch`; RBAC's
      * escalation check lacks `escalate` on the role or `bind` on the role a binding names; a 404 of an apply is the
      * namespace's, not the object's.
      */
@@ -346,25 +346,24 @@ internal object Admission {
 }
 
 /**
- * The values of a Secret an update or an apply carried or got back, in every form an admission policy may quote them
- * (M4-1 review M1): a Kyverno or ValidatingAdmissionPolicy `messageExpression` can put `object.data.password` into a
- * warning, a 422 cause or the status message, and that text reaches the screen. Each `data` value as sent (base64) and
- * decoded, each `stringData` value as sent and base64-encoded, is replaced with [HIDDEN] wherever it stands, longest
- * first.
+ * The values of a Secret an update or an apply carried or got back, in every form an admission policy may quote them: a
+ * Kyverno or ValidatingAdmissionPolicy `messageExpression` can put `object.data.password` into a warning, a 422 cause
+ * or the status message, and that text reaches the screen. Each `data` value as sent (base64) and decoded, each
+ * `stringData` value as sent and base64-encoded, is replaced with [HIDDEN] wherever it stands, longest first.
  *
  * Hiding more than needed leaks nothing, so a text is replaced as a whole with [HIDDEN_TEXT] whenever part of a value
- * could stay in it (A4 security review M1): when it is longer than [MAX_TEXT] (cutting it first could cut a value in
- * two and leave its first part standing), when a form of a value is longer than [MAX_TEXT] (a kubeconfig in a Secret,
- * which a policy may quote in part), and when it holds a value shorter than [SHORT] characters (such a value stands
- * in too many words to be cut out of them; its context around the marker would narrow it down). This also bounds the
- * scrub's cost: it only ever searches a text of at most [MAX_TEXT] characters, and a form longer than the text cannot
- * stand in it and is not looked for.
+ * could stay in it: when it is longer than [MAX_TEXT] (cutting it first could cut a value in two and leave its first
+ * part standing), when a form of a value is longer than [MAX_TEXT] (a kubeconfig in a Secret, which a policy may quote
+ * in part), and when it holds a value shorter than [SHORT] characters (such a value stands in too many words to be cut
+ * out of them; its context around the marker would narrow it down). This also bounds the scrub's cost: it only ever
+ * searches a text of at most [MAX_TEXT] characters, and a form longer than the text cannot stand in it and is not
+ * looked for.
  *
  * No search finds a value only the stored object holds (a policy's `oldObject` of a key the edit removed, its `object` on
  * a label's patch). So a write to a Secret that exists shows none of the server's free text ([overStored]): neither a
- * refusal's message nor a warning of an accepted write (M4-8 A6); only a create, and the apply of an object the
- * existence read did not find, keep the scrubbed text. Out of reach stay such a value where someone created the object
- * after that read, and any value quoted in another encoding than these.
+ * refusal's message nor a warning of an accepted write; only a create, and the apply of an object the existence read
+ * did not find, keep the scrubbed text. Out of reach stay such a value where someone created the object after that
+ * read, and any value quoted in another encoding than these.
  */
 internal class SecretValues private constructor(
     private val forms: List<String>,
@@ -375,8 +374,8 @@ internal class SecretValues private constructor(
         SecretValues((forms + other.forms).distinct().sortedByDescending { it.length }, stored || other.stored)
 
     /**
-     * These values, carried by a write to a Secret that exists: [scrubbed] then hides the server's messages whole, since
-     * they may quote what only the stored object holds (M4-8 A3 review).
+     * These values, carried by a write to a Secret that exists: [scrubbed] then hides the server's messages whole,
+     * since they may quote what only the stored object holds.
      */
     fun overStored(): SecretValues = SecretValues(forms, stored = true)
 
@@ -406,12 +405,12 @@ internal class SecretValues private constructor(
      *
      * For a Secret that exists ([overStored]) the messages are hidden ([hidden]) and a reason that is not the server's
      * own is dropped. A field stays only in the API server's own answers, where it is a path: a webhook sees the stored
-     * object and writes the fields of its refusal itself (A3 re-check, L1). Which answers are the API server's own is an
-     * allow-list that fails closed ([serversOwn], A3 re-review N1, decided for M4-8 A6): a status message that begins as
-     * its 422 on a Secret does (`Secret "db" is invalid: `) or as its field-manager conflict (`Apply failed with `);
-     * any other beginning (admission's words, white space, other capitals, `Error from server:`, none at all) names no
-     * field. The causes of the API server's own field-manager conflict stay whole, since they name owners from
-     * `managedFields` and no value: the conflict view lives on them.
+     * object and writes the fields of its refusal itself. Which answers are the API server's own is an allow-list that
+     * fails closed ([serversOwn]): a status message that begins as its 422 on a Secret does (`Secret "db" is
+     * invalid: `) or as its field-manager conflict (`Apply failed with `); any other beginning (admission's words,
+     * white space, other capitals, `Error from server:`, none at all) names no field. The causes of the API server's
+     * own field-manager conflict stay whole, since they name owners from `managedFields` and no value: the conflict
+     * view lives on them.
      */
     fun scrubbed(error: KubeException.Api): KubeException.Api = if (forms.isEmpty() && !stored) {
         error
@@ -461,8 +460,8 @@ internal class SecretValues private constructor(
         const val HIDDEN_WARNING = "(warning hidden: it may quote the Secret's stored values)"
 
         /**
-         * How the API server's own answers on a Secret begin, which A5 recorded against k3s 1.37.3: its 422, `Secret "db"
-         * is invalid: ` (the name quoted as Go's `%q` quotes it), and its field-manager conflict.
+         * How the API server's own answers on a Secret begin, as recorded against k3s 1.37.3: its 422, `Secret "db" is
+         * invalid: ` (the name quoted as Go's `%q` quotes it), and its field-manager conflict.
          */
         private val SERVERS_OWN = Regex("^(?:Secret \"(?:[^\"\\\\]|\\\\.)*\" is invalid: |${Regex.escape(APPLY_CONFLICT)})")
 
@@ -500,10 +499,10 @@ internal class SecretValues private constructor(
         private const val APPLY_CONFLICT = "Apply failed with "
 
         /**
-         * The words the API server may put before a refusal's own, as an optional pattern: `secrets "db" is forbidden: `,
-         * `certificates.cert-manager.io "web" is forbidden: ` (a group may hold hyphens, review M2), `configmaps is
-         * forbidden: ` for a create without a name, or a bare `forbidden: `. The name is quoted as Go's `%q` quotes it, so it
-         * may hold an escaped quote (re-review L-a).
+         * The words the API server may put before a refusal's own, as an optional pattern: `secrets "db" is
+         * forbidden: `, `certificates.cert-manager.io "web" is forbidden: ` (a group may hold hyphens), `configmaps is
+         * forbidden: ` for a create without a name, or a bare `forbidden: `. The name is quoted as Go's `%q` quotes it,
+         * so it may hold an escaped quote.
          */
         private const val FORBIDDEN = "(?:[a-z0-9.-]+(?: \"(?:[^\"\\\\]|\\\\.)*\")? is forbidden: |forbidden: )?"
 
@@ -537,9 +536,9 @@ internal class SecretValues private constructor(
 
         /**
          * RBAC's own words for a missing permission, after the [FORBIDDEN] lead: `User "ada" cannot patch resource …`; the
-         * same after the owner-reference check's sentence, which asks RBAC whether the user may set finalizers on the owner;
-         * and RBAC's escalation check, `user "ada" (groups=[…]) is attempting to grant RBAC permissions not currently held`
-         * (re-review L-a).
+         * same after the owner-reference check's sentence, which asks RBAC whether the user may set finalizers on the
+         * owner; and RBAC's escalation check, `user "ada" (groups=[…]) is attempting to grant RBAC permissions not
+         * currently held`.
          */
         private val RBAC = Regex(
             "^$FORBIDDEN(?:(?:${Regex.escape(OWNER_REFERENCE)})?User \"|user \"[^\n]*$ESCALATION)",
@@ -554,10 +553,9 @@ internal class SecretValues private constructor(
 
         /**
          * Whether admission refused the write: a webhook or a policy, whose message the API server starts with fixed
-         * words, whatever the code; or any other 403 than RBAC's own (review M2):
-         * PodSecurity, ResourceQuota, LimitRanger and a namespace being terminated are admission plugins that answer
-         * 403 too, and none of them is a permission the user lacks. A 403 without a message says nothing more and stays
-         * one of RBAC.
+         * words, whatever the code; or any other 403 than RBAC's own: PodSecurity, ResourceQuota, LimitRanger and a
+         * namespace being terminated are admission plugins that answer 403 too, and none of them is a permission the
+         * user lacks. A 403 without a message says nothing more and stays one of RBAC.
          */
         fun byAdmission(error: KubeException.Api): Boolean {
             val message = error.status.message ?: return false
@@ -567,16 +565,16 @@ internal class SecretValues private constructor(
 
         /**
          * Whether the message names a webhook or a policy as who refused it: only then is a refusal told as admission
-         * control's (re-review L-a). Any other 403 of [byAdmission] is told as the
-         * cluster's, in neutral words: Pod Security, a quota, a limit range, or a proxy in front of the API server.
+         * control's. Any other 403 of [byAdmission] is told as the cluster's, in neutral words: Pod Security, a quota,
+         * a limit range, or a proxy in front of the API server.
          */
         fun byWebhookOrPolicy(error: KubeException.Api): Boolean = error.status.message?.let { ADMISSION.find(it) } != null
 
         /**
-         * Whether a 401's message is a webhook's refusal, as the API server writes it and nothing else (B1, L1):
-         * `admission webhook "<name>" denied the request: ` and the webhook's words, or `… denied the request without
-         * explanation`, with no `is forbidden:` lead (a webhook's refusal has none) and a name written like a DNS name. A
-         * policy cannot answer 401, and any other 401 is the API server's refusal of the credentials.
+         * Whether a 401's message is a webhook's refusal, as the API server writes it and nothing else: `admission
+         * webhook "<name>" denied the request: ` and the webhook's words, or `… denied the request without
+         * explanation`, with no `is forbidden:` lead (a webhook's refusal has none) and a name written like a DNS name.
+         * A policy cannot answer 401, and any other 401 is the API server's refusal of the credentials.
          */
         fun byWebhook401(error: KubeException.Api): Boolean = error.status.message?.let { WEBHOOK_401.find(it) } != null
 

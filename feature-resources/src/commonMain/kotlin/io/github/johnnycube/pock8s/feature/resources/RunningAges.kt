@@ -16,7 +16,7 @@ import kotlin.time.Instant
 
 /**
  * The ages in the server's cells, kept running. The server writes `12s` or `3 (2m ago)` once, when it sends the row, and
- * a pod that does not change is not sent again: the list said "12s" for as long as it was open (emulator walk F6).
+ * a pod that does not change is not sent again: the list said "12s" for as long as it was open.
  */
 internal object RunningAges {
     private const val AGE = "[0-9]+[smhdy](?:[0-9]+[smhdy])?"

@@ -7,12 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.io.encoding.Base64
 
 /**
- * The values a reveal covers (M4-8 design 6.3, M4-12): each value of a Secret's `data` (base64, as the API keeps it) and
- * `stringData` (text), one per tap. Nothing else is read through a reveal: every other field is shown without one.
+ * The values a reveal covers: each value of a Secret's `data` (base64, as the API keeps it) and `stringData` (text),
+ * one per tap. Nothing else is read through a reveal: every other field is shown without one.
  *
  * Not the `last-applied-configuration` annotation, which [SecretMasking] masks too: on a Secret it repeats every value,
- * so one tap would show them all (decision of the review of R1, M2). It stays masked; a later step may show it with its
- * values masked again.
+ * so one tap would show them all. It stays masked; a later version may show it with its values masked again.
  */
 object RevealPaths {
     /** How the value at [path] of an object of [kind] is kept, or null when a reveal does not cover it. */
@@ -31,8 +30,8 @@ object RevealPaths {
 }
 
 /**
- * One value of a Secret, read from the cluster for a reveal (M4-12). Only a [RevealFactory] makes one, and only the domain
- * has a factory: it hands it to the gateway in the call (`SecretValuePort.read`), as it hands `EditFactory` to the edit
+ * One value of a Secret, read from the cluster for a reveal. Only a [RevealFactory] makes one, and only the domain has
+ * a factory: it hands it to the gateway in the call (`SecretValuePort.read`), as it hands `EditFactory` to the edit
  * port.
  *
  * What is true of its life: [text], [bytes] and [utf8] return null once the grant it was read under stopped holding (two

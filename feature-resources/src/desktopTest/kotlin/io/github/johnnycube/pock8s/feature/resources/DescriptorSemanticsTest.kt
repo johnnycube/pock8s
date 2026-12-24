@@ -19,8 +19,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * What the goldens cannot see (A2 review M3): a golden lets about 2,000 pixels differ, and a word is about 400. So the
- * words that keep a status from being colour alone, and the header's marks, are asserted as nodes.
+ * What the goldens cannot see: a golden lets about 2,000 pixels differ, and a word is about 400. So the words that keep
+ * a status from being colour alone, and the header's marks, are asserted as nodes.
  */
 @OptIn(ExperimentalTestApi::class)
 class DescriptorSemanticsTest {
@@ -82,7 +82,7 @@ class DescriptorSemanticsTest {
         header("Ready").assertIsDisplayed()
     }
 
-    /** A2 review L4: the replacing column's name is spoken as `UntrustedText` draws it, bidi spelled out, and capped. */
+    /** The replacing column's name is spoken as `UntrustedText` draws it, bidi spelled out, and capped. */
     @Test
     fun aReplacedHeadersSpokenNameIsCleanedAndCapped() = uiTest(expandedLight) {
         val evil = "Re‮ady" + "x".repeat(80)

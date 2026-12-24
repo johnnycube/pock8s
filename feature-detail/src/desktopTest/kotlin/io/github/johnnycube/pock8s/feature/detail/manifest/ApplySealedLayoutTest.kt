@@ -50,9 +50,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Second device walk: with a sealed Secret and the keyboard open on a phone, the editor shrank to no line, and at twice
- * the font size a shown value sat out of view in the panel's own scroll. The panel takes at most a third of the height
- * it shares with the editor and folds to its header when that height is low, as with the keyboard open.
+ * Regression: with a sealed Secret and the keyboard open on a phone, the editor shrank to no line, and at twice the
+ * font size a shown value sat out of view in the panel's own scroll. The panel takes at most a third of the height it
+ * shares with the editor and folds to its header when that height is low, as with the keyboard open.
  */
 @OptIn(ExperimentalTestApi::class)
 class ApplySealedLayoutTest {
@@ -95,7 +95,7 @@ class ApplySealedLayoutTest {
     }
 
     /**
-     * Third device walk, S9, a phone 1080 by 2424 at 420 dpi: the screen sits above the shell's dock, and the keyboard,
+     * Regression, seen on a phone 1080 by 2424 at 420 dpi: the screen sits above the shell's dock, and the keyboard,
      * measured from the window's bottom, covers the dock first. The screen padded itself by the whole keyboard and left
      * about 400 px blank between Review and the keyboard; folded, the panel left the editor about three lines, and
      * opened it left none. Now the screen ends at the keyboard, and while the keyboard is open the panel yields to the
@@ -123,7 +123,7 @@ class ApplySealedLayoutTest {
             review.bottom / density.density >= keyboardTop - BAND,
             "no blank band above the keyboard: ${review.bottom / density.density}",
         )
-        // Review of S9, F4: folded, the header still says a value is shown while the grant runs, and Hide all stays in it.
+        // Folded, the header still says a value is shown while the grant runs, and Hide all stays in it.
         header().assert(says(COLLAPSED_ONE_SHOWN))
         // Folded, Hide all is the lock icon: its name is all a screen reader has of it.
         onNodeWithTag(REVEAL_HIDE_TAG).assertIsDisplayed().assert(hasContentDescription("Hide all values"))
@@ -151,7 +151,7 @@ class ApplySealedLayoutTest {
         onNodeWithTag(REVEAL_HIDE_TAG).assertDoesNotExist()
     }
 
-    /** S9 did not reach it: the keyboard open at twice the font size. The target and the object's line fold away too. */
+    /** The keyboard open at twice the font size: the target and the object's line fold away too. */
     @Test
     fun withTheKeyboardOpenAtTwiceTheFontSizeTheEditorKeepsLines() = runDesktopComposeUiTest(
         width = ScreenshotMatrix.LARGE_FONT_WIDTH,
@@ -199,7 +199,7 @@ class ApplySealedLayoutTest {
     @Test
     fun atTwiceTheFontSizeThePanelStartsFoldedAndAShownValueComesIntoView() = largeFont(ScreenshotMatrix.LARGE_FONT_WIDTH)
 
-    /** S9's phone, 1080 by 2424 at 420 dpi: 412 dp wide, 780 dp between the status bar and the dock. */
+    /** A phone of 1080 by 2424 at 420 dpi: 412 dp wide, 780 dp between the status bar and the dock. */
     @Test
     fun onTheWalksPhoneAtTwiceTheFontSizeTheValueIsWholeAndHideAllInTheHeader() = largeFont(width = 412, height = 780)
 
@@ -223,8 +223,8 @@ class ApplySealedLayoutTest {
         header().performClick()
         waitForIdle()
         header().assert(says("Expanded"))
-        // Scrolled into view as it opens, with its name, the value whole (S9: cut to 13 px until a swipe): no scroll by
-        // hand inside the panel.
+        // Scrolled into view as it opens, with its name, the value whole (it was cut to 13 px until a swipe): no scroll
+        // by hand inside the panel.
         assertKeyLineInView()
         val panelBounds = onNodeWithTag(APPLY_SEALED_TAG).fetchSemanticsNode().boundsInRoot
         val value = onNode(
@@ -237,7 +237,7 @@ class ApplySealedLayoutTest {
             value.bottom <= panelBounds.bottom,
             "the value whole in view: ${value.bottom} in $panelBounds, header $headerBounds, value $value, editor $editorNow dp",
         )
-        // Hide all in the panel's header, above its scroll: no swipe (S9: five swipes at twice the font size).
+        // Hide all in the panel's header, above its scroll: no swipe (it took five swipes at twice the font size).
         val hide = onNodeWithTag(REVEAL_HIDE_TAG).assertIsDisplayed().fetchSemanticsNode().unclipped()
         val key = onNodeWithTag(applySealedKeyTag(PASSWORD)).fetchSemanticsNode().unclipped()
         assertTrue(hide.bottom <= key.top, "Hide all above the scroll: ${hide.bottom}, the key's line at ${key.top}")
@@ -261,7 +261,7 @@ class ApplySealedLayoutTest {
         /** A phone's keyboard with its suggestion strip, in dp. */
         val KEYBOARD = 320.dp
 
-        /** The shell's dock below the screen, with the navigation bar: the device walk's 240 px at 420 dpi. */
+        /** The shell's dock below the screen, with the navigation bar: 240 px at 420 dpi. */
         val DOCK = 92.dp
 
         /** What may stand between Review and the keyboard: its own padding, not the dock's height. */
@@ -273,7 +273,7 @@ class ApplySealedLayoutTest {
         const val COLLAPSED_ONE_SHOWN = "Collapsed, 1 shown"
         const val LABEL_AND_LINE_LARGE = 64f
 
-        /** A phone's window at twice the font size, in dp: the walk's 412 by 915 less the status and navigation bars. */
+        /** A phone's window at twice the font size, in dp: 412 by 915 less the status and navigation bars. */
         const val PHONE_HEIGHT = 860
         const val FIVE_LINES = 80f
         const val THREE_LINES_LARGE = 100f

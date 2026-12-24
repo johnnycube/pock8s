@@ -159,8 +159,7 @@ sealed interface PaletteRow {
 
     /**
      * An object whose name matches the text: of the list in view, or with [cluster] set, found by the search across
-     * clusters (M7-2), where only the name is known. [health] is null then, and for an object
-     * that has none.
+     * clusters, where only the name is known. [health] is null then, and for an object that has none.
      */
     data class Object(
         val ref: ObjectRef,

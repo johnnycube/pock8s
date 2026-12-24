@@ -98,7 +98,7 @@ class PreviewEditTest {
 
     /**
      * The channel masks `last-applied-configuration` with its fingerprint, and the preview masks again: the fingerprint
-     * stays, so an object applied with `kubectl apply` shows no change of it by the server (review M2).
+     * stays, so an object applied with `kubectl apply` shows no change of it by the server.
      */
     @Test
     fun anUnchangedLastAppliedIsNoChange() = runTest {
@@ -167,8 +167,8 @@ class PreviewEditTest {
 
     /**
      * The name to type and the request's object come from the base the edit was opened on, never from the edited
-     * content (A4 security review): content that names another object cannot make the user type, or the dry run
-     * touch, that object. The edit port refuses such a text before it is prepared; this pins the second line.
+     * content: content that names another object cannot make the user type, or the dry run touch, that object. The edit
+     * port refuses such a text before it is prepared; this pins the second line.
      */
     @Test
     fun theTypedNameAndTheTargetComeFromTheBaseNotTheContent() = runTest {

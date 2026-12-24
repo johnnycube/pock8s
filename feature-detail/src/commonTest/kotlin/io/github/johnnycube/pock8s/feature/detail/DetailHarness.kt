@@ -129,8 +129,8 @@ class DetailHarness(val time: TestTime = TestTime()) {
     val authority: TestWriteAuthority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
 
     /**
-     * The reveal of a Secret's values (M4-12), on the harness's fake session: the prompt passes unless [prompt] says
-     * otherwise, and records what it was asked for; the port takes only this authority's grants.
+     * The reveal of a Secret's values, on the harness's fake session: the prompt passes unless [prompt] says otherwise,
+     * and records what it was asked for; the port takes only this authority's grants.
      */
     val prompted: MutableList<ReauthPurpose> = mutableListOf()
     var prompt: ReauthPrompt = ReauthPrompt { purpose ->
@@ -165,7 +165,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
 
     /**
      * Holds the pack gate's send while set: the gate opens the session after the confirmation and before `Sending`, so a
-     * test can act while a send is confirmed but not yet out (A4b re-review).
+     * test can act while a send is confirmed but not yet out.
      */
     var packSendHold: CompletableDeferred<Unit>? = null
     private val packGateSessions = object : ClusterSessions by sessions {
@@ -175,7 +175,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         }
     }
 
-    /** A built-in pack's actions as the app wires them (0.5 step A4b): the domain's descriptor use cases on the same gate. */
+    /** A built-in pack's actions as the app wires them: the domain's descriptor use cases on the same gate. */
     val packActions: PackActionUseCases by lazy {
         val guard = authority.guard
         PackActionUseCases(
@@ -192,10 +192,10 @@ class DetailHarness(val time: TestTime = TestTime()) {
         )
     }
 
-    /** metrics-server's usage (M7-3), off unless a test sets it: the detail then shows no usage section. */
+    /** metrics-server's usage, off unless a test sets it: the detail then shows no usage section. */
     var usage: UsageFeed? = null
 
-    /** The Prometheus charts (M7-4), off unless a test sets it: the detail then shows no Prometheus section. */
+    /** The Prometheus charts, off unless a test sets it: the detail then shows no Prometheus section. */
     var prometheus: PrometheusFeed? = null
 
     fun viewModel(

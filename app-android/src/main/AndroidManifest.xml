@@ -18,8 +18,8 @@
          pasting. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <!-- Port-forward (M5-4): a forward keeps running while the app is in the background, in a foreground service with
-         an ongoing notification and Stop (PortForwardService). FOREGROUND_SERVICE and its special-use type are normal
+    <!-- Port-forward: a forward keeps running while the app is in the background, in a foreground service with an
+         ongoing notification and Stop (PortForwardService). FOREGROUND_SERVICE and its special-use type are normal
          permissions, granted at install. POST_NOTIFICATIONS is a runtime permission from Android 13, asked once after
          the first forward that listens; without it a forward stops when the app leaves the screen (PortForwardHost). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

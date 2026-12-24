@@ -25,7 +25,7 @@ import kotlin.time.Instant
  * per route is one call. The route's arguments and the shell's navigator are not in the graph; they come per call.
  */
 class ResourceListUseCases(
-    /** The generic list with its kind's descriptor applied (M6-2). */
+    /** The generic list with its kind's descriptor applied. */
     val observeDescribedList: ObserveDescribedList,
     val observeListPrefs: ObserveListPrefs,
     val saveListPrefs: SaveListPrefs,
@@ -37,7 +37,7 @@ class ResourceListUseCases(
     val checkAccess: CheckAccess,
     /** The standard actions of the sheet (spec, "The standard actions"). */
     val standardActions: ActionSteps,
-    /** Node and pod usage from metrics-server on their lists (M7-3); null where none is wired. */
+    /** Node and pod usage from metrics-server on their lists; null where none is wired. */
     val observeUsage: UsageFeed? = null,
 ) {
     fun viewModel(

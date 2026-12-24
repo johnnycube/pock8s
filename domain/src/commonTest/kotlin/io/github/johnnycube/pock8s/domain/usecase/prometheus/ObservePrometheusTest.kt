@@ -41,7 +41,7 @@ private val source = PrometheusSource("monitoring", "prometheus", "web")
 private val pod = UsageTarget.Pod("shop", "api-1")
 
 /**
- * The Prometheus charts (M7-4): nothing read while off, detection by labels only, the user's choice, the permission asked
+ * The Prometheus charts: nothing read while off, detection by labels only, the user's choice, the permission asked
  * first, the built-in queries over a fixed range, and the states of the proxy and of each chart.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

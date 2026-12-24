@@ -17,7 +17,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlin.time.Instant
 
 /**
- * Prometheus's answers to `/api/v1/query` and `/api/v1/query_range` (M7-4), read strictly: the envelope
+ * Prometheus's answers to `/api/v1/query` and `/api/v1/query_range`, read strictly: the envelope
  * `{"status":"success","data":{"resultType":…,"result":[…]}}` with only the result type the query asks for, an instant
  * `vector` or a range `matrix`. A scalar, a string or the other type is refused, and so is anything that is not this shape.
  *

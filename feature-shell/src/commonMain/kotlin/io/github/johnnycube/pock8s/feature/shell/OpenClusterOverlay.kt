@@ -80,7 +80,7 @@ object OpenClusterTags {
 fun OpenClusterOverlay(prompt: OpenClusterPrompt, layoutClass: LayoutClass, onIntent: (ShellIntent) -> Unit) {
     val dismiss = { onIntent(ShellIntent.DismissOpenCluster) }
     // A newer request swaps the prompt under the finger: a tap on its buttons or rows counts only once it has been on the
-    // screen for TAP_GUARD (S5 review L2). Back, Esc and a tap outside open nothing and stay as they are.
+    // screen for TAP_GUARD. Back, Esc and a tap outside open nothing and stay as they are.
     var armed by remember(prompt) { mutableStateOf(false) }
     LaunchedEffect(prompt) {
         delay(TAP_GUARD)

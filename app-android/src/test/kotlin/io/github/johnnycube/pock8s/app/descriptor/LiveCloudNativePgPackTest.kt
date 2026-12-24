@@ -46,17 +46,19 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The CloudNativePG pack on a live CloudNativePG install (M6-3, step A6a), with kubectl as the oracle of every path
- * ([LivePackOracle]): the test makes clusters, backups, scheduled backups (owning their Backups, owning none, and leaving them to the Cluster) and a pooler in fixed states (healthy, WAL archiving
- * failing on refused keys, an unknown plugin, a suspended schedule, paused by hibernation), and then a second pooler named
- * like the cluster's read-only Service, which the operator stops at with no status (no health, and its Service link finds
- * the Cluster's Service), reads each through the real gateway and the real engine and compares it with kubectl; every
- * relation's target must exist but the ones missing on purpose (the superuser Secrets of clusters without superuser
- * access, the Pods of a hibernated cluster, the Deployment of the clashing pooler). Then every action of the pack runs: prepared, dry-run by the server (the cluster checked untouched,
- * no Backup made), sent through the gate, and its effect checked with kubectl. Backup now by each backup method: the Backup
- * `<cluster>-<stamp>` exists with the cluster's name, its label and the method, and the object store's and the plugin's
- * complete (the snapshot's is only admitted: the rig has no snapshot controller). Restart replaces the instance's Pod and the
- * cluster comes back healthy; hibernation deletes the Pod, and its end starts it again.
+ * The CloudNativePG pack on a live CloudNativePG install, with kubectl as the oracle of every path ([LivePackOracle]):
+ * the test makes clusters, backups, scheduled backups (owning their Backups, owning none, and leaving them to the
+ * Cluster) and a pooler in fixed states (healthy, WAL archiving failing on refused keys, an unknown plugin, a suspended
+ * schedule, paused by hibernation), and then a second pooler named like the cluster's read-only Service, which the
+ * operator stops at with no status (no health, and its Service link finds the Cluster's Service), reads each through
+ * the real gateway and the real engine and compares it with kubectl; every relation's target must exist but the ones
+ * missing on purpose (the superuser Secrets of clusters without superuser access, the Pods of a hibernated cluster, the
+ * Deployment of the clashing pooler). Then every action of the pack runs: prepared, dry-run by the server (the cluster
+ * checked untouched, no Backup made), sent through the gate, and its effect checked with kubectl. Backup now by each
+ * backup method: the Backup `<cluster>-<stamp>` exists with the cluster's name, its label and the method, and the
+ * object store's and the plugin's complete (the snapshot's is only admitted: the rig has no snapshot controller).
+ * Restart replaces the instance's Pod and the cluster comes back healthy; hibernation deletes the Pod, and its end
+ * starts it again.
  *
  * Needs a throwaway k3d cluster with CloudNativePG (`POCK8S_RIG_PACKS="cert-manager cloudnative-pg" tools/pack-rig.sh up`):
  * `POCK8S_IT_KUBECONFIG`, `POCK8S_IT_CNPG_CONTEXT` and `POCK8S_IT_CNPG_STORE` (the rig's S3 store), else the test is skipped.

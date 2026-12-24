@@ -6,8 +6,8 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
 /**
- * My Access for the three roles of the acceptance tests (backlog M4-3) and its other states, at compact, medium and
- * expanded width in light and dark (CONTRIBUTING.md, "Tests").
+ * My Access for the three test roles and its other states, at compact, medium and expanded width in light and dark
+ * (CONTRIBUTING.md, "Tests").
  */
 class AccessScreenshotTest {
     private val compactAndExpanded = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)

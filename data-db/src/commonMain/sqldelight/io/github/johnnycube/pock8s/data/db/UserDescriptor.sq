@@ -1,8 +1,8 @@
--- The user's imported descriptor files (backlog M6-4). A file is stored whole, as it was read, keyed by the SHA-256 of
--- its text: first PENDING, and TRUSTED only after the user confirmed it in the trust prompt. Only trusted files are
--- loaded; a pending one changes nothing, also when the process died before the user decided. The text is never updated:
--- other bytes are another file. Descriptors are no secrets; the database holds them as it holds the rest of the
--- configuration. At most 256 KiB a file, checked here as well as before the import.
+-- The user's imported descriptor files. A file is stored whole, as it was read, keyed by the SHA-256 of its text: first
+-- PENDING, and TRUSTED only after the user confirmed it in the trust prompt. Only trusted files are loaded; a pending
+-- one changes nothing, also when the process died before the user decided. The text is never updated: other bytes are
+-- another file. Descriptors are no secrets; the database holds them as it holds the rest of the configuration. At most
+-- 256 KiB a file, checked here as well as before the import.
 CREATE TABLE user_descriptor (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     sha256 TEXT NOT NULL UNIQUE CHECK (length(sha256) = 64),

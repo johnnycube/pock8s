@@ -30,7 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The dock names cluster, kind and namespace at every font size: at 200 % on a narrow phone the namespace was not drawn (M27). */
+/** The dock names cluster, kind and namespace at every font size: at 200 % on a narrow phone the namespace was not drawn. */
 @OptIn(ExperimentalTestApi::class)
 class ContextDockTest {
     private val prod = ClusterBadge(ClusterId("prod"), "PRD", "prod-eu-west", Environment.PRODUCTION, readOnly = true)
@@ -80,7 +80,7 @@ class ContextDockTest {
         assertEquals(68.dp, bounds("dock").height, "the dock and its band")
     }
 
-    /** A glyph beside a word grows with it (poctos ux-18). */
+    /** A glyph beside a word grows with it. */
     @Test
     fun aStatusGlyphGrowsWithTheText() = runDesktopComposeUiTest(width = 320, height = 100) {
         setContent {

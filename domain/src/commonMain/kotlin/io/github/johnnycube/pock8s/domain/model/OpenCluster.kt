@@ -136,8 +136,8 @@ sealed interface ClusterOpenMatch {
     data class One(val cluster: ClusterConfig) : ClusterOpenMatch
 
     /**
-     * The user chooses: several clusters use the server (a read-only and an admin registration of one server), or
-     * the one that does has a base path, so the origin alone does not say it is the cluster the caller meant.
+     * The user chooses: several clusters use the server (a read-only and an admin registration of one server), or the
+     * one that does has a base path, so the origin alone does not say it is the cluster the caller meant.
      */
     data class Several(val servers: List<RequestedServer>, val clusters: List<ClusterConfig>) : ClusterOpenMatch
 }

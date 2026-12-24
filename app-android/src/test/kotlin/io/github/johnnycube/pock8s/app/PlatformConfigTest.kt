@@ -14,8 +14,8 @@ import org.robolectric.annotation.Config
 import org.xmlpull.v1.XmlPullParser
 
 /**
- * Pins the platform security configuration as compiled into the app (security review, findings 17 and 18). These
- * files are easy to loosen in passing, for example by adding a domain-config while debugging a homelab cluster.
+ * Pins the platform security configuration as compiled into the app. These files are easy to loosen in passing, for
+ * example by adding a domain-config while debugging a homelab cluster.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])

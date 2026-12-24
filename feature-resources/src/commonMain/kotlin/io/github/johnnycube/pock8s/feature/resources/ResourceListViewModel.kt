@@ -117,16 +117,16 @@ data class ResourceListArgs(
 }
 
 /**
- * The generic list of any kind (backlog M3-4): the live server Table, the persisted sort and filters of this kind,
- * drill-down and the read-only action sheet.
+ * The generic list of any kind: the live server Table, the persisted sort and filters of this kind, drill-down and the
+ * read-only action sheet.
  *
  * Filtering and sorting run on [computation] for every watch event, so the main thread only lays out rows. The label
  * filter is the one filter that goes to the server. It is part of the route: a selector typed in the filter field
  * becomes the route's label filter through the [Navigator], as a tapped label does, so the list with it is a new list
- * that Back leaves first; the text filter and the quick filters stay per kind in the list prefs.
- * Ages are joined last from [ages], so a ticking "since" label never rebuilds rows; the ages in the rows follow [now],
- * which is no part of [state], so a second never composes the list. [scope] is the usual
- * `viewModelScope`; screen tests pass one that does not need the UI thread their test body blocks.
+ * that Back leaves first; the text filter and the quick filters stay per kind in the list prefs. Ages are joined last
+ * from [ages], so a ticking "since" label never rebuilds rows; the ages in the rows follow [now], which is no part of
+ * [state], so a second never composes the list. [scope] is the usual `viewModelScope`; screen tests pass one that does
+ * not need the UI thread their test body blocks.
  *
  * A failure only the user can resolve opens the login or the server trust once ([FailurePrompt]); the list itself
  * comes back without a retry when the session is renewed (after the login, a consent, a pin or an unlock).
@@ -148,7 +148,7 @@ class ResourceListViewModel(
     ages: Flow<Instant> = ageTicker(clock),
     computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    /** Node and pod usage from metrics-server (M7-3); null where none is wired, and then rows show none. */
+    /** Node and pod usage from metrics-server; null where none is wired, and then rows show none. */
     usageFeed: UsageFeed? = null,
     /** The clock the ages in the rows run by. */
     seconds: Flow<Instant> = ageTicker(clock, period = 1.seconds),
@@ -211,15 +211,15 @@ class ResourceListViewModel(
             args.cluster,
             ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid),
             // A Retry's list sends a refresh when it is collected: a list that cannot be watched and could not be
-            // reached is listed again at once, not at the interval (review N1). Sent by the new collection itself, the
-            // restart of the old one cannot drop it (review F1).
+            // reached is listed again at once, not at the interval. Sent by the new collection itself, the restart of
+            // the old one cannot drop it.
             if (retry == 0) refreshes else refreshes.onStart { emit(Unit) },
         )
     }.let(::keepingLostRows)
 
     /**
      * A Retry collects the list anew, and the new collection knows nothing of the rows the old one still showed: while it
-     * runs and when it fails too, the last known rows stay, with the time the cluster stopped answering (H4).
+     * runs and when it fails too, the last known rows stay, with the time the cluster stopped answering.
      */
     private fun keepingLostRows(lists: Flow<DescribedList>): Flow<DescribedList> = flow {
         var lost: Pair<DescribedList, ListState.Unreachable>? = null
@@ -247,7 +247,7 @@ class ResourceListViewModel(
     }.flowOn(computation).onEach { follow(it.phase) }
 
     /**
-     * Usage of the nodes or of the pods in the list's namespace (M7-3). It is part of [state], so it is read only while the
+     * Usage of the nodes or of the pods in the list's namespace. It is part of [state], so it is read only while the
      * list is on screen and stops five seconds after it is no longer collected.
      */
     private val usage: Flow<UsageState?> = usageTargetOf(args)?.let { target -> usageFeed?.invoke(args.cluster, target) } ?: flowOf(null)
@@ -313,7 +313,7 @@ class ResourceListViewModel(
             }
             is ListIntent.Act -> {
                 val row = state.value.rows.firstOrNull { it.key == intent.key }
-                // Only what the sheet offers enabled: not while the access review is pending, not what it denies (L6).
+                // Only what the sheet offers enabled: not while the access review is pending, not what it denies.
                 val sheet = ui.value.sheet
                 val enabled = sheet?.row?.key == intent.key && sheet.writes.any { it.action == intent.action && it.enabled }
                 ui.update { it.copy(sheet = null) }
@@ -407,9 +407,9 @@ class ResourceListViewModel(
             is ListState.Forbidden, is ListState.Failed -> null
         }
         val text = routeText ?: prefs.text
-        // A saved sort by a column this table lacks sorts by name and says so (0.5 design, section 3). Judged on any table
-        // shown, a syncing or stale one too, so the order and the note do not flicker while the list reconnects (A2
-        // re-review, item 4); only once the descriptors are loaded, so a column that is only late is not called lost.
+        // A saved sort by a column this table lacks sorts by name and says so. Judged on any table shown, a syncing or
+        // stale one too, so the order and the note do not flicker while the list reconnects; only once the descriptors
+        // are loaded, so a column that is only late is not called lost.
         val sortKey = prefs.sort.key
         // Across all namespaces each row names its own; in a list of one the header does.
         val namespaces = args.scope == NamespaceScope.All && shown?.type?.namespaced == true
@@ -481,8 +481,8 @@ class ResourceListViewModel(
     }
 
     /**
-     * Enter: the `-l` part becomes the route's label filter, the same as a tapped label, and the rest of the line
-     * the text filter. A refused selector stays in the field with its reason, and nothing of the line is applied.
+     * Enter: the `-l` part becomes the route's label filter, the same as a tapped label, and the rest of the line the
+     * text filter. A refused selector stays in the field with its reason, and nothing of the line is applied.
      */
     private fun submitFilter() {
         val draft = ui.value.draft ?: return
@@ -541,8 +541,8 @@ class ResourceListViewModel(
         val row = state.value.rows.firstOrNull { it.key == key } ?: return
         // The questions name the object: a permission granted by `resourceNames` holds for it alone.
         val offered = OfferedActions.of(shown.type, row.ref.name)
-        // Edit YAML saves with an update of the whole object (M4-1).
-        // Only a kind whose discovery lists `update` is offered the YAML edit.
+        // Edit YAML saves with an update of the whole object. Only a kind whose discovery lists `update` is offered the
+        // YAML edit.
         val edit = if (shown.type.canUpdate) ActionPermissions.of(ActionVerb.UPDATE, shown.type, row.ref.name) else null
         val logs = LogTarget.of(row.ref)?.let { LogsActionModel() }
         // What the object read says is offered; both answers update the sheet, in either order.

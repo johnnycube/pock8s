@@ -92,7 +92,7 @@ class DetailViewModelTest {
         return viewModel
     }
 
-    /** Acceptance M3-5, part one: a Deployment shows metadata, conditions with reasons, health and its spec. */
+    /** A Deployment shows metadata, conditions with reasons, health and its spec. */
     @Test
     fun deploymentShowsOverviewWithConditionsAndSpec() = runTest(dispatcher) {
         val viewModel = detailOf(deployment)
@@ -118,7 +118,7 @@ class DetailViewModelTest {
         assertEquals(RUNNING_DEPLOYMENT_WRITES, state.actions.writes.map { it.action }, "read as running: pause, not resume")
     }
 
-    /** Acceptance M3-5, part two: an unknown CRD renders through the same generic model, and drills by its scale selector. */
+    /** An unknown CRD renders through the same generic model, and drills by its scale selector. */
     @Test
     fun unknownCrdRendersGenerically() = runTest(dispatcher) {
         val viewModel = detailOf(widget)
@@ -306,7 +306,7 @@ class DetailViewModelTest {
         assertEquals(NamespaceScope.Named("shop"), route.scope)
     }
 
-    /** Edit YAML (M4-1) saves with an update: it asks for that verb on the object, and opens the edit screen. */
+    /** Edit YAML saves with an update: it asks for that verb on the object, and opens the edit screen. */
     @Test
     fun editYamlAsksForUpdateAndOpensTheEditor() = runTest(dispatcher) {
         val access = DetailAccess { namespace, query ->
@@ -471,8 +471,8 @@ class DetailViewModelTest {
     }
 
     /**
-     * Acceptance M4-3, "three test roles render as specified", for the detail of a deployment and of a pod: the answers
-     * come from the permission cache of the session, as in the app, and every action stays listed.
+     * The three test roles on the detail of a deployment and of a pod: the answers come from the permission cache of the
+     * session, as in the app, and every action stays listed.
      */
     @Test
     fun theThreeRolesGetTheirActionsDisabledWithTheMissingPermission() = runTest(dispatcher) {
@@ -518,7 +518,7 @@ class DetailViewModelTest {
         val patch = MissingPermission(AccessQuery("patch", "apps", "deployments", name = "api"), "shop", scaler)
         assertEquals(patch, writes.getValue(StandardAction.RESTART).missing)
         assertEquals("kubectl auth can-i patch deployments.apps/api -n shop $asScaler", patch.kubectl())
-        // Edit YAML saves with an update, which the role does not grant (M4-1).
+        // Edit YAML saves with an update, which the role does not grant.
         val update = MissingPermission(AccessQuery("update", "apps", "deployments", name = "api"), "shop", scaler)
         assertEquals(update, writes.getValue(null).missing)
         assertEquals(AccessQuery("delete", "apps", "deployments", name = "api"), writes.getValue(StandardAction.DELETE).missing?.query)
@@ -547,8 +547,8 @@ class DetailViewModelTest {
     }
 
     /**
-     * Backlog M5-3: a pod's Shell opens its only main container, or the Containers tab when there are several; a
-     * container's own Shell opens that one. The terminal asks the guard; the detail only navigates.
+     * A pod's Shell opens its only main container, or the Containers tab when there are several; a container's own
+     * Shell opens that one. The terminal asks the guard; the detail only navigates.
      */
     @Test
     fun aShellOpensTheOnlyMainContainerOrTheContainersToPickOne() = runTest(dispatcher) {
@@ -598,8 +598,8 @@ class DetailViewModelTest {
     }
 
     /**
-     * Backlog M5-4: Port-forward on a pod and on a service opens the start screen, which asks the guard; a viewer sees it
-     * disabled on a pod with the verb the server asks for. A service's pod is only known on the start screen.
+     * Port-forward on a pod and on a service opens the start screen, which asks the guard; a viewer sees it disabled on
+     * a pod with the verb the server asks for. A service's pod is only known on the start screen.
      */
     @Test
     fun portForwardOpensTheStartScreenFromAPodOrAServiceUnlessDenied() = runTest(dispatcher) {
@@ -674,7 +674,7 @@ class DetailViewModelTest {
         assertNull(viewModel.state.value.activity, "a watch that gave up waits for Retry")
     }
 
-    /** The owner's report after v0.1.0: a cluster screen that needs a login opens it, once. */
+    /** Regression test after 0.1.0: a cluster screen that needs a login opens it, once. */
     @Test
     fun aLoginRequiredOpensTheLoginOnceAndOffersItAfterBack() = runTest(dispatcher) {
         harness.navigator.navigate(Route.Detail(harness.cluster, deployment))
@@ -708,7 +708,7 @@ class DetailViewModelTest {
         assertTrue(harness.navigator.drilled.isEmpty())
     }
 
-    /** Acceptance M4-2 from the detail: scale starts from the count the object has now; cancel leaves it untouched. */
+    /** Scale from the detail starts from the count the object has now; cancel leaves it untouched. */
     @Test
     fun scaleFromTheDetailStartsAtTheCurrentCountAndCancelSendsNothing() = runTest(dispatcher) {
         val viewModel = detailOf(deployment)
@@ -725,8 +725,8 @@ class DetailViewModelTest {
     }
 
     /**
-     * M4-2 review L6: while the access review is pending the detail's writes are disabled, and an Act that comes anyway
-     * starts nothing; once the cluster answered, the same Act starts the action.
+     * While the access review is pending the detail's writes are disabled, and an Act that comes anyway starts nothing;
+     * once the cluster answered, the same Act starts the action.
      */
     @Test
     fun aWriteIsNotStartedWhileItsPermissionIsUnchecked() = runTest(dispatcher) {
@@ -758,7 +758,7 @@ class DetailViewModelTest {
         viewModel.onIntent(DetailIntent.Action(ActionEvent.OpenWindow))
         viewModel.onIntent(DetailIntent.Action(ActionEvent.Confirmed(Confirmation.Sheet(held = true))))
         assertIs<ActionNotice.Unknown>(viewModel.state.value.action.notice)
-        // Fix review W1: while a log or an edit covers the detail, the shell says it.
+        // While a log or an edit covers the detail, the shell says it.
         viewModel.onIntent(DetailIntent.OnScreen(false))
         assertEquals(harness.cluster, harness.writes.left.first().single().cluster)
         viewModel.onIntent(DetailIntent.OnScreen(true))

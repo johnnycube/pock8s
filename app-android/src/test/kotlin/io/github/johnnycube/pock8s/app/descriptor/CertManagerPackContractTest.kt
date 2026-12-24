@@ -18,8 +18,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
- * The cert-manager pack's contract on real cert-manager objects (M6-3, step A5c), read and rendered at [AT], 44 minutes
- * after most of them were made: past the renewal time of the certificate of one hour, before its end.
+ * The cert-manager pack's contract on real cert-manager objects, read and rendered at [AT], 44 minutes after most of
+ * them were made: past the renewal time of the certificate of one hour, before its end.
  *
  * The fixtures were recorded on 22 December 2026 from cert-manager v1.22.0 (controller, cainjector and webhook images
  * `quay.io/jetstack/cert-manager-*:v1.22.0`, all four kinds served at `cert-manager.io/v1`) on k3s v1.35.5, installed by

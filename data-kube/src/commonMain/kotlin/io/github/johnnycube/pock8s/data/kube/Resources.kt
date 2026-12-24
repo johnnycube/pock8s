@@ -77,9 +77,9 @@ internal class KubeResourcePort(
     private data class TableKey(val watch: WatchKey, val keep: Set<ObjectPath>)
 
     /**
-     * One informer per collection and selectors, whatever its watchers keep (A2 review M2): the palette's preview and the
-     * list of the same kind, or a list whose descriptor arrived after it opened, share one LIST and one WATCH. Each keep
-     * set builds its own rows over those phases, shared by the watchers that ask for the same.
+     * One informer per collection and selectors, whatever its watchers keep: the palette's preview and the list of the
+     * same kind, or a list whose descriptor arrived after it opened, share one LIST and one WATCH. Each keep set builds
+     * its own rows over those phases, shared by the watchers that ask for the same.
      */
     private val informers = SharedFlows<WatchKey, Phase<ReadRow>>(scope)
     private val tables = SharedFlows<TableKey, ListState>(scope)
@@ -99,7 +99,7 @@ internal class KubeResourcePort(
         refreshes.tryEmit(WatchKey(type, scope, selectors))
     }
 
-    /** The rows the session's lists hold right now, newest state of each list; no request. For the search (M7-2). */
+    /** The rows the session's lists hold right now, newest state of each list; no request. For the search. */
     internal fun cachedRows(): List<ResourceRow> = tables.latest().flatMap { state ->
         when (state) {
             is ListState.Ready -> state.table.rows

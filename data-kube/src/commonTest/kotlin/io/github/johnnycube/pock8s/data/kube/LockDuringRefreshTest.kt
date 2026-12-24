@@ -64,8 +64,8 @@ private const val ISSUER = "https://login.example.com/realms/ops"
 private const val NOW = 1_800_000_000L
 
 /**
- * Backlog M2-8: the app lock and an OIDC refresh in flight, through the gateway's OIDC runtime and the library's session
- * registry, against a provider on MockEngine that rotates the refresh token on every refresh. Virtual time throughout.
+ * The app lock and an OIDC refresh in flight, through the gateway's OIDC runtime and the library's session registry,
+ * against a provider on MockEngine that rotates the refresh token on every refresh. Virtual time throughout.
  */
 class LockDuringRefreshTest {
     private val identity = OidcIdentity(IdentityId("i-1"), ISSUER, "kubernetes", listOf("openid", "email"))
@@ -152,7 +152,7 @@ class LockDuringRefreshTest {
     private fun stored(login: OidcIdentity = identity): String? =
         (vault.entries[VaultTokenStore.ref(login.id)] as? VaultSecret.OidcTokens)?.refreshToken?.reveal()
 
-    /** The acceptance test of M2-8: the provider rotated the token while the app locked, and the new one is kept. */
+    /** The provider rotated the token while the app locked, and the new one is kept. */
     @Test
     fun aRefreshThatRotatesItsTokenDuringTheLockSavesTheNewToken() = runTest {
         val oidc = runtime()
@@ -191,7 +191,8 @@ class LockDuringRefreshTest {
         assertEquals(LockApp.REFRESH_WAIT.inWholeMilliseconds, currentTime)
         assertEquals(VaultState.Locked, vault.state.value)
 
-        // The provider answers after the lock: the rotated token cannot be stored, as before M2-8.
+        // The provider answers after the lock: the rotated token cannot be stored, as before the lock waited for
+        // refreshes.
         providerAnswers.complete(Unit)
         runCurrent()
         assertEquals("refresh-1", stored())
@@ -249,8 +250,8 @@ class LockDuringRefreshTest {
     }
 
     /**
-     * Which of the library's "unavailable" answers a watch tries again (review DW-1). Told apart by the library's codes, so
-     * the real source is asked: a provider that is down is a connection to wait for, a server or a store it refuses is not.
+     * Which of the library's "unavailable" answers a watch tries again. Told apart by the library's codes, so the real
+     * source is asked: a provider that is down is a connection to wait for, a server or a store it refuses is not.
      */
     @Test
     fun onlyALoginThatCannotBeRenewedNowCountsAsUnreachable() = runTest {

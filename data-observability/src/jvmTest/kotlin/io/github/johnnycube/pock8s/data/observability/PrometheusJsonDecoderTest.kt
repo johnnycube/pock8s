@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 import kotlin.time.Instant
 
 /**
- * Prometheus's answers (M7-4): the two result types the built-in queries ask for, in the shape Prometheus 3 writes them,
+ * Prometheus's answers: the two result types the built-in queries ask for, in the shape Prometheus 3 writes them,
  * and hostile answers a workload behind the proxy could send, which must be refused or skipped, never read as zero.
  */
 class PrometheusJsonDecoderTest {

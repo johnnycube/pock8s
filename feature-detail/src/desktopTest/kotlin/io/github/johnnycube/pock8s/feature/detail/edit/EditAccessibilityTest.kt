@@ -58,8 +58,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The edit screen without touch and with a screen reader (A4 UX review), and the editor's fields inside the keyboard
- * privacy the app provides (A4 security review L2 and L4).
+ * The edit screen without touch and with a screen reader, and the editor's fields inside the keyboard privacy the app
+ * provides.
  */
 @OptIn(ExperimentalTestApi::class)
 class EditAccessibilityTest {
@@ -306,7 +306,7 @@ class EditAccessibilityTest {
         check()
     }
 
-    /** Review M31: a refused save, a conflict and a finished save were silent, and the screen had no headings. */
+    /** Regression: a refused save, a conflict and a finished save were silent, and the screen had no headings. */
     @Test
     fun theMessageIsAnnouncedAndTheTitleIsAHeading() = shows(state(EditStep.Editing(), EditMessage.LAPSED)) {
         onNode(hasText("Edit deployment/web") and isHeading).assertExists()

@@ -98,9 +98,9 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The YAML edit (M4-1 step A5) against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`, as the
- * other live tests reach it: skipped when the variable is unset, never the default kubeconfig, only the context of that
- * cluster, kubectl on the path for the setup ([KubectlAdmin]). Each test works in a namespace of its own,
+ * The YAML edit against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`, as the other live
+ * tests reach it: skipped when the variable is unset, never the default kubeconfig, only the context of that cluster,
+ * kubectl on the path for the setup ([KubectlAdmin]). Each test works in a namespace of its own,
  * `POCK8S_IT_NAMESPACE_PREFIX` (default `pock8s-it-`) plus `edit-` and its subject, deleted at the end; the admission
  * policies of the warning test are cluster-wide, carry the namespace in their name, bind to that namespace alone and are
  * deleted at the end too.
@@ -113,9 +113,10 @@ import kotlin.time.Duration.Companion.minutes
  * gives no such answer on demand. Everything else it forwards, the server's `Warning` headers included, and the cluster
  * applies what gets through.
  *
- * The apply path (server-side apply with `pock8s`) has no screen yet (M4-8): its cases send through the same session's
- * write channel with tickets of the test's guard ([TestWriteAuthority.ticket]), and the guard's own decision for them is
- * asked separately. Every refusal has a control next to it that is sent and applied.
+ * The apply path (server-side apply with `pock8s`) is a manifest's, and `LiveManifestTest` runs it as the app does. Its
+ * cases here send through the same session's write channel with tickets of the test's guard
+ * ([TestWriteAuthority.ticket]), and the guard's own decision for them is asked separately. Every refusal has a control
+ * next to it that is sent and applied.
  */
 class LiveEditTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
@@ -383,11 +384,11 @@ class LiveEditTest {
     }
 
     /**
-     * The acceptance case of M4-1 against the cluster. A change by kubectl between the opening and the dry run is a stale
-     * conflict at the dry run; the conflict view names kubectl as the owner of what it changed, the rebase keeps both
-     * changes and saves after a new dry run. A change by kubectl between the dry run and the save is a stale 409 at the
-     * save; their value wins by default (nothing left to save), and overwriting it needs T3: the diff alone is refused,
-     * the typed name sends.
+     * The stale edit against the cluster. A change by kubectl between the opening and the dry run is a stale conflict
+     * at the dry run; the conflict view names kubectl as the owner of what it changed, the rebase keeps both changes
+     * and saves after a new dry run. A change by kubectl between the dry run and the save is a stale 409 at the save;
+     * their value wins by default (nothing left to save), and overwriting it needs T3: the diff alone is refused, the
+     * typed name sends.
      */
     @Test
     fun aConcurrentChangeIsAConflictAtTheDryRunOrTheSaveAndRebasesOrOverwrites() = live {
@@ -468,7 +469,7 @@ class LiveEditTest {
         val defaulted = ready.diff.entries.single { it.path.text == "spec.strategy.rollingUpdate" }
         assertEquals(ChangeOrigin.SERVER, defaulted.origin)
         assertEquals(null, defaulted.before)
-        println("A5 evidence: deployment diff ${ready.diff.entries.map { "${it.path.text} ${it.origin} ${it.after}" }}")
+        println("evidence: deployment diff ${ready.diff.entries.map { "${it.path.text} ${it.origin} ${it.after}" }}")
         assertTrue(ready.diff.startsRollout, "the generation rises")
         assertIs<WriteResult.Accepted>(rig.saved(lab, ready))
 
@@ -548,7 +549,7 @@ class LiveEditTest {
         assertEquals(data, adminWrites.json(target).raw["data"])
 
         // A value changed by kubectl after the opening: the values are put back only from the object at the base's
-        // version (S6), so the edit is a stale conflict before any dry run. Opened again, the same edit previews.
+        // version, so the edit is a stale conflict before any dry run. Opened again, the same edit previews.
         val writes = rig.proxy.writes().size
         adminWrites.patchMerge(target, """{"data":{"password":"${Base64.encode("pock8s-it-rotated-value-9876".encodeToByteArray())}"}}""")
         val late = rig.prepareEdit(lab.id, opened, opened.text.replace("team: billing", "team: ops"))
@@ -599,7 +600,7 @@ class LiveEditTest {
         // A policy takes effect once the API server has loaded it: the first dry run that warns.
         val warned = eventually("the policy's warning") { rig.previewed(lab, withKey).takeIf { ready -> ready.warnings.isNotEmpty() } }
         assertTrue(warned.warnings.single { "pock8s-it" in it }.endsWith("pock8s-it: warnme is set"), "${warned.warnings}")
-        println("A5 evidence: configmap warning ${warned.warnings}")
+        println("evidence: configmap warning ${warned.warnings}")
         // The control runs once the policy is proven loaded: before, it would pass for no warning at all.
         val control = rig.previewed(lab, rig.ready(lab, cmBase, cmBase.text.replace("plain: kept", "plain: changed")))
         assertTrue(control.warnings.none { "pock8s-it" in it }, "${control.warnings}")
@@ -607,17 +608,17 @@ class LiveEditTest {
         val secretBase = rig.opened(lab, ObjectRef(GroupKind.SECRET, rig.namespace, "db"))
         val quoted = rig.ready(lab, secretBase, sibling(secretBase.text, "team: payments", "quote: \"yes\""))
         val quoting = eventually("the quoting policy's warning") { rig.previewed(lab, quoted).takeIf { it.warnings.isNotEmpty() } }
-        // Hidden whole since M4-8 A6: a policy can quote a stored value in a form no scrub recognises.
+        // Hidden whole: a policy can quote a stored value in a form no scrub recognises.
         assertEquals(listOf(HIDDEN_WARNING), quoting.warnings.distinct(), "every warning over the stored Secret is hidden whole")
         val warning = quoting.warnings.single()
         val quotedBy = rig.proxy.warningsSeen().filter { "pock8s-it quotes" in it }
-        println("A5 evidence: quoting warning as the channel gave it: $warning")
+        println("evidence: quoting warning as the channel gave it: $warning")
         val form = when {
             quotedBy.any { PASSWORD in it } -> "decoded"
             quotedBy.any { PASSWORD_B64 in it } -> "as base64"
             else -> "not at all"
         }
-        println("A5 evidence: the cluster's header quoted the value $form")
+        println("evidence: the cluster's header quoted the value $form")
         assertTrue(quotedBy.any { PASSWORD in it || PASSWORD_B64 in it }, "the cluster did quote the value")
 
         val denied = rig.ready(lab, secretBase, sibling(secretBase.text, "team: payments", "deny: \"yes\""))
@@ -628,7 +629,7 @@ class LiveEditTest {
             else -> fail("a refusal, not $refusal")
         }
         assertTrue(PASSWORD !in words && PASSWORD_B64 !in words, "no value in the refusal: $words")
-        println("A5 evidence: deny refusal $refusal / $words")
+        println("evidence: deny refusal $refusal / $words")
         assertTrue(
             rig.proxy.writes().any { it.answered == 422 && (PASSWORD in it.answer || PASSWORD_B64 in it.answer) },
             "the cluster did quote the value in its refusal",
@@ -657,19 +658,19 @@ class LiveEditTest {
         val causes = assertIs<EditPreview.Invalid>(invalid, "$invalid").causes
         assertTrue(causes.any { it.field.orEmpty().contains("bad key!") }, "$causes")
         assertEquals(mapOf("plain" to "kept"), rig.data("settings"))
-        println("A5 evidence: unknown field 400: $message")
-        println("A5 evidence: 422 causes: ${causes.joinToString { "${it.field}: ${it.reason}: ${it.message}" }}")
+        println("evidence: unknown field 400: $message")
+        println("evidence: 422 causes: ${causes.joinToString { "${it.field}: ${it.reason}: ${it.message}" }}")
     }
 
     /**
-     * Server-side apply with the field manager `pock8s`, the path of M4-8, sent through the channel. An apply of a field
-     * kubectl created, and of one a second manager applied, is a field-manager conflict that names each owner and how it
-     * wrote; the guard asks the typed name for the same apply with `force` (T3) and the diff for one without; the forced
-     * apply takes the fields, which `pock8s` (Apply) then owns. Each apply of the existing object carries its current
-     * `resourceVersion`, as a manifest's does: one without a version of an object that exists sends nothing (M4-8 design
-     * 7.3). An apply carrying an old `resourceVersion` is stale; one of a new object, without a version, whose 409 names
-     * no field (made by the proxy: the API server gives none on demand, and a wrong uid is a 422) offers nothing to force.
-     * The apply path cannot be confirmed without a dry run's receipt, which only the edit's preview gives today.
+     * Server-side apply with the field manager `pock8s`, the path of a manifest, sent through the channel. An apply of
+     * a field kubectl created, and of one a second manager applied, is a field-manager conflict that names each owner
+     * and how it wrote; the guard asks the typed name for the same apply with `force` (T3) and the diff for one
+     * without; the forced apply takes the fields, which `pock8s` (Apply) then owns. Each apply of the existing object
+     * carries its current `resourceVersion`, as a manifest's does: one without a version of an object that exists sends
+     * nothing. An apply carrying an old `resourceVersion` is stale; one of a new object, without a version, whose 409
+     * names no field (made by the proxy: the API server gives none on demand, and a wrong uid is a 422) offers nothing
+     * to force. The apply path cannot be confirmed without a dry run's receipt.
      */
     @Test
     fun anApplyListsTheOwnersOfItsConflictsAndForceTakesThemAtT3() = live {
@@ -744,7 +745,7 @@ class LiveEditTest {
     }
 
     /**
-     * What may not be sent, each next to its control, which is: a body with a masked value's token (S7); a lab
+     * What may not be sent, each next to its control, which is: a body with a masked value's token; a lab
      * registration's ticket on the production registration's port; the receipt of a second guard; the receipt of other
      * bytes; a receipt from before a lock. Nothing of the refused reaches the cluster.
      */
@@ -798,8 +799,8 @@ class LiveEditTest {
     }
 
     /**
-     * A production registration (M4-4): the edit opens and is checked without a write window, the dry run needs one,
-     * and inside it the diff must be held; a tap is refused, the hold sends.
+     * A production registration: the edit opens and is checked without a write window, the dry run needs one, and
+     * inside it the diff must be held; a tap is refused, the hold sends.
      */
     @Test
     fun onProductionTheDryRunNeedsTheWindowAndTheDiffIsHeld() = live {

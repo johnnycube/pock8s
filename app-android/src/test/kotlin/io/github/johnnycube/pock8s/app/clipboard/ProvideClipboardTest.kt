@@ -127,8 +127,8 @@ class ProvideClipboardTest {
     }
 
     /**
-     * M4-12: a Secret's value copied below the provider reaches the system clipboard exactly and flagged, and the lock
-     * clears it; without the provider nothing is copied (`rememberCopySecret` has no plain fallback).
+     * A Secret's value copied below the provider reaches the system clipboard exactly and flagged, and the lock clears
+     * it; without the provider nothing is copied (`rememberCopySecret` has no plain fallback).
      */
     @Test
     fun aSecretsValueIsCopiedExactlyAndSensitiveBelowTheProviderAndNotAtAllWithoutIt() {

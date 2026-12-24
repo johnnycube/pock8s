@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The decoder's own rules (M7-5), over its main sources: it inflates only in the JVM's [GzipInflate], a chunk at a time with
+ * The decoder's own rules, over its main sources: it inflates only in the JVM's [GzipInflate], a chunk at a time with
  * the cap, never a stream read whole; it reads no file, opens no connection and logs nothing. The module rule
  * (`ModuleDependencyRules`, kind DATA_HELM) keeps clients, network and database libraries off its classpath; this keeps the
  * JDK's own off its code. Lists of words over the sources, not proofs.

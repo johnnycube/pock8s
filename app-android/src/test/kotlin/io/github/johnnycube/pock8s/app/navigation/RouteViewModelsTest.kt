@@ -36,9 +36,10 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * M4-1 A5: a route's ViewModels live as long as the route is kept on the stack, through rotation and, by their saved
- * state, through the death of the process; a route that left the stack takes them with it, so one opened again starts
- * afresh. The emulator walk found a discarded edit draft back on the screen, because they lived in the activity's store.
+ * A route's ViewModels live as long as the route is kept on the stack, through rotation and, by their saved state,
+ * through the death of the process; a route that left the stack takes them with it, so one opened again starts afresh.
+ * Regression, seen on an emulator: a discarded edit draft was back on the screen, because its ViewModel lived in the
+ * activity's store.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])

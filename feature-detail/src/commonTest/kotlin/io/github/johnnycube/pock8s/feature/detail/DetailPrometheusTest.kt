@@ -34,8 +34,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * The Prometheus section of the detail (M7-4): read only while the overview is on screen, for nodes, pods and workloads; a
- * choice only among the Services offered; the way to the cluster's settings.
+ * The Prometheus section of the detail: read only while the overview is on screen, for nodes, pods and workloads; a choice
+ * only among the Services offered; the way to the cluster's settings.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailPrometheusTest {

@@ -120,14 +120,14 @@ enum class SecurityEventKind {
     LOGIN_REDIRECT_CHANGED,
 
     /**
-     * A Secret's values were shown after a fresh verification (M4-12): one line per reveal, written before its
-     * first value is shown. The detail names the Secret (`<namespace>/<name>`): no key, which can say what a value is,
-     * no value and no hash of one.
+     * A Secret's values were shown after a fresh verification: one line per reveal, written before its first value is
+     * shown. The detail names the Secret (`<namespace>/<name>`): no key, which can say what a value is, no value and no
+     * hash of one.
      */
     SECRET_VALUES_SHOWN,
 
     /**
-     * A descriptor file was imported and stored as not trusted (M6-4): it changes nothing until [DESCRIPTOR_TRUSTED]. The
+     * A descriptor file was imported and stored as not trusted: it changes nothing until [DESCRIPTOR_TRUSTED]. The
      * detail holds the file's SHA-256 and its descriptors' names and kinds, never its text.
      */
     DESCRIPTOR_IMPORTED,

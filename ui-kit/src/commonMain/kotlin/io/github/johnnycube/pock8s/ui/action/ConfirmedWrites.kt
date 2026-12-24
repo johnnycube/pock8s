@@ -20,10 +20,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The writes the user confirmed, owned by the app and not by the screen they were confirmed on (1.0 review, C1 and C2).
- * [ActionFlow] and [PackActionFlow] carry each of theirs out in [scope], which ends with the process, so Back, Home or a
- * closed pane neither stops a delete that counts down nor loses the answer of one that went out. Only the user's own
- * Cancel, or another action started in its place, stops one, and only while it counts down.
+ * The writes the user confirmed, owned by the app and not by the screen they were confirmed on. [ActionFlow] and
+ * [PackActionFlow] carry each of theirs out in [scope], which ends with the process, so Back, Home or a closed pane
+ * neither stops a delete that counts down nor loses the answer of one that went out. Only the user's own Cancel, or
+ * another action started in its place, stops one, and only while it counts down.
  *
  * While a screen is not on the display, whether it is gone or only below another one, the shell shows what its writes do
  * and how they ended ([left]), so a countdown and its Cancel are always in sight. Nothing here sends: a flow sends once,

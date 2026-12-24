@@ -84,10 +84,10 @@ class KeystoreReauthVerifier(
     }
 
     /**
-     * The proof leaves [outstanding] in one compare-and-set on the list read just before (review of R1, N2). Two redeems of
-     * one proof race for that set: the list the loser read still holds the proof, the list now stands without it, so its
-     * set fails, it reads again, finds the proof gone and returns false; a proof is redeemed once. A [revokeAll] or a new
-     * proof between the read and the set changes the list too: the set fails and the loop reads the new list, so a revoked
+     * The proof leaves [outstanding] in one compare-and-set on the list read just before. Two redeems of one proof race
+     * for that set: the list the loser read still holds the proof, the list now stands without it, so its set fails, it
+     * reads again, finds the proof gone and returns false; a proof is redeemed once. A [revokeAll] or a new proof
+     * between the read and the set changes the list too: the set fails and the loop reads the new list, so a revoked
      * proof is never redeemed after the revocation. The comparison is by equality of the lists; their elements are compared
      * by identity ([IssuedProof] is no data class), so a different list with other proofs never passes for the one read.
      */

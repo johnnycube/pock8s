@@ -17,11 +17,11 @@ import org.robolectric.shadows.ShadowViewRootImpl
 import kotlin.test.assertEquals
 
 /**
- * Third device walk, S9: the lock screen asked for the prompt as the activity resumed, before its window had the focus.
- * The prompt took the focus about a second later, and when the unfrozen main thread was slow, the window's gain and loss
- * of the focus reached it together as one loss: the activity's focus callback, which clears a due sensitive copy first,
- * never ran with the focus, and the copy stayed under the prompt. The gate asks only once the window has the focus, so
- * that callback has run before the prompt can take it away.
+ * Regression, seen on a device: the lock screen asked for the prompt as the activity resumed, before its window had the
+ * focus. The prompt took the focus about a second later, and when the unfrozen main thread was slow, the window's gain
+ * and loss of the focus reached it together as one loss: the activity's focus callback, which clears a due sensitive
+ * copy first, never ran with the focus, and the copy stayed under the prompt. The gate asks only once the window has
+ * the focus, so that callback has run before the prompt can take it away.
  *
  * On API 30, like the other activity tests here: the app's window policy is not involved.
  */

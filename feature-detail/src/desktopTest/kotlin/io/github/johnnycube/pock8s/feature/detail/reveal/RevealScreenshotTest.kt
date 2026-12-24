@@ -8,7 +8,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
 /**
- * A Secret's values shown inline (M4-12) at every size and theme, at twice the font size on 320 dp, with hostile keys and
+ * A Secret's values shown inline at every size and theme, at twice the font size on 320 dp, with hostile keys and
  * values, a value larger than the screen draws, and the reveal's ends. Every value is fake test data.
  */
 class RevealScreenshotTest {

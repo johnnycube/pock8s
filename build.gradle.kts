@@ -218,7 +218,7 @@ project(":app-android") {
 // the same diagnostic fails the compiler, and that test keeps this flag here and every other copy of it, or of a flag
 // that undoes it, out of the repository. The same in pock8s and poctos.
 //
-// The write fence relies on this flag (M4-5): a module without the library's writes artifact on its compile classpath
+// The write fence relies on this flag: a module without the library's writes artifact on its compile classpath
 // cannot call a write, because the compiler's missing-class errors can then not be suppressed either (in upper case;
 // another spelling is the domain test's, and the compiler's back end cannot generate a call to a missing class anyway,
 // though it lets such a module hold a ticket typed as Any). A module that sets its compiler arguments instead of adding
@@ -486,10 +486,9 @@ project(":domain") {
     }
 }
 
-// The write fence (M4-5, backlog). Only the write channel, data-kube-writes, may have kube-kmp's writes artifact on a
+// The write fence. Only the write channel, data-kube-writes, may have kube-kmp's writes artifact on a
 // compile classpath and enable its marker; without the artifact no source can call a write, and the flag above keeps
-// the compiler's errors about it from being suppressed. Built in step A1 before the channel existed; step A2 made the
-// module, and step A3 gives it the writes artifact. The same in pock8s and poctos.
+// the compiler's errors about it from being suppressed. The same in pock8s and poctos.
 //
 // - checkCompileClasspaths (build-logic, CompileClasspaths.kt) in every module, part of check, judges what each Kotlin
 //   compilation, main and test, really compiles against: the resolved graph of its compile classpath and the files its
@@ -506,7 +505,7 @@ project(":domain") {
 //   suppression, an alias) must fail; the channel's twins must compile, so the gateway's errors are the fence.
 // - The test fixtures' marker goes to the test compilations alone, decided by the compilation's own name, not by a task
 //   name: `test`, `hostTest`, `debugUnitTest`, `debugAndroidTest`. Every other compilation is judged as main.
-// - Confirmations (backlog M4-7): the domain marks the constructors of every `Confirmation` with an internal marker,
+// - Confirmations: the domain marks the constructors of every `Confirmation` with an internal marker,
 //   which ui-kit's build file enables for the confirmation sheet and this file for the test compilations, by the
 //   compilations' own names. checkCompileClasspaths refuses it in a main compilation of any other module, and the canary
 //   checkConfirmationFence compiles the forgeries in feature-terminal, a feature that passes confirmations on, and
@@ -516,7 +515,7 @@ project(":domain") {
 // one of them, fails unless every module's reports are of this build, judged the compilations listed here and say OK.
 val fenceWriteMarker = "io.github.johnnycube.kubekmp.writes.KubeWriteApi"
 val fenceFixtureMarker = "io.github.johnnycube.pock8s.domain.testing.WriteAuthorityFixture"
-// The domain's marker on the constructors of a confirmation (backlog M4-7): ui-kit's build file enables it for the
+// The domain's marker on the constructors of a confirmation: ui-kit's build file enables it for the
 // confirmation sheet, and the test compilations get it here, so tests make the confirmations they send.
 val fenceConfirmationMarker = "io.github.johnnycube.pock8s.domain.guard.ConfirmationMaker"
 val fenceConfirmationModule = "ui-kit"
@@ -721,7 +720,7 @@ subprojects {
         }
     }
     // A canary: the catalog's compiler against the module's own main view, on the snippets of [corpus] for this module.
-    // The gateways run the write fence's; feature-terminal and ui-kit the confirmation fence's (M4-7).
+    // The gateways run the write fence's; feature-terminal and ui-kit the confirmation fence's.
     fun canary(taskName: String, corpus: String, reportName: String, fence: String, failing: Boolean) {
         val fenceCompiler = configurations.create("${corpus}Compiler") {
             isCanBeConsumed = false
@@ -806,11 +805,11 @@ project(":domain") {
     tasks.matching { it.name == LifecycleBasePlugin.CHECK_TASK_NAME }.configureEach { dependsOn(reports) }
 }
 
-// The tests that read files outside their module declare those files as inputs (A2 confirmation pass N2): with the
-// build cache on, a test whose inputs did not change comes from the cache, so a change only in what it reads would
-// otherwise pass on an old result. The write-safety scans, and the guard of the live tests, read the repository as
-// ShippedSources does: every file outside each build's output, the caches, the tooling folders and the notes. The
-// licence tests read the licence folders, the NOTICE and LICENSE and the library's NOTICE.
+// The tests that read files outside their module declare those files as inputs: with the build cache on, a test whose
+// inputs did not change comes from the cache, so a change only in what it reads would otherwise pass on an old result.
+// The write-safety scans, and the guard of the live tests, read the repository as ShippedSources does: every file
+// outside each build's output, the caches, the tooling folders and the notes. The licence tests read the licence
+// folders, the NOTICE and LICENSE and the library's NOTICE.
 val buildOutputs = (allprojects.map { it.projectDir } + rootDir.resolve("build-logic"))
     .map { dir -> (dir.relativeTo(rootDir).invariantSeparatorsPath + "/build/**").removePrefix("/") }
 val repositoryFiles = fileTree(rootDir) {

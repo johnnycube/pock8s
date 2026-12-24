@@ -9,7 +9,7 @@ sealed interface WriteResult {
     /**
      * The server accepted the request. [pending] when it is still being carried out, for example a delete that waits
      * for finalizers: the object is marked for deletion, not gone. [answer] is the object the server answered with, for
-     * an edit or an apply and their dry runs (M4-1); null for every other write.
+     * an edit or an apply and their dry runs; null for every other write.
      */
     data class Accepted(val pending: Boolean = false, val answer: WriteAnswer? = null) : WriteResult
 
@@ -44,14 +44,14 @@ sealed interface WriteResult {
     /**
      * [Lapsed], for a later attempt after the write channel's check had allowed an earlier one of the same write. kube-kmp
      * tries a write again only after a connect that failed before anything left, so nothing reached the server; but the
-     * earlier attempt was handed out, so the words say "Nothing more was sent", not "Nothing was sent" (followups 248).
-     * Logged as `REFUSED` with `LAPSED_AFTER_ATTEMPT`.
+     * earlier attempt was handed out, so the words say "Nothing more was sent", not "Nothing was sent". Logged as
+     * `REFUSED` with `LAPSED_AFTER_ATTEMPT`.
      */
     data object LapsedAfterAttempt : WriteResult
 
     /**
-     * The write would have gone to another server than the one the user confirmed (M4-5 step A2): the client the gateway
-     * gave the write channel is not one of the confirmed server, address, TLS server name and trust. Nothing was sent;
+     * The write would have gone to another server than the one the user confirmed: the client the gateway gave the
+     * write channel is not one of the confirmed server, address, TLS server name and trust. Nothing was sent;
      * confirming again reads the cluster as it is stored now.
      */
     data object ServerChanged : WriteResult
@@ -68,9 +68,9 @@ sealed interface WriteResult {
  * [warningsTruncated] says some were dropped.
  *
  * [managers] are the managers of the answer's `metadata.managedFields`, which [content] does not hold: who wrote the
- * object and how, without their fields or values (M4-8 review H1). The write channel takes them from the server's answer
- * before it masks it, at most [AnswerManager.MAX_MANAGERS], each name cut to [AnswerManager.MAX_NAME_LENGTH]. A dry-run
- * apply of a new object names `pock8s` alone; any other manager says the object exists. Text from the cluster.
+ * object and how, without their fields or values. The write channel takes them from the server's answer before it masks
+ * it, at most [AnswerManager.MAX_MANAGERS], each name cut to [AnswerManager.MAX_NAME_LENGTH]. A dry-run apply of a new
+ * object names `pock8s` alone; any other manager says the object exists. Text from the cluster.
  *
  * Kept out of [toString]: the content can hold confidential values, and the warnings quote what they warn about.
  */
@@ -87,8 +87,8 @@ data class WriteAnswer(
 }
 
 /**
- * One entry of an answer's `metadata.managedFields` without its field set: the manager's name and its operation (`Apply`
- * or `Update`), text from the cluster, shown as such and never logged (M4-8 review H1).
+ * One entry of an answer's `metadata.managedFields` without its field set: the manager's name and its operation
+ * (`Apply` or `Update`), text from the cluster, shown as such and never logged.
  */
 data class AnswerManager(val manager: String, val operation: String?) {
     companion object {
@@ -190,14 +190,14 @@ data class ActionLogEntry(
     /**
      * Why it failed or was refused: a fixed word and an HTTP status, never a body, a header or a token. An edit or an
      * apply adds the SHA-256 of the exact body (`sha256=…`), the number of fields it changes, the `resourceVersion` it
-     * was based on and the one it produced, and `force` when set: enough to find the request in
-     * the server's audit log, nothing of what it carried.
+     * was based on and the one it produced, and `force` when set: enough to find the request in the server's audit log,
+     * nothing of what it carried.
      */
     val detail: String? = null,
     /**
      * Where the action came from when it was not one of the app's own: a built-in pack's action, as
-     * `<pack>: <descriptor>/<action>` (0.5 step A4b), for example `flux pack: flux-kustomization/suspend`. Null for every
-     * other write. The pack's own words, reviewed data of the APK; never text of the object or of an imported file.
+     * `<pack>: <descriptor>/<action>`, for example `flux pack: flux-kustomization/suspend`. Null for every other write.
+     * The pack's own words, reviewed data of the APK; never text of the object or of an imported file.
      */
     val origin: String? = null,
 )

@@ -40,8 +40,8 @@ class PaletteUseCases(
     val switchKind: SwitchKind,
     /** The palette's `/text` sets the list's text filter where its filter field keeps it. */
     val saveListText: SaveListText,
-    /** Descriptor aliases of the kinds a cluster serves (M6-2), joined to the kind index. */
+    /** Descriptor aliases of the kinds a cluster serves, joined to the kind index. */
     val observeKindAliases: ObserveKindAliases,
-    /** The names of every cluster for plain text with the scope "All clusters" (M7-2). Asks no question of the user. */
+    /** The names of every cluster for plain text with the scope "All clusters". Asks no question of the user. */
     val searchClusters: SearchAcrossClusters,
 )

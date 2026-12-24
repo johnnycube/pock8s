@@ -10,8 +10,8 @@ import kotlin.time.Clock
 /**
  * The reveal's one line in the security log, once per [grant] (`SECRET_VALUES_SHOWN`, the cluster and
  * `<namespace>/<name>`; no key, no value, no hash), for a Secret on the cluster and a manifest's sealed Secret alike, the
- * latter marked [FROM_MANIFEST] (A6 review, item 10): its values came from the text the user entered, not the cluster's
- * object of that name; false when the log refused it.
+ * latter marked [FROM_MANIFEST]: its values came from the text the user entered, not the cluster's object of that name;
+ * false when the log refused it.
  */
 internal suspend fun recordReveal(grant: RevealGrant, log: SecurityLog, clock: Clock): Boolean {
     grant.recording.lock()

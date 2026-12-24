@@ -70,8 +70,8 @@ class DetailRestorationTest {
     }
 
     /**
-     * Emulator check S10: after Edit YAML and Back the search was kept, but the view jumped to the current match (line
-     * 25) instead of the line the user had scrolled to (line 36). Coming back to the tab, from the editor as after a
+     * Regression: after Edit YAML and Back the search was kept, but the view jumped to the current match (line 25)
+     * instead of the line the user had scrolled to (line 36). Coming back to the tab, from the editor as after a
      * rotation, restores the place; only a search step jumps.
      */
     @Test

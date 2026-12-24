@@ -42,7 +42,7 @@ class PickerPrivacyTest {
                 onNode(
                     hasTestTag(PickerTags.SEARCH) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)),
                 ).assertExists()
-                // Gboard kept its strip of suggestions in the kind picker with the two flags alone (emulator check S11).
+                // Gboard kept its strip of suggestions in the kind picker with the two flags alone.
                 onNode(hasTestTag(PickerTags.SEARCH) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.KEYS_ONLY_TAG))).assertExists()
             }
         } finally {

@@ -232,8 +232,8 @@ class ManifestPortTest {
     }
 
     /**
-     * Discovery is no read for every keystroke (review M2): a text whose CRD is not applied yet refreshes it once per CRD
-     * name in the session, preparing never does, and a new name waits until a few seconds passed since the last refresh.
+     * Discovery is no read for every keystroke: a text whose CRD is not applied yet refreshes it once per CRD name in
+     * the session, preparing never does, and a new name waits until a few seconds passed since the last refresh.
      */
     @Test
     fun aCrdNotAppliedYetRefreshesDiscoveryOncePerName() = runTest {
@@ -258,7 +258,7 @@ class ManifestPortTest {
         assertEquals(2, rig.discovery.refreshes, "once per name, however long the session")
     }
 
-    /** Typing a CRD's name letter by letter is a new name at every letter (review M2 follow-up): it refreshes now and then. */
+    /** Typing a CRD's name letter by letter is a new name at every letter: it refreshes now and then. */
     @Test
     fun typingACrdsNameRefreshesDiscoveryAtMostEveryFewSeconds() = runTest {
         val rig = Rig(RefreshingDiscovery(CATALOG))
@@ -274,9 +274,9 @@ class ManifestPortTest {
     }
 
     /**
-     * The server serves a CRD's kind only once it established the CRD, which can take a moment after the apply (A2
-     * re-review): after `ApplyManifest` noted the CRD, reading its text refreshes discovery again, at most every few
-     * seconds, until the kind is served or about a minute passed. Another CRD's note does not do it for this one.
+     * The server serves a CRD's kind only once it established the CRD, which can take a moment after the apply: after
+     * `ApplyManifest` noted the CRD, reading its text refreshes discovery again, at most every few seconds, until the
+     * kind is served or about a minute passed. Another CRD's note does not do it for this one.
      */
     @Test
     fun anAppliedCrdIsRefreshedForUntilItsKindIsServed() = runTest {
@@ -501,8 +501,8 @@ class ManifestPortTest {
     }
 
     /**
-     * A Secret's values written in the text, not sealed at entry (A6): refused, its keys shown, nothing of a value
-     * kept. `SecretSealingTest` has the sealed ones.
+     * A Secret's values written in the text, not sealed at entry: refused, its keys shown, nothing of a value kept.
+     * `SecretSealingTest` has the sealed ones.
      */
     @Test
     fun aSecretsTypedValuesAreRefused() = runTest {

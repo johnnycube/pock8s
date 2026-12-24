@@ -204,7 +204,7 @@ class ExecPortTest {
     // The moments around the upgrade (a scope that ends while it is out, a lock before the answer) need hooks on the
     // writer, which these tests cannot build without kube-kmp's writes artifact: data-kube-writes' ExecChannelTest.
 
-    /** M4-2 review M4: a lock while the client opens, after the claim, sends no upgrade. */
+    /** A lock while the client opens, after the claim, sends no upgrade. */
     @Test
     fun aLockWhileTheClientOpensSendsNoUpgrade() = runTest(timeout = 20.seconds) {
         val rig = Rig(this, lab)

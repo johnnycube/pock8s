@@ -63,7 +63,7 @@ private val denied = KubeFailure.Forbidden(
     AccessSubject("ada@example.com", listOf("platform", "system:authenticated")),
 )
 
-/** Every state of the Prometheus section (M7-4), as the detail shows it. */
+/** Every state of the Prometheus section, as the detail shows it. */
 @OptIn(ExperimentalTestApi::class)
 class PrometheusSectionTest {
     @Composable

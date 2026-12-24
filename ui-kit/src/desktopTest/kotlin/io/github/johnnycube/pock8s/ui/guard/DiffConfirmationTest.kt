@@ -58,8 +58,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The diff confirmation of an edit (M4-1): it hands the dry run's receipt back inside the confirmation the guard asks
- * for, held on production, typed at T3, and nothing for a friction an edit never has.
+ * The diff confirmation of an edit: it hands the dry run's receipt back inside the confirmation the guard asks for,
+ * held on production, typed at T3, and nothing for a friction an edit never has.
  */
 @OptIn(ExperimentalTestApi::class)
 class DiffConfirmationTest {
@@ -94,7 +94,7 @@ class DiffConfirmationTest {
         block()
     }
 
-    /** A long diff scrolls under the buttons: Save and the typed name stay on screen (A4 UX review). */
+    /** A long diff scrolls under the buttons: Save and the typed name stay on screen. */
     @Test
     fun theButtonsStayInReachBelowALongDiff() =
         test(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", false), lines = 200) {
@@ -108,7 +108,7 @@ class DiffConfirmationTest {
 
     /**
      * On a phone held sideways at 1.5 times the font (640 by 360), the typed name and the buttons would leave the diff a
-     * sliver: the whole confirmation scrolls as one, the diff first, and the name typed there confirms (re-review L-c).
+     * sliver: the whole confirmation scrolls as one, the diff first, and the name typed there confirms.
      */
     @Test
     fun whereTheFooterWouldTakeMostOfTheHeightEverythingScrollsAsOne() = runDesktopComposeUiTest(width = 640, height = 360) {
@@ -281,7 +281,7 @@ class DiffConfirmationTest {
             assertSame(receipt, typed.receipt)
         }
 
-    /** The name typed may be a Secret's: its field asks the platform's keyboard for privacy (A4 security review L1). */
+    /** The name typed may be a Secret's: its field asks the platform's keyboard for privacy. */
     @Test
     fun theTypedNameIsAPrivateField() =
         test(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", false)) {

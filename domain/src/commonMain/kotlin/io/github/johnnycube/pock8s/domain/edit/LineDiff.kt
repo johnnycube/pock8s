@@ -15,7 +15,7 @@ sealed interface DiffLine {
 data class SideBySide(val left: DiffLine?, val right: DiffLine?)
 
 /**
- * A Myers diff of two texts' lines (M4-1 design 3.7): the shortest edit script, as `diff -u` makes it. The common start
+ * A Myers diff of two texts' lines: the shortest edit script, as `diff -u` makes it. The common start
  * and end are cut off first, so the usual edit of a few lines costs little, and a difference larger than [MAX_EDITS]
  * shows as the whole middle removed and added, which keeps time and memory bounded on two unrelated texts.
  */

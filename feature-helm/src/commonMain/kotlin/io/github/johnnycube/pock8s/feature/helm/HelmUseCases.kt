@@ -19,7 +19,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * The use cases of the Helm screens (M7-5), provided by the app graph like the others; arguments, navigator and saved state
+ * The use cases of the Helm screens, provided by the app graph like the others; arguments, navigator and saved state
  * per call. All of them read: the screens send nothing to a cluster but reads, and no rollback.
  */
 class HelmUseCases(
@@ -27,7 +27,7 @@ class HelmUseCases(
     val readHelmHistory: ReadHelmHistory,
     val readHelmRelease: ReadHelmRelease,
     val diffHelmRevisions: DiffHelmRevisions,
-    /** The values behind a Secret's reveal (M4-12): the verification for the storage Secret, then the read and the log line. */
+    /** The values behind a Secret's reveal: the verification for the storage Secret, then the read and the log line. */
     val requestSecretReveal: RequestSecretReveal,
     val revealHelmValues: RevealHelmValues,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,

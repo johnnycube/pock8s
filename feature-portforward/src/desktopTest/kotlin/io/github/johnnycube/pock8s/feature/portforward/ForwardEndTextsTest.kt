@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.minutes
 class ForwardEndTextsTest {
     /**
      * A connection that was not the confirmed request fails the forward with words of its own: before, it stopped "when the
-     * app locked", which sent the user looking for a lock that never happened (followups 246).
+     * app locked", which sent the user looking for a lock that never happened.
      */
     @Test
     fun aMismatchedConnectionIsNotTheLock() = runComposeUiTest(testTimeout = 5.minutes) {

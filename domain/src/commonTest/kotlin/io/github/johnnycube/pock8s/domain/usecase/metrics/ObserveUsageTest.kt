@@ -36,8 +36,8 @@ private const val CORE = 1_000_000_000L
 private const val MI = 1024L * 1024
 
 /**
- * metrics-server's "top" (M7-3): detection from discovery, reads only while collected, the states that are never zero,
- * the permission asked first, the stale values kept, the history and the lock.
+ * metrics-server's "top": detection from discovery, reads only while collected, the states that are never zero, the
+ * permission asked first, the stale values kept, the history and the lock.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveUsageTest {

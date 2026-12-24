@@ -48,7 +48,7 @@ class EditInteractionTest {
     private fun DesktopComposeUiTest.fieldText(): String =
         onNodeWithTag(EDITOR_SECTION_TAG).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
-    /** A masked value's token cannot be typed into, cut short or pasted; it can be deleted whole (design 3.3). */
+    /** A masked value's token cannot be typed into, cut short or pasted; it can be deleted whole. */
     @Test
     fun aMaskedValueCanOnlyBeDeletedWhole() = uiTest(compactLight) {
         var changes = 0
@@ -78,8 +78,8 @@ class EditInteractionTest {
     }
 
     /**
-     * A6 review, item 5: an insertion of more than one character that the screen's guard holds never becomes the field's
-     * text nor its undo; the screen gets it after the edit. One typed character is the field's.
+     * An insertion of more than one character that the screen's guard holds never becomes the field's text nor its
+     * undo; the screen gets it after the edit. One typed character is the field's.
      */
     @Test
     fun anInsertionTheGuardHoldsNeverBecomesTheFieldsText() = uiTest(compactLight) {
@@ -119,7 +119,7 @@ class EditInteractionTest {
     private fun DesktopComposeUiTest.focused(): Boolean =
         onNodeWithTag(EDITOR_SECTION_TAG).fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.Focused) { null } == true
 
-    /** The reviewer's Deployment, which names a Secret, with a Secret after it, so the guard holds every insertion. */
+    /** A Deployment that names a Secret, with a Secret after it, so the guard holds every insertion. */
     private val deployment =
         "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  template:\n    spec:\n      containers:\n" +
             "      - name: web\n        image: nginx\n        env:\n        - name: PW\n          valueFrom:\n" +
@@ -139,10 +139,9 @@ class EditInteractionTest {
     }
 
     /**
-     * A6 re-review, item 1: after a held insertion the screen put back, the cursor stands at the end of the insertion and
-     * the block stays open with the focus, in a document edited whole (the reviewer's probe: cursor 143, five characters
-     * inserted, the cursor then at 148, not at the end of the block) and in one block of a larger document. The next
-     * character goes where the user typed.
+     * After a held insertion the screen put back, the cursor stands at the end of the insertion and the block stays
+     * open with the focus, in a document edited whole (cursor 143, five characters inserted, the cursor then at 148,
+     * not at the end of the block) and in one block of a larger document. The next character goes where the user typed.
      */
     @Test
     fun aHeldInsertionLeavesTheCursorAtItsEndAndTheBlockOpen() = uiTest(compactLight) {
@@ -193,7 +192,7 @@ class EditInteractionTest {
         assertTrue("image: nginx:1.27x\n" in editor.text)
     }
 
-    /** A6 re-review, item 5: a character typed over a selection of more than one character is held like a paste. */
+    /** A character typed over a selection of more than one character is held like a paste. */
     @Test
     fun aTextPutInPlaceOfASelectionIsHeldHoweverShort() = uiTest(compactLight) {
         val editor = SectionYamlEditor(deployment, onChange = {})
@@ -231,8 +230,8 @@ class EditInteractionTest {
     }
 
     /**
-     * A keystroke in a 5,000-line object costs what it costs in a 400-line one, because the text field
-     * holds one block of at most 150 lines either way. CPU time of the same typing, ratio 3 (see [Budget]).
+     * A keystroke in a 5,000-line object costs what it costs in a 400-line one, because the text field holds one block
+     * of at most 150 lines either way. CPU time of the same typing, ratio 3 (see [Budget]).
      */
     @Test
     fun aKeystrokeInAFiveThousandLineObjectStaysWithinBudget() = uiTest(expandedDark) {
@@ -258,7 +257,7 @@ class EditInteractionTest {
         Budget.assertScalesLikeReference("$KEYSTROKES keystrokes in a 150-line block of 5,000 lines", reference, elapsed, maxRatio = 3.0)
     }
 
-    /** Typing after the dry run drops the diff: the confirmation is only ever of the latest dry run (design 3.2). */
+    /** Typing after the dry run drops the diff: the confirmation is only ever of the latest dry run. */
     @Test
     fun typingAfterTheDryRunDropsTheDiff() = uiTest(compactLight) {
         val live = EditFixtures.Live()

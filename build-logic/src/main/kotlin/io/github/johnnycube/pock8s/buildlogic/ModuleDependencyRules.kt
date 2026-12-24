@@ -24,21 +24,20 @@ enum class ModuleKind {
     DATA_KUBE,
 
     /**
-     * The write channel of the gateway (M4-5): the only module that may declare kube-kmp's writes artifact and opt in to
-     * its writes. It depends on `domain` alone among the app's modules, and only [DATA_KUBE] and the app use it. It is
-     * created by a later step; until then the rules hold with no such module.
+     * The write channel of the gateway: the only module that may declare kube-kmp's writes artifact and opt in to its
+     * writes. It depends on `domain` alone among the app's modules, and only [DATA_KUBE] and the app use it.
      */
     DATA_KUBE_WRITES,
 
     /**
-     * The decoder of Helm's stored releases (M7-5): base64, gzip and JSON of hostile bytes. It knows the domain alone, and of
+     * The decoder of Helm's stored releases: base64, gzip and JSON of hostile bytes. It knows the domain alone, and of
      * the libraries only the standard library, coroutines and JSON: no client, no network, no database, so a decoded
      * release cannot leave through it.
      */
     DATA_HELM,
 
     /**
-     * The decoders of the observability APIs (M7-3): metrics-server's answers, hostile bytes like Helm's. It knows the domain
+     * The decoders of the observability APIs: metrics-server's answers, hostile bytes like Helm's. It knows the domain
      * alone, and of the libraries only the standard library and JSON: no client, no network, no database. The gateway reads,
      * the domain hands the answers here.
      */
@@ -79,7 +78,7 @@ enum class ModuleKind {
         /**
          * The modules that hold the client library and the credentials: the gateway and its write channel. They build for
          * the JVM alone, which Android consumes, because the write fence is the compile classpath and Kotlin/Native does
-         * not keep a library's implementation dependencies off it (M4-5 design, E3).
+         * not keep a library's implementation dependencies off it.
          */
         val GATEWAYS: Set<ModuleKind> = setOf(DATA_KUBE, DATA_KUBE_WRITES)
     }
@@ -133,9 +132,9 @@ object ModuleDependencyRules {
 
     /**
      * External libraries the pure Kotlin modules may use in production code. The domain uses coroutines and the
-     * Metro annotations (decision A9 in docs/decisions/0001), nothing with JSON, IO or a platform. The terminal core
-     * uses the standard library alone (docs/decisions/0004). The Helm decoder adds JSON, and inflates with the JDK; the
-     * observability decoders add JSON alone.
+     * Metro annotations (docs/decisions/0001), nothing with JSON, IO or a platform. The terminal core uses the standard
+     * library alone (docs/decisions/0004). The Helm decoder adds JSON, and inflates with the JDK; the observability
+     * decoders add JSON alone.
      */
     private val pureExternalAllowLists: Map<ModuleKind, List<String>> = mapOf(
         ModuleKind.DOMAIN to listOf(
@@ -159,8 +158,8 @@ object ModuleDependencyRules {
     private const val KUBE_KMP_PREFIX = "kube-kmp"
 
     /**
-     * The library's writes artifact (M4-5). Only the write channel declares it, in any configuration, tests included:
-     * a module without it on its compile classpath cannot call a write. `checkCompileClasspaths` judges what resolves.
+     * The library's writes artifact. Only the write channel declares it, in any configuration, tests included: a module
+     * without it on its compile classpath cannot call a write. `checkCompileClasspaths` judges what resolves.
      */
     const val WRITES_ARTIFACT = "kube-kmp-writes"
 

@@ -36,7 +36,7 @@ class ApplyManifestTest {
 
     /**
      * The server answers every request with [content] at version "8", written by [managers]. As the real channel hands it
-     * over: the managers named, the content without `managedFields` (review H1).
+     * over: the managers named, the content without `managedFields`.
      */
     private fun answers(content: FieldNode.Fields = tree(), vararg managers: String = arrayOf("pock8s")) {
         val named = managers.map { AnswerManager(it, "Apply") }
@@ -110,7 +110,7 @@ class ApplyManifestTest {
         assertTrue(h.writes().sent.isEmpty())
     }
 
-    /** An object created by someone else between the channel's read and the attempt that applied (design 4.3). */
+    /** An object created by someone else between the channel's read and the attempt that applied. */
     @Test
     fun anObjectThatAppearedSinceThePreviewIsNamedAfterTheApply() = runTest {
         answers()
@@ -120,7 +120,7 @@ class ApplyManifestTest {
         assertTrue(applied.appearedSincePreview)
     }
 
-    /** A field-manager conflict at the send of a new object: someone created it since the preview (M4-8 review M1). */
+    /** A field-manager conflict at the send of a new object: someone created it since the preview. */
     @Test
     fun aFieldManagerConflictAtTheSendOfANewObjectMeansItExistsNow() = runTest {
         answers()
@@ -133,7 +133,7 @@ class ApplyManifestTest {
     /**
      * The kind a CustomResourceDefinition defines may be served once it is applied: an accepted apply of one, and one
      * whose outcome is unknown, tells the session's manifest port its name, so reading the text refreshes discovery for
-     * it again (M4-8 A2 re-review). Its dry run, and an apply that ended stale, exists now or in a conflict, note nothing.
+     * it again. Its dry run, and an apply that ended stale, exists now or in a conflict, note nothing.
      */
     @Test
     fun anAppliedCrdIsNotedInTheClustersSession() = runTest {

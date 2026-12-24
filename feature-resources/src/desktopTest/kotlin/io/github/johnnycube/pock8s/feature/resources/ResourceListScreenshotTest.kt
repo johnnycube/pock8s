@@ -93,8 +93,8 @@ class ResourceListScreenshotTest {
     }
 
     /**
-     * Backlog M4-3, "three test roles render as specified": the sheet of a deployment for cluster-admin, a namespace
-     * viewer and the narrow role, which scales but may not restart, edit, delete or read the log.
+     * The three test roles: the sheet of a deployment for cluster-admin, a namespace viewer and the narrow role, which
+     * scales but may not restart, edit, delete or read the log.
      */
     @Test
     fun sheetOfTheThreeRoles() = mapOf(
@@ -222,7 +222,7 @@ class ResourceListScreenshotTest {
         )
     }
 
-    /** H4: the watch gave up, so nothing happens without the user: a Retry beside the bar, under it in large text. */
+    /** The watch gave up, so nothing happens without the user: a Retry beside the bar, under it in large text. */
     @Test
     fun unreachableAndGivenUp() = ScreenshotMatrix.capture("list-unreachable-given-up") {
         ListFixtures.Screen(ListFixtures.unreachable(reconnecting = false), withPane = false)
@@ -233,7 +233,7 @@ class ResourceListScreenshotTest {
         ListFixtures.Screen(ListFixtures.unreachable(reconnecting = false), withPane = false)
     }
 
-    /** M24: at 200 % on a narrow phone every row says its name, its status and its columns. */
+    /** At 200 % on a narrow phone every row says its name, its status and its columns. */
     @Test
     fun podsLargeFont() = ScreenshotMatrix.captureLargeFont("list-pods", height = 1800) {
         ListFixtures.Screen(ListFixtures.ready(), withPane = false)
@@ -256,7 +256,7 @@ class ResourceListScreenshotTest {
         ListFixtures.Screen(ResourceListState(kindLabel = "pods", scope = ListFixtures.ready().scope), withPane = false)
     }
 
-    /** M28: which of two pods of one name is which. */
+    /** Which of two pods of one name is which. */
     @Test
     fun podsOfAllNamespaces() = ScreenshotMatrix.capture("list-all-namespaces") {
         ListFixtures.Screen(ListFixtures.ready(ListFixtures.podsOfAllNamespaces, allNamespaces = true), withPane = false)
@@ -267,7 +267,7 @@ class ResourceListScreenshotTest {
         ListFixtures.Screen(ListFixtures.ready(ListFixtures.podsOfAllNamespaces, allNamespaces = true), withPane = false)
     }
 
-    /** M29: ConfigMaps have no health, so the list claims none. */
+    /** ConfigMaps have no health, so the list claims none. */
     @Test
     fun kindWithoutHealth() = ScreenshotMatrix.capture("list-no-health") {
         ListFixtures.Screen(ListFixtures.ready(ListFixtures.configMaps, drills = false), withPane = false)
@@ -335,7 +335,7 @@ class ResourceListScreenshotTest {
         )
     }
 
-    /** Emulator walk F4: a phone held sideways got the tablet's table, twelve columns wide, beside a detail pane. */
+    /** Regression: a phone held sideways got the tablet's table, twelve columns wide, beside a detail pane. */
     @Test
     fun podsOnAPhoneHeldSideways() = ScreenshotMatrix.captureSideways("list-pods") { ListFixtures.Screen(ListFixtures.ready()) }
 

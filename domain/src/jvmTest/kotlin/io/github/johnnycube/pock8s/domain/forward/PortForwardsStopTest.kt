@@ -24,7 +24,7 @@ import kotlin.time.TimeSource
 
 /**
  * [PortForwards.stop] and [PortForwards.stopAll] return only once the entry's state is final, also when the handle's own
- * end settles the entry on another thread at the same time (the flake of the A4 live forward test: `stop` closed the
+ * end settles the entry on another thread at the same time (the flake of the live forward test: `stop` closed the
  * handle, the handle's end took the forward's slot on the registry's thread, and `stop` returned with the entry still
  * active).
  *

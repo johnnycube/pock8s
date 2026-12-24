@@ -183,7 +183,7 @@ class PrepareAction(
             StandardAction.DELETE -> {
                 val propagation = (input as? ActionInput.DeleteWith)?.propagation ?: return notOffered()
                 // The kind of the controller, not only that there is one: a pod of a KubeVirt VM or a Spark driver has a
-                // controller too, and does not come back as it was (M4-2 review M1).
+                // controller too, and does not come back as it was.
                 val controller = detail.owners.firstOrNull { it.controller }?.ref?.kind
                 val finalizers = detail.finalizers.isNotEmpty()
                 val change = StandardChange.Delete.read(ref, propagation, detail.uid, controller, finalizers)

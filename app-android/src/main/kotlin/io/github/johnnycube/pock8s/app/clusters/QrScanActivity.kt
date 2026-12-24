@@ -59,7 +59,7 @@ interface QrScanHost {
  * ([AndroidKubeconfigPickers.scanQr] asks, over the import screen, so the dialog stands beside the sentence that the
  * camera is used only for this scan).
  *
- * The same design as poctos's scanner, with what both apps took from the poctos 0.5 design (1.5):
+ * The same design as poctos's scanner:
  * - Analysis at 1920x1080 ([analysisResolution]). CameraX's default of 640x480 leaves too few pixels per module for the
  *   version 35 to 40 code of a kubeconfig with a client certificate (`QrDecodeTest`).
  * - It ends in [onStop], and in [onPause] while the screen is off. Leaving the app or turning the screen off closes the
@@ -68,7 +68,7 @@ interface QrScanHost {
  * - It releases the camera the moment it ends ([releaseCamera]), not when Android stops or destroys the activity:
  *   Android pauses an activity at the power key at once but may stop a finishing one seconds later while the display
  *   sleeps, and CameraX by itself lets go of the camera only at the stop (poctos's minified check before its 0.5.0 saw
- *   it still listed as a camera client about 4 seconds after the power key, in one sample; poctos's step B0).
+ *   it still listed as a camera client about 4 seconds after the power key, in one sample).
  * - It opens only while the import waits for it and the app is unlocked ([QrScanHost.scanWanted]), and ends when that
  *   turns false, so it never shows a camera over a locked app or after process death, when no import waits.
  * - It says how to leave: **Close**, as Back does, gives the import a cancel. After [NOT_READ_AFTER] without a code the line at

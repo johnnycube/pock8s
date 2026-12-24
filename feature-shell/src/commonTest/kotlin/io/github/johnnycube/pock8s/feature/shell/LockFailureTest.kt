@@ -28,8 +28,7 @@ class LockFailureTest {
 
     /**
      * Wrong fingers until Android locks the prompt out, or a prompt left to time out, used to arrive as `Unexpected`, so as
-     * FAILED, and offered Reset vault to whoever held the phone (review V1 of the vault step). They prove nothing about the
-     * vault.
+     * FAILED, and offered Reset vault to whoever held the phone. They prove nothing about the vault.
      */
     @Test
     fun `a lockout and a closed prompt and no screen lock offer no reset`() {
@@ -38,8 +37,8 @@ class LockFailureTest {
     }
 
     /**
-     * A damaged vault used to read as FAILED, whose screen had no reset: the user stayed locked out (gap item 3c). A file
-     * that gave no answer offers it only after a few tries in a row, and what anyone can bring about never does.
+     * A damaged vault used to read as FAILED, whose screen had no reset: the user stayed locked out. A file that gave
+     * no answer offers it only after a few tries in a row, and what anyone can bring about never does.
      */
     @Test
     fun `the reset is offered only where the vault may be lost or a reset is the way on`() {
@@ -57,7 +56,7 @@ class LockFailureTest {
         )
     }
 
-    /** A file broken for good (a storage fault) must not be a dead end that only clearing the app's data ends (review V3). */
+    /** A file broken for good (a storage fault) must not be a dead end that only clearing the app's data ends. */
     @Test
     fun `a vault file that keeps giving no answer is offered the reset after a few tries`() {
         val tries = LockFailure.FILE_TRIES_BEFORE_RESET
@@ -67,8 +66,8 @@ class LockFailureTest {
     }
 
     /**
-     * H5: Android 12 to 14 refuses an intact key after a weak face unlock until the phone is locked and unlocked in a strong
-     * way. A reset offered before that made people delete good credentials.
+     * Android 12 to 14 refuses an intact key after a weak face unlock until the phone is locked and unlocked in a
+     * strong way. A reset offered before that made people delete good credentials.
      */
     @Test
     fun `a Keystore that does not give the key is offered the reset only across two locks of the phone`() {

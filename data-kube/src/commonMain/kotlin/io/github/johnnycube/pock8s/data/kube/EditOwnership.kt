@@ -18,8 +18,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Who owns which value of an object, and how the items of its lists are matched, as the domain's diff and merge read
- * them (M4-1 design 3.3), from kube-kmp's reader of `metadata.managedFields`. Everything in it is cluster content: the
- * reader bounds it and never throws, and a set it cannot read owns nothing here.
+ * them, from kube-kmp's reader of `metadata.managedFields`. Everything in it is cluster content: the reader bounds it
+ * and never throws, and a set it cannot read owns nothing here.
  */
 internal object EditOwnership {
     /**

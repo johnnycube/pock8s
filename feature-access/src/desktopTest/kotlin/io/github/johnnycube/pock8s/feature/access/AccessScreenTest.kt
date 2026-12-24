@@ -30,7 +30,7 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class AccessScreenTest {
-    /** Acceptance M4-3: each of the three roles reads as its rules say, on a phone. */
+    /** Each of the three roles reads as its rules say, on a phone. */
     @Test
     fun theThreeRolesShowTheirRules() = uiTest(compactLight) {
         var state by mutableStateOf(AccessFixtures.of(AccessRoles.clusterAdmin))

@@ -37,7 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
-/** Gap item 3d: a database that does not open after the unlock gets a screen with a way on, not a crash. */
+/** A database that does not open after the unlock gets a screen with a way on, not a crash. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
 class DatabaseGateTest {
@@ -76,7 +76,7 @@ class DatabaseGateTest {
         compose.onNodeWithTag(DatabaseTags.SCREEN).assertDoesNotExist()
     }
 
-    /** Review finding dbgate-1: before the user's files are read, the catalog offers the actions of a pack they replaced. */
+    /** Before the user's files are read, the catalog offers the actions of a pack they replaced. */
     @Test
     fun `the shell waits until the user's descriptors of this opening are loaded, after a reset too`() {
         val loaded = MutableStateFlow(0)
@@ -100,8 +100,8 @@ class DatabaseGateTest {
     }
 
     /**
-     * Review finding dbgate-new-1: each flow resumes its own collector on the main thread, so a frame can see the open state
-     * and still the opening before it, which equals the one last loaded.
+     * Each flow resumes its own collector on the main thread, so a frame can see the open state and still the opening
+     * before it, which equals the one last loaded.
      */
     @Test
     fun `no shell while the gate has the open state but not yet its opening, after a reset too`() {

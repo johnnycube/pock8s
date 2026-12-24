@@ -85,7 +85,7 @@ class DemoClustersTest {
         assertEquals(listOf(Fixtures.cluster().id), real.observeAll().first().map { it.id })
     }
 
-    /** Review finding dbgate-3: a database that does not open is the gate's screen, never a crash of the seed. */
+    /** A database that does not open is the gate's screen, never a crash of the seed. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `the demo clusters wait for the gate's open and make no statement before it`() = runTest {
@@ -107,7 +107,7 @@ class DemoClustersTest {
         assertEquals(DemoClusters.all.size, clusters.observeAll().first().size)
     }
 
-    /** Backlog M7-1: Home's feed and counts of the demo clusters agree with their lists, and the roles narrow them visibly. */
+    /** Home's feed and counts of the demo clusters agree with their lists, and the roles narrow them visibly. */
     @Test
     fun `Home summarises each demo cluster as its lists and its role show it`() = runTest {
         DemoClusters.seedIfEmpty(clusters, navigation)

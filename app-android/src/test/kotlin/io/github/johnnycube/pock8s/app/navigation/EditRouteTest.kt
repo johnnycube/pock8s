@@ -56,9 +56,9 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * The bug the emulator walk of M4-1 A5 found, on the app's own route scopes: a discarded draft came back when the same
- * object was edited again, with its undo history, because the edit's ViewModel outlived its route. Now Edit YAML opened
- * again starts from the object, after a discard and after a saved edit; a rotation still keeps the draft.
+ * Regression, seen on an emulator, on the app's own route scopes: a discarded draft came back when the same object was
+ * edited again, with its undo history, because the edit's ViewModel outlived its route. Now Edit YAML opened again
+ * starts from the object, after a discard and after a saved edit; a rotation still keeps the draft.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])

@@ -22,10 +22,10 @@ data class YamlDiagnostic(
 )
 
 /**
- * The YAML editor of M4-1 as the edit screen sees it ("put it behind an interface so it can be
- * swapped later"). The screen's ViewModel holds one in memory for the draft, never in saved state, and depends on
- * nothing else of it: an editor built on Aardink, sora or a WebView implements this and replaces [SectionYamlEditor]
- * through the [YamlEditorFactory], without a change to the domain, the edit port or the screen's state.
+ * The YAML editor as the edit screen sees it, behind an interface so it can be swapped later. The screen's ViewModel
+ * holds one in memory for the draft, never in saved state, and depends on nothing else of it: an editor built on
+ * Aardink, sora or a WebView implements this and replaces [SectionYamlEditor] through the [YamlEditorFactory], without
+ * a change to the domain, the edit port or the screen's state.
  *
  * Every implementation keeps these promises:
  * - [text] is the whole document as it stands, the open part included, as snapshot state: reading it in a composition
@@ -35,8 +35,8 @@ data class YamlDiagnostic(
  *   swaps them, and only the edit port sees that, because it refuses every token at a path other than its own.
  * - The keyboard is asked for no autocorrect, no capitals, no suggestions and no personalised learning, so it cannot
  *   learn a Secret's key or a value typed by mistake (`PrivateKeyboard`).
- * - A keystroke stays within the frame budget whatever the document's size (A0: one text field over the whole of a
- *   large document cannot).
+ * - A keystroke stays within the frame budget whatever the document's size (one text field over the whole of a large
+ *   document cannot).
  * - The change callback the factory got runs on every change the user makes, undo and redo included, never on
  *   [replaceText]. [removeLines] is a change the user asked for: it runs then too.
  */
@@ -52,13 +52,13 @@ interface YamlEditor {
      * as one change the user made: undo brings the lines back in one step, redo takes them out again, and the change
      * callback runs. Where lines went, the editor marks the line that now stands there, until the next change. For a
      * button that takes lines out of the text for the user, visibly ("Remove the server's fields", and "Leave those
-     * fields to their owners" after a conflict, M4-8): the gateway knows which lines go, the editor only how to show it.
+     * fields to their owners" after a conflict): the gateway knows which lines go, the editor only how to show it.
      */
     fun removeLines(text: String, removed: List<IntRange>)
 
     /**
      * Replaces the whole text with [text] as one change the user made: undo brings the text before back in one step and
-     * the change callback runs. For a paste the screen took from the field and sealed first ([insertions], A6): an editor
+     * the change callback runs. For a paste the screen took from the field and sealed first ([insertions]): an editor
      * with a field keeps the block open and puts the cursor at the end of the insertion, as the field would have.
      */
     fun change(text: String) = removeLines(text, emptyList())
@@ -93,7 +93,7 @@ interface YamlEditor {
 
     /**
      * Whether the user is typing in the editor now: its field has the focus, so a phone's keyboard is up. The screen
-     * gives the text the room then (A4 UX review).
+     * gives the text the room then.
      */
     val editing: Boolean
 
@@ -105,11 +105,11 @@ interface YamlEditor {
 }
 
 /**
- * What the apply screen asks of an insertion into the editor's field (M4-8 A6 review, item 5): a paste may bring a
- * Secret's values, which must never become the field's text, its undo or what the keyboard reads. [holds] decides at
- * once, inside the field's own edit: when it is true the field does not take the insertion and keeps the text as it
- * was. [take] then gets the text before and the text the insertion would have made, after the field's edit ended; the
- * screen seals it and puts the sealed text in as one change ([YamlEditor.change]).
+ * What the apply screen asks of an insertion into the editor's field: a paste may bring a Secret's values, which must
+ * never become the field's text, its undo or what the keyboard reads. [holds] decides at once, inside the field's own
+ * edit: when it is true the field does not take the insertion and keeps the text as it was. [take] then gets the text
+ * before and the text the insertion would have made, after the field's edit ended; the screen seals it and puts the
+ * sealed text in as one change ([YamlEditor.change]).
  */
 interface InsertionGuard {
     fun holds(after: CharSequence): Boolean

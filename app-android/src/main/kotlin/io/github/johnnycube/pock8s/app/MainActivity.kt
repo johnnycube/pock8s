@@ -48,7 +48,7 @@ class MainActivity : FragmentActivity() {
      * while Android froze the app in the background) runs here, first, locked or not. Not `onResume` or `onStart`: the
      * app may be resumed behind the system's prompt or another window that holds the focus. The lock screen asks for its
      * prompt only after this ran (`LockGate`): Android delivers a gain of the focus quickly followed by its loss as the
-     * loss alone, so a prompt asked for at the resume could take the focus before this read (third device walk, S9).
+     * loss alone, so a prompt asked for at the resume could take the focus before this read.
      *
      * A focus lost goes to the clipboard too: with the screen going off, it is the last moment the app knows its copy is
      * still on the clipboard, and the copy goes now (`SensitiveClipboard.onFocusLost`). The callback arrives at once:

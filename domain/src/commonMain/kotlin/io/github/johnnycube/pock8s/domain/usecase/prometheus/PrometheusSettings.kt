@@ -11,16 +11,16 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.caught
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
-/** The Prometheus opt-in of one cluster and the Service chosen (M7-4), for the cluster's settings. */
+/** The Prometheus opt-in of one cluster and the Service chosen, for the cluster's settings. */
 @Inject
 class ObservePrometheusSetting(private val store: PrometheusSettingsStore) {
     operator fun invoke(cluster: ClusterId): Flow<PrometheusSetting> = store.observe(cluster)
 }
 
 /**
- * Turns the Prometheus charts of a cluster on or off (M7-4). Off is the default and forgets the chosen Service; on starts
- * without one, so the detection offers what it finds. Read only towards the cluster, so no re-authentication: turning it on
- * lets the app read through `services/proxy`, which the cluster's RBAC still decides.
+ * Turns the Prometheus charts of a cluster on or off. Off is the default and forgets the chosen Service; on starts
+ * without one, so the detection offers what it finds. Read only towards the cluster, so no re-authentication: turning
+ * it on lets the app read through `services/proxy`, which the cluster's RBAC still decides.
  */
 @Inject
 class ChangePrometheusEnabled(private val store: PrometheusSettingsStore) {

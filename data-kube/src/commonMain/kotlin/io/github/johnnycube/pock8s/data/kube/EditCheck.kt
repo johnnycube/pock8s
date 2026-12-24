@@ -37,9 +37,9 @@ internal sealed interface EditCheck {
 }
 
 /**
- * The local checks of an edited text (M4-1 design 3.5), in the order a person fixes them: syntax first, then what makes
- * the text another object, then the masked values. Every problem names a line and a column where the text has one and
- * never quotes the text, which may hold what the user typed into a Secret.
+ * The local checks of an edited text, in the order a person fixes them: syntax first, then what makes the text another
+ * object, then the masked values. Every problem names a line and a column where the text has one and never quotes the
+ * text, which may hold what the user typed into a Secret.
  */
 internal object EditChecks {
     fun check(base: EditBase, text: String): EditCheck {
@@ -100,7 +100,7 @@ internal object EditChecks {
     /**
      * What would make the text another object, or the save blind to a concurrent change: `apiVersion`, `kind`, the name
      * and the namespace must be the base's (an edit neither creates nor renames), and so must the uid and the
-     * `resourceVersion`, which the update carries as its precondition (S10). `managedFields` is the server's.
+     * `resourceVersion`, which the update carries as its precondition. `managedFields` is the server's.
      */
     private fun identity(base: EditBase, root: JsonObject): List<Pair<EditProblem.Kind, ObjectPath>> = buildList {
         fun expect(path: ObjectPath, value: String?) {

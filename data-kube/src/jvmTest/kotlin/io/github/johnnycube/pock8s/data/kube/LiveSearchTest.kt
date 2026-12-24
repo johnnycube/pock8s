@@ -53,11 +53,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Backlog M7-2, the acceptance test for real: "Object found across three clusters". Three throwaway k3d clusters, named
- * by `POCK8S_IT_SEARCH_KUBECONFIGS` (three kubeconfig files, comma separated, each with one context that
- * [LiveClusterGuard] takes;
- * skipped when unset), each holding a ConfigMap `needle-<n>`, are searched through the real session gate and gateway, as
- * a service account bound to the `view` ClusterRole. Beside them:
+ * Search across clusters against real servers: an object is found across three clusters. Three throwaway k3d
+ * clusters, named by `POCK8S_IT_SEARCH_KUBECONFIGS` (three kubeconfig files, comma separated, each with one context
+ * that [LiveClusterGuard] takes; skipped when unset), each holding a ConfigMap `needle-<n>`, are searched through the
+ * real session gate and gateway, as a service account bound to the `view` ClusterRole. Beside them:
  *
  * - `nobody`: the third cluster as a service account without any binding: every list refused, "No permission".
  * - `closed`: a port nothing listens on: "Not reachable", given up at once.
@@ -154,7 +153,7 @@ class LiveSearchTest {
         assertTrue(browser.opened.isEmpty(), "no login page was opened")
         assertEquals(SearchStatus.NOT_TRUSTED_YET, rows.getValue(unpinned.id).status)
         assertEquals(null, clusters.find(unpinned.id)?.endpoint?.pin, "the search pinned no CA")
-        // Opening it pins nothing either: only the trust screen does (owner decision of 22 December 2026).
+        // Opening it pins nothing either: only the trust screen does.
         assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true)), sessions.open(unpinned.id))
         assertEquals(null, clusters.find(unpinned.id)?.endpoint?.pin, "the open pinned no CA")
 

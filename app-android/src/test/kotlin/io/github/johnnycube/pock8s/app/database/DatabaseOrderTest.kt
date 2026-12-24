@@ -48,7 +48,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 /**
- * Review finding H1, through the real graph: the drivers open their file at the first statement, and the descriptor load at
+ * Regression, through the real graph: the drivers open their file at the first statement, and the descriptor load at
  * the start of the process ran one before the unlock, so a database that cannot be read passed the gate as open and the
  * shell crashed after every unlock. Whatever comes first, the gate shows its screen and no shell.
  */
@@ -108,7 +108,7 @@ class DatabaseOrderTest {
         assertEquals(2, files.opens.get())
     }
 
-    /** Review finding dbgate-1, through the graph: the catalog has the packs alone while the store is read. */
+    /** Through the graph: the catalog has the packs alone while the store is read. */
     @Test
     fun `no shell while the user's descriptors are read from the open database`() {
         files.readable = true

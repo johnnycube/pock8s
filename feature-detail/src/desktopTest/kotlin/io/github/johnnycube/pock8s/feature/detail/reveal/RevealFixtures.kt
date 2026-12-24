@@ -23,7 +23,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.io.encoding.Base64
 
 /**
- * A Secret whose values are shown (M4-12), built by the real ViewModel over fakes. Every value is obviously test data
+ * A Secret whose values are shown, built by the real ViewModel over fakes. Every value is obviously test data
  * (`FAKE-…`); the hostile Secret's keys and values carry bidi overrides, zero-width and control characters.
  */
 internal object RevealFixtures {

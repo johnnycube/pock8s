@@ -72,9 +72,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A port-forward is a write (spec, "Production guard rails"): none starts on a production cluster outside its write
  * window, none starts without the confirmation its tier asks for, and none outlives what it is bound to: the lock and
- * its deadline, the cluster, its session, the maximum duration; its window guards only the start. "Starts" is
- * measured at the port the gateway implements ([FakePortForwardPort.sent]); `WriteGateArchitectureTest` shows that
- * nothing but this use case reaches it.
+ * its deadline, the cluster, its session, the maximum duration; its window guards only the start. "Starts" is measured
+ * at the port the gateway implements ([FakePortForwardPort.sent]); `WriteGateArchitectureTest` shows that nothing but
+ * this use case reaches it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StartPortForwardTest {
@@ -132,7 +132,7 @@ class StartPortForwardTest {
         assertTrue(h.forwards.entries.value.isEmpty(), "nothing was confirmed, so the tray shows nothing")
     }
 
-    /** The owner's decision: something short and meaningful to type on production, the port in the pod. */
+    /** Decided: something short and meaningful to type on production, the port in the pod. */
     @Test
     fun onProductionTheForwardNeedsThePodsPortTyped() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
@@ -184,7 +184,7 @@ class StartPortForwardTest {
         assertEquals(listOf(RiskTier.T0_READ, RiskTier.T0_READ), h.log.entries.map { it.tier })
     }
 
-    /** The owner's decision: on production the setting does not make a forward a read. */
+    /** Decided: on production the setting does not make a forward a read. */
     @Test
     fun onProductionAForwardIsAWriteWhateverTheSettingSays() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
@@ -220,8 +220,8 @@ class StartPortForwardTest {
     }
 
     /**
-     * The window guards the start only. A forward confirmed in it outlives its close, its end
-     * and the close when the app leaves the screen (`closeAll`, which moves the lock epoch), and ends with the lock.
+     * Decided: the window guards the start only. A forward confirmed in it outlives its close, its end and the close
+     * when the app leaves the screen (`closeAll`, which moves the lock epoch), and ends with the lock.
      */
     @Test
     fun aForwardOutlivesTheWindowItStartedInButNotTheLock() = runTest(timeout = 20.seconds) {
@@ -274,8 +274,8 @@ class StartPortForwardTest {
     }
 
     /**
-     * On production a forward needs an open write window whatever the cluster's write setting
-     * says. `OPEN` still lets the other writes of that cluster go without one.
+     * Decided: on production a forward needs an open write window whatever the cluster's write setting says. `OPEN`
+     * still lets the other writes of that cluster go without one.
      */
     @Test
     fun onAProductionClusterThatWritesWithoutAWindowAForwardStillNeedsOne() = runTest(timeout = 20.seconds) {
@@ -368,7 +368,7 @@ class StartPortForwardTest {
         assertEquals(PortForwardState.Stopped(PortForwardStopReason.SESSION_CLOSED, second.localPort), h.state(second.id))
     }
 
-    /** A2 review L6: the channel found another server than the confirmed one; the forward says so, the log too. */
+    /** The channel found another server than the confirmed one; the forward says so, the log too. */
     @Test
     fun aServerThatChangedIsItsOwnFailureAndLogged() = runTest(timeout = 20.seconds) {
         val h = Harness(this)

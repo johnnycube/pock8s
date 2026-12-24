@@ -6,7 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Where a screen gets usage from (M7-3): `ObserveUsage` in the app, a scripted flow in tests. The screen collects it only
+ * Where a screen gets usage from: `ObserveUsage` in the app, a scripted flow in tests. The screen collects it only
  * while it is on display, which is all that keeps metrics-server from being read in the background.
  */
 fun interface UsageFeed {

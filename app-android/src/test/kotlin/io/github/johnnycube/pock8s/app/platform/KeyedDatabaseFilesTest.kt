@@ -27,8 +27,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Gap item 3b: the clusters go only with a key that is lost for certain, and then the database moves aside, never deleted.
- * The key store is the real one, on a software key; the database is a file whose first line names the key it opens with.
+ * The clusters go only with a key that is lost for certain, and then the database moves aside, never deleted. The key
+ * store is the real one, on a software key; the database is a file whose first line names the key it opens with.
  */
 class KeyedDatabaseFilesTest {
     @get:Rule
@@ -127,7 +127,7 @@ class KeyedDatabaseFilesTest {
         assertEquals(emptyList(), database.rows)
     }
 
-    /** Review finding dbkey-1: a reset that kept the key kept the failure, and the screen came back after every reset. */
+    /** Regression: a reset that kept the key kept the failure, and the screen came back after every reset. */
     @Test
     fun `a key file that keeps failing to read is replaced by a reset, which then opens an empty database`() {
         givenAListOfClusters()
@@ -172,7 +172,7 @@ class KeyedDatabaseFilesTest {
         assertFalse(files.replacedInThisProcess)
     }
 
-    /** Review finding dbkey-5: a key file that went missing beside a database also leaves the vault without its list. */
+    /** A key file that went missing beside a database also leaves the vault without its list. */
     @Test
     fun `a missing key file beside a database counts as a lost key for the sweep`() {
         givenAListOfClusters()
@@ -184,7 +184,7 @@ class KeyedDatabaseFilesTest {
         assertTrue(database.asideFile.exists())
     }
 
-    /** Review finding dbkey-3: the second try after a cut-off loss deleted the only copy and moved nothing. */
+    /** Regression: the second try after a cut-off loss deleted the only copy and moved nothing. */
     @Test
     fun `a loss whose new key fails keeps the old database aside through the next try`() {
         givenAListOfClusters()
@@ -210,7 +210,7 @@ class KeyedDatabaseFilesTest {
         assertEquals(old, database.asideFile.readText())
     }
 
-    /** Review finding dbkey-4: the database moved and its WAL stayed, where the next database would take it up. */
+    /** Regression: the database moved and its WAL stayed, where the next database would take it up. */
     @Test
     fun `a side file that cannot be moved keeps the database and its WAL together`() {
         givenAListOfClusters()

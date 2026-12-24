@@ -34,8 +34,8 @@ import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The usage section of the detail (M7-3): read only while the overview is on screen, for nodes, pods and workloads, with
- * what the object may use from its own fields.
+ * The usage section of the detail: read only while the overview is on screen, for nodes, pods and workloads, with what
+ * the object may use from its own fields.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailUsageTest {

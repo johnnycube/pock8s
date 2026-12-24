@@ -20,7 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** M2-6: the add-cluster flow is one tap from Home and from the cluster picker, at every width. */
+/** The add-cluster flow is one tap from Home and from the cluster picker, at every width. */
 class AddClusterEntryTest {
     private fun shell(size: ScreenshotSize, home: Boolean, block: DesktopComposeUiTest.(ShellViewModel) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

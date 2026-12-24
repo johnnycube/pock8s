@@ -15,9 +15,9 @@ import kotlin.time.ComparableTimeMark
  * the guard the app's graph gave it, the app's one write authority, issued it ([issuedBy]). A ticket of any other guard,
  * a second authority that a test, a breach or Metro's generated factory built, is refused there. The private constructor and the
  * factory internal to `domain` are defence in depth: an internal constructor alone would not do, because another module
- * calls one through a type alias without a diagnostic (review of 9 December 2026). So a feature or an adapter cannot
- * reach a cluster with a write the guard did not see, and a write port whose functions all take a ticket cannot be
- * called around the guard (`WriteGateArchitectureTest`).
+ * calls one through a type alias without a diagnostic. So a feature or an adapter cannot reach a cluster with a write
+ * the guard did not see, and a write port whose functions all take a ticket cannot be called around the guard
+ * (`WriteGateArchitectureTest`).
  *
  * A ticket is good once, for a few seconds, and only while nothing it relied on changed: [takeSend] hands out the
  * request the first time, before [expiresAt], while the app has not locked or gone to the background since the
@@ -25,7 +25,7 @@ import kotlin.time.ComparableTimeMark
  * ([windowSession]). The check runs at the moment the port takes the ticket, so a lock that lands between the guard's
  * last check and the send still stops the write. The port sends exactly what [takeSend] returned.
  *
- * The write channel (`data-kube-writes`, M4-5) takes a ticket in three steps: [issuedBy] with the guard the graph gave it,
+ * The write channel (`data-kube-writes`) takes a ticket in three steps: [issuedBy] with the guard the graph gave it,
  * [takeSend] for the request, once, and before every request [stillAllowed], and [server] against what the gateway
  * reports about the client it is about to use. A running port-forward's later connections ask [sessionHolds].
  */
@@ -88,17 +88,18 @@ class WriteTicket private constructor(
      * expired, and neither the lock state nor the window changed since the confirmation. It claims nothing. A port that
      * reads before it writes (discovery, the CronJob of a run now, the ReplicaSet of an undo) asks right before each
      * request that changes the cluster, so a lock, a trip to the background or a window that closed during the reads
-     * still stops the write (M4-2 review M4).
+     * still stops the write.
      */
     fun stillAllowed(): Boolean = handedOut.value && !expiresAt.hasPassedNow() && window.allows(cluster, lockEpoch, windowSession)
 
     /**
      * Whether a running port-forward confirmed with this ticket may still open a connection: the request was handed out,
      * the app has not locked since the confirmation, its lock's deadline in the background has not passed, and the
-     * forward's maximum duration from the confirmation ([io.github.johnnycube.pock8s.domain.model.PortForwardLimits.maxDuration])
-     * has not run out. Without the ticket's 15 seconds and without the window: a forward outlives both,
-     * and ends on the lock, its deadline, Stop, its maximum duration or the cluster's removal. The deadlines are
-     * checked here, on the clock that counts deep sleep, not only by the timers that act on them.
+     * forward's maximum duration from the confirmation
+     * ([io.github.johnnycube.pock8s.domain.model.PortForwardLimits.maxDuration]) has not run out. Without the ticket's
+     * 15 seconds and without the window: a forward outlives both, and ends on the lock, its deadline, Stop, its maximum
+     * duration or the cluster's removal. The deadlines are checked here, on the clock that counts deep sleep, not only
+     * by the timers that act on them.
      */
     fun sessionHolds(): Boolean = handedOut.value && window.forwardHolds(lockGeneration) && !sessionEndsBy.hasPassedNow()
 

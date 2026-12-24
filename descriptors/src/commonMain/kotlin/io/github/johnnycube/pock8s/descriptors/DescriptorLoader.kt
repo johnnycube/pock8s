@@ -21,8 +21,8 @@ sealed interface DescriptorLoadResult {
 }
 
 /**
- * Loads descriptors: from a [DescriptorTree] the gateway read from YAML, with the line of every value, or from JSON text
- * (tests, and the device walk of the regexes).
+ * Loads descriptors: from a [DescriptorTree] the gateway read from YAML, with the line of every value, or from JSON
+ * text (tests, and the check of the regexes on a device).
  *
  * Nothing a descriptor contains can crash the app: limits are checked before parsing, and anything thrown while
  * loading, a `StackOverflowError` included, becomes a [DescriptorLoadResult.Failed]. Only cancellation passes through.

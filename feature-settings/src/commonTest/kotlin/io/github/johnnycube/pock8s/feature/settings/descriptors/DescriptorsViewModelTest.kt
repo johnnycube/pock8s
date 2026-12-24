@@ -34,7 +34,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** M6-4 at the screen: the trust prompt is the one way to a file in use, and a new process never inherits a decision. */
+/** The trust prompt is the one way to a file in use, and a new process never inherits a decision. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DescriptorsViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
@@ -148,7 +148,7 @@ class DescriptorsViewModelTest {
         assertEquals(first.id, again.review.id)
         assertEquals(1, again.review.replaces.size)
         assertEquals(DescriptorTrust.PENDING, rig.store.files.single { it.id == first.id }.trust)
-        // A second tap meant for the old prompt does nothing while the new one settles (review item 4).
+        // A second tap meant for the old prompt does nothing while the new one settles.
         assertTrue(again.settling)
         model.onIntent(DescriptorsIntent.Trust)
         assertEquals(DescriptorTrust.PENDING, rig.store.files.single { it.id == first.id }.trust)

@@ -16,9 +16,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Text from a clipboard or a file is hostile until read (M4-8 design 3.1, S29): too large, too deep, too many documents,
- * aliases that expand, tags, control and bidi characters, duplicate keys, characters UTF-8 cannot carry. Each is refused
- * with a kind and a place, the reader stays within its bounds, and no problem, failure or `toString` quotes the text.
+ * Text from a clipboard or a file is hostile until read: too large, too deep, too many documents, aliases that expand,
+ * tags, control and bidi characters, duplicate keys, characters UTF-8 cannot carry. Each is refused with a kind and a
+ * place, the reader stays within its bounds, and no problem, failure or `toString` quotes the text.
  */
 class ManifestHostileTextTest {
     private fun ManifestReading.only(): ManifestProblem {
@@ -88,7 +88,7 @@ class ManifestHostileTextTest {
         val document = Rig().read(text).documents.single()
         assertEquals(listOf(Kind.BODY_TOO_LARGE), document.problems.map { it.kind })
         assertEquals(1, document.problems.single().line)
-        // Over the body's bound, the values are not walked: a marker in them is not looked for (review M1).
+        // Over the body's bound, the values are not walked: a marker in them is not looked for.
         val marked = Rig().read(text.replace("\"${"y".repeat(8_000)}\"", "\"⟪masked:${"y".repeat(8_000)}\"")).documents.single()
         assertEquals(listOf(Kind.BODY_TOO_LARGE), marked.problems.map { it.kind })
         // More than 4 MiB in all once expanded: the whole text is too complex, however small.
@@ -204,7 +204,7 @@ class ManifestHostileTextTest {
         }
     }
 
-    /** The keys a problem's path names are text of the manifest (review L1): what a screen could misread is escaped. */
+    /** The keys a problem's path names are text of the manifest: what a screen could misread is escaped. */
     @Test
     fun aPathNamesNoMarkerAndEscapesWhatAScreenCouldMisread() = runTest {
         val rig = Rig()
@@ -228,10 +228,10 @@ class ManifestHostileTextTest {
     }
 
     /**
-     * A path's key is escaped by code point (A2 re-review): format characters of every plane, the tag characters U+E0001
-     * to U+E007F among them, which render as nothing; combining and enclosing marks, which draw over their neighbours;
-     * variation selectors of both planes; the Hangul fillers, the blank Braille pattern and spaces other than the ASCII
-     * one, which look like nothing or like a space; the marks and isolates that turn the direction of a line; private use
+     * A path's key is escaped by code point: format characters of every plane, the tag characters U+E0001 to U+E007F
+     * among them, which render as nothing; combining and enclosing marks, which draw over their neighbours; variation
+     * selectors of both planes; the Hangul fillers, the blank Braille pattern and spaces other than the ASCII one,
+     * which look like nothing or like a space; the marks and isolates that turn the direction of a line; private use
      * and unassigned code points. A code point outside the basic plane is written as its two `\uXXXX` halves, as JSON
      * writes it. Letters, digits, emoji and CJK ideographs of every plane stay.
      */
@@ -288,7 +288,7 @@ class ManifestHostileTextTest {
         assertEquals("🚀".repeat(128) + "…", shown("🚀".repeat(200)))
     }
 
-    /** One byte order mark at the start, as an editor on another system writes it, is no part of the text (review L2). */
+    /** One byte order mark at the start, as an editor on another system writes it, is no part of the text. */
     @Test
     fun aLeadingByteOrderMarkIsSkipped() = runTest {
         val rig = Rig()

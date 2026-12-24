@@ -30,8 +30,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The confirmation of a pack's action (0.5 step A4b): its Call block shows exactly the call made from the request, the
- * body byte for byte; the button and the name's field stay closed until the server accepted the dry run.
+ * The confirmation of a pack's action: its Call block shows exactly the call made from the request, the body byte for
+ * byte; the button and the name's field stay closed until the server accepted the dry run.
  */
 @OptIn(ExperimentalTestApi::class)
 class PackConfirmationTest {
@@ -115,7 +115,7 @@ class PackConfirmationTest {
         assertEquals("gadget", (confirmed as Confirmation.Typed).text)
     }
 
-    /** Flux's suspend at its reviewed T2 (step A5b): no name to type; off production the sheet's button confirms. */
+    /** Flux's suspend at its reviewed T2: no name to type; off production the sheet's button confirms. */
     @Test
     fun aFluxActionAtT2ConfirmsOnTheSheet() = test(PackSamples.suspendAccepted()) {
         onNodeWithTag(TYPED_CONFIRMATION_TAG).assertDoesNotExist()

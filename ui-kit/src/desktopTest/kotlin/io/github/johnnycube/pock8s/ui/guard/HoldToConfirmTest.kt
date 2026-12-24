@@ -173,8 +173,8 @@ class HoldToConfirmTest {
     }
 
     /**
-     * The fault poctos found in its walk of 0.6.0: Enter let go after 0.922 s reached a busy app late, and a timer that
-     * confirmed was ahead of it. When the app comes to the release does not count, only what the platform stamped.
+     * The fault seen in poctos 0.6.0: Enter let go after 0.922 s reached a busy app late, and a timer that confirmed
+     * was ahead of it. When the app comes to the release does not count, only what the platform stamped.
      */
     @Test
     fun aReleaseAtNinetyTwoHundredthsOfASecondThatComesLateDoesNotConfirm() = test {
@@ -286,8 +286,8 @@ class HoldToConfirmTest {
     }
 
     /**
-     * After a touch Android may take the first key down to leave touch mode, and only the repeats come (review F3). A press
-     * that began after the button and the window had the focus holds from its first repeat on, and is judged from there.
+     * After a touch Android may take the first key down to leave touch mode, and only the repeats come. A press that
+     * began after the button and the window had the focus holds from its first repeat on, and is judged from there.
      */
     @Test
     fun theRepeatsOfAPressBegunHereHoldFromTheFirstRepeat() = test {
@@ -361,8 +361,8 @@ class HoldToConfirmTest {
     }
 
     /**
-     * A key held on after something else ended its hold: its repeats must not begin a new one (review N1). The press began
-     * after the focus, so the repeats would hold by themselves; the hold here already met it, and it has to start over.
+     * A key held on after something else ended its hold: its repeats must not begin a new one. The press began after
+     * the focus, so the repeats would hold by themselves; the hold here already met it, and it has to start over.
      */
     @Test
     fun theRepeatsOfAKeyWhoseHoldEndedBeginNoHold() {
@@ -468,8 +468,8 @@ class HoldToConfirmTest {
     }
 
     /**
-     * In split screen the touch that brings the focus to the window reaches it before the focus does: it holds as any other
-     * (review F2). Its release still needs the focus.
+     * In split screen the touch that brings the focus to the window reaches it before the focus does: it holds as any
+     * other. Its release still needs the focus.
      */
     @Test
     fun theTouchThatBringsTheFocusHolds() = test {
@@ -631,7 +631,7 @@ class HoldToConfirmTest {
         assertConfirmedOnce()
     }
 
-    /** Review H1: the hold is timed, not animated, so an animator duration scale cannot shorten it. */
+    /** The hold is timed, not animated, so an animator duration scale cannot shorten it. */
     @Test
     fun aShortPressDoesNotConfirmWithAnimationsOff() = shortPressAt(animatorScale = 0f)
 

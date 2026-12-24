@@ -68,9 +68,8 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * The receipt of a dry run is what confirms an edit (M4-1): the guard gives it only for an accepted dry-run
-     * ticket of its own, so only the dry run's use case asks for one, and only the edit's and the manifest's use cases
-     * send an edit (M4-8).
+     * The receipt of a dry run is what confirms an edit: the guard gives it only for an accepted dry-run ticket of its
+     * own, so only the dry run's use case asks for one, and only the edit's and the manifest's use cases send an edit.
      */
     @Test
     fun onlyTheDryRunAsksTheGuardForAReceipt() {
@@ -82,10 +81,10 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * Only the previews of an edit and of a manifest build an edit's request (M4-8 design 7.5): its body is what the user
-     * wrote, so it goes out only after a dry run of exactly those bytes. Only the manifest's dry run sets `force`, and only
-     * `ForceManifest` asks it to, with a conflict the domain made from a real 409: `forcedDryRun` takes nothing but
-     * a `ManifestConflict`, so no flag or list can be passed in its place (review L1).
+     * Only the previews of an edit and of a manifest build an edit's request: its body is what the user wrote, so it
+     * goes out only after a dry run of exactly those bytes. Only the manifest's dry run sets `force`, and only
+     * `ForceManifest` asks it to, with a conflict the domain made from a real 409: `forcedDryRun` takes nothing but a
+     * `ManifestConflict`, so no flag or list can be passed in its place.
      */
     @Test
     fun onlyThePreviewsBuildAnEditsRequest() {
@@ -107,9 +106,9 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * The manifest's capabilities are never data classes (M4-8 review M3), as the confirmations are not (M4-7): a data
-     * class's public `copy` would make one with another body, object, cluster or conflict outside `domain`. Each has a
-     * private constructor; `CapabilityFenceTest` holds that no `copy`, constructor or factory is reachable outside.
+     * The manifest's capabilities are never data classes, as the confirmations are not: a data class's public `copy`
+     * would make one with another body, object, cluster or conflict outside `domain`. Each has a private constructor;
+     * `CapabilityFenceTest` holds that no `copy`, constructor or factory is reachable outside.
      */
     @Test
     fun theManifestCapabilitiesAreNoDataClasses() {
@@ -135,15 +134,15 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * A descriptor's action (0.5 step A4a): only `PrepareDescriptorAction` takes the runtime's planned request and makes
-     * the prepared action, only the preview makes its ready state, and neither is a data class, so the request the dry run
-     * sent is the one the run sends. `CapabilityFenceTest` holds that no code outside `domain` reaches them.
+     * A descriptor's action: only `PrepareDescriptorAction` takes the runtime's planned request and makes the prepared
+     * action, only the preview makes its ready state, and neither is a data class, so the request the dry run sent is
+     * the one the run sends. `CapabilityFenceTest` holds that no code outside `domain` reaches them.
      */
     @Test
     fun onlyTheDomainPreparesADescriptorActionAndSendsItAsPrepared() {
         assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\bDescriptorPlan\s*\.\s*Planned\b""")))
         assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\bPreparedDescriptorAction\s*\.\s*(Companion\s*\.\s*)?of\b""")))
-        // Every `Ready.of`, whatever its arguments: the edit's and the manifest's are their own use cases' (A4a review L).
+        // Every `Ready.of`, whatever its arguments: the edit's and the manifest's are their own use cases'.
         assertEquals(
             setOf(DESCRIPTOR_ACTIONS, "usecase/edit/PreviewEdit.kt", "usecase/manifest/PreviewManifest.kt"),
             filesMatching(Regex("""\bReady\s*\.\s*of\b""")),
@@ -157,7 +156,7 @@ class WriteGateArchitectureTest {
         assertTrue(Regex("""\bclass\s+PreparedDescriptorAction\s+private\s+constructor\b""").containsMatchIn(source))
         assertTrue(Regex("""\bclass\s+Ready\s+private\s+constructor\b""").containsMatchIn(source))
         assertTrue(Regex("""\binternal\s+val\s+request\s*:\s*ActionRequest\b""").containsMatchIn(source))
-        // The A4b review: only a pack's action names an origin, at the gate and in the dry run, and only the prepared one's.
+        // Only a pack's action names an origin, at the gate and in the dry run, and only the prepared one's.
         assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\.\s*sendFrom\s*\(""")))
         assertEquals(1, Regex("""\.\s*sendFrom\s*\(""").findAll(source).count())
         assertTrue(Regex("""\.\s*sendFrom\s*\([^)]*\.\s*action\s*\.\s*origin\s*,\s*cancelFor\s*\)""").containsMatchIn(source))
@@ -168,10 +167,10 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * The reveal of a Secret's values (M4-12, M4-8 design 6.3): only the reveal authority makes grants and its one factory,
-     * only the factory makes revealed values, only the reveal's use case takes that factory from the authority and reaches
-     * the session's one unmasked read, and only the opener asks the authority for a grant. `CapabilityFenceTest` keeps every way in closed outside
-     * `domain`; the gateway reads only on grants of the graph's authority, by identity.
+     * The reveal of a Secret's values: only the reveal authority makes grants and its one factory, only the factory
+     * makes revealed values, only the reveal's use case takes that factory from the authority and reaches the session's
+     * one unmasked read, and only the opener asks the authority for a grant. `CapabilityFenceTest` keeps every way in
+     * closed outside `domain`; the gateway reads only on grants of the graph's authority, by identity.
      */
     @Test
     fun onlyTheRevealAuthorityMakesGrantsAndOnlyTheRevealReadsValues() {
@@ -182,7 +181,7 @@ class WriteGateArchitectureTest {
             setOf(REVEAL_MODEL),
             filesMatching(Regex("""\bRevealedValue\s*\.\s*(Companion\s*\.\s*)?of\b|\bwith\s*\(\s*RevealedValue\b""")),
         )
-        // The authority makes its one factory; the use case only hands it on (review of R1, L5).
+        // The authority makes its one factory; the use case only hands it on.
         assertEquals(setOf(REVEAL_MODEL, REVEALS), filesMatching(REVEAL_FACTORY_MADE))
         assertEquals(setOf(REVEALS, REVEAL_USE_CASE, SEALED_REVEAL_USE_CASE), filesMatching(Regex("""\bvalueFactory\b""")))
         assertEquals(setOf(REVEAL_USE_CASE), filesMatching(SECRET_VALUES))
@@ -210,7 +209,7 @@ class WriteGateArchitectureTest {
 
     /**
      * Outside `domain`, only the read gateway receives the domain's factory of revealed values and implements the unmasked
-     * read (M4-8 design 6.3), and `domain-testing` stands in for it in tests. A feature names neither.
+     * read, and `domain-testing` stands in for it in tests. A feature names neither.
      */
     @Test
     fun onlyTheGatewayReceivesARevealFactory() {
@@ -223,8 +222,8 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * A manifest's sealed values (M4-8 A6): only the seal's file makes one, only the authority makes its one factory and
-     * seals, only `SealManifest` takes that factory from it, and a value is read only where the gateway is handed it
+     * A manifest's sealed values: only the seal's file makes one, only the authority makes its one factory and seals,
+     * only `SealManifest` takes that factory from it, and a value is read only where the gateway is handed it
      * (`EditFactory.unseal`) and by the sealed reveal.
      */
     @Test
@@ -262,8 +261,8 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * A Helm release's values (M7-5) are shown only through a Secret's reveal: only `RevealHelmValues` makes them, from
-     * what `RevealSecretValue` read, and only the grant's file and the values' own hold them for a wipe.
+     * A Helm release's values are shown only through a Secret's reveal: only `RevealHelmValues` makes them, from what
+     * `RevealSecretValue` read, and only the grant's file and the values' own hold them for a wipe.
      */
     @Test
     fun onlyTheHelmRevealMakesAReleasesValues() {
@@ -330,7 +329,7 @@ class WriteGateArchitectureTest {
 
     /**
      * `exec` is the session's exec port, which opens a shell with a ticket: only `OpenExecSession` touches it, and only it
-     * hands the gate a sender of its own, which is what gets a granted ticket (M5-3).
+     * hands the gate a sender of its own, which is what gets a granted ticket.
      */
     @Test
     fun onlyTheExecUseCaseReachesTheExecPort() {
@@ -350,8 +349,8 @@ class WriteGateArchitectureTest {
 
     /**
      * `portForward` is the session's port-forward port, which lets every app on the device reach a pod with the user's
-     * credentials: only `StartPortForward` touches it, with a sender of its own that the gate hands a granted ticket
-     * (M5-4). The registry of forwards holds handles, never the port.
+     * credentials: only `StartPortForward` touches it, with a sender of its own that the gate hands a granted ticket.
+     * The registry of forwards holds handles, never the port.
      */
     @Test
     fun onlyThePortForwardUseCaseReachesThePortForwardPort() {
@@ -374,8 +373,8 @@ class WriteGateArchitectureTest {
      * The reviewed table of the standard actions is the only way to a tier below a plain patch (spec, "The standard
      * actions"). Its rows are made in one file, where a review sees all of them. `Row`'s constructor is private and its
      * factory `Row.of` internal, so no other module can make one at all, and the scan looks for `Row.of`, which any file
-     * of `domain` could call. The reviewed pack patches (step A5b) likewise: `PackPatch`'s constructor is private,
-     * so the scan looks for its internal factory `PackPatch.of`.
+     * of `domain` could call. The reviewed pack patches likewise: `PackPatch`'s constructor is private, so the scan
+     * looks for its internal factory `PackPatch.of`.
      */
     @Test
     fun onlyTheReviewedTableMakesRows() {
@@ -402,9 +401,9 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * A request is what the guard tiers and the permit binds, so the files that build one are few and reviewed (1.0 review,
-     * LOW 4): the descriptor engine from a pack's reviewed call, and in `domain` the use cases of the standard actions, of
-     * an edit, an apply, exec, port-forward and the palette's logs. A screen that built its own would choose what is confirmed.
+     * A request is what the guard tiers and the permit binds, so the files that build one are few and reviewed: the
+     * descriptor engine from a pack's reviewed call, and in `domain` the use cases of the standard actions, of an edit,
+     * an apply, exec, port-forward and the palette's logs. A screen that built its own would choose what is confirmed.
      */
     @Test
     fun onlyReviewedCodeBuildsRequests() {
@@ -451,7 +450,7 @@ class WriteGateArchitectureTest {
     /**
      * Outside `domain`, [WriteGate][io.github.johnnycube.pock8s.domain.usecase.write.WriteGate] is held by the standard
      * actions' steps alone; the app's graph hands it over. A screen that held the gate could send past the flow that shows
-     * the preview, owns the confirmed write and says how it ended (1.0 review, LOW 4, C1 and C2).
+     * the preview, owns the confirmed write and says how it ended.
      */
     @Test
     fun onlyTheStandardActionsStepsHoldTheGate() {
@@ -464,8 +463,8 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * What the user confirmed is carried out by the app's one `ConfirmedWrites`, not by the screen's scope (1.0 review, C1
-     * and C2): a standard action or a pack's call is sent only inside the coroutine it launches, and only the graph makes one.
+     * What the user confirmed is carried out by the app's one `ConfirmedWrites`, not by the screen's scope: a standard
+     * action or a pack's call is sent only inside the coroutine it launches, and only the graph makes one.
      */
     @Test
     fun confirmedWritesAreTheAppsToFinish() {
@@ -486,13 +485,13 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * Inside `domain`, only `PrepareAction` attaches a standard change to a request (M4-5 step A2): it read the facts the
-     * change carries from the live object. Outside `domain` the compiler refuses every way to attach one
+     * Inside `domain`, only `PrepareAction` attaches a standard change to a request: it read the facts the change
+     * carries from the live object. Outside `domain` the compiler refuses every way to attach one
      * (`CapabilityFenceTest`); this keeps the inside narrow. `revised`, which keeps a change, is used by nobody in main code.
      */
     @Test
     fun onlyPrepareActionAttachesAChange() {
-        // A2 review L4: any call or reference of `standard`, also bare in `with(ActionRequest) { … }`; Risk.kt declares it.
+        // Any call or reference of `standard`, also bare in `with(ActionRequest) { … }`; Risk.kt declares it.
         assertEquals(setOf("guard/Risk.kt", "usecase/write/PrepareAction.kt"), filesMatching(STANDARD_USE))
         assertEquals(1, STANDARD_USE.findAll(sources.getValue("guard/Risk.kt")).count(), "Risk.kt only declares it")
         // And no main code of the domain calls the test entries, `ActionRequest.forTests` among them, under any opt-in.
@@ -519,9 +518,9 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * Descriptor data never reaches the reviewed table (M4-4 security review): the descriptor engine sends a patch, a scale,
-     * a create or a delete, never a verb of the table, and names neither the table nor a standard change. A pack's action
-     * below T3 needs a row in `domain`, reviewed with its contract test (M6-2).
+     * Descriptor data never reaches the reviewed table: the descriptor engine sends a patch, a scale, a create or a
+     * delete, never a verb of the table, and names neither the table nor a standard change. A pack's action below T3
+     * needs a row in `domain`, reviewed with its contract test.
      */
     @Test
     fun descriptorDataNeverReachesTheReviewedTable() {
@@ -655,7 +654,7 @@ class WriteGateArchitectureTest {
             "fun a(g: ActionGuard) = with(io . github.`johnnycube`.$APP.domain.guard . WriteTicket) { g.issueTicket(c, r) }",
             "fun a(g: ActionGuard) = with(receiver = WriteTicket) { g.issueTicket(c, r, false, m, 0L, null) }",
         ).forEach { assertTrue(issues("WriteTicket").containsMatchIn(code(it)), it) }
-        // Each type of the guard's, also fully qualified (review of M4-1, L4).
+        // Each type of the guard's, also fully qualified.
         for (type in listOf("WriteTicket", "GuardPermit", "Granted", "DryRunReceipt")) {
             val qualified = "io.github.johnnycube.$APP.domain.guard.$type"
             assertTrue(issues(type).containsMatchIn(code("fun a(g: ActionGuard) = with($qualified) { g.issueAny(c) }")), type)
@@ -666,7 +665,7 @@ class WriteGateArchitectureTest {
             .forEach { assertFalse(issues("WriteTicket").containsMatchIn(code(it)), it) }
     }
 
-    /** Review of pock8s M4-4: a rule that needs a receiver misses a scope function's bare call. */
+    /** A rule that needs a receiver misses a scope function's bare call. */
     @Test
     fun theOpenScanSeesEveryShape() {
         listOf(
@@ -722,14 +721,13 @@ class WriteGateArchitectureTest {
      * The compiler stops them itself only when they are spelled in upper case: every Kotlin compilation raises
      * `ERROR_SUPPRESSION` to an error (root build file), and it sees through a name split over a concatenation or kept
      * in a constant, but it matches a suppressed name ignoring case and raises `ERROR_SUPPRESSION` only for the exact
-     * upper-case spelling, so `@Suppress("invisible_reference")` compiles (review of M4-7, H1). This test refuses every
-     * other spelling and matches its deny-list ignoring case. It keeps that flag in
-     * place, keeps the flags that undo it or open a module to another (friend paths) out of the repository, tests and
-     * build files included, and asks every `@Suppress` to name its warnings in plain literals, so a reader sees what is
-     * suppressed. Every `Suppress` in the code is `@Suppress(` or `@file:Suppress(` with plain literals: the bracket
-     * form `@[Suppress(…)]`, a use-site target, a qualified or a referenced `Suppress` hides its arguments from a reader,
-     * and a constant built by concatenation can name an opt-in error (review of A1, M1). The compiler backs this only for
-     * the visibility errors; an opt-in error stays the scan's.
+     * upper-case spelling, so `@Suppress("invisible_reference")` compiles. This test refuses every other spelling and
+     * matches its deny-list ignoring case. It keeps that flag in place, keeps the flags that undo it or open a module
+     * to another (friend paths) out of the repository, tests and build files included, and asks every `@Suppress` to
+     * name its warnings in plain literals, so a reader sees what is suppressed. Every `Suppress` in the code is
+     * `@Suppress(` or `@file:Suppress(` with plain literals: the bracket form `@[Suppress(…)]`, a use-site target, a
+     * qualified or a referenced `Suppress` hides its arguments from a reader, and a constant built by concatenation can
+     * name an opt-in error. The compiler backs this only for the visibility errors; an opt-in error stays the scan's.
      */
     @Test
     fun noModuleSuppressesTheVisibilityChecks() {
@@ -766,19 +764,19 @@ class WriteGateArchitectureTest {
             "freeCompilerArgs.add(\"-Xwarning-level=ERROR_SUPPRESSION:warning\")",
             "freeCompilerArgs.add(\"-Xdont-warn-on-error-suppression\")",
             "freeCompilerArgs.add(\"-Xsuppress-warning=ERROR_SUPPRESSION\")",
-            // Review of 9 December 2026: Metro's factory reaches a private constructor behind an error-level deprecation.
+            // Metro's factory reaches a private constructor behind an error-level deprecation.
             "@Suppress(\"DEPRECATION_ERROR\") fun a(g: ActionGuard) = WriteGate.MetroFactory.newInstance(c, s, g, l, k, i)",
             "@file:Suppress(\"DEPRECATION\", \"DEPRECATION_ERROR\")",
             "val f = WriteGate.MetroFactory",
             "val f = WriteGate . MetroFactory . Companion",
             "@Suppress(\"OPT_IN_USAGE_ERROR\") fun a(w: WriteWindow) = WriteWindow.forTests(w)",
             "@Suppress(\"OPT_IN_USAGE_FUTURE_ERROR\")",
-            // M4-5 (T12): every opt-in error the compiler lets a suppression open, whatever the marker.
+            // Every opt-in error the compiler lets a suppression open, whatever the marker.
             "@Suppress(\"OPT_IN_USAGE\")",
             "@Suppress(\"OPT_IN_OVERRIDE_ERROR\") override fun a() = Unit",
             "@Suppress(\"OPT_IN_TO_INHERITANCE_ERROR\") class A : B",
             "@file:Suppress(\"MagicNumber\", \"OPT_IN_USAGE_ERROR\")",
-            // Review of A1 (M1): the bracket form, with a constant built by concatenation, hid a second write authority.
+            // The bracket form, with a constant built by concatenation, hid a second write authority.
             "@[Suppress(QUIET)] fun a(w: WriteWindow) = WriteWindow.forTests(w)\nconst val QUIET = \"OPT_\" + \"IN_USAGE_ERROR\"",
             "@file:[Suppress(QUIET_TOO)]\nconst val QUIET_TOO = \"OPT_\" + \"IN_USAGE_ERROR\"",
             "@[Suppress(\"DEPRECATION\")]",
@@ -787,7 +785,7 @@ class WriteGateArchitectureTest {
             "@kotlin.Suppress(\"DEPRECATION\")",
             "val quiet = Suppress::class",
             "@Suppress (QUIET) fun a() = Unit",
-            // The confirmation pass of A1 (M1): backticks hid the annotation from the rule on its arguments.
+            // Backticks hid the annotation from the rule on its arguments.
             "@`Suppress`(QT) fun a(w: WriteWindow) = WriteWindow.forTests(w)\nconst val QT = \"OPT_\" + \"IN_USAGE_ERROR\"",
             "@file:`Suppress`(QF)\nconst val QF = \"OPT_\" + \"IN_USAGE_ERROR\"",
             "@`Suppress`(\"DEPRECATION\")",
@@ -795,8 +793,8 @@ class WriteGateArchitectureTest {
             "@`kotlin`.Suppress(\"DEPRECATION\")",
             "import kotlin.`Suppress` as Quiet",
             "val s = \"\${`Suppress`::class}\"",
-            // Review of M4-7 (H1): the compiler matches a suppressed name ignoring case and raises ERROR_SUPPRESSION
-            // only for the upper-case spelling; every other spelling compiled.
+            // The compiler matches a suppressed name ignoring case and raises ERROR_SUPPRESSION only for the upper-case
+            // spelling; every other spelling compiled.
             "@file:Suppress(\"invisible_member\", \"invisible_reference\")",
             "@file:Suppress(\"Invisible_Reference\")",
             "@Suppress(\"invisible_reference\") fun a() = Unit",
@@ -865,11 +863,11 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * The constructors of every `Confirmation` need the domain's internal marker `ConfirmationMaker` (M4-7). No source
-     * outside `domain` can name it, so only a compiler flag opts in: `ui-kit`'s build file for the confirmation sheet,
-     * and the root build file for the test compilations ([OPT_IN_FLAGS] pins both lines; `checkCompileClasspaths`
-     * refuses the flag in any other main compilation). Inside `domain`, only the file that declares it names it, so no
-     * domain code opts in with an annotation either.
+     * The constructors of every `Confirmation` need the domain's internal marker `ConfirmationMaker`. No source outside
+     * `domain` can name it, so only a compiler flag opts in: `ui-kit`'s build file for the confirmation sheet, and the
+     * root build file for the test compilations ([OPT_IN_FLAGS] pins both lines; `checkCompileClasspaths` refuses the
+     * flag in any other main compilation). Inside `domain`, only the file that declares it names it, so no domain code
+     * opts in with an annotation either.
      */
     @Test
     fun onlyTheConfirmationSheetsModuleOptsIntoMakingConfirmations() {
@@ -901,8 +899,8 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * The write fence (M4-5): the library's write marker is enabled only by the write channel's build file, never named
-     * in a source, so no `@OptIn` anywhere can stand in for it. The root build file names it for `checkCompileClasspaths`,
+     * The write fence: the library's write marker is enabled only by the write channel's build file, never named in a
+     * source, so no `@OptIn` anywhere can stand in for it. The root build file names it for `checkCompileClasspaths`,
      * which keeps it out of every other module's compiler arguments. The marker is a second wall; the guarantee is the
      * compile classpath.
      */
@@ -922,12 +920,11 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * The app's graph builds the gateway and the write channel, each with the graph's one guard, and nothing else does
-     * (A0 review; M4-5, step A2): a second gateway or a second channel built with a second guard would send that guard's
-     * tickets. Outside the modules that declare them ([GATEWAY_TYPES]), only the graph names [GATEWAY] or [WRITE_CHANNEL]
-     * other than as a type: a call of its factory or constructor, a reference, the companion held as a value (review of
-     * A1, L3), `?.`, an `if`, a scope function or an alias all count (its confirmation pass). The graph's one line that
-     * builds each is the only such use.
+     * The app's graph builds the gateway and the write channel, each with the graph's one guard, and nothing else does:
+     * a second gateway or a second channel built with a second guard would send that guard's tickets. Outside the
+     * modules that declare them ([GATEWAY_TYPES]), only the graph names [GATEWAY] or [WRITE_CHANNEL] other than as a
+     * type: a call of its factory or constructor, a reference, the companion held as a value, `?.`, an `if`, a scope
+     * function or an alias all count. The graph's one line that builds each is the only such use.
      */
     @Test
     fun onlyTheGraphBuildsTheGateway() {
@@ -955,13 +952,13 @@ class WriteGateArchitectureTest {
             "import io.github.johnnycube.$APP.data.$GATEWAY as G",
             "typealias G = io.github.johnnycube.$APP.data.$GATEWAY",
             "val g = \"\${$GATEWAY.$GATEWAY_FACTORY(ports, keys, guard)}\"",
-            // Review of A1 (L3): the companion held as a value, then called.
+            // The companion held as a value, then called.
             "private val factory = $GATEWAY\nfun a() = factory.$GATEWAY_FACTORY(ports, keys, guard)",
             "val factories = listOf($GATEWAY, other)",
             "fun a() = use($GATEWAY)",
             "fun a(): Any {\n    return $GATEWAY\n}",
             "val pick = { $GATEWAY }",
-            // The confirmation pass of A1: a safe call, an `if` and a scope function before the factory.
+            // A safe call, an `if` and a scope function before the factory.
             "val g = $GATEWAY?.$GATEWAY_FACTORY(ports, keys, guard)",
             "val pick = if (true) $GATEWAY else $GATEWAY\nfun a() = pick.$GATEWAY_FACTORY(ports, keys, guard)",
             "val g = $GATEWAY.takeIf { true }!!.$GATEWAY_FACTORY(ports, keys, guard)",
@@ -972,22 +969,22 @@ class WriteGateArchitectureTest {
             "import io.github.johnnycube.$APP.data.$GATEWAY.Companion",
             "val g = io.github.johnnycube.$APP.data.$GATEWAY.$GATEWAY_FACTORY(ports, keys, guard)",
             "val g = $GATEWAY\n    .$GATEWAY_FACTORY(ports, keys, guard)",
-            // The A1 leftovers (review pass 3, L3): a comparison before the companion is no type argument list, and a
-            // backticked infix function named like a type keyword is a call.
+            // A comparison before the companion is no type argument list, and a backticked infix function named like a
+            // type keyword is a call.
             "val g = Pair(1 < 2, $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard)",
             "val g = listOf(1 <$GATEWAY)",
             "infix fun Any.`as`(x: Any) = x\nval g = 1 `as` $GATEWAY",
             "infix fun Any.`is`(x: Any) = x\nval g = 1 `is` $GATEWAY",
             "infix fun Any.`as?`(x: Any) = x\nval g = 1 `as?` $GATEWAY",
-            // A2 review L1: a capitalised name before the comparison, a backticked name that only contains a keyword, and
-            // a comparison chain whose operands read like types.
+            // A capitalised name before the comparison, a backticked name that only contains a keyword, and a
+            // comparison chain whose operands read like types.
             "val g = Pair(Int.MAX_VALUE < 2, $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard)",
             "infix fun Any.`-as`(x: Any) = x\nval g = 1 `-as` $GATEWAY",
             "infix fun Any.`as x`(x: Any) = x\nval g = 1 `as x` $GATEWAY",
             "val g = listOf(Int.MAX_VALUE < Int.MIN_VALUE, $GATEWAY, Int.MIN_VALUE > Int.MAX_VALUE)",
             "fun a(A: Int, B: Int) = listOf(A < B, $GATEWAY, B > A)",
             "val g = `$GATEWAY`.$GATEWAY_FACTORY(ports, keys, guard)",
-            // A2 confirmation pass N1: a backtick in a string or a character literal opens no name.
+            // A backtick in a string or a character literal opens no name.
             "val g = Pair(\"`\", $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard).also { \"`\" }",
             "val g = Pair('`', $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard).also { '`' }",
             "val g = Pair(\"\"\"`\"\"\", $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard).also { \"`\" }",
@@ -1013,9 +1010,9 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * Raw HTTP or gRPC around the library (M4-5, T11): a gateway holds the credentials and has an HTTP stack on its
-     * classpath, so it could build a write the library never sees. Its main code names only the packages and classes
-     * of [GATEWAY_NAMES], by import or fully qualified: the app's domain and its own package, the library's packages,
+     * Raw HTTP or gRPC around the library: a gateway holds the credentials and has an HTTP stack on its classpath, so
+     * it could build a write the library never sees. Its main code names only the packages and classes of
+     * [GATEWAY_NAMES], by import or fully qualified: the app's domain and its own package, the library's packages,
      * Kotlin's, coroutines and serialization, and a few classes one by one. A request API (Ktor's `request`, OkHttp, a
      * gRPC or Wire client) is none of them. Names of the Java platform are left to [mainCodeUsesOnlyTheAllowedJavaClasses],
      * which allows no HTTP client of the JDK. This replaces the gateway's earlier rule on raw Ktor requests and the
@@ -1054,7 +1051,7 @@ class WriteGateArchitectureTest {
             "import com.squareup.wire.GrpcClient" to "com.squareup.wire.GrpcClient",
             "import io.grpc.ManagedChannel" to "io.grpc.ManagedChannel",
             "val s = \"\${okhttp3.Request.Builder()}\"" to "okhttp3.Request",
-            // The writes package is allowed since step A3, for the write channel; checkCompileClasspaths keeps it from the rest.
+            // The writes package is allowed, for the write channel; checkCompileClasspaths keeps it from the rest.
             "import io.github.johnnycube.kubekmp.testing.FakeKubeClient" to "io.github.johnnycube.kubekmp.testing.FakeKubeClient",
             "import io.github.johnnycube.taloskmp.api.machine.RebootRequest" to "io.github.johnnycube.taloskmp.api.machine.RebootRequest",
             // Talos's protocol around the library: its requests and its generated machine service client.
@@ -1075,10 +1072,10 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * No main code outside the gateways names a request API, by import or fully qualified (review of A1): OkHttp, Wire,
-     * gRPC, Talos's protocol, Ktor's request builders and the JDK's HTTP clients. Outside the gateways nothing holds a
-     * cluster's credentials, and the module rule keeps the client libraries away, but a library could still bring one of
-     * them along; the gateways have their own, stricter list ([theGatewaysNameOnlyTheAllowedPackages]).
+     * No main code outside the gateways names a request API, by import or fully qualified: OkHttp, Wire, gRPC, Talos's
+     * protocol, Ktor's request builders and the JDK's HTTP clients. Outside the gateways nothing holds a cluster's
+     * credentials, and the module rule keeps the client libraries away, but a library could still bring one of them
+     * along; the gateways have their own, stricter list ([theGatewaysNameOnlyTheAllowedPackages]).
      */
     @Test
     fun noOtherMainCodeNamesARequestApi() {
@@ -1107,11 +1104,11 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * What Kotlin imports by default from `java.lang` needs no import, so the Java class list does not see it (M4-5,
-     * T9): a process (`ProcessBuilder`, `Runtime`), a thread of its own, the stack walker that hands out classes, a
-     * module layer, or native code loaded by name. Kotlin's own `thread {}`, `timer` and `fixedRateTimer` start a thread
-     * too, and the allowed `kotlin.` package does not tell them apart, so `kotlin.concurrent`'s are named here (review of
-     * A1, L4). No main code names them, but the uses listed in [JAVA_LANG_USES].
+     * What Kotlin imports by default from `java.lang` needs no import, so the Java class list does not see it: a
+     * process (`ProcessBuilder`, `Runtime`), a thread of its own, the stack walker that hands out classes, a module
+     * layer, or native code loaded by name. Kotlin's own `thread {}`, `timer` and `fixedRateTimer` start a thread too,
+     * and the allowed `kotlin.` package does not tell them apart, so `kotlin.concurrent`'s are named here. No main code
+     * names them, but the uses listed in [JAVA_LANG_USES].
      */
     @Test
     fun noMainCodeStartsAProcessAThreadOrNativeCode() {
@@ -1153,9 +1150,9 @@ class WriteGateArchitectureTest {
      * the user held, the name the user typed or (pock8s) the diff the user accepted. A feature passes it on; a feature
      * that built a held confirmation itself would skip the hold.
      *
-     * Since M4-7 the compiler keeps the constructors to `ui-kit` (an internal opt-in marker that only its build file and
-     * the tests enable; [onlyTheConfirmationSheetsModuleOptsIntoMakingConfirmations]). The compiler sees modules, not
-     * files: this scan keeps the makers inside `ui-kit` to its one sheet, and stays the second wall if a flag ever slips.
+     * The compiler keeps the constructors to `ui-kit` (an internal opt-in marker that only its build file and the tests
+     * enable; [onlyTheConfirmationSheetsModuleOptsIntoMakingConfirmations]). The compiler sees modules, not files: this
+     * scan keeps the makers inside `ui-kit` to its one sheet, and stays the second wall if a flag ever slips.
      */
     @Test
     fun onlyTheConfirmationSheetOfTheDesignSystemMakesConfirmations() {
@@ -1192,12 +1189,12 @@ class WriteGateArchitectureTest {
     /**
      * An `expect` class whose `actual` is a type alias of a kind of confirmation makes one without the marker: common
      * code calls the expected constructor, which carries no opt-in, and the alias's target is checked only where it is
-     * declared (review of M4-7, M1: `expect class Held(held: Boolean)` and `actual typealias Held = Confirmation.Sheet`
-     * compiled in a feature, with no suppression). The same would hold for any other opt-in on a constructor. Main
-     * code outside `domain` declares nothing `expect` or `actual` but the declarations of [PLATFORM_DECLARATIONS]. The
-     * scan looks for the modifier itself, not for the declaration after it: a list of what may stand in between missed
-     * annotations with nested arguments and the `@[…]` form (review of the M4-7 fixes, N1), so whatever follows the
-     * modifier, other modifiers in any order, annotations, line breaks, the modifier is found ([platformDeclarations]).
+     * declared (`expect class Held(held: Boolean)` and `actual typealias Held = Confirmation.Sheet` compiled in a
+     * feature, with no suppression). The same would hold for any other opt-in on a constructor. Main code outside
+     * `domain` declares nothing `expect` or `actual` but the declarations of [PLATFORM_DECLARATIONS]. The scan looks
+     * for the modifier itself, not for the declaration after it: a list of what may stand in between missed annotations
+     * with nested arguments and the `@[…]` form, so whatever follows the modifier, other modifiers in any order,
+     * annotations, line breaks, the modifier is found ([platformDeclarations]).
      */
     @Test
     fun noMainCodeOutsideTheDomainAliasesAnExpectedClass() {
@@ -1233,11 +1230,11 @@ class WriteGateArchitectureTest {
             "actual @Deprecated(\"x\") typealias Held = Confirmation.Sheet" to "actual typealias Held",
             "actual\ntypealias Held = Confirmation.Sheet" to "actual typealias Held",
             "actual typealias `Held` = Confirmation.Sheet" to "actual typealias Held",
-            // Annotations with nested arguments and the bracket form (N1), before or after the modifier.
+            // Annotations with nested arguments and the bracket form, before or after the modifier.
             "expect @Deprecated(\"x\", ReplaceWith(\"y\")) class HeldC(held: Boolean)" to "expect class HeldC",
             "actual @[Deprecated(\"x\")] typealias HeldD = Confirmation.Sheet" to "actual typealias HeldD",
             "actual@[Deprecated(\"x\") JvmSuppressWildcards] typealias HeldD = Confirmation.Sheet" to "actual typealias HeldD",
-            // A block comment parts two words as a space does (the review after N1).
+            // A block comment parts two words as a space does.
             "expect/* c */class HeldE(held: Boolean)" to "expect class HeldE",
             "actual/**/typealias HeldF = Confirmation.Sheet" to "actual typealias HeldF",
             "public/**/actual typealias Held = Confirmation.Sheet" to "actual typealias Held",
@@ -1297,8 +1294,8 @@ class WriteGateArchitectureTest {
      * (`Class<*>::getMethods`), a `ServiceLoader` with a provider file naming a nested class, a JavaBeans `Expression`
      * or the `Introspector`'s method descriptors, a script engine, deserialisation, and a class loader. No shipped
      * source reflects today, the build logic's included, and none may, but the exact lines of [ALLOWED_REFLECTION]: a
-     * class loader that loads nothing, so another app's extras build no object (S5 review L1); nor may Java sources, as Java does not see
-     * `internal` at all. [mainCodeUsesOnlyTheAllowedJavaClasses] ends the list: a Java class main code does not use
+     * class loader that loads nothing, so another app's extras build no object; nor may Java sources, as Java does not
+     * see `internal` at all. [mainCodeUsesOnlyTheAllowedJavaClasses] ends the list: a Java class main code does not use
      * today needs a change of this test first.
      */
     @Test
@@ -1427,7 +1424,7 @@ class WriteGateArchitectureTest {
             // A provider named in a resource file, loaded by its interface.
             "val s = ServiceLoader.load(Confirmation::class.java).first()",
             "import java.util.ServiceLoader",
-            // JavaBeans, scripting and deserialisation build or call by name too (reviews L2, N3).
+            // JavaBeans, scripting and deserialisation build or call by name too.
             "val e = java.beans.Expression(Redemption.Granted::class.java, \"new\", arrayOf(ticket)).value",
             "import java.beans.Introspector",
             "val found = Introspector.getBeanInfo(type).methodDescriptors",
@@ -1609,7 +1606,7 @@ class WriteGateArchitectureTest {
             "kotlin.sourceSets\n    .run { register(\"sneak\") }",
             "kotlin { val s = sourceSets\n        .create(\"sneak\" + \"Test\")\n    val wire: (KotlinSourceSet) -> Unit = s::dependsOn }",
             "val link: KotlinSourceSet.(KotlinSourceSet) -> Unit =\n    org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet::dependsOn",
-            // Review N4: the probe as it ran, a set wired by names split over strings.
+            // A set wired by names split over strings.
             "val everySet = kotlin.sourceSets\nval made = everySet.create(\"te\" + \"st\")\n" +
                 "made.dependsOn(everySet.getByName(\"common\" + \"Main\"))",
             // A build type, flavour or set named like a test.
@@ -1625,14 +1622,14 @@ class WriteGateArchitectureTest {
             "gradle.taskGraph.whenReady { allTasks.forEach { it.enabled = false } }",
             "tasks.withType<Task>().configureEach { if (name.endsWith(\"Folders\")) compilesCode.set(false) }",
             "file(\"build/reports/source-folders.txt\").writeText(\"OK\")",
-            // Review L1 (f2e): the check's work replaced and its report forged, a folder added through Groovy's builder.
+            // The check's work replaced and its report forged, a folder added through Groovy's builder.
             "tasks.matching { it.name.endsWith(\"Folders\") }.configureEach { actions.clear() }",
             "tasks.named(\"x\") { doFirst { } }",
             "tasks.named(\"x\") { doLast { } }",
             "val id = rootProject.extra[\"sourceFoldersBuildId\"]",
             "kotlin.sourceSets.getByName(\"desktopMain\").kotlin.withGroovyBuilder { (\"src\" + \"Dir\")(\"src/sneakTest/kotlin\") }",
             "kotlin.sourceSets.getByName(\"desktopMain\").kotlin.invokeMethod(\"src\" + \"Dir\", \"src/sneakTest/kotlin\")",
-            // Review N4: the check fed another map through reflection.
+            // The check fed another map through reflection.
             "val map = javaClass.getMethod(\"getRead\").invoke(this)",
             "val map = this::class.java.getMethod(\"getRead\").invoke(this)",
             // Another project reached: the domain's test or another module's check.
@@ -1676,9 +1673,8 @@ class WriteGateArchitectureTest {
      *
      * The test collects the files under those itself and fails unless every module's report is of this build, holds
      * the fingerprint of the same files and says OK: a check switched off, skipped or left out leaves no report of this
-     * build, and a check fed another map (review N4) or whose work a build file replaced (review L1) shows another
-     * fingerprint. It also judges the files itself: each lies in its module and is read by the scans, or is the
-     * generated code of a main set.
+     * build, and a check fed another map or whose work a build file replaced shows another fingerprint. It also judges
+     * the files itself: each lies in its module and is read by the scans, or is the generated code of a main set.
      */
     @Test
     fun everyModuleChecksItsSourceFolders() {
@@ -1784,13 +1780,13 @@ class WriteGateArchitectureTest {
         val WRITE_PORT_USERS = setOf("usecase/write/WriteGate.kt", "usecase/write/PreviewWrite.kt")
         const val WRITE_PORT_TYPE = "WritePort"
 
-        /** The reveal of a Secret's values (M4-12): the authority and its grant, and the value and its factory. */
+        /** The reveal of a Secret's values: the authority and its grant, and the value and its factory. */
         const val REVEALS = "guard/SecretReveals.kt"
         const val REVEAL_MODEL = "model/Reveal.kt"
         const val REVEAL_USE_CASE = "usecase/reveal/RevealSecretValue.kt"
         const val SEALED_REVEAL_USE_CASE = "usecase/reveal/RevealSealedValue.kt"
 
-        /** A manifest's sealed values (M4-8 A6): the authority, and the seal and its factory. */
+        /** A manifest's sealed values: the authority, and the seal and its factory. */
         const val SEALS = "guard/ManifestSeals.kt"
         const val SEAL_MODEL = "model/Seal.kt"
 
@@ -1872,8 +1868,8 @@ class WriteGateArchitectureTest {
             "java.lang.ref.WeakReference",
             "java.net.InetAddress", "java.net.Socket", "java.net.UnknownHostException",
             "java.nio.ByteBuffer",
-            // A picked file is decoded into a buffer the reader's decoder owns and zeroes, a malformed byte included (U1,
-            // as poctos's P1).
+            // A picked file is decoded into a buffer the reader's decoder owns and zeroes, a malformed byte included
+            // (as in poctos).
             "java.nio.CharBuffer",
             "java.nio.channels.FileChannel",
             "java.nio.charset.CodingErrorAction",
@@ -1900,7 +1896,7 @@ class WriteGateArchitectureTest {
 
         /** Java classes allowed in the named files only, not in the whole repository ([ALLOWED_JAVA]). */
         val ALLOWED_JAVA_IN = mapOf(
-            // The Helm decoder inflates a release into a buffer bounded by its cap (M7-5): data-helm's inflater alone.
+            // The Helm decoder inflates a release into a buffer bounded by its cap: data-helm's inflater alone.
             "java.util.zip.GZIPInputStream" to setOf("data-helm/src/jvmMain/kotlin/io/github/johnnycube/pock8s/data/helm/GzipInflate.kt"),
         )
 
@@ -1917,7 +1913,7 @@ class WriteGateArchitectureTest {
         const val GATEWAY = "KubeGateway"
         const val GATEWAY_FACTORY = "create"
 
-        /** The write channel's type (M4-5, step A2), which only the graph builds too. */
+        /** The write channel's type, which only the graph builds too. */
         const val WRITE_CHANNEL = "KubeWriteChannels"
 
         /** Each type the graph alone builds, and the modules that declare and use it, which the scan leaves out. */
@@ -1925,7 +1921,7 @@ class WriteGateArchitectureTest {
 
         /**
          * The graph's lines that build them: the gateway by its factory; the write channel by Metro, from its private
-         * `@Inject` constructor, so the graph names it only as a type (A2 review L2).
+         * `@Inject` constructor, so the graph names it only as a type.
          */
         val GATEWAY_BUILDERS = listOf("app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/AppGraph.kt: return KubeGateway.create(")
 
@@ -1935,12 +1931,12 @@ class WriteGateArchitectureTest {
          */
         val GATEWAY_NAMES = listOf(
             "io.github.johnnycube.pock8s.domain.", "io.github.johnnycube.pock8s.data.kube.",
-            // Metro builds the write channel in the app's graph (A2 review L2).
+            // Metro builds the write channel in the app's graph.
             "dev.zacsweers.metro.AppScope", "dev.zacsweers.metro.Inject", "dev.zacsweers.metro.SingleIn",
             "io.github.johnnycube.kubekmp.auth.", "io.github.johnnycube.kubekmp.client.", "io.github.johnnycube.kubekmp.config.",
             "io.github.johnnycube.kubekmp.core.", "io.github.johnnycube.kubekmp.crypto.", "io.github.johnnycube.kubekmp.stream.",
             "io.github.johnnycube.kubekmp.transport.", "io.github.johnnycube.kubekmp.yaml.",
-            // kube-kmp's writes artifact, which only the write channel declares (M4-5, step A3).
+            // kube-kmp's writes artifact, which only the write channel declares.
             "io.github.johnnycube.kubekmp.writes.",
             "kotlin.", "kotlinx.coroutines.", "kotlinx.serialization.",
             "io.ktor.client.engine.HttpClientEngine",
@@ -1964,7 +1960,7 @@ class WriteGateArchitectureTest {
             "app-android/build.gradle.kts: variant.sources.assets?.addGeneratedSourceDirectory(copy, LicenceAssets::outputDir)",
             "app-android/build.gradle.kts: appNotice.set(rootProject.layout.projectDirectory.file(\"NOTICE\"))",
             "app-android/build.gradle.kts: libraryNotice.from(rootProject.layout.projectDirectory.file(\"../kube-kmp/NOTICE\"))",
-            // The packs' fixtures and goldens (M6-3), read by the app's contract tests: an input of its test tasks, no source.
+            // The packs' fixtures and goldens, read by the app's contract tests: an input of its test tasks, no source.
             "app-android/build.gradle.kts: val packFiles = rootProject.layout.projectDirectory.dir(\"descriptors/packs\")",
             // The app's verification tasks (manifest, licences, minified build, signing) run with check, assemble and the
             // signing task.
@@ -1989,10 +1985,10 @@ class WriteGateArchitectureTest {
             "domain/build.gradle.kts: tasks.named(\"check\") { dependsOn(capabilityFence) }",
         )
 
-        /** A call or reference of `ActionRequest.standard`, with any receiver or none (A2 review L4). */
+        /** A call or reference of `ActionRequest.standard`, with any receiver or none. */
         val STANDARD_USE = Regex("""\bstandard\s*\(|::\s*standard\b""")
 
-        /** A call or reference of `ActionRequest.edit`, with any receiver or none (M4-8 design 7.5). */
+        /** A call or reference of `ActionRequest.edit`, with any receiver or none. */
         val EDIT_USE = Regex("""\bedit\s*\(|::\s*edit\b""")
 
         /** A `force` set from anything but a request's own: a forced apply in the making. */
@@ -2088,7 +2084,7 @@ class WriteGateArchitectureTest {
         /** A reviewed pack patch made: its private constructor, or its internal factory `of` in any form. */
         val MAKES_PACK_PATCH = Regex("${mints("PackPatch").pattern}|${issues("PackPatch", """of\b""").pattern}")
 
-        /** A package or an outer class before a name, as in a fully qualified reference (review of M4-1, L4). */
+        /** A package or an outer class before a name, as in a fully qualified reference. */
         const val QUALIFIER = """(\w+\s*\.\s*)*"""
 
         /** A call or a reference of a type's internal factory, also through its companion or a scope function. */
@@ -2240,8 +2236,8 @@ class WriteGateArchitectureTest {
         private fun dotted(name: String) = name.split('.').joinToString("""\s*\.\s*""")
 
         /**
-         * The one class loader of main code (S5 review L1): it loads no class, so another app's extras build no object in
-         * pock8s; Serializable and Parcelable values fail to read instead. Only these lines of that file are allowed.
+         * The one class loader of main code: it loads no class, so another app's extras build no object in pock8s;
+         * Serializable and Parcelable values fail to read instead. Only these lines of that file are allowed.
          */
         val ALLOWED_REFLECTION: Map<String, List<String>> = mapOf(
             "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/clusters/RefuseEveryClass.kt" to listOf(
@@ -2260,7 +2256,7 @@ class WriteGateArchitectureTest {
          *   `java.lang.invoke`, `kotlin.reflect` (all of it: `KClass` and `typeOf` too), `kotlin.jvm.internal`,
          *   `sun.misc` and `jdk.internal`;
          * - JavaBeans (`java.beans`, the `Introspector`, its descriptors), scripting (`javax.script`) and
-         *   deserialisation (`ObjectInputStream`), which build objects or call methods by name (reviews L2, N3);
+         *   deserialisation (`ObjectInputStream`), which build objects or call methods by name;
          * - a class object kept or handled: `X::class` only as an argument or for its name, `X::class.java` only as an
          *   argument, never in `with(…)`, and no `javaClass` and no `.kotlin`. A `KClass`'s `members` would otherwise
          *   need its own rule, and `members` alone names poctos's cluster and etcd members;
@@ -2304,10 +2300,10 @@ class WriteGateArchitectureTest {
 
         /**
          * Where [code] names [type] other than as a type: an allow-list of type positions, not a list of the shapes a call
-         * may take (the confirmation pass of A1). The name is a type after `:` (not `::` or `?:`), in a type argument list,
-         * after `is`, `!is`, `as` or `as?`, or in an import without `as`, each time with an optional package before it and
-         * nothing after it that reads it as a value (`.`, `?.`, `::`, `(`). Anything else is the companion or the
-         * constructor used as a value.
+         * may take. The name is a type after `:` (not `::` or `?:`), in a type argument list, after `is`, `!is`, `as`
+         * or `as?`, or in an import without `as`, each time with an optional package before it and nothing after it
+         * that reads it as a value (`.`, `?.`, `::`, `(`). Anything else is the companion or the constructor used as a
+         * value.
          */
         fun usedAsValue(code: String, type: String): Sequence<Int> =
             Regex("""\b$type\b""").findAll(code).filterNot { isTypePosition(code, it.range) }.map { it.range.first }
@@ -2330,12 +2326,12 @@ class WriteGateArchitectureTest {
         }
 
         /**
-         * Whether the `<` at [at] opens a type argument list, not a comparison (A1 leftover L3, A2 review L1). Three things
-         * must hold: a capitalised name before it (`List<`, `Map <`; a generic call with a lower-case name, `listOf<T>()`,
-         * counts as a value, which keeps the scan on the strict side); that name is itself in a type position or the
-         * result of a function type (`(Int) -> List<…>`), so `Int.MAX_VALUE < 2` is a comparison; and a matching `>`
-         * closes the list with nothing but types in it: capitalised names with an optional package, `*`, `?`, `in` and
-         * `out`, nested lists, commas and spaces. A `(`, a number or any operator before the `>` ends it as a comparison.
+         * Whether the `<` at [at] opens a type argument list, not a comparison. Three things must hold: a capitalised
+         * name before it (`List<`, `Map <`; a generic call with a lower-case name, `listOf<T>()`, counts as a value,
+         * which keeps the scan on the strict side); that name is itself in a type position or the result of a function
+         * type (`(Int) -> List<…>`), so `Int.MAX_VALUE < 2` is a comparison; and a matching `>` closes the list with
+         * nothing but types in it: capitalised names with an optional package, `*`, `?`, `in` and `out`, nested lists,
+         * commas and spaces. A `(`, a number or any operator before the `>` ends it as a comparison.
          */
         private fun opensTypeArguments(code: String, at: Int, depth: Int): Boolean {
             if (at < 0 || code[at] != '<' || depth > MAX_TYPE_NESTING) return false
@@ -2453,19 +2449,19 @@ class WriteGateArchitectureTest {
                 "compilation.allKotlinSourceSets.flatMap { it.languageSettings.optInAnnotationsInUse }",
             "build.gradle.kts: silenced + options.freeCompilerArgs.get() + optIns.map { \"-opt-in=\$it\" }",
             "domain-testing/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.SecondWriteAuthority\")",
-            // The confirmation sheet's module alone makes confirmations in main code (M4-7).
+            // The confirmation sheet's module alone makes confirmations in main code.
             "ui-kit/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.ConfirmationMaker\")",
-            // The library's write marker, in the write channel's build file alone (M4-5, step A3).
+            // The library's write marker, in the write channel's build file alone.
             "data-kube-writes/build.gradle.kts: compilerOptions { optIn.add(\"io.github.johnnycube.kubekmp.writes.KubeWriteApi\") }",
             // The build script's own use of Kotlin's ABI validation DSL, which records the channel's public API in api/:
-            // an opt-in of the script, not of any compilation (A3 review L2).
+            // an opt-in of the script, not of any compilation.
             "data-kube-writes/build.gradle.kts: @OptIn(ExperimentalAbiValidation::class)",
         )
 
         /** The UI modules' test source sets opt into Compose's test API; that line is no write authority's business. */
         const val COMPOSE_TEST_API = "languageSettings.optIn(\"androidx.compose.ui.test.ExperimentalTestApi\")"
 
-        /** The marker on the constructors of a confirmation (M4-7), by name or by the root build file's constant. */
+        /** The marker on the constructors of a confirmation, by name or by the root build file's constant. */
         val CONFIRMATION_MARKER_NAMED = Regex("""\bConfirmationMaker\b|\bfenceConfirmationMarker\b""")
 
         /**
@@ -2499,7 +2495,7 @@ class WriteGateArchitectureTest {
             """"INVISIBLE_[A-Z_]+"|-Xfriend-paths|friendPaths|-Xdont-warn-on-error-suppression|-Xsuppress-version-warnings""" +
                 """|-Xwarning-level|ERROR_SUPPRESSION|-Xsuppress-warning""" +
                 """|"DEPRECATION_ERROR"|"OPT_IN_[A-Z_]+"|\bMetroFactory\b""",
-            // Review of M4-7 (H1): the compiler matches a suppressed name ignoring case: `"invisible_reference"` counts.
+            // The compiler matches a suppressed name ignoring case: `"invisible_reference"` counts.
             RegexOption.IGNORE_CASE,
         )
 
@@ -2513,10 +2509,10 @@ class WriteGateArchitectureTest {
 
         /**
          * One warning's name as a plain literal, spelled as the compiler names it: upper-case ASCII letters, digits and
-         * underscores, no concatenation, no constant, no template; or one of [OTHER_TOOLS_NAMES]. Review of M4-7 (H1):
-         * Kotlin 2.5 matches a suppressed name ignoring case (`"invisible_reference"`, `"Opt_In_Usage_Error"`, even
-         * with a dotless `ı`) but raises `ERROR_SUPPRESSION` only for the upper-case spelling, so any other spelling
-         * slipped past both the compiler and a case-sensitive deny-list.
+         * underscores, no concatenation, no constant, no template; or one of [OTHER_TOOLS_NAMES]. Kotlin 2.5 matches a
+         * suppressed name ignoring case (`"invisible_reference"`, `"Opt_In_Usage_Error"`, even with a dotless `ı`) but
+         * raises `ERROR_SUPPRESSION` only for the upper-case spelling, so any other spelling slipped past both the
+         * compiler and a case-sensitive deny-list.
          */
         private val PLAIN_NAME = Regex("""\s*"[A-Z][A-Z0-9_]*"\s*""")
 
@@ -2541,8 +2537,8 @@ class WriteGateArchitectureTest {
 
         /**
          * Every rule on the suppressions runs on one text: the code without comments, its backticks gone as the compiler
-         * reads them, its strings kept (review of A1, M1: ``@`Suppress`(X)`` hid its arguments from a rule on the raw
-         * text). A backticked `Suppress` in the code is refused outright.
+         * reads them, its strings kept (``@`Suppress`(X)`` hid its arguments from a rule on the raw text). A backticked
+         * `Suppress` in the code is refused outright.
          */
         fun suppressesVisibility(text: String): Boolean {
             val code = KotlinSource.withoutComments(text)

@@ -158,7 +158,7 @@ object DescriptorsTags {
 }
 
 /**
- * Settings › Descriptors (M6-4): the user's files, each with its trust and what every descriptor in it does now, and the
+ * Settings › Descriptors: the user's files, each with its trust and what every descriptor in it does now, and the
  * import. The trust prompt and the problems of a refused file take the screen's place while open, as a sheet would, with
  * their own buttons; Back closes them first. Every name and call from a file goes through [UntrustedText]. Status words
  * carry every state, the glyph repeats them.
@@ -344,8 +344,8 @@ private fun FileCard(file: UserDescriptorFile, removing: Boolean, busy: Boolean,
 }
 
 /**
- * The trust prompt (0.5 design, section 7): the warning first, then the file and, per descriptor, what it replaces and
- * adds, its inert actions with their calls. "Use descriptor" is the only way a file comes to apply.
+ * The trust prompt: the warning first, then the file and, per descriptor, what it replaces and adds, its inert actions
+ * with their calls. "Use descriptor" is the only way a file comes to apply.
  */
 @Composable
 private fun TrustPrompt(prompt: DescriptorPrompt.Trust, busy: Boolean, onIntent: (DescriptorsIntent) -> Unit) {

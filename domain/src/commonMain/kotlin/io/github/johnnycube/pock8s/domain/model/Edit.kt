@@ -5,8 +5,8 @@ import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import kotlin.time.Instant
 
 /**
- * Where a value sits in an object, for the diff, the merge and the conflict view of an edit (M4-1). Unlike [FieldPath],
- * which names a field of a schema, it names one value: an item of a list by its key fields where the list has keys
+ * Where a value sits in an object, for the diff, the merge and the conflict view of an edit. Unlike [FieldPath], which
+ * names a field of a schema, it names one value: an item of a list by its key fields where the list has keys
  * ([Step.Item]), else by its position ([Step.Index]).
  */
 data class ObjectPath(val steps: List<Step>) {
@@ -131,18 +131,18 @@ data class FieldOwnership(val byPath: Map<ObjectPath, List<FieldOwner>> = emptyM
 }
 
 /**
- * An object opened for editing (M4-1): what the editor starts from and what every later step compares with.
+ * An object opened for editing: what the editor starts from and what every later step compares with.
  *
  * [text] is the YAML the editor shows, without `managedFields`, with each masked value (a Secret's `data` and
  * `stringData`, `last-applied-configuration`) as a token that only the read gateway can put the value back for; [content]
  * is the same object as a masked tree with fingerprints. Neither holds a secret value. [resourceVersion] and [uid] make
  * the save a conflict if the object changed or was recreated since.
  *
- * [minimumTier] is the floor of the write: T3 once the user kept their own value over a concurrent change.
- * Only the domain raises it, when it rebases an edit ([raisedTo]). The constructor is the domain's: the
- * read gateway makes a base through the [EditFactory] the domain hands it, with no floor, and a screen cannot make one
- * at all, nor copy one without its floor. Opening the object again at the same version does not drop the floor either:
- * the domain keeps it per object and version (`EditFloors`) and applies it to every base and preview of that version.
+ * [minimumTier] is the floor of the write: T3 once the user kept their own value over a concurrent change. Only the
+ * domain raises it, when it rebases an edit ([raisedTo]). The constructor is the domain's: the read gateway makes a
+ * base through the [EditFactory] the domain hands it, with no floor, and a screen cannot make one at all, nor copy one
+ * without its floor. Opening the object again at the same version does not drop the floor either: the domain keeps it
+ * per object and version (`EditFloors`) and applies it to every base and preview of that version.
  */
 class EditBase private constructor(
     val ref: ObjectRef,
@@ -169,7 +169,7 @@ class EditBase private constructor(
     override fun toString(): String = "EditBase(${ref.label} at $resourceVersion, ${text.length} chars, floor $minimumTier)"
 
     // A private constructor and an internal factory, not an internal constructor: a type alias reaches an internal
-    // constructor from another module without a diagnostic (review of 9 December 2026); it does not reach this one.
+    // constructor from another module without a diagnostic; it does not reach this one.
     internal companion object {
         fun of(
             ref: ObjectRef,
@@ -261,12 +261,12 @@ data class EditProblem(val kind: Kind, val line: Int? = null, val column: Int? =
 }
 
 /**
- * How the read gateway makes an [EditBase] and a [PreparedEdit] (M4-1 review L1, L2), and a manifest's documents and
- * [PreparedManifest] (M4-8). Their constructors are private to
- * the domain, and the domain hands this factory to the session's [io.github.johnnycube.pock8s.domain.port.EditPort]
- * with each call that returns one. No other code gets a factory: the constructor is private, and [forTests] needs the
- * domain's internal marker, which only the test fixtures opt into. So a screen cannot make a base without the floor
- * the domain set, nor an edit whose body differs from the tree its diff shows.
+ * How the read gateway makes an [EditBase] and a [PreparedEdit], and a manifest's documents and [PreparedManifest].
+ * Their constructors are private to the domain, and the domain hands this factory to the session's
+ * [io.github.johnnycube.pock8s.domain.port.EditPort] with each call that returns one. No other code gets a factory: the
+ * constructor is private, and [forTests] needs the domain's internal marker, which only the test fixtures opt into. So
+ * a screen cannot make a base without the floor the domain set, nor an edit whose body differs from the tree its diff
+ * shows.
  */
 class EditFactory private constructor() {
     fun base(
@@ -285,7 +285,7 @@ class EditFactory private constructor() {
     fun prepared(base: EditBase, body: String, content: FieldNode.Fields, hints: List<EditProblem> = emptyList()): PreparedEdit =
         PreparedEdit.of(base, body, content, hints)
 
-    /** One document of a manifest as the gateway read it (M4-8). */
+    /** One document of a manifest as the gateway read it. */
     fun manifestDocument(
         text: String,
         defaultNamespace: String?,
@@ -305,13 +305,13 @@ class EditFactory private constructor() {
         )
 
     /**
-     * The value of token [number] of [sealed], for the gateway to check it (base64, a placeholder) and to put it back into
-     * a document's body in its prepare (M4-8 A6), or null once the values were dropped, after a lock, or for a number
-     * the seal does not hold. Only the domain hands the gateway this factory, in the call.
+     * The value of token [number] of [sealed], for the gateway to check it (base64, a placeholder) and to put it back
+     * into a document's body in its prepare, or null once the values were dropped, after a lock, or for a number the
+     * seal does not hold. Only the domain hands the gateway this factory, in the call.
      */
     fun unseal(sealed: SealedValues, number: Int): UnsealedValue? = sealed.value(number)
 
-    /** A manifest's text as the gateway read it (M4-8). */
+    /** A manifest's text as the gateway read it. */
     fun manifestReading(
         text: String,
         defaultNamespace: String?,
@@ -320,8 +320,8 @@ class EditFactory private constructor() {
     ): ManifestReading = ManifestReading.of(text, defaultNamespace, documents, problems)
 
     /**
-     * One document of a manifest prepared for its dry run (M4-8): [body] its canonical JSON, [content] the same object as
-     * a masked tree, [live] the object as the gateway read it right before, or null when there is none.
+     * One document of a manifest prepared for its dry run: [body] its canonical JSON, [content] the same object as a
+     * masked tree, [live] the object as the gateway read it right before, or null when there is none.
      */
     fun manifest(
         document: ManifestDocument,

@@ -13,8 +13,8 @@ import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import kotlin.time.Clock
 
 /**
- * Shows one value of the Secret a reveal is open for (M4-12): the tap on one value's Show. The gateway reads the Secret
- * again and returns that one value, only on a grant of the app's reveal authority that still holds.
+ * Shows one value of the Secret a reveal is open for: the tap on one value's Show. The gateway reads the Secret again
+ * and returns that one value, only on a grant of the app's reveal authority that still holds.
  *
  * The first value shown under a grant writes the reveal's one line to the security log, before the value is returned
  * (`SECRET_VALUES_SHOWN`, the cluster and `<namespace>/<name>`; no key, no value, no hash). A reveal the log cannot record

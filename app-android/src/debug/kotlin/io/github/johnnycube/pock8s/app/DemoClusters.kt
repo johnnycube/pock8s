@@ -75,10 +75,10 @@ object DemoClusters {
     val all: List<ClusterConfig> = listOf(prod, staging, lab)
 
     /**
-     * Each demo cluster answers as one of the three roles every RBAC state is tested with (backlog M4-3), so the states
-     * can be seen on a device: the counter row and the locks in the kind picker, disabled actions with their
-     * permission, a 403 with the command to copy, and My Access. Production is read as a viewer, staging with the
-     * narrow role (no logs, no events, scale only), the homelab as its admin.
+     * Each demo cluster answers as one of the three roles every RBAC state is tested with, so the states can be seen on
+     * a device: the counter row and the locks in the kind picker, disabled actions with their permission, a 403 with
+     * the command to copy, and My Access. Production is read as a viewer, staging with the narrow role (no logs, no
+     * events, scale only), the homelab as its admin.
      */
     val roles: Map<ClusterId, AccessRole> = mapOf(
         prod.id to AccessRoles.namespaceViewer,
@@ -145,9 +145,9 @@ object DemoClusters {
     }
 
     /**
-     * Home's view of a demo cluster (backlog M7-1): a version, a believable latency, its nodes, and the objects of the
-     * namespaces, refused by the cluster's role as the lists are. The homelab has a node that stopped being ready, so
-     * the feed shows a node too; production and staging may not list nodes, so their rows are partial and say why.
+     * Home's view of a demo cluster: a version, a believable latency, its nodes, and the objects of the namespaces,
+     * refused by the cluster's role as the lists are. The homelab has a node that stopped being ready, so the feed
+     * shows a node too; production and staging may not list nodes, so their rows are partial and say why.
      */
     private fun FakeClusterSession.seedSummary(id: ClusterId, objects: List<ObservedHealth>) {
         val now = Clock.System.now()

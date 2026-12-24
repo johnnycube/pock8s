@@ -9,7 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** M6-4: the import's check is the load's parser, as a user descriptor; its actions reach the prompt as calls only. */
+/** The import's check is the load's parser, as a user descriptor; its actions reach the prompt as calls only. */
 class DescriptorsInspectorTest {
     private val inspector = DescriptorsInspector()
 

@@ -36,8 +36,8 @@ class EmptyStateTest {
 
     /**
      * An empty state that answers what the user did is announced once it shows, politely, as one live region with its
-     * heading; any other is not, so a list that empties by itself does not interrupt. The pane passes it on (it took the
-     * parameter and dropped it, P1 review), as poctos's does.
+     * heading; any other is not, so a list that empties by itself does not interrupt. The pane passes it on (it used to
+     * take the parameter and drop it), as poctos's does.
      */
     @Test
     fun onlyAnAnnouncedEmptyStateIsALiveRegion() {

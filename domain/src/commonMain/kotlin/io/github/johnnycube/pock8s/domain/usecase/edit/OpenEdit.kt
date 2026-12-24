@@ -16,15 +16,15 @@ sealed interface EditOpening {
         override fun toString(): String = "Opened($base)"
     }
 
-    /** The object was cut when it was read; saving it would write the cut (S13). It cannot be edited. */
+    /** The object was cut when it was read; saving it would write the cut. It cannot be edited. */
     data object Truncated : EditOpening
 
     data class Failed(val failure: KubeFailure) : EditOpening
 }
 
 /**
- * Opens an object for the YAML editor (M4-1): the base every later step compares with. Reads only; the draft that
- * follows lives in the screen's memory.
+ * Opens an object for the YAML editor: the base every later step compares with. Reads only; the draft that follows
+ * lives in the screen's memory.
  */
 @Inject
 class OpenEdit private constructor(private val sessions: ClusterSessions, private val floors: EditFloors) {
@@ -54,8 +54,8 @@ class OpenEdit private constructor(private val sessions: ClusterSessions, privat
     companion object {
         /**
          * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
-         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
-         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory];
+         * the app's graph builds the one instance on its sessions.
          */
         @SecondWriteAuthority
         fun forTests(sessions: ClusterSessions, floors: EditFloors): OpenEdit = OpenEdit(sessions, floors)

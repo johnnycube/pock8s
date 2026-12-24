@@ -114,13 +114,13 @@ internal object KubeFailures {
         error.isServerTimeout -> KubeFailure.Timeout
         // Priority and fairness turns a request away before it runs. A write meets it once: kube-kmp no longer waits and
         // sends it again (0.5.0). A webhook's 429 never gets here: the write channel tells it as admission's refusal.
-        // The wait is named only when it is a number from 1 to an hour; else the screen says "later" (B1 review).
+        // The wait is named only when it is a number from 1 to an hour; else the screen says "later".
         error.isTooManyRequests -> KubeFailure.TooManyRequests(
             error.retryAfterSeconds?.takeIf { it in 1..KubeFailure.TooManyRequests.MAX_RETRY_AFTER_SECONDS },
         )
         // The server does not offer the read for the resource (a watch of metrics.k8s.io, a list of TokenReviews): a fact
-        // about the cluster, told apart from any trouble with the connection and never tried again by itself. A 405 of a
-        // write, or of a request without a subject, keeps the server's words and its audit code (review F7).
+        // about the cluster, told apart from any trouble with the connection and never tried again by itself. A 405 of
+        // a write, or of a request without a subject, keeps the server's words and its audit code.
         error.isMethodNotAllowed && subject != null && subject.verb in READS -> KubeFailure.NotAllowed(
             subject.verb,
             if (subject.group.isEmpty()) subject.resource else "${subject.resource}.${subject.group}",

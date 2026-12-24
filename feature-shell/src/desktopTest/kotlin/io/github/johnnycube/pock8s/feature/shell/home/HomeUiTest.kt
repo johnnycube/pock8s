@@ -61,12 +61,12 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** What a tap on Home does (backlog M7-1), and what Home keeps when the window is recreated or a detail is opened over it. */
+/** What a tap on Home does, and what Home keeps when the window is recreated or a detail is opened over it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeUiTest {
     private val shell = HomeSamples.shell()
 
-    /** Confirm review L3: the name says what the button is; a click label repeating it reads "double-tap to Settings". */
+    /** The name says what the button is; a click label repeating it reads "double-tap to Settings". */
     private val noClickLabel =
         SemanticsMatcher("no click label") { node ->
             node.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label ==
@@ -173,8 +173,8 @@ class HomeUiTest {
     }
 
     /**
-     * Without clusters the settings are one tap away too, so a new user can choose the theme and the lock time
-     * before adding a cluster. The button sits above the content, never over Import, the screen's primary action.
+     * Without clusters the settings are one tap away too, so a new user can choose the theme and the lock time before
+     * adding a cluster. The button sits above the content, never over Import, the screen's primary action.
      */
     @Test
     fun `without clusters the settings button opens the settings at every width and stays clear of Import`() {
@@ -210,9 +210,8 @@ class HomeUiTest {
     }
 
     /**
-     * The gear keeps its place, just before Manage on the same line, at the normal font on a phone and at twice
-     * the font on a 320 dp phone, where the actions wrap as whole buttons. Nothing overlaps and nothing leaves the
-     * window.
+     * The gear keeps its place, just before Manage on the same line, at the normal font on a phone and at twice the
+     * font on a 320 dp phone, where the actions wrap as whole buttons. Nothing overlaps and nothing leaves the window.
      */
     @Test
     fun `the title actions keep their order and never overlap, also at twice the font on a narrow phone`() {
@@ -256,7 +255,7 @@ class HomeUiTest {
         }
     }
 
-    /** The name comes first: the star and Active go under it when they do not fit beside it (review M25). */
+    /** The name comes first: the star and Active go under it when they do not fit beside it. */
     @Test
     fun `a cluster's name is never cut for the star and Active`() = listOf(1f, 1.3f, 2f).forEach { fontScale ->
         val rows = shell.clusters.map { if (it.active) it.copy(badge = it.badge.copy(name = "production-europe")) else it }
@@ -429,7 +428,7 @@ class HomeUiTest {
         state.copy(feed = state.feed + extra, feedExpanded = true)
     }
 
-    /** Emulator walk F14: the word was only a screen reader's; on a phone the row showed the server and nothing else. */
+    /** Regression: the word was only a screen reader's; on a phone the row showed the server and nothing else. */
     @Test
     fun `a cluster not asked yet says so at every width`() = ScreenshotSize.entries.forEach { size ->
         home(HomeState(), size) { _, _ ->

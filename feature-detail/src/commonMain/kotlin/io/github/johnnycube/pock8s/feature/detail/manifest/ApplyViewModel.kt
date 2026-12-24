@@ -99,7 +99,7 @@ class ApplyUseCases(
     val observeClusters: ObserveClusters,
     val observeNamespaces: ObserveNamespaces,
     val observeVaultState: ObserveVaultState,
-    /** A pin, a login or a consent renewed the cluster: a failed read reads again (re-review N1). */
+    /** A pin, a login or a consent renewed the cluster: a failed read reads again. */
     val observeSessionRenewals: ObserveSessionRenewals,
     val prepareManifest: PrepareManifest,
     val previewManifest: PreviewManifest,
@@ -107,9 +107,9 @@ class ApplyUseCases(
     val leaveFieldsToOwners: LeaveFieldsToOwners,
     val applyManifest: ApplyManifest,
     val requestWriteWindow: RequestWriteWindow,
-    /** Seals a pasted or opened text's Secret values before the editor shows it (A6). */
+    /** Seals a pasted or opened text's Secret values before the editor shows it. */
     val sealManifest: SealManifest,
-    /** The reveal of a sealed value (A6): a fresh verification for this manifest's Secret, then each value by its tap. */
+    /** The reveal of a sealed value: a fresh verification for this manifest's Secret, then each value by its tap. */
     val requestSealedReveal: RequestSealedReveal,
     val revealSealedValue: RevealSealedValue,
 ) {
@@ -165,7 +165,7 @@ sealed interface ApplyIntent {
     /** Copy below a shown sealed value was tapped; [copied] false when the system refused the copy. */
     data class SealedValueCopied(val copied: Boolean) : ApplyIntent
 
-    /** The copy "Copied" speaks of left the clipboard: cleared, replaced, or the app locked (S9). Only that notice goes. */
+    /** The copy "Copied" speaks of left the clipboard: cleared, replaced, or the app locked. Only that notice goes. */
     data object CopyCleared : ApplyIntent
 
     /**
@@ -207,7 +207,7 @@ sealed interface ApplyIntent {
     /** After process death: Settings, whose action log says which objects were applied before. */
     data object OpenSettings : ApplyIntent
 
-    /** Show one sealed value of the selected Secret (A6): a verification first when no reveal is open. */
+    /** Show one sealed value of the selected Secret: a verification first when no reveal is open. */
     data class ShowSealed(val path: ObjectPath) : ApplyIntent
 
     /** Hide all: the reveal ends and every shown value goes. */
@@ -220,22 +220,23 @@ sealed interface ApplyIntent {
 }
 
 /**
- * The apply screen of M4-8: the text comes in through the Paste button, Open file or Start empty, all through [intake];
- * the read gateway reads it into its objects and problems through [ReadManifest], again after every change, debounced,
- * on the cluster and default namespace of the screen; "Remove the server's fields" runs [RemoveServerFields] and puts
- * the result into the editor as one change the user can undo (step A4a).
+ * The apply screen: the text comes in through the Paste button, Open file or Start empty, all through [intake]; the
+ * read gateway reads it into its objects and problems through [ReadManifest], again after every change, debounced, on
+ * the cluster and default namespace of the screen; "Remove the server's fields" runs [RemoveServerFields] and puts the
+ * result into the editor as one change the user can undo.
  *
- * Review (A4b, design 4 and 5) takes one object at a time: [PrepareManifest] reads it and renders its body,
- * [PreviewManifest] dry-runs it and gives the diff and the receipt, and [ApplyManifest] sends exactly that preview with
- * the confirmation the sheet made for it. A field-manager conflict offers Leave ([LeaveFieldsToOwners]) and Force
- * ([ForceManifest], from the conflict only). Any change of the text drops the review and its receipt; a lapse, a closed
- * window or a confirmation that ran out returns to the same review, as on the edit screen. Each object's status holds
- * for its text as it was reviewed, so applied objects stay "applied" while the user goes on with the next one.
+ * Review takes one object at a time: [PrepareManifest] reads it and renders its body, [PreviewManifest] dry-runs it and
+ * gives the diff and the receipt, and [ApplyManifest] sends exactly that preview with the confirmation the sheet made
+ * for it. A field-manager conflict offers Leave ([LeaveFieldsToOwners]) and Force ([ForceManifest], from the conflict
+ * only). Any change of the text drops the review and its receipt; a lapse, a closed window or a confirmation that ran
+ * out returns to the same review, as on the edit screen. Each object's status holds for its text as it was reviewed, so
+ * applied objects stay "applied" while the user goes on with the next one.
  *
- * The text is in [editor], in memory only, never in saved state: until step A6 seals them, a Secret's values
- * stand in it. Saved state says only that a manifest was open, the default namespace the user chose and whether the
- * object list is open; after the process died the screen says the manifest was not stored. A rotation keeps the
- * ViewModel and with it the text, its undo, the reading and the selection.
+ * The text is in [editor], in memory only, never in saved state. A Secret's values are sealed before a pasted or opened
+ * text gets there ([intake]); a value typed by hand is taken out again by the next reading. Saved state says only that
+ * a manifest was open, the default namespace the user chose and whether the object list is open; after the process died
+ * the screen says the manifest was not stored. A rotation keeps the ViewModel and with it the text, its undo, the
+ * reading and the selection.
  *
  * A reading is shown only for the text it was made of: a change makes every object "not previewed" until the next
  * reading is in, and a read that a newer text overtook is dropped. A lock closes the cluster's session: a read stops
@@ -276,7 +277,7 @@ class ApplyViewModel(
     private val vault = useCases.observeVaultState()
 
     /**
-     * The values of the text's Secrets, sealed when it entered (A6): the read and the prepare take them, nothing here reads
+     * The values of the text's Secrets, sealed when it entered: the read and the prepare take them, nothing here reads
      * one. Dropped when the text is replaced, discarded or the screen goes, and by the domain at the lock.
      */
     private var sealed: SealedValues? = null
@@ -284,7 +285,7 @@ class ApplyViewModel(
     /** The sealing of a text on its way in; a newer text cancels it. */
     private var intakeJob: Job? = null
 
-    /** The sealing of a paste into the editor's field (A6 review, item 5); a newer one cancels it, and so does the lock. */
+    /** The sealing of a paste into the editor's field; a newer one cancels it, and so does the lock. */
     private var pasting: Job? = null
 
     /** The picker and the read of a file, one at a time. */
@@ -293,7 +294,7 @@ class ApplyViewModel(
     /**
      * The editor's text as last read without a Secret's value in clear: a value typed in goes back to it. Memory only,
      * like the text; sealed, so it holds tokens, never a value. Moved only by a reading of the whole text: a text that
-     * cannot be read may hide a typed value (A6 re-review, item 2).
+     * cannot be read may hide a typed value.
      */
     private var lastClear: String? = null
 
@@ -343,8 +344,8 @@ class ApplyViewModel(
                 mutable.update { it.copy(target = ApplyTarget(profile.code, profile.name, profile.environment)) }
             }
         }
-        // Apply left by any route, not only Settings: another route on top ends a shown value (A6 review, item 10); a
-        // rotation keeps the stack and the value.
+        // Apply left by any route, not only Settings: another route on top ends a shown value; a rotation keeps the
+        // stack and the value.
         viewModelScope.launch {
             navigator.stack.collect { stack ->
                 val at = revealedAt ?: return@collect
@@ -353,9 +354,9 @@ class ApplyViewModel(
         }
         // A pin, a login or a consent renewed the cluster, mostly on the screen this one opened for a failure: a failed
         // read reads again, as the other cluster screens open again by themselves, and a paste that could not be sealed
-        // no longer offers that screen (re-review N1). Only such a resolution does the latter: after a lock, an unlock or
-        // changed connection settings the failure may stand, and its way to the trust or login screen with it. A lock
-        // and an unlock move it too; the vault's own collector below handles those, and a read waits for the unlock.
+        // no longer offers that screen. Only such a resolution does the latter: after a lock, an unlock or changed
+        // connection settings the failure may stand, and its way to the trust or login screen with it. A lock and an
+        // unlock move it too; the vault's own collector below handles those, and a read waits for the unlock.
         viewModelScope.launch {
             useCases.observeSessionRenewals(cluster).collect { renewal ->
                 if (renewal.resolved && state.value.notice is ApplyNotice.SealFailed) {
@@ -370,16 +371,16 @@ class ApplyViewModel(
                 when {
                     now == VaultState.Locked -> {
                         locked = true
-                        // A paste on its way to its seal: its values went with the lock, and it is not taken (A6 re-review).
+                        // A paste on its way to its seal: its values went with the lock, and it is not taken.
                         if (pasting?.isActive == true) {
                             pasting?.cancel()
                             pasting = null
                             mutable.update { it.copy(notice = VALUES_DROPPED) }
                         }
-                        // The domain dropped the sealed values at the lock; they are never typed back (A6). What holds a
+                        // The domain dropped the sealed values at the lock; they are never typed back. What holds a
                         // prepared body, with the values put back, goes with them: the review, the window's question and
-                        // its dry run, the conflict, and the work in flight on them (A6 review, item 1). An apply already
-                        // sent runs to its answer, which never brings its review back (see [backTo]).
+                        // its dry run, the conflict, and the work in flight on them. An apply already sent runs to its
+                        // answer, which never brings its review back (see [backTo]).
                         if (sealed != null) {
                             endReveal()
                             sealed?.drop()
@@ -458,7 +459,7 @@ class ApplyViewModel(
             }
             ApplyIntent.Leave -> when {
                 // Back from the review, the window's question or the conflict returns to the text, as on the edit screen.
-                // Back during the check ends it (review L7); an apply on its way cannot be called back.
+                // Back during the check ends it; an apply on its way cannot be called back.
                 state.value.step.let {
                     it is ApplyStep.Review || it is ApplyStep.NeedsWindow || it is ApplyStep.Conflict || it is ApplyStep.Checking
                 } -> toEditor()
@@ -503,7 +504,7 @@ class ApplyViewModel(
         super.onCleared()
     }
 
-    // The sealed values (A6) --------------------------------------------------------------------------------------
+    // The sealed values -------------------------------------------------------------------------------------------
 
     private fun showSealed(path: ObjectPath) {
         val index = state.value.selected ?: return
@@ -570,8 +571,8 @@ class ApplyViewModel(
             } finally {
                 mutable.update { it.copy(readingFile = false) }
             }
-            // A second gate after the picker's (U1 review): what it hands back reaches the screen only while the app is
-            // unlocked, as on Add cluster. The notice that a lock cut the read off holds nothing of the file and passes.
+            // A second gate after the picker's: what it hands back reaches the screen only while the app is unlocked,
+            // as on Add cluster. The notice that a lock cut the read off holds nothing of the file and passes.
             if (vault.value != VaultState.Unlocked && pick != FilePick.Failed(FilePickFailure.INTERRUPTED)) return@launch
             when (pick) {
                 is FilePick.Picked -> intake(pick.text)
@@ -594,7 +595,7 @@ class ApplyViewModel(
 
     /**
      * The one way a text enters the screen, from the clipboard, a file or as an empty document: checked by [TextIntake]
-     * already. A Secret's values are sealed here, before the text reaches the editor (A6): the editor gets the text with a
+     * already. A Secret's values are sealed here, before the text reaches the editor: the editor gets the text with a
      * token in each value's place, or nothing when the text cannot be sealed. Sealing waits for the unlock; a newer text
      * cancels it. [pasted]: from the clipboard, which then still holds the values, so "Clear the clipboard" is offered.
      */
@@ -669,11 +670,11 @@ class ApplyViewModel(
     }
 
     /**
-     * A paste into the editor's field that may bring a Secret's values (A6 review, item 5): the field kept [before], and
-     * [after] is what the paste would have made. Its values are sealed under the screen's seal, extended, and the sealed
-     * text goes in as one change the user can undo; the plain text never was the field's, nor its undo's. A text that
-     * changed meanwhile, a refusal or a failure leaves the text as it was and says so; the clipboard is offered to be
-     * cleared after a paste that held values and after one refused.
+     * A paste into the editor's field that may bring a Secret's values: the field kept [before], and [after] is what
+     * the paste would have made. Its values are sealed under the screen's seal, extended, and the sealed text goes in
+     * as one change the user can undo; the plain text never was the field's, nor its undo's. A text that changed
+     * meanwhile, a refusal or a failure leaves the text as it was and says so; the clipboard is offered to be cleared
+     * after a paste that held values and after one refused.
      */
     private fun pasteIn(before: String, after: String) {
         pasting?.cancel()
@@ -723,7 +724,7 @@ class ApplyViewModel(
 
     /**
      * The user changed the text: what is on screen is no longer its reading, and a review on screen is no longer the
-     * text's, so it goes, and its receipt with it (design 5.3, S21). A check still running is for the text before.
+     * text's, so it goes, and its receipt with it. A check still running is for the text before.
      */
     private fun changed() {
         savedState[OPEN_KEY] = editor?.text?.isNotEmpty() == true
@@ -793,8 +794,8 @@ class ApplyViewModel(
     }
 
     private fun show(reading: ManifestReading) {
-        // A Secret's value typed in (A6 review, item 5): taken out again, back to the text last read without one, and the
-        // field's undo, which held it, is cut. Values come in only through a paste or a file, sealed.
+        // A Secret's value typed in: taken out again, back to the text last read without one, and the field's undo,
+        // which held it, is cut. Values come in only through a paste or a file, sealed.
         val typed = reading.documents.any { document -> document.problems.any { it.kind == ManifestProblem.Kind.SECRET_VALUES } }
         val clear = lastClear
         val editor = editor
@@ -902,9 +903,9 @@ class ApplyViewModel(
 
     /**
      * A new default reads the text again: objects that name no namespace now go to it. A review, its window's question
-     * or its conflict is of the object in the old default, so it goes (review M1), and so does the outcome above the text
-     * (re-review L-b); while an apply is out, or its outcome is unknown, the default stays: the screen shows where that
-     * object went. A typed name that is no namespace name, or the default the screen has, changes nothing.
+     * or its conflict is of the object in the old default, so it goes, and so does the outcome above the text; while an
+     * apply is out, or its outcome is unknown, the default stays: the screen shows where that object went. A typed name
+     * that is no namespace name, or the default the screen has, changes nothing.
      */
     private fun setNamespace(namespace: String?) {
         val step = state.value.step
@@ -958,7 +959,7 @@ class ApplyViewModel(
         savedState[OPEN_KEY] = false
     }
 
-    // The review (A4b) ---------------------------------------------------------------------------------------------
+    // The review --------------------------------------------------------------------------------------------------
 
     /** The document's own lines and the namespace it goes to: what a status holds for. */
     private fun key(document: ManifestDocument): String {
@@ -975,9 +976,9 @@ class ApplyViewModel(
     }
 
     /**
-     * [status] for [document], the one the preview or the apply was of (review M1): kept under its text and namespace, and
-     * shown only while the reading on screen holds that same document. A default changed or text typed meanwhile is
-     * another object, which keeps its own status.
+     * [status] for [document], the one the preview or the apply was of: kept under its text and namespace, and shown
+     * only while the reading on screen holds that same document. A default changed or text typed meanwhile is another
+     * object, which keeps its own status.
      */
     private fun status(index: Int, status: ObjectStatus?, document: ManifestDocument) {
         val key = key(document)
@@ -1003,7 +1004,7 @@ class ApplyViewModel(
         mutable.update { it.copy(step = ApplyStep.Objects, outcome = outcome, message = null) }
     }
 
-    /** Back to the text from the unknown outcome; its words stay above the text, and its status in the list (review L1). */
+    /** Back to the text from the unknown outcome; its words stay above the text, and its status in the list. */
     private fun dismissUnknown() {
         val step = state.value.step as? ApplyStep.Unknown ?: return
         outcome(ObjectOutcome(step.index, ObjectOutcome.Kind.UNKNOWN))
@@ -1051,7 +1052,7 @@ class ApplyViewModel(
         mutable.update { it.copy(step = ApplyStep.Checking(index)) }
         val document = manifest.document
         val preview = dryRun()
-        // The app locked while the dry run ran: its sessions closed, and its receipt died with the lock (design 8).
+        // The app locked while the dry run ran: its sessions closed, and its receipt died with the lock.
         if (vault.value == VaultState.Locked) return outcome(ObjectOutcome(index, ObjectOutcome.Kind.NOT_FINISHED))
         if (valuesDropped(document)) return outcome(droppedOutcome(index))
         when (preview) {
@@ -1059,7 +1060,7 @@ class ApplyViewModel(
                 val diff = withContext(computation) { diffOf(preview) }
                 afterWindow = null
                 status(index, if (preview.manifest.isNew) ObjectStatus.New else ObjectStatus.Changes(preview.diff.entries.size), document)
-                // A sealed value that also stands in clear outside its Secret is said at the review too (A6 review, item 3).
+                // A sealed value that also stands in clear outside its Secret is said at the review too.
                 val repeats = document.problems.filter { it.kind == ManifestProblem.Kind.SEALED_VALUE_REPEATED }
                 mutable.update {
                     it.copy(step = ApplyStep.Review(index, preview, diff, manifest.hints + repeats), outcome = null, message = null)
@@ -1110,10 +1111,10 @@ class ApplyViewModel(
         status(index, ObjectStatus.Failed, document)
         prompt.failed(cluster, failure)
         val kind = when {
-            // The gateway's read for the diff, or the channel's check that a new object is still new (review L4).
+            // The gateway's read for the diff, or the channel's check that a new object is still new.
             failure is KubeFailure.Forbidden && failure.query.verb == "get" ->
                 if (preparing) ObjectOutcome.Kind.NEEDS_GET_TO_SHOW else ObjectOutcome.Kind.NEEDS_GET
-            // An apply creates a missing object, so its 404 is the namespace's; the channel names it (M4-8 A5).
+            // An apply creates a missing object, so its 404 is the namespace's; the channel names it.
             failure is KubeFailure.NotFound && (document.namespaceDocument != null || failure.ref?.kind == GroupKind.NAMESPACE) ->
                 ObjectOutcome.Kind.NAMESPACE_MISSING
             else -> ObjectOutcome.Kind.REFUSED
@@ -1158,7 +1159,7 @@ class ApplyViewModel(
             if (answer is WindowRequest.Opened && state.value.step != step) return@launch
             when (answer) {
                 is WindowRequest.Opened -> if (review != null) {
-                    // The same receipt confirms while it holds (design 5.3): back to the diff, no new dry run.
+                    // The same receipt confirms while it holds: back to the diff, no new dry run.
                     mutable.update { it.copy(step = review.closed(false), message = null) }
                 } else if (again != null) {
                     // The dry run that asked for the window, again, unless the text changed meanwhile.

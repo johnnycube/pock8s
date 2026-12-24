@@ -8,9 +8,9 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * "Leave those fields to their owners" after a field-manager conflict (M4-8 design 5.4): the read gateway takes the
- * conflict's fields out of the document's text, visibly, for the editor, which marks the removed lines and can undo it.
- * Nothing is sent; the new text is reviewed and dry-run again. A field the gateway cannot place is listed for the user.
+ * "Leave those fields to their owners" after a field-manager conflict: the read gateway takes the conflict's fields out
+ * of the document's text, visibly, for the editor, which marks the removed lines and can undo it. Nothing is sent; the
+ * new text is reviewed and dry-run again. A field the gateway cannot place is listed for the user.
  */
 @Inject
 class LeaveFieldsToOwners(private val sessions: ClusterSessions) {

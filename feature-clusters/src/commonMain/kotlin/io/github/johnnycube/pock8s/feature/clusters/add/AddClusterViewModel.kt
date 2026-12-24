@@ -42,8 +42,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The add-cluster flow (backlog M2-6): choose a source, load a kubeconfig from a file, a paste or a QR code, or type a
- * cluster by hand; review what the file holds; import; then confirm each server's CA and log in where needed.
+ * The add-cluster flow: choose a source, load a kubeconfig from a file, a paste or a QR code, or type a cluster by
+ * hand; review what the file holds; import; then confirm each server's CA and log in where needed.
  *
  * Secrets stay in memory: the domain's [ImportReview] (it holds the file's tokens and keys), the pasted text, the typed
  * token, key and client secret. None of them enters the [SavedStateHandle], a route or a log, and all of them are dropped

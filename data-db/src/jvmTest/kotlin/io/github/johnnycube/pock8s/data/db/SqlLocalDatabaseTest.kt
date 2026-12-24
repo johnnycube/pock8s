@@ -33,7 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Gap item 3d on a real SQLite file: a database that does not open is a state with a screen, never a crash. */
+/** On a real SQLite file: a database that does not open is a state with a screen, never a crash. */
 class SqlLocalDatabaseTest {
     private val directory: File = Files.createTempDirectory("pock8s-db").toFile()
     private val file = directory.resolve("pock8s.db")
@@ -96,7 +96,7 @@ class SqlLocalDatabaseTest {
         assertTrue(local.state.value.let { it is DatabaseState.Failed && it.offersReset })
     }
 
-    /** H5: the Keystore gives the key again after a lock of the phone, so a reset is not offered before one. */
+    /** The Keystore gives the key again after a lock of the phone, so a reset is not offered before one. */
     @Test
     fun `a withheld key gets the reset only when it stays withheld across a lock of the phone`() = runTest {
         val files = PlainFiles(failure = IOException("no key")).apply { withheld = true }
@@ -162,8 +162,8 @@ class SqlLocalDatabaseTest {
     }
 
     /**
-     * Review finding dbkey-2: the sweep after the unlock and `DatabaseGate` both opened the database, so one unlock counted
-     * two failed tries and Reset local data came after one unlock and one Try again. AppLock starts the sweep as the app
+     * Regression: the sweep after the unlock and `DatabaseGate` both opened the database, so one unlock counted two
+     * failed tries and Reset local data came after one unlock and one Try again. AppLock starts the sweep as the app
      * shows; the gate opens once it is composed.
      */
     @Test

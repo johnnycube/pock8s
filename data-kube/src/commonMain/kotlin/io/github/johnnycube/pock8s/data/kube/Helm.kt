@@ -24,7 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlin.io.encoding.Base64
 
 /**
- * Helm's storage Secrets on one cluster (M7-5), for the Secret driver of Helm 3 and Helm 4.
+ * Helm's storage Secrets on one cluster, for the Secret driver of Helm 3 and Helm 4.
  *
  * The list is one Table page with metadata only (`includeObject=Metadata`), selected by the label `owner=helm` (and
  * `name=<release>` for a history) and by the field `type=helm.sh/release.v1`: no value of a Secret is in the answer. Of each

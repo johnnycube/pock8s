@@ -1,8 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// The exec terminal (backlog M5-3): the terminal core drawn in Compose, the key row and the session screen. build-logic
-// classifies the module as a feature by its name: production code may use domain, ui-kit, navigation and terminal-core
-// only; tests may add domain-testing.
+// The exec terminal: the terminal core drawn in Compose, the key row and the session screen. build-logic classifies the
+// module as a feature by its name: production code may use domain, ui-kit, navigation and terminal-core only; tests may
+// add domain-testing.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)

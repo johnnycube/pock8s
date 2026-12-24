@@ -19,7 +19,7 @@ class ParserFuzzTest {
         "\u001b[?47h", "\u001b[?47l", "\u001b[?1048h", "\u001b[?1048l", "\u001b[?1049h", "\u001b[?1049l", "\u001b[?6h", "\u001b[?6l",
     )
 
-    /** The reviewer's sequences around saved cursors, margins and screens (review of 8 December 2026). */
+    /** Sequences around saved cursors, margins and screens. */
     private val cursorPieces = listOf(
         "\u001b[6n", "\u001b[?6n", "\u001b[?6h", "\u001b[?6l", "\u001b7", "\u001b8", "\u001b[s", "\u001b[u",
         "\u001b[?1048h", "\u001b[?1048l", "\u001b[?1049h", "\u001b[?1049l", "\u001b[?47h", "\u001b[?47l", "\u001b[?1047h",

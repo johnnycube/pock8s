@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.update
 
 /**
  * The writer of [this] client for one taken [ticket], with the [TicketCheck] it asks: the only call of kube-kmp's
- * `writer` in the app (M4-5, design 8.2; `WriterBytecodeTest` holds the module's bytecode to it), always with a check
- * built right here, so kube-kmp asks the ticket and compares what leaves with [expected] right before every attempt and
- * every upgrade. Internal, not private: the write, exec and port-forward adapters live in three files.
+ * `writer` in the app (`WriterBytecodeTest` holds the module's bytecode to it), always with a check built right here,
+ * so kube-kmp asks the ticket and compares what leaves with [expected] right before every attempt and every upgrade.
+ * Internal, not private: the write, exec and port-forward adapters live in three files.
  */
 internal fun KubeClient.writerFor(ticket: WriteTicket, expected: ExpectedWrite): Armed {
     val check = TicketCheck(ticket, expected)
@@ -31,11 +31,10 @@ internal fun KubeClient.writerFor(ticket: WriteTicket, expected: ExpectedWrite):
 internal class Armed(val writer: KubeWriter, val check: TicketCheck)
 
 /**
- * The write channel's last word on a write (M4-5, design 4.2), asked by kube-kmp right before each attempt of it leaves:
- * after the credentials are resolved, before every WebSocket upgrade of an exec or of each connection of a port-forward,
- * and again where the request leaves the engine's queue. It says yes only for the first attempt, while the ticket holds
- * and the attempt is exactly the request the channel rendered from the ticket's request ([ExpectedWrite]), field by
- * field:
+ * The write channel's last word on a write, asked by kube-kmp right before each attempt of it leaves: after the
+ * credentials are resolved, before every WebSocket upgrade of an exec or of each connection of a port-forward, and again
+ * where the request leaves the engine's queue. It says yes only for the first attempt, while the ticket holds and the
+ * attempt is exactly the request the channel rendered from the ticket's request ([ExpectedWrite]), field by field:
  *
  * - the server and the configured TLS server name, as kube-kmp reports them for the client the attempt goes out on, are
  *   the ones the guard read into the ticket when the user confirmed ([WriteTicket.server]): a client the gateway built for
@@ -66,8 +65,8 @@ internal class Armed(val writer: KubeWriter, val check: TicketCheck)
  *
  * The ticket holds while [WriteTicket.stillAllowed]: the ticket was taken, has not run out, and neither the lock nor the
  * window changed. A port-forward's connections, which the user confirmed once and which outlive the ticket's seconds and
- * the window, ask [WriteTicket.sessionHolds] instead: no lock since the confirmation, the lock's
- * deadline in the background not passed, the forward's maximum duration not run out.
+ * the window, ask [WriteTicket.sessionHolds] instead: no lock since the confirmation, the lock's deadline in the
+ * background not passed, the forward's maximum duration not run out.
  *
  * kube-kmp may ask more than once per attempt and from any thread (on the OkHttp engines also on the engine's thread), so
  * the check is idempotent, thread-safe and takes nothing: the ticket was taken ([WriteTicket.takeSend]) before the
@@ -232,7 +231,7 @@ internal sealed interface ExpectedBody {
     /**
      * Exactly these bytes: a patch's text, which the channel hands kube-kmp as it is, or the JSON the channel rendered
      * for an object or a delete's options, as kube-kmp serializes it (compact, members in order). A body that differs in
-     * one byte, a space or the order of two members included, is no match: the check fails closed (design 4.2).
+     * one byte, a space or the order of two members included, is no match: the check fails closed.
      */
     class Exactly(private val contentType: String, text: String) : ExpectedBody {
         private val bytes = text.encodeToByteArray()

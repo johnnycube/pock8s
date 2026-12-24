@@ -76,7 +76,7 @@ internal fun cameraAnswer(granted: Boolean, rationale: Boolean, deniedBefore: Bo
  * - The scanner opens only while the app is unlocked, and ends when the app locks ([QrScanHost.scanWanted]). A code
  *   is kept only when it arrives while a scan waits and the app is unlocked ([deliverScan], on the main thread, where
  *   the lock flips), and is handed on only if the app is still unlocked when the scanner's result comes back. A code
- *   decoded at or after a lock is dropped; a lock cancels the wait and forgets the scan (poctos's review finding M1).
+ *   decoded at or after a lock is dropped; a lock cancels the wait and forgets the scan.
  *
  * The file is opened read-only through the content resolver and read into memory, never copied: no persisted URI
  * permission, no cache file. The scanned text goes from [QrScanActivity] straight to this object in memory, never
@@ -243,7 +243,7 @@ class AndroidKubeconfigPickers(
             PickResult.Failed(PickFailure.CAMERA_UNAVAILABLE)
         } finally {
             // Handed on once, or dropped with a wait the lock ended. A lock ends the await, not the deferred: cancel and
-            // forget it too, so a delivery posted in that instant finds no scan waiting and keeps nothing (poctos M1).
+            // forget it too, so a delivery posted in that instant finds no scan waiting and keeps nothing.
             wanted.value = false
             result.cancel()
             if (pendingScan === result) pendingScan = null

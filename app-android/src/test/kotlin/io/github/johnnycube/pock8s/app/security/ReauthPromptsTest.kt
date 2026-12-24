@@ -23,7 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The system prompt names what the user confirms (M4-12): a reveal names the Secret, its namespace and the cluster's code,
+ * The system prompt names what the user confirms: a reveal names the Secret, its namespace and the cluster's code,
  * without the characters a system dialog would draw misleadingly.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -64,7 +64,7 @@ class ReauthPromptsTest {
 
     @Test
     fun `a repository that fails names the cluster by its id and the prompt still shows`(): Unit = runBlocking {
-        // Review of R1, L6: nothing but cancellation leaves the prompt's text, so authenticate() does not throw.
+        // Nothing but cancellation leaves the prompt's text, so authenticate() does not throw.
         val failing = object : ClusterRepository by FakeClusterRepository() {
             override suspend fun find(id: ClusterId) = throw IllegalStateException("database closed")
         }

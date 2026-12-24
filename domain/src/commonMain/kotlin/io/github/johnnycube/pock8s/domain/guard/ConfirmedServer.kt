@@ -6,12 +6,12 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 
 /**
- * The server a ticket's write may go to (M4-5): the confirmed cluster's server address, the TLS
- * server name configured for it and the trust its connections use, as the guard read them from its own repository when
- * the user confirmed. The write channel's last-moment check compares the server and TLS server name of every attempt,
- * as kube-kmp reports them in its `OutgoingWrite` (the base URL and the configured `tls-server-name` of the client the
- * attempt goes out on), with the confirmed ones ([admits]), so a lab ticket is not sent on a client built for
- * production, whatever cluster id the gateway paired it with.
+ * The server a ticket's write may go to: the confirmed cluster's server address, the TLS server name configured for it
+ * and the trust its connections use, as the guard read them from its own repository when the user confirmed. The write
+ * channel's last-moment check compares the server and TLS server name of every attempt, as kube-kmp reports them in its
+ * `OutgoingWrite` (the base URL and the configured `tls-server-name` of the client the attempt goes out on), with the
+ * confirmed ones ([admits]), so a lab ticket is not sent on a client built for production, whatever cluster id the
+ * gateway paired it with.
  *
  * Servers are compared structurally, never as strings: both sides go through [ServerAddress.parse], which lowercases the
  * host, drops the brackets of an IPv6 host, makes the port explicit (443 for https, 80 for http) and trims the trailing
@@ -31,7 +31,7 @@ import io.github.johnnycube.pock8s.domain.model.TrustRoots
  * out: only the trust screen sets it (`PinServerCa`, `AcceptCaChange`), and the transport checks it on every connection.
  *
  * Only the server is bound, not the identity: two registrations of one server pass the same comparison, so every write
- * gets the strictest friction of the registrations of its server (backlog M9-8, [sameServer]).
+ * gets the strictest friction of the registrations of its server ([sameServer]).
  */
 @ConsistentCopyVisibility
 data class ConfirmedServer private constructor(

@@ -1,12 +1,12 @@
 package io.github.johnnycube.pock8s.domain.model
 
 /**
- * The part of an object a descriptor reads (0.5 design, section 3): `apiVersion`, `kind` and the subtrees at the leading
- * keys of its paths. A list row holds only this much of its object, and the descriptor engine converts only this much, so
- * a large spec it never reads costs nothing.
+ * The part of an object a descriptor reads: `apiVersion`, `kind` and the subtrees at the leading keys of its paths. A
+ * list row holds only this much of its object, and the descriptor engine converts only this much, so a large spec it
+ * never reads costs nothing.
  */
 object KeptFields {
-    /** A row whose kept part has more nodes than this is not read by the descriptor (0.5 design, section 3, step 4). */
+    /** A row whose kept part has more nodes than this is not read by the descriptor. */
     const val MAX_NODES: Int = 512
 
     private val ALWAYS = listOf("apiVersion", "kind")
@@ -14,7 +14,7 @@ object KeptFields {
     /**
      * What to keep of an object, as a tree of keys: a [whole] node keeps its subtree, any other keeps only its
      * [children]. The one reduction of a row's object: data-kube walks its JSON with it, [of] walks fields, so the two
-     * cannot disagree (A2 review L2).
+     * cannot disagree.
      */
     class Plan internal constructor() {
         private val childNodes = LinkedHashMap<String, Plan>()

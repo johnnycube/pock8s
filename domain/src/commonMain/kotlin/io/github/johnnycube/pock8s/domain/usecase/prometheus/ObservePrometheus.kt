@@ -41,9 +41,8 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * The Prometheus charts of one node, pod or workload (backlog M7-4), read every
- * [PrometheusLimits.REFRESH_INTERVAL] for as long as the flow is collected, and only while the cluster's opt-in is on: off,
- * nothing is read, not even the list of Services.
+ * The Prometheus charts of one node, pod or workload, read every [PrometheusLimits.REFRESH_INTERVAL] for as long as the
+ * flow is collected, and only while the cluster's opt-in is on: off, nothing is read, not even the list of Services.
  *
  * Every read goes through the cluster's session ([flowIn]), so the session's credentials, trust and consent apply as to
  * every other read, a lock ends the reads, and nothing here can trust a server (that is the trust screen's alone).

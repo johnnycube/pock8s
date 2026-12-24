@@ -375,7 +375,7 @@ internal class OidcRuntime(
         override suspend fun logout(identity: IdentityId): Outcome<Unit> = this@OidcRuntime.logout(identity)
     }
 
-    /** For the app lock: stops the refreshes and waits for those in flight (backlog M2-8). */
+    /** For the app lock: stops the refreshes and waits for those in flight. */
     val refreshes: TokenRefreshes get() = gate
 
     /** For the session factory: the credential source of a cluster that authenticates as [identity]. */

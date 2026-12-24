@@ -20,9 +20,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The ways into the apply screen from a list (M4-8 design 2.1): "Apply YAML" among a list's actions on every kind, with
- * the list's namespace or none for all namespaces, and "Apply YAML here" on a Namespace row, with that namespace. Both
- * only open the screen: nothing is read, nothing is sent.
+ * The ways into the apply screen from a list: "Apply YAML" among a list's actions on every kind, with the list's
+ * namespace or none for all namespaces, and "Apply YAML here" on a Namespace row, with that namespace. Both only open
+ * the screen: nothing is read, nothing is sent.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ApplyEntryTest {

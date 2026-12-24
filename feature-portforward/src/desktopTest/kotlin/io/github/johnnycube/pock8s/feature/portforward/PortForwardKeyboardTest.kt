@@ -42,7 +42,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
-/** Emulator walk F11: the start screen did not make room for the keyboard at all. */
+/** Regression: the start screen did not make room for the keyboard at all. */
 @OptIn(ExperimentalTestApi::class)
 class PortForwardKeyboardTest {
     /** The screen above a dock of 92 dp, with a keyboard of [covered] dp over a phone of [height] dp. */

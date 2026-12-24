@@ -28,10 +28,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The one read of a document the user picked with the system's document picker, for the kubeconfig import and the
- * manifest's Open file (M4-8 A4a): opened read-only through [open] (the content resolver), read once into memory up to
- * one byte past the caller's limit, so the caller can tell a file at the limit from a longer one, and closed. No copy in
- * app storage or a cache file, no persisted URI permission, no log line. The same reader as poctos's `DocumentReader`
- * (its step P1), so both apps read a picked credential one way.
+ * manifest's Open file: opened read-only through [open] (the content resolver), read once into memory up to one byte
+ * past the caller's limit, so the caller can tell a file at the limit from a longer one, and closed. No copy in app
+ * storage or a cache file, no persisted URI permission, no log line. The same reader as poctos's `DocumentReader`, so
+ * both apps read a picked credential one way.
  *
  * The lock decides three times. The document is opened only once `unlocked` says so, so nothing of a file is read while
  * the app is locked, and a caller that is gone by then (its coroutine cancelled) reads nothing. A lock while the provider
@@ -186,7 +186,7 @@ class DocumentReader(
 
         /**
          * Reads [opened] and closes it, without `use`: a close that throws after a full read would lose the array it read,
-         * unzeroed, so it is zeroed here before the failure goes on (U1 review). A read that fails zeroes its own.
+         * unzeroed, so it is zeroed here before the failure goes on. A read that fails zeroes its own.
          */
         private fun readAndClose(opened: InputStream): ByteArray {
             val read = try {

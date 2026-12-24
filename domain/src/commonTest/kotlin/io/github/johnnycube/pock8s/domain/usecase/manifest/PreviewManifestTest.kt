@@ -43,7 +43,7 @@ class PreviewManifestTest {
     /** What the server stores for the new ConfigMap: the manifest, and the fields a dry-run create makes up. */
     private val created = tree(metadata = listOf("uid" to text("u-new"), "creationTimestamp" to text("2026-12-11T10:00:00Z")))
 
-    /** The server's answer as the real channel hands it over: no `managedFields`, its [managers] named (review H1). */
+    /** The server's answer as the real channel hands it over: no `managedFields`, its [managers] named. */
     private fun answers(content: FieldNode.Fields, warnings: List<String> = emptyList(), vararg managers: String = arrayOf("pock8s")) {
         val named = managers.map { AnswerManager(it, "Apply") }
         h.writes().result = { WriteResult.Accepted(answer = WriteAnswer(content, null, warnings, managers = named)) }
@@ -112,7 +112,7 @@ class PreviewManifestTest {
         assertEquals(ManifestPreview.NoChange, h.preview(h.lab.id, prepared(document(), live)))
     }
 
-    /** The tiers of the design's table 5.1 and the notices of the kinds that control the cluster. */
+    /** The tier of each kind of object, and the notices of the kinds that control the cluster. */
     @Test
     fun eachKindGetsItsTierAndTheKindsThatControlTheClusterANotice() = runTest {
         fun ref(
@@ -191,12 +191,12 @@ class PreviewManifestTest {
     fun aChangeSinceThePreparationIsStaleOrExistsNow() = runTest {
         fails(KubeFailure.Conflict(ConflictReason.Stale))
         assertEquals(ManifestPreview.Stale, h.preview(h.lab.id, prepared(document(), live())))
-        // The channel found the object before an apply without a version (design 7.3).
+        // The channel found the object before an apply without a version.
         fails(KubeFailure.Changed(SETTINGS))
         assertEquals(ManifestPreview.ExistsNow, h.preview(h.lab.id, manifest))
         assertEquals(ManifestPreview.Stale, h.preview(h.lab.id, prepared(document(), live())))
         // The server answered for an object others wrote: it was created since the preparation. The channel names the
-        // managers; the content has no `managedFields` (review H1). An older creation time the diff would hide as noise.
+        // managers; the content has no `managedFields`. An older creation time the diff would hide as noise.
         val theirs = tree(metadata = listOf("uid" to text("u-other"), "creationTimestamp" to text("2026-01-01T00:00:00Z")))
         answers(theirs, emptyList(), "kubectl-create", "pock8s")
         assertEquals(ManifestPreview.ExistsNow, h.preview(h.lab.id, manifest))
@@ -223,8 +223,8 @@ class PreviewManifestTest {
     }
 
     /**
-     * A new object has no owners: a field-manager conflict says someone created it since it was prepared (M4-8 review
-     * M1). Forcing it would take fields of an object the user never saw, so it is "exists now", prepare again.
+     * A new object has no owners: a field-manager conflict says someone created it since it was prepared. Forcing it
+     * would take fields of an object the user never saw, so it is "exists now", prepare again.
      */
     @Test
     fun aFieldManagerConflictOfANewObjectMeansItExistsNow() = runTest {
@@ -254,7 +254,7 @@ class PreviewManifestTest {
         assertTrue("hunter2" !in ready.stored.toString() && "hunter2" !in ready.diff.toString())
     }
 
-    /** A manifest prepared on one cluster is not dry-run on another (review M2): its object and version are the first one's. */
+    /** A manifest prepared on one cluster is not dry-run on another: its object and version are the first one's. */
     @Test
     fun aManifestIsPreviewedOnlyOnTheClusterItWasPreparedFor() = runTest {
         h.openWindow()

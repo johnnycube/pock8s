@@ -14,7 +14,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 
 /**
- * The edit use cases of M4-1 as the app's graph wires them, on fake sessions of a lab cluster (open, no window) and a
+ * The edit use cases as the app's graph wires them, on fake sessions of a lab cluster (open, no window) and a
  * production one (behind its write window), with one write authority: for the tests of the screens and the
  * confirmation sheet. The gateway's edit port is [FakeEditPort] per session ([edits]); what reaches the cluster is in
  * [writes]. Every dry run goes through the guard, which gives the real receipt. A second write authority, like

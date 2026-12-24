@@ -183,7 +183,7 @@ class ApplyAccessibilityTest {
         it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label
     }
 
-    /** Emulator walk F2: the list of objects over the editor is a sheet too; Back closed the manifest under it. */
+    /** Regression: the list of objects over the editor is a sheet too; Back closed the manifest under it. */
     @Test
     fun systemBackClosesTheListOfObjects() = uiTest(compactLight) {
         val live = ApplyFixtures.problems()

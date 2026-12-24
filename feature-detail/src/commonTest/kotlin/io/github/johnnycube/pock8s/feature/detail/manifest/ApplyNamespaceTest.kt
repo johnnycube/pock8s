@@ -23,10 +23,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
- * The default namespace and the review (M4-8 A4b review, M1): an object that names no namespace goes to the default, so
- * a new default makes it another object. A review, its window's question or its conflict is of the object in the old
- * default: choosing another drops it, and a status holds for the object in the namespace it was reviewed or applied in,
- * never for the same text in another.
+ * The default namespace and the review: an object that names no namespace goes to the default, so a new default makes
+ * it another object. A review, its window's question or its conflict is of the object in the old default: choosing
+ * another drops it, and a status holds for the object in the namespace it was reviewed or applied in, never for the
+ * same text in another.
  */
 class ApplyNamespaceTest {
     private val dispatcher = UnconfinedTestDispatcher()
@@ -57,7 +57,7 @@ class ApplyNamespaceTest {
         return assertIs<ApplyStep.Review>(now.step)
     }
 
-    /** The reviewer's probe: the apply went to shop while the list said "applied" in other. */
+    /** Regression: the apply went to shop while the list said "applied" in other. */
     @Test
     fun aNewDefaultDropsTheReviewOnScreenAndItsReceiptConfirmsNothing() = runTest(dispatcher) {
         val vm = viewModel()
@@ -148,8 +148,8 @@ class ApplyNamespaceTest {
     }
 
     /**
-     * The reviewer's probe (re-review L-b): an unknown outcome of the object in shop does not stay above the object in
-     * other, once the default moved after the outcome was dismissed.
+     * An unknown outcome of the object in shop does not stay above the object in other, once the default moved after
+     * the outcome was dismissed.
      */
     @Test
     fun aNewDefaultClearsTheOutcomeOfTheObjectInTheOldOne() = runTest(dispatcher) {
@@ -173,7 +173,7 @@ class ApplyNamespaceTest {
         assertNull(vm.now.outcome)
     }
 
-    /** The reviewer's probe (re-review L-b): a typed name that is no namespace name changes nothing, the review included. */
+    /** A typed name that is no namespace name changes nothing, the review included. */
     @Test
     fun aRejectedTypedNameKeepsTheReview() = runTest(dispatcher) {
         val vm = viewModel()
@@ -189,7 +189,7 @@ class ApplyNamespaceTest {
         assertEquals(ObjectStatus.Applied, vm.now.objects[0].status)
     }
 
-    /** The reviewer's probe: a new default while the write window's prompt is up leaves no dry run in the old one. */
+    /** A new default while the write window's prompt is up leaves no dry run in the old one. */
     @Test
     fun aNewDefaultDuringTheWindowsPromptReviewsNothing() = runTest(dispatcher) {
         val prod = ApplyCluster { it.prod.id }

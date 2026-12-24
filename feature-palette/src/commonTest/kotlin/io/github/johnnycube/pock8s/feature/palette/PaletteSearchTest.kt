@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** Backlog M7-2 in the palette: the scope switch, a result row per cluster, and no question asked of the user. */
+/** The search across clusters: the scope switch, a result row per cluster, and no question asked of the user. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PaletteSearchTest {
     private class Run(val harness: PaletteHarness, val viewModel: PaletteViewModel, val effects: MutableList<PaletteEffect>) {
@@ -115,7 +115,7 @@ class PaletteSearchTest {
         assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
     }
 
-    /** Owner decision, 22 December 2026: a CA is pinned only on the trust screen, which a tap on the row opens. */
+    /** Decided: a CA is pinned only on the trust screen, which a tap on the row opens. */
     @Test
     fun `a cluster never pinned is not trusted yet and only a tap opens its server trust`() = searchTest { run ->
         val unpinned = Fixtures.endpoint("https://fresh.example.com:6443")

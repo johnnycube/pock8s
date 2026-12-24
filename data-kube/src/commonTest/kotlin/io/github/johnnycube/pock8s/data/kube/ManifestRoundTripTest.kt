@@ -12,9 +12,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A manifest renders to the body kubectl sends for it (M4-8 design 4.2): the document as written, in its order, compact
- * JSON, with the namespace put in where it names none. Over fixed manifests, the demo objects without the server's
- * fields, and strings a YAML reader could take for something else.
+ * A manifest renders to the body kubectl sends for it: the document as written, in its order, compact JSON, with the
+ * namespace put in where it names none. Over fixed manifests, the demo objects without the server's fields, and strings
+ * a YAML reader could take for something else.
  */
 class ManifestRoundTripTest {
     @Test

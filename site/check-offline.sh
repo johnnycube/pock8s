@@ -20,7 +20,8 @@
 #    < > or @ in its authority fails outright, and so do a javascript: or vbscript: URL, a scheme other than data: of an
 #    image or a font where a page loads, a meta Link header, a quote in an unquoted attribute value and a url() whose
 #    quote does not close. A fallback pass runs
-#    the loader patterns of the script before F1 over the raw text (fallback_refs()), so nothing they refused passes.
+#    the loader patterns this script had before the page scan over the raw text (fallback_refs()), so nothing they
+#    refused passes.
 #    Every http:// and https:// URL anywhere in the text, in any case, must be on our host or the allow-list. <iframe>,
 #    <embed> and <object> fail. self_test checks these rules before every run.
 #    Not checked: URLs that a script builds or fetches at run time, and attribute or URL strings inside .js and .json
@@ -83,7 +84,7 @@ allowed() {
 
 # Every absolute URL in the text on stdin, as the scan below takes it: the authority up to / ? #, a backslash,
 # whitespace, a quote, a closing tag's "</" or a comment's "*/", so no comma, semicolon, parenthesis, lone "<" or "*"
-# cuts it short of an "@" (S3 re-review), then the path up to the characters that end a link in prose or markup.
+# cuts it short of an "@", then the path up to the characters that end a link in prose or markup.
 PLAIN_URL='(?i)https?://(?:[^/?#\\\s"'"'"'<*]|<(?!/)|\*(?!/))*[^\s"'"'"'<>()\\`,;*]*'
 plain_urls() { grep -oP "$PLAIN_URL" || true; }
 
@@ -219,9 +220,9 @@ if ($ARGV =~ /\.webmanifest$/) {
 PERL
 refs() { perl -0777 -ne "$REFS_PL" "$@"; }
 
-# The fallback pass: main's loader patterns before F1, unchanged, over the raw text, so that a tag the page scan cannot
-# tokenize (a quote that does not close) is still read, and the scan is never weaker than the one it replaced. Each URL
-# found is a "load" for judge_refs().
+# The fallback pass: the loader patterns this script had before the page scan, unchanged, over the raw text, so that a
+# tag the page scan cannot tokenize (a quote that does not close) is still read, and the scan is never weaker than the
+# one it replaced. Each URL found is a "load" for judge_refs().
 q="[\"']?"
 OLD_LOADERS=(
   "(?i)(?<![\\w-])(src|srcset|poster|data|action|formaction)\\s*=\\s*${q}\\s*(https?:)?//[^\"' >]+"

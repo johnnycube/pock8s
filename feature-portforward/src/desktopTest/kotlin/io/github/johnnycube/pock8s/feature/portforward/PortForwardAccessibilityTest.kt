@@ -32,7 +32,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Review M32: the start screen of a forward with a screen reader and with a finger. */
+/** The start screen of a forward with a screen reader and with a finger. */
 @OptIn(ExperimentalTestApi::class)
 class PortForwardAccessibilityTest {
     private val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
@@ -116,7 +116,7 @@ class PortForwardAccessibilityTest {
         onNode(hasText("when pock8s locks", substring = true)).assertExists()
     }
 
-    /** Emulator walk F1: the ports are typed into fields a model answers late. */
+    /** The ports are typed into fields a model answers late. */
     @Test
     fun aPortKeepsEveryDigitWhileTheModelAnswersLate() {
         var state by mutableStateOf(ready)

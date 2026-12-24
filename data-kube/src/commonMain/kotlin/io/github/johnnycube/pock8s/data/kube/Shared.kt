@@ -26,7 +26,7 @@ import kotlin.concurrent.Volatile
  * One upstream per distinct argument set within a session (flow contract of the cluster ports). Two screens that show
  * the same list share one watch; the watch stops five seconds after the last collector left, which covers a rotation
  * or a quick back and forth without a relist. A stopped upstream takes its entry with it: a key holds a list's keep set
- * too, so entries of every descriptor version a session saw would otherwise stay for its lifetime (A2 re-review, item 7).
+ * too, so entries of every descriptor version a session saw would otherwise stay for its lifetime.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SharedFlows<K : Any, T>(private val scope: CoroutineScope) {
@@ -48,10 +48,10 @@ internal class SharedFlows<K : Any, T>(private val scope: CoroutineScope) {
     /**
      * The shared upstream of [key]. One whose last value is [stale] is started anew when a screen collects it again, as
      * its Retry does, even within the five seconds the upstream still runs: a failure that waits for the user (a list
-     * that cannot be watched after a 4xx, a detail whose group was briefly missing) is asked again (review F1, F2), and so is
-     * a connection that never gave data, which would otherwise wait for the informer's next attempt (H4). The
-     * new upstream runs under the same sharing, so every screen on the key leaves the failure, not only the one that
-     * came (review N2); the one that came does not see the failure replayed.
+     * that cannot be watched after a 4xx, a detail whose group was briefly missing) is asked again, and so is a
+     * connection that never gave data, which would otherwise wait for the informer's next attempt. The new upstream
+     * runs under the same sharing, so every screen on the key leaves the failure, not only the one that came; the one
+     * that came does not see the failure replayed.
      */
     fun get(key: K, stale: (T) -> Boolean = { false }, upstream: () -> Flow<T>): Flow<T> {
         lateinit var candidate: Lazy<Entry<T>>

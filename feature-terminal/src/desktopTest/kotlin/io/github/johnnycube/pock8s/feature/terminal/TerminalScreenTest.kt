@@ -47,9 +47,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Acceptance M5-3, "interactive shell and `vi` usable in UI test": the real screen and ViewModel on the real guard and
- * gate, a scripted shell behind the fake exec port. The test types through the terminal's input field and the key row,
- * as the soft keyboard and a finger would, and reads the screen through the surface's semantics.
+ * An interactive shell and `vi` in a UI test: the real screen and ViewModel on the real guard and gate, a scripted
+ * shell behind the fake exec port. The test types through the terminal's input field and the key row, as the soft
+ * keyboard and a finger would, and reads the screen through the surface's semantics.
  */
 @OptIn(ExperimentalTestApi::class)
 class TerminalScreenTest {
@@ -181,7 +181,7 @@ class TerminalScreenTest {
 
     /**
      * A command can hold a password or a token: the keyboard is asked not to suggest or learn from what is typed, and for
-     * a keyboard of keys (emulator check S11: Gboard kept its suggestions with the two flags alone).
+     * a keyboard of keys (seen on an emulator: Gboard kept its suggestions with the two flags alone).
      */
     @Test
     fun theInputSitsInsideTheKeyboardPrivacyOnAKeyboardOfKeys() = terminalTest { session ->

@@ -82,8 +82,8 @@ class SettingsScreenTest {
     }
 
     /**
-     * Confirm review L2: each group's label is a heading a screen reader stops on, right before a radio group that holds
-     * exactly the group's radio buttons. The group itself carries no second name, so the label is read once.
+     * Each group's label is a heading a screen reader stops on, right before a radio group that holds exactly the
+     * group's radio buttons. The group itself carries no second name, so the label is read once.
      */
     @Test
     fun eachGroupIsAHeadingThenARadioGroup() {

@@ -23,8 +23,8 @@ sealed interface ManifestApplying {
     /**
      * Terminal: applied. [appearedSincePreview] when the preview found no object and the server's answer names other
      * managers: someone created it between the preview and the apply, and the manifest's fields were added to theirs
-     * ("Applied over an object that appeared since your preview", design 4.3). Informative: the channel reads right before
-     * it sends, and the attempt that applies follows that read at once (kube-kmp 0.5.0 neither waits for a 429 nor sends
+     * ("Applied over an object that appeared since your preview"). Informative: the channel reads right before it
+     * sends, and the attempt that applies follows that read at once (kube-kmp 0.5.0 neither waits for a 429 nor sends
      * again after a 401), but an object can still be made in between.
      *
      * False is no proof that the object was new: one that another pock8s user or device created names only `pock8s` too,
@@ -48,16 +48,16 @@ sealed interface ManifestApplying {
 }
 
 /**
- * Applies a previewed manifest object (M4-8 design 5.3): exactly the request of [ManifestPreview.Ready] through
- * [WriteGate], with the user's [Confirmation], which carries the preview's receipt, so the diff the user accepted is the
- * diff of the bytes that go out. Logged with the apply's facts (design 9): the body's hash (not for a Secret), the
- * number of changed values, the live `resourceVersion` or `new`, and `force`. A conflict, an unknown outcome or a lapse is
- * never sent again by itself.
+ * Applies a previewed manifest object: exactly the request of [ManifestPreview.Ready] through [WriteGate], with the
+ * user's [Confirmation], which carries the preview's receipt, so the diff the user accepted is the diff of the bytes
+ * that go out. Logged with the apply's facts: the body's hash (not for a Secret), the number of changed values, the
+ * live `resourceVersion` or `new`, and `force`. A conflict, an unknown outcome or a lapse is never sent again by
+ * itself.
  *
  * A CustomResourceDefinition that was applied, or may have been (an unknown outcome), is noted in the cluster's live
  * session ([io.github.johnnycube.pock8s.domain.port.ManifestPort.definitionApplied]): its kind may be served soon, so
- * reading the text refreshes discovery for it again (M4-8 A2 re-review). Without a live session there is nothing to tell:
- * a new one reads discovery afresh.
+ * reading the text refreshes discovery for it again. Without a live session there is nothing to tell: a new one reads
+ * discovery afresh.
  */
 @Inject
 class ApplyManifest(private val gate: WriteGate, private val sessions: ClusterSessions) {
@@ -89,7 +89,7 @@ class ApplyManifest(private val gate: WriteGate, private val sessions: ClusterSe
     private fun failed(failure: KubeFailure, preview: ManifestPreview.Ready): ManifestApplying? = when {
         failure is KubeFailure.Conflict && failure.reason == ConflictReason.Stale -> ManifestApplying.Stale
         failure is KubeFailure.Changed -> if (preview.manifest.isNew) ManifestApplying.ExistsNow else ManifestApplying.Stale
-        // A new object has no owners: a conflict says someone created it since the preview (review M1).
+        // A new object has no owners: a conflict says someone created it since the preview.
         failure is KubeFailure.Conflict && failure.reason is ConflictReason.FieldManagers && preview.manifest.isNew ->
             ManifestApplying.ExistsNow
         failure is KubeFailure.Conflict && !preview.forced -> (failure.reason as? ConflictReason.FieldManagers)

@@ -29,11 +29,11 @@ import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 
 /**
- * A field-manager conflict of one prepared manifest (M4-8 design 5.4): the server refused its dry run or its apply with a
- * 409 that names [fields] other managers own. The view offers to leave them to their owners ([LeaveFieldsToOwners]) or to
- * take them over ([ForceManifest], T3). Only the domain makes one, from such an answer to exactly [manifest]'s request,
- * so `force` is asked only as its own step after a real conflict: the constructor is private, the factory
- * internal. [owned] are the fields other managers own, as the server named them.
+ * A field-manager conflict of one prepared manifest: the server refused its dry run or its apply with a 409 that names
+ * [fields] other managers own. The view offers to leave them to their owners ([LeaveFieldsToOwners]) or to take them
+ * over ([ForceManifest], T3). Only the domain makes one, from such an answer to exactly [manifest]'s request, so
+ * `force` is asked only as its own step after a real conflict: the constructor is private, the factory internal.
+ * [owned] are the fields other managers own, as the server named them.
  */
 class ManifestConflict private constructor(val manifest: PreparedManifest, val owned: List<FieldManagerConflict>) {
     override fun toString(): String = "ManifestConflict(${manifest.ref.label}, ${owned.size} fields)"
@@ -49,8 +49,8 @@ sealed interface ManifestPreview {
      * The server accepted the dry run of exactly [request]: [diff] shows what it will store, with the server's
      * [warnings] (text from the cluster) above it, and the confirmation asks for [friction]. [receipt] goes into the
      * confirmation the sheet makes; the guard accepts it for this request, for ten minutes, until the app locks or goes
-     * to the background. Only [PreviewManifest] and [ForceManifest] make one, so [ApplyManifest] sends exactly what
-     * was previewed.
+     * to the background. Only [PreviewManifest] and [ForceManifest] make one, so [ApplyManifest] sends exactly what was
+     * previewed.
      */
     class Ready private constructor(
         val manifest: PreparedManifest,
@@ -101,7 +101,7 @@ sealed interface ManifestPreview {
         }
     }
 
-    /** The dry run changes nothing the user can see: "Nothing to change". No apply is offered (design 4.4). */
+    /** The dry run changes nothing the user can see: "Nothing to change". No apply is offered. */
     data object NoChange : ManifestPreview
 
     /** The cluster is read-only until a write window opens; the dry run needs it too. The text is untouched. */
@@ -113,7 +113,7 @@ sealed interface ManifestPreview {
     /** The object did not exist when the manifest was prepared and does now: "The object exists now", prepare again. */
     data object ExistsNow : ManifestPreview
 
-    /** Other managers own fields the manifest sets: leave them to their owners, force, or cancel (design 5.4). */
+    /** Other managers own fields the manifest sets: leave them to their owners, force, or cancel. */
     class Conflict(val conflict: ManifestConflict) : ManifestPreview {
         override fun toString(): String = "Conflict($conflict)"
     }
@@ -124,8 +124,8 @@ sealed interface ManifestPreview {
     /**
      * The server refused the dry run otherwise: strict validation, permissions, a namespace that does not exist (404), a
      * 409 that names no field ([ConflictReason.Unlisted], which offers no `force`). A [KubeFailure.Forbidden] of a `get`
-     * comes from the channel's read of a new object: the screen (step A4b) will say it needs `get` on the kind to
-     * check the object is still new.
+     * comes from the channel's read of a new object: the screen says it needs `get` on the kind to check the object
+     * is still new.
      */
     data class Refused(val failure: KubeFailure) : ManifestPreview
 
@@ -137,10 +137,10 @@ sealed interface ManifestPreview {
 }
 
 /**
- * The dry run of one prepared manifest object and its diff (M4-8 design 4.4, 5.1 to 5.3): a server-side apply of exactly
- * its body with the field manager `pock8s`, strict field validation and no `force`, through [PreviewWrite], whose receipt
- * binds those bytes. A new object and an existing one are tiered alike; a field-manager conflict comes back as a
- * [ManifestConflict], the only way to [ForceManifest].
+ * The dry run of one prepared manifest object and its diff: a server-side apply of exactly its body with the field
+ * manager `pock8s`, strict field validation and no `force`, through [PreviewWrite], whose receipt binds those bytes. A
+ * new object and an existing one are tiered alike; a field-manager conflict comes back as a [ManifestConflict], the
+ * only way to [ForceManifest].
  */
 @Inject
 class PreviewManifest(private val preview: PreviewWrite, private val plan: PlanWrite) {
@@ -165,7 +165,7 @@ internal suspend fun dryRunManifest(
 
 /**
  * The dry run with `force` as [ForceManifest] runs it, after [conflict], whose fields it takes over. Only a
- * [ManifestConflict] asks for it, and only the domain makes one, from a real 409 (M4-8 review L1).
+ * [ManifestConflict] asks for it, and only the domain makes one, from a real 409.
  */
 internal suspend fun forcedDryRun(preview: PreviewWrite, plan: PlanWrite, cluster: ClusterId, conflict: ManifestConflict): ManifestPreview =
     dryRun(preview, plan, cluster, conflict.manifest, conflict)
@@ -181,7 +181,7 @@ private suspend fun dryRun(
     manifest: PreparedManifest,
     conflict: ManifestConflict?,
 ): ManifestPreview {
-    // Prepared on another cluster: its object, its version and its default namespace are that cluster's (review M2).
+    // Prepared on another cluster: its object, its version and its default namespace are that cluster's.
     if (manifest.cluster != cluster) return ManifestPreview.Rejected(OTHER_CLUSTER)
     val ref = manifest.ref
     val force = conflict != null
@@ -213,8 +213,8 @@ private suspend fun dryRun(
             val receipt = dryRun.receipt ?: return ManifestPreview.NotFinished(result)
             val answer = result.answer
             // The object was not there when the manifest was prepared, and other managers wrote it now: an apply would add
-            // the manifest's fields to an object the user did not see (design 4.3). The channel names the answer's
-            // managers; its content holds no `managedFields` (review H1).
+            // the manifest's fields to an object the user did not see. The channel names the answer's managers; its
+            // content holds no `managedFields`.
             if (live == null && answer != null && writtenByOthers(answer)) return ManifestPreview.ExistsNow
             // Masked in the write channel already; again here, so a channel that slipped cannot show a Secret value.
             val stored = answer?.content?.let { SecretMasking.mask(it, SecretMasking.policyFor(ref.kind)) } ?: manifest.content
@@ -250,7 +250,7 @@ private fun failed(failure: KubeFailure, manifest: PreparedManifest, forced: Boo
             val (owned) = reason
             when {
                 // A new object has no owners: someone created it since it was prepared. Forcing would take fields of an
-                // object the user never saw (review M1).
+                // object the user never saw.
                 manifest.isNew -> ManifestPreview.ExistsNow
                 forced || owned.isEmpty() -> ManifestPreview.Refused(failure)
                 else -> ManifestPreview.Conflict(ManifestConflict.of(manifest, owned))
@@ -258,11 +258,11 @@ private fun failed(failure: KubeFailure, manifest: PreparedManifest, forced: Boo
         }
         ConflictReason.Unlisted -> ManifestPreview.Refused(failure)
     }
-    // The channel read the target before an apply without a version and found it (design 7.3).
+    // The channel read the target before an apply without a version and found it.
     is KubeFailure.Changed -> if (manifest.isNew) ManifestPreview.ExistsNow else ManifestPreview.Stale
     is KubeFailure.Invalid -> ManifestPreview.Invalid(failure.causes)
     else -> ManifestPreview.Refused(failure)
 }
 
-/** Whether a manager other than `pock8s` wrote the object the server answered with (review H1). */
+/** Whether a manager other than `pock8s` wrote the object the server answered with. */
 internal fun writtenByOthers(answer: WriteAnswer): Boolean = answer.managers.any { it.manager != FIELD_MANAGER }

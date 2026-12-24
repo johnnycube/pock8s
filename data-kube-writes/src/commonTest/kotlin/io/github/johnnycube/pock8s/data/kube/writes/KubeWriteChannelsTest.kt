@@ -95,13 +95,12 @@ import io.github.johnnycube.kubekmp.core.FieldManagerConflict as LibraryConflict
 private fun ready() = FakeDiscoveryPort(DiscoveryState.Ready(KubeWriteChannelsTest.CATALOG))
 
 /**
- * The write channel's own checks (M4-5, steps A2 and A3), with kube-kmp's fake client: a ticket of another guard sends
- * nothing; every attempt goes out on the client's writer, whose check ([TicketCheck]) kube-kmp asks right before it
- * leaves, and that check refuses an attempt to another server than the confirmed one, one the ticket no longer holds for,
- * and one that differs in any field from the request the channel rendered (design 8.2: the fake is told to alter one
- * field at a time). The adapters' requests themselves are tested in data-kube, through the sessions that wire them
- * (`WritePortTest`, `ExecPortTest`, `PortForwardPortTest`, `StandardActionsWriteTest`); a running forward's connections in
- * `PortForwardChannelTest`.
+ * The write channel's own checks, with kube-kmp's fake client: a ticket of another guard sends nothing; every attempt
+ * goes out on the client's writer, whose check ([TicketCheck]) kube-kmp asks right before it leaves, and that check
+ * refuses an attempt to another server than the confirmed one, one the ticket no longer holds for, and one that differs
+ * in any field from the request the channel rendered (the fake is told to alter one field at a time). The adapters'
+ * requests themselves are tested in data-kube, through the sessions that wire them (`WritePortTest`, `ExecPortTest`,
+ * `PortForwardPortTest`, `StandardActionsWriteTest`); a running forward's connections in `PortForwardChannelTest`.
  */
 class KubeWriteChannelsTest {
     private val lab = Fixtures.cluster(
@@ -204,8 +203,8 @@ class KubeWriteChannelsTest {
     /**
      * A lab ticket on a session whose client sends to the production server (an endpoint edited, a session wired to the
      * wrong client): the guard confirmed the lab's server, and kube-kmp reports where each write goes, so nothing goes
-     * out, though the cluster id is the lab's, and the outcome says so (A2 review L6). A forward to another server listens,
-     * as nothing is sent before a connection; `PortForwardChannelTest` refuses its first connection.
+     * out, though the cluster id is the lab's, and the outcome says so. A forward to another server listens, as nothing
+     * is sent before a connection; `PortForwardChannelTest` refuses its first connection.
      */
     @Test
     fun aClientOfAnotherServerSendsNothingAndOpensNothing() = runTest {
@@ -341,7 +340,7 @@ class KubeWriteChannelsTest {
 
     /**
      * Every field of an attempt is compared with the request the channel rendered from the ticket: one changed field,
-     * an added query parameter or one changed body byte sends nothing (design 4.2, 8.2).
+     * an added query parameter or one changed body byte sends nothing.
      */
     @Test
     fun anAttemptThatDiffersInAnyFieldSendsNothing() = runTest {
@@ -456,8 +455,8 @@ class KubeWriteChannelsTest {
     /**
      * The app goes to the background while the client waits to try a failed connect again: the next attempt is refused
      * at the check, as a lapse, and nothing reaches the server. The lapse is told apart from a plain one: the check had
-     * let the first attempt go to the library, so the words are "Nothing more was sent" (followups 248). Planted: the
-     * check's note of the allowed attempt dropped, the result is a plain Lapsed again.
+     * let the first attempt go to the library, so the words are "Nothing more was sent". Planted: the check's note of
+     * the allowed attempt dropped, the result is a plain Lapsed again.
      */
     @Test
     fun aTripToTheBackgroundWhileTheClientRetriesAFailedConnectSendsNothingMore() = runTest {
@@ -582,8 +581,8 @@ class KubeWriteChannelsTest {
 
     /**
      * kube-kmp's client fails a call its close cut short with `KubeClientClosedException` and `maybeSent` true, after
-     * the request may have left (A3 review M2, review F1): the session closed it under the write (a lock, an eviction, a
-     * removal), so the outcome is unknown and the user must check the object, never "nothing was sent".
+     * the request may have left: the session closed it under the write (a lock, an eviction, a removal), so the outcome
+     * is unknown and the user must check the object, never "nothing was sent".
      */
     @Test
     fun aSessionThatClosesWhileTheWriteIsOutLeavesItsOutcomeUnknown() = runTest {
@@ -763,7 +762,7 @@ class KubeWriteChannelsTest {
         assertEquals(TicketCheck.Refusal.LAPSED_AFTER_ATTEMPT, later.refusal)
     }
 
-    // Update and apply (M4-1 step A3, design 3.9)
+    // Update and apply
 
     private val configMaps = GroupVersionResource("", "v1", "configmaps")
     private val dryRunQuery = listOf("dryRun" to "All")
@@ -805,8 +804,8 @@ class KubeWriteChannelsTest {
 
     /**
      * There is one rendering of the body, the read gateway's: an update and an apply, real and dry run, go out with exactly
-     * the request's bytes, as kube-kmp describes the attempt to the check (`OutgoingWrite`), with the method, content type
-     * and query of design 2.3, and nothing else.
+     * the request's bytes, as kube-kmp describes the attempt to the check (`OutgoingWrite`), with the method, content
+     * type and query, and nothing else.
      */
     @Test
     fun anUpdateAndAnApplySendExactlyTheRequestsBytes() = runTest {
@@ -852,10 +851,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A descriptor action's call (0.5 design, section 5; step A4a): a create of a custom kind (CloudNativePG's "Backup
-     * now") and a patch of a custom kind's `status` (cert-manager's renew) go out, dry run and real, as the call the
-     * confirmation shows ([CallPreview], made from the request): method, path, subresource, content type and the body's
-     * bytes. Nothing renders the body again on the way.
+     * A descriptor action's call: a create of a custom kind (CloudNativePG's "Backup now") and a patch of a custom
+     * kind's `status` (cert-manager's renew) go out, dry run and real, as the call the confirmation shows
+     * ([CallPreview], made from the request): method, path, subresource, content type and the body's bytes. Nothing
+     * renders the body again on the way.
      */
     @Test
     fun aDescriptorsCreateAndStatusPatchSendTheBytesTheCallShows() = runTest {
@@ -908,9 +907,9 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A descriptor's patch or delete bound to the uid the domain read before its dry run (0.5 A4a review): a delete carries
-     * it as the server's precondition; a patch reads the object right before the send and sends nothing to one recreated
-     * under the same name since. The patch's bytes stay the ones the call shows.
+     * A descriptor's patch or delete bound to the uid the domain read before its dry run: a delete carries it as the
+     * server's precondition; a patch reads the object right before the send and sends nothing to one recreated under the
+     * same name since. The patch's bytes stay the ones the call shows.
      */
     @Test
     fun aDescriptorsCallIsSentOnlyToTheObjectItWasPreviewedOn() = runTest {
@@ -922,7 +921,7 @@ class KubeWriteChannelsTest {
                 """{"apiVersion":"$CERT_MANAGER/v1","kind":"Certificate","metadata":{"name":"web-tls","namespace":"team-a","uid":"$uid"}}""",
             )
         rig.fake.put(certificates, certificate("uid-1"))
-        // As the engine renders it: the uid in the body, for the server's own check (A4a re-review).
+        // As the engine renders it: the uid in the body, for the server's own check.
         val body = """{"metadata":{"annotations":{"example.com/renew":"20261222093000"},"uid":"uid-1"}}"""
         val kind = GroupKind(CERT_MANAGER, "Certificate")
         val plain = ActionRequest(ActionVerb.PATCH, kind, "team-a", listOf("web-tls"), patchType = PatchType.MERGE, body = body)
@@ -951,7 +950,7 @@ class KubeWriteChannelsTest {
 
     /**
      * One field of the attempt changed at a time, as a fault of the library or the channel would change it: an update or
-     * an apply that is not exactly the request sends nothing (S2, S3, S4).
+     * an apply that is not exactly the request sends nothing.
      */
     @Test
     fun anEditAttemptThatDiffersInOneFieldSendsNothing() = runTest {
@@ -980,7 +979,7 @@ class KubeWriteChannelsTest {
             "subresource" to { it.altered(subresource = "status") },
         )
         val edited = settings(data = """{"mode":"off"}""")
-        // A manifest's new object goes the same way after its existence read (M4-8 design 7.6).
+        // A manifest's new object goes the same way after its existence read.
         val created = applyFresh(fresh(data = """{"mode":"off"}"""))
         for ((field, alter) in alterations) {
             rig.client.alter = alter
@@ -1010,7 +1009,7 @@ class KubeWriteChannelsTest {
 
     /**
      * A body that is not its own canonical text would leave as other bytes than the ones the user saw, if the library
-     * rendered it again: refused before any writer is built (S2, S13, S14).
+     * rendered it again: refused before any writer is built.
      */
     @Test
     fun aBodyThatIsNotCanonicalIsRefusedBeforeAnyWriter() = runTest {
@@ -1037,7 +1036,7 @@ class KubeWriteChannelsTest {
         assertTrue(rig.writes.isEmpty())
     }
 
-    /** A token of a masked value would write the placeholder over a Secret value (S7): nowhere in a body does one go out. */
+    /** A token of a masked value would write the placeholder over a Secret value: nowhere in a body does one go out. */
     @Test
     fun aBodyThatHoldsAMaskedValuesTokenIsRefused() = runTest {
         val rig = Rig(listOf(lab))
@@ -1061,9 +1060,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * The body names the object the guard confirmed (S9): its kind and version as discovery resolved them, its name and
-     * namespace, and for an update the uid and version it was opened at. Otherwise nothing is built; an update, an apply,
-     * a dry run alike. The request itself must be one object without a subresource or patch type, and `force` an apply's.
+     * The body names the object the guard confirmed: its kind and version as discovery resolved them, its name and
+     * namespace, and for an update the uid and version it was opened at. Otherwise nothing is built; an update, an
+     * apply, a dry run alike. The request itself must be one object without a subresource or patch type, and `force` an
+     * apply's.
      */
     @Test
     fun aBodyOrRequestForAnotherObjectIsRefused() = runTest {
@@ -1119,7 +1119,7 @@ class KubeWriteChannelsTest {
         }
         assertTrue(rig.client.asked.isEmpty(), "nothing built")
         assertEquals("on", rig.storedMode())
-        // The controls: an apply needs neither uid nor version (a manifest's new object, M4-8), and the edit itself is sent.
+        // The controls: an apply needs neither uid nor version (a manifest's new object), and the edit itself is sent.
         assertIs<WriteResult.Accepted>(channel.sent(rig, applyFresh(), dryRun = true))
         assertIs<WriteResult.Accepted>(channel.sent(rig, update(body)))
         assertEquals("off", rig.storedMode())
@@ -1128,7 +1128,7 @@ class KubeWriteChannelsTest {
     /**
      * A concurrent change is a stale 409, at the dry run and at the send, also for an object recreated under the name
      * (another uid); a field owned by another manager is the apply's 409 with each field and owner; a 422 carries its
-     * causes. Every other refusal keeps the gateway's mapping, and a 5xx stays unknown (design 3.9 step 6).
+     * causes. Every other refusal keeps the gateway's mapping, and a 5xx stays unknown.
      */
     @Test
     fun conflictsAndInvalidObjectsAreMapped() = runTest {
@@ -1192,10 +1192,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * Which 409 is which (review L1, L2): an update's is stale whatever causes it names, since it has no `force`; an
-     * apply's names its owners, or is stale when its configuration carried a version, or else lists nothing and offers
-     * no `force`. An `AlreadyExists` 409 is none of them. An apply whose configuration does not fit the schema is invalid
-     * (L3), the same 500 of an update is not.
+     * Which 409 is which: an update's is stale whatever causes it names, since it has no `force`; an apply's names its
+     * owners, or is stale when its configuration carried a version, or else lists nothing and offers no `force`. An
+     * `AlreadyExists` 409 is none of them. An apply whose configuration does not fit the schema is invalid, the same
+     * 500 of an update is not.
      */
     @Test
     fun eachConflictIsMappedByItsVerbAndVersion() = runTest {
@@ -1230,7 +1230,7 @@ class KubeWriteChannelsTest {
         assertEquals(ConflictReason.Unlisted, unknown.reason, "owners that name no field leave nothing to take over")
         rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 409, status = "Failure", reason = "Conflict", details = unnamed)))
         assertEquals(stale, channel.sent(rig, apply(settings(current))), "the same of a versioned apply is stale")
-        // Fails closed (B1): one cause that names no field, and `force` could take over a field nobody was shown.
+        // Fails closed: one cause that names no field, and `force` could take over a field nobody was shown.
         val someNamed = listOf(LibraryConflict(null, "kubectl-edit"), LibraryConflict(".data.mode", "argocd-controller"))
         rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(someNamed))
         assertEquals(
@@ -1265,7 +1265,7 @@ class KubeWriteChannelsTest {
         rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(allNamed))
         val listed = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh())).failure)
         assertEquals(2, assertIs<ConflictReason.FieldManagers>(listed.reason).fields.size, "every field named: they are listed")
-        // An empty `resourceVersion` is no version: the server reads the apply as unversioned (A3 re-check).
+        // An empty `resourceVersion` is no version: the server reads the apply as unversioned.
         rig.fake.failNext(Verb.PATCH, bare)
         assertEquals(
             WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)),
@@ -1292,8 +1292,8 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A Secret's values, in every form a policy may quote, become a fixed marker in the server's text (review M1); a
-     * value inside the marker's own words is not hidden twice, and any other kind's text is left as it is.
+     * A Secret's values, in every form a policy may quote, become a fixed marker in the server's text; a value inside
+     * the marker's own words is not hidden twice, and any other kind's text is left as it is.
      */
     @Test
     fun aSecretsValuesAreScrubbedFromTheServersText() {
@@ -1348,9 +1348,9 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A text that would have to be cut is hidden whole, never cut and scrubbed (A4 security review M1): a cut can split a
-     * value and leave its first part, which no search for the whole value finds. A value longer than the limit hides
-     * every text, since a policy may quote only a part of it. So the scrub never searches more than the limit.
+     * A text that would have to be cut is hidden whole, never cut and scrubbed: a cut can split a value and leave its
+     * first part, which no search for the whole value finds. A value longer than the limit hides every text, since a
+     * policy may quote only a part of it. So the scrub never searches more than the limit.
      */
     @Test
     fun aTextThatNeedsCuttingOrALongValueIsHiddenWhole() {
@@ -1403,8 +1403,8 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * The answer is masked in the channel (S8): a Secret's values and the last-applied copy become masked values with
-     * their length and the fingerprint the read gateway gives them (the same key, of a string's characters), and
+     * The answer is masked in the channel: a Secret's values and the last-applied copy become masked values with their
+     * length and the fingerprint the read gateway gives them (the same key, of a string's characters), and
      * `managedFields` is gone. No text of the answer holds a value.
      */
     @Test
@@ -1436,8 +1436,8 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * The answer names its field managers, by name and operation only, although its content drops `managedFields` (M4-8
-     * review H1): the domain tells by them that a dry-run apply of a "new" object met one someone else made.
+     * The answer names its field managers, by name and operation only, although its content drops `managedFields`: the
+     * domain tells by them that a dry-run apply of a "new" object met one someone else made.
      */
     @Test
     fun theAnswerNamesItsManagersWithoutTheirFields() = runTest {
@@ -1494,7 +1494,7 @@ class KubeWriteChannelsTest {
         assertEquals(EditAnswers.fingerprintOf(Json.parseToJsonElement("""{"a":[1,true,null]}""")), """{"a":[1,true,null]}""")
     }
 
-    // A manifest's apply (M4-8 step A3, design 7.3 and 7.6)
+    // A manifest's apply
 
     private val namespaces = GroupVersionResource("", "v1", "namespaces")
 
@@ -1525,10 +1525,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * An apply without a `resourceVersion` would merge into an object someone made since the preview (design 4.3): the
-     * channel reads the target first and, when it is there, sends nothing and says it changed, for a dry run and a send,
-     * with `force` or without; an empty version is none, and a uid is no version. The controls: a versioned apply of it
-     * reads nothing first and is sent, and so is the unversioned apply of an object that is not there.
+     * An apply without a `resourceVersion` would merge into an object someone made since the preview: the channel reads
+     * the target first and, when it is there, sends nothing and says it changed, for a dry run and a send, with `force`
+     * or without; an empty version is none, and a uid is no version. The controls: a versioned apply of it reads
+     * nothing first and is sent, and so is the unversioned apply of an object that is not there.
      */
     @Test
     fun anUnversionedApplyOfAnObjectThatExistsSendsNothing() = runTest {
@@ -1564,8 +1564,8 @@ class KubeWriteChannelsTest {
     /**
      * An object made between the channel's read and the attempt that applies (a short time: kube-kmp 0.5.0 sends the
      * apply once, right after the read, never after a wait of its own) is not stopped by the channel: the answer names
-     * the manager that made it, by which the domain says the apply went over an object that appeared since the preview
-     * (design 4.3, guard 3). One made by another pock8s, or without `managedFields`, is not told apart.
+     * the manager that made it, by which the domain says the apply went over an object that appeared since the preview.
+     * One made by another pock8s, or without `managedFields`, is not told apart.
      */
     @Test
     fun anObjectMadeBetweenTheReadAndTheSendIsNamedByItsManagers() = runTest {
@@ -1609,8 +1609,8 @@ class KubeWriteChannelsTest {
 
     /**
      * A full lock closes the session's client under the existence read, so the read fails, or no client is to be had for
-     * it: that is the lock's lapse, as for the write itself, not a closed session or any other failure (design 7.3). The
-     * control: the same failures while the ticket still holds (an eviction) are failures.
+     * it: that is the lock's lapse, as for the write itself, not a closed session or any other failure. The control:
+     * the same failures while the ticket still holds (an eviction) are failures.
      */
     @Test
     fun aLockThatClosesTheClientUnderTheExistenceReadIsALapse() = runTest {
@@ -1737,8 +1737,9 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A manifest's new Secret (step A6 seals its values; the channel needs nothing more): its `data` and `stringData`
-     * values, quoted by a warning, a 422 cause and a status message in either encoding, never reach the domain.
+     * A manifest's new Secret (its values are sealed at entry and put back into the body before it gets here; the channel
+     * needs nothing more): its `data` and `stringData` values, quoted by a warning, a 422 cause and a status message in
+     * either encoding, never reach the domain.
      */
     @Test
     fun aSecretManifestsValuesAreScrubbedFromTheServersText() = runTest {
@@ -1778,10 +1779,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A Secret's create passes the server's text through the same scrub as a new object's apply (M4-5's open item, closed
-     * in M4-8 A3): its object is all there is, so the values it carries, in either encoding, are the ones a policy can
-     * quote, and the rest of the text stays. A generic patch's field paths are scrubbed the same way, of the values the
-     * patch carries; its other text is hidden (below). Another kind's text stays.
+     * A Secret's create passes the server's text through the same scrub as a new object's apply: its object is all
+     * there is, so the values it carries, in either encoding, are the ones a policy can quote, and the rest of the text
+     * stays. A generic patch's field paths are scrubbed the same way, of the values the patch carries; its other text
+     * is hidden (below). Another kind's text stays.
      */
     @Test
     fun aSecretsCreateAndPatchesScrubTheServersText() = runTest {
@@ -1825,7 +1826,7 @@ class KubeWriteChannelsTest {
             rig.fake.failNext(Verb.PATCH, refusal())
             val message = SecretValues.HIDDEN_MESSAGE
             val shown = text(channel.sent(rig, request), "$type $body")
-            // Not the API server's own beginning ("denied: "): no field either (the allow-list of M4-8 A6).
+            // Not the API server's own beginning ("denied: "): no field either (the allow-list).
             assertEquals("$message | $message | FieldValueForbidden", shown, "$type $body")
         }
 
@@ -1863,11 +1864,11 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A refused write to a Secret that exists tells none of the server's free text (M4-8 A3 review): a policy may quote a
-     * value only the stored object holds (`object.data` on a label's patch, `oldObject` on an edit or a delete), which the
-     * request does not carry and so no scrub can find. What stays says who refused and where: the code, the policy and
-     * its binding or the webhook, the causes' known reasons and, in the API server's own answers, the field paths (the
-     * next test). Every verb, a dry run and a send alike.
+     * A refused write to a Secret that exists tells none of the server's free text: a policy may quote a value only the
+     * stored object holds (`object.data` on a label's patch, `oldObject` on an edit or a delete), which the request does
+     * not carry and so no scrub can find. What stays says who refused and where: the code, the policy and its binding or
+     * the webhook, the causes' known reasons and, in the API server's own answers, the field paths (the next test). Every
+     * verb, a dry run and a send alike.
      */
     @Test
     fun aRefusedWriteToAnExistingSecretHidesTheServersText() = runTest {
@@ -1929,8 +1930,8 @@ class KubeWriteChannelsTest {
                     rig.fake.failNext(verb, refusal)
                     val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun), what)
                     val own = listOf("Secret ", "apikey ").any(sent::startsWith)
-                    // A webhook's or a policy's refusal is one refusal by admission (M4-8 A4b), with no field of its own;
-                    // only the API server's own 422 keeps its field (an allow-list, M4-8 A6).
+                    // A webhook's or a policy's refusal is one refusal by admission, with no field of its own; only the
+                    // API server's own 422 keeps its field (an allow-list).
                     val expected = if (own) {
                         val field = if (sent.startsWith("Secret ")) " | data.apikey" else ""
                         KubeFailure.Server(400, "$shown | $shown$field | FieldValueForbidden | $hidden")
@@ -1977,8 +1978,8 @@ class KubeWriteChannelsTest {
 
     /**
      * A webhook sees the stored Secret and writes its causes' fields itself, so a field can quote a stored value as well as
-     * a message can (A3 re-check, L1): a refusal by admission names no field, whatever the webhook is called. The API
-     * server's own 422 keeps its fields, which are paths and keys. So do a create and a new object's apply, scrubbed.
+     * a message can: a refusal by admission names no field, whatever the webhook is called. The API server's own 422
+     * keeps its fields, which are paths and keys. So do a create and a new object's apply, scrubbed.
      */
     @Test
     fun aRefusalByAdmissionOfAnExistingSecretNamesNoField() = runTest {
@@ -2012,7 +2013,7 @@ class KubeWriteChannelsTest {
                 for (denial in denials) {
                     rig.fake.failNext(verb, invalid(denial, "data.p=$stored"))
                     val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun))
-                    // One refusal by admission (M4-8 A4b), with no more of the server's text than its fixed prefix.
+                    // One refusal by admission, with no more of the server's text than its fixed prefix.
                     val denied = assertIs<KubeFailure.AdmissionDenied>(failed.failure, denial)
                     assertEquals(422, denied.code)
                     val unexplained = denial.endsWith("without explanation")
@@ -2049,11 +2050,11 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * Which answers keep their causes' fields on a Secret that exists is an allow-list that fails closed (A3 re-review N1,
-     * decided for M4-8 A6): only a status message that begins as the API server's own 422 on a Secret (`Secret "db" is
-     * invalid: `, the beginning A5 recorded) or its field-manager conflict (`Apply failed with `). A message with another
-     * beginning names no field, whoever wrote it: white space before the words, other capitals, `Error from server:`, a
-     * mutating policy, none at all. A create keeps its scrubbed fields, as before.
+     * Which answers keep their causes' fields on a Secret that exists is an allow-list that fails closed: only a status
+     * message that begins as the API server's own 422 on a Secret (`Secret "db" is invalid: `, the recorded beginning)
+     * or its field-manager conflict (`Apply failed with `). A message with another beginning names no field, whoever
+     * wrote it: white space before the words, other capitals, `Error from server:`, a mutating policy, none at all. A
+     * create keeps its scrubbed fields, as before.
      */
     @Test
     fun onlyTheServersOwnAnswersOnAnExistingSecretKeepTheirFields() = runTest {
@@ -2119,10 +2120,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A warning of an accepted write to a Secret that exists is hidden whole (A3 review, decided for M4-8 A6): a policy's
-     * warning may quote `oldObject.data`, a value only the stored object holds, which no scrub of the request's values
-     * finds. Each warning stays as a fixed text, so their number is still told. A create and a new object's apply keep the
-     * scrubbed warning; another kind keeps its words.
+     * A warning of an accepted write to a Secret that exists is hidden whole: a policy's warning may quote
+     * `oldObject.data`, a value only the stored object holds, which no scrub of the request's values finds. Each warning
+     * stays as a fixed text, so their number is still told. A create and a new object's apply keep the scrubbed warning;
+     * another kind keeps its words.
      */
     @Test
     fun aWarningOfAnAcceptedWriteToAnExistingSecretIsHiddenWhole() = runTest {
@@ -2224,9 +2225,9 @@ class KubeWriteChannelsTest {
 
     /**
      * Every refusal by a webhook or an admission policy is one refusal with the server's words, for every kind and every
-     * write, whatever its code (M4-8 A4b; decided 12 December 2026): a 403 is no missing permission, a 409 no stale version
-     * and no field-manager conflict (so nothing can offer `force` over it), a 422 names the webhook, also without causes.
-     * The API server's own answers keep their meaning (the controls), and a 5xx with the same words stays unknown.
+     * write, whatever its code: a 403 is no missing permission, a 409 no stale version and no field-manager conflict (so
+     * nothing can offer `force` over it), a 422 names the webhook, also without causes. The API server's own answers keep
+     * their meaning (the controls), and a 5xx with the same words stays unknown.
      */
     @Test
     fun anAdmissionRefusalIsOneRefusalForEveryKindAndWrite() = runTest {
@@ -2309,10 +2310,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A webhook's 401 of an EXISTING Secret (B1): kube-kmp reports it as a rejected credential with the answer as its cause,
+     * A webhook's 401 of an EXISTING Secret: kube-kmp reports it as a rejected credential with the answer as its cause,
      * and the channel tells it as the webhook's refusal with no more of its words than the fixed prefix, since a webhook
      * sees the stored Secret and may quote it, at the dry run and at the send of an update and an apply. Only the API
-     * server's exact words for a webhook's refusal count (L1): a 401 whose message has a lead, is a policy's, names no DNS
+     * server's exact words for a webhook's refusal count: a 401 whose message has a lead, is a policy's, names no DNS
      * name, or only starts like a webhook's is not admission's and stays the credential's.
      */
     @Test
@@ -2368,9 +2369,9 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * Three answers of k3s 1.37 that the request's own words told wrongly (M4-8 A5, `LiveManifestTest`), each next to its
-     * control. A webhook that denies with 401 reached the domain as rejected credentials, because kube-kmp reads every 401
-     * as one: it is the webhook's refusal; a real 401 stays the credential's. RBAC's 403 of an apply of a new object names
+     * Three answers of k3s 1.37 that the request's own words told wrongly (`LiveManifestTest`), each next to its control.
+     * A webhook that denies with 401 reached the domain as rejected credentials, because kube-kmp reads every 401 as one:
+     * it is the webhook's refusal; a real 401 stays the credential's. RBAC's 403 of an apply of a new object names
      * `create` (the server checks it once the object turns out to be new): the missing permission is `create`, not the
      * request's `patch`; RBAC's `patch` stays `patch`. A 404 of an apply says the namespace does not exist: the failure
      * names the namespace, not the object.
@@ -2520,9 +2521,9 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * A refused apply of a Secret that exists is judged on the server's own answer, before its text is hidden (M4-8 A4b
-     * re-review, the reviewer's probe C5): RBAC's 403 and a blank one are left to the gateway's mapping (here the rig's
-     * [serverWords]), never a refusal by admission; a quota's 403 is the cluster's refusal with its text hidden.
+     * A refused apply of a Secret that exists is judged on the server's own answer, before its text is hidden: RBAC's
+     * 403 and a blank one are left to the gateway's mapping (here the rig's [serverWords]), never a refusal by
+     * admission; a quota's 403 is the cluster's refusal with its text hidden.
      */
     @Test
     fun aRefusalOfAnExistingSecretIsJudgedBeforeItsTextIsHidden() = runTest {

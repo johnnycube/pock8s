@@ -56,8 +56,8 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * The app's real route wiring (M4-1 follow-ups): the shell host the app composes, with its real list of routes that own
- * ViewModels and its real `KeepRoutes`, and the way the saved state of a dead process reaches a route again through
+ * The app's real route wiring: the shell host the app composes, with its real list of routes that own ViewModels and
+ * its real `KeepRoutes`, and the way the saved state of a dead process reaches a route again through
  * `rememberRouteViewModels`. Before, no test composed this wiring, so deleting `KeepRoutes` or flipping an entry of
  * `ownsViewModels` passed every test.
  */
@@ -128,7 +128,7 @@ class RouteWiringTest {
         assertNull(again.handle.get<Int>("value"))
     }
 
-    /** 1.0 review M30: Back closes the open sheet and leaves its screen where it is; the next Back is the screen's. */
+    /** Back closes the open sheet and leaves its screen where it is; the next Back is the screen's. */
     @Test
     fun `back closes an open sheet before its screen`() {
         var left = 0

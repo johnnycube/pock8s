@@ -28,9 +28,9 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * A manifest's Secret values sealed at entry by the gateway (M4-8 design 6.1, step A6): every way YAML writes a value, in
- * every Secret of the text, comes out as a token in the value's place, the text read again to the same objects; what the
- * gateway cannot seal for sure is refused whole; and the values go back only into the body.
+ * A manifest's Secret values sealed at entry by the gateway: every way YAML writes a value, in every Secret of the
+ * text, comes out as a token in the value's place, the text read again to the same objects; what the gateway cannot
+ * seal for sure is refused whole; and the values go back only into the body.
  */
 class SecretSealingTest {
     private fun sealed(text: String): SecretSealing.Result.Sealed = when (val result = SecretSealing.seal(text, NONCE)) {
@@ -265,7 +265,7 @@ class SecretSealingTest {
     /** Whether the gateway takes [text] as holding a Secret: it seals a value of one, or refuses the text. */
     private fun takenAsSecret(text: String): Boolean = SecretSealing.seal(text, NONCE) != SecretSealing.Result.Unchanged
 
-    /** No kind the gateway takes as a Secret escapes the rule (A6 re-review, item 3); the message names the form only. */
+    /** No kind the gateway takes as a Secret escapes the rule; the message names the form only. */
     private fun assertCaught(text: String, form: String) {
         if (takenAsSecret(text)) assertTrue(SecretSealing.mayHold(text), "taken as a Secret, yet the rule misses it: $form")
     }
@@ -325,8 +325,8 @@ class SecretSealingTest {
 
     /**
      * The ways YAML can write a kind (tags, anchors and aliases, a merge key, block scalars, comments, escapes, a scalar on
-     * several lines, `kind:Secret`, Unicode look-alikes) and each text of the reviewer's round-1 probes: what the gateway
-     * takes as a Secret, the rule catches; the look-alikes are no Secret to the gateway, as to the server.
+     * several lines, `kind:Secret`, Unicode look-alikes) and each of the probe texts below: what the gateway takes as a
+     * Secret, the rule catches; the look-alikes are no Secret to the gateway, as to the server.
      */
     @Test
     fun everyWayToWriteTheKindThatMakesASecretIsCaught() {
@@ -371,7 +371,7 @@ class SecretSealingTest {
         val value = "supersecretpass"
         val b64 = "c3VwZXJzZWNyZXRwYXNz"
         val probe = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n"
-        val round1 = listOf(
+        val probes = listOf(
             "apiVersion: v1\nkind: Secret\nmetadata:\n  name: postgres-credentials\nstringData:\n  username: postgres\n  password: \"S3cr3t-pa55\"\n",
             "${probe}stringData:\n  username: postgres\n  password: \"S3cr3t-pa55\"\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: p\nspec:\n  containers:\n  - name: c\n    image: postgres:16\n",
             "${probe}data:\n  password: $b64   # $value\n",
@@ -419,9 +419,9 @@ class SecretSealingTest {
             "${probe}stringData:\n  p:\n    $value\n    more\n",
             "${probe.replace("\n", "\r")}stringData:\r  p: $value\r",
         )
-        for ((n, text) in round1.withIndex()) {
-            assertTrue(takenAsSecret(text), "round-1 probe $n is taken as a Secret")
-            assertTrue(SecretSealing.mayHold(text), "round-1 probe $n")
+        for ((n, text) in probes.withIndex()) {
+            assertTrue(takenAsSecret(text), "probe $n is taken as a Secret")
+            assertTrue(SecretSealing.mayHold(text), "probe $n")
         }
         // The probe whose kind is no word: no Secret to the gateway, now taken as written (it was refused before).
         val typo = "apiVersion: v1\nkind: Secrett\nstringData:\n  p: $value\nbad: [\n"
@@ -537,7 +537,7 @@ class SecretSealingTest {
         assertEquals(setOf(Kind.MASKED_TOKEN), rig.readSealed(sealing.text, null).documents.single().problems.map { it.kind }.toSet())
     }
 
-    /** A6 review, item 7: two Secrets with the same key cannot swap their tokens; each goes back only into its own Secret. */
+    /** Two Secrets with the same key cannot swap their tokens; each goes back only into its own Secret. */
     @Test
     fun aTokenGoesBackOnlyIntoTheSecretItWasSealedIn() = runTest {
         val rig = Rig()
@@ -551,8 +551,8 @@ class SecretSealingTest {
         val swapped = sealing.text.replace(first, "SWAP").replace(second, first).replace("SWAP", second)
         val reading = rig.readSealed(swapped, sealed)
         reading.documents.forEach { assertEquals(listOf(Kind.SEALED_VALUE_MOVED), it.problems.map { p -> p.kind }) }
-        // Renamed, the Secret is another one: its token no longer goes in, and the problem names the Secret it belongs to
-        // (A6 re-review, item 4); so does a move to another namespace.
+        // Renamed, the Secret is another one: its token no longer goes in, and the problem names the Secret it belongs
+        // to; so does a move to another namespace.
         val renamed = sealing.text.replace("name: two", "name: three")
         val said = rig.readSealed(renamed, sealed).documents[1].problems.single()
         assertEquals(Kind.SEALED_SECRET_RENAMED, said.kind)
@@ -574,7 +574,7 @@ class SecretSealingTest {
         assertEquals(emptyList(), rig.readSealed(sealing.text, sealed).documents.flatMap { it.problems })
     }
 
-    /** A6 review, items 2 and 3: a value that also stands in clear outside its Secret is a hint at each place, never quoted. */
+    /** A value that also stands in clear outside its Secret is a hint at each place, never quoted. */
     @Test
     fun aValueThatStandsElsewhereInEitherEncodingIsAHintWhereItStands() = runTest {
         val rig = Rig()
@@ -609,9 +609,9 @@ class SecretSealingTest {
     }
 
     /**
-     * A6 third review: a value that equals its own key or its Secret's name stands in clear on that line, inside the
-     * Secret, and the hint says so there. It stays: the screen shows that text, the server stores it as a key or a name,
-     * and a hint that kept quiet inside the Secret would let a masked Secret show its value unremarked.
+     * A value that equals its own key or its Secret's name stands in clear on that line, inside the Secret, and the
+     * hint says so there. It stays: the screen shows that text, the server stores it as a key or a name, and a hint
+     * that kept quiet inside the Secret would let a masked Secret show its value unremarked.
      */
     @Test
     fun aValueThatEqualsItsKeyOrItsSecretsNameIsAHintOnThatLine() = runTest {
@@ -625,7 +625,7 @@ class SecretSealingTest {
         assertTrue(hints.all { it.document == 0 && !it.kind.blocking })
     }
 
-    /** A6 review, item 8: the value that goes back is the value entered, to the byte, in every way YAML writes one. */
+    /** The value that goes back is the value entered, to the byte, in every way YAML writes one. */
     @Test
     fun theValueSentIsExactlyTheValueEnteredInEveryForm() = runTest {
         val rig = Rig()
@@ -654,7 +654,7 @@ class SecretSealingTest {
         assertEquals(entered["stringData"], body["stringData"])
     }
 
-    /** A6 review, item 5: a paste into the editor seals its values under the screen's nonce and keeps the tokens there. */
+    /** A paste into the editor seals its values under the screen's nonce and keeps the tokens there. */
     @Test
     fun aPasteIntoTheEditorAddsItsValuesToTheScreensSeal() = runTest {
         val rig = Rig()

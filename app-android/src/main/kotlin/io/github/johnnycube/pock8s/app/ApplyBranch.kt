@@ -9,9 +9,10 @@ import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyRoute
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyViewModel
 
 /**
- * `Route.Apply` as the app shows it, one composable for the app and its route test (M4-8 A4b review L5). Back goes to the
- * ViewModel while a manifest is open: from a review, a check, the window's question or a conflict it returns to the
- * text, and from the text it asks before the manifest is dropped. An open palette, picker or request of another app ([overlay]) closes first.
+ * `Route.Apply` as the app shows it, one composable for the app and its route test. Back goes to the ViewModel while a
+ * manifest is open: from a review, a check, the window's question or a conflict it returns to the text, and from the
+ * text it asks before the manifest is dropped. An open palette, picker or request of another app ([overlay]) closes
+ * first.
  */
 @Composable
 internal fun ApplyBranch(apply: ApplyViewModel, overlay: Boolean) {

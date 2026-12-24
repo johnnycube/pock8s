@@ -193,7 +193,7 @@ class ImportKubeconfigTest {
 
     private fun oidc(name: String) = Fixtures.oidcContext(name, "https://$name.example")
 
-    /** Review finding H3, spec "OIDC session rules", rule 10: one login for the same settings, and consent per server. */
+    /** Spec "OIDC session rules", rule 10: one login for the same settings, and consent per server. */
     @Test
     fun clustersWithTheSameSettingsUseOneLoginAndEachServerIsAllowedByTheUser() = runTest {
         val result = run(review(oidc("a"), oidc("b"), oidc("c")), decide("a"), decide("b"), decide("c", share = true))

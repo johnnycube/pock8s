@@ -40,7 +40,7 @@ class KeptFieldsTest {
         assertEquals(null, KeptFields.of(obj, emptySet())["metadata"])
     }
 
-    /** A2 review L2: a path that does not start with a key keeps no more than the identity, never the whole object. */
+    /** A path that does not start with a key keeps no more than the identity, never the whole object. */
     @Test
     fun aPathThatDoesNotStartWithAKeyKeepsOnlyTheIdentity() {
         val index = ObjectPath(listOf(ObjectPath.Step.Index(0), ObjectPath.Step.Key("status")))

@@ -19,7 +19,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
-/** The apply screen at every width, light and dark: the entry and the editor (M4-8 A4a), the review and its outcomes (A4b). Fixture text only. */
+/** The apply screen at every width, light and dark: the entry and the editor, the review and its outcomes. Fixture text only. */
 class ApplyScreenshotTest {
     @Test
     fun start() = ScreenshotMatrix.capture("apply-start") { remember { ApplyFixtures.start() }.Screen() }
@@ -54,7 +54,7 @@ class ApplyScreenshotTest {
         remember { ApplyFixtures.three().apply { viewModel.onIntent(ApplyIntent.ShowList(true)) } }.Screen()
     }
 
-    // A Secret's values sealed at entry (A6): fake values only.
+    // A Secret's values sealed at entry: fake values only.
 
     @Test
     fun sealed() = ScreenshotMatrix.capture("apply-sealed") { remember { ApplyFixtures.sealed() }.Screen() }
@@ -73,21 +73,21 @@ class ApplyScreenshotTest {
     }
 
     /**
-     * Device walks two and three: a phone with the keyboard open (its height left blank), the screen above the shell's
-     * dock, which the keyboard covers; the screen ends at the keyboard and the panel folds to its header.
+     * A phone with the keyboard open (its height left blank), the screen above the shell's dock, which the keyboard
+     * covers; the screen ends at the keyboard and the panel folds to its header.
      */
     @Test
     fun sealedKeyboard() = ScreenshotMatrix.capture("apply-sealed-keyboard", sizes = listOf(ScreenshotSize.COMPACT)) {
         AboveDock { remember { ApplyFixtures.sealed() }.Screen(WindowInsets(bottom = KEYBOARD)) }
     }
 
-    /** S9: a value shown and the keyboard open: the panel yields to the editor. */
+    /** A value shown and the keyboard open: the panel yields to the editor. */
     @Test
     fun sealedRevealedKeyboard() = ScreenshotMatrix.capture("apply-sealed-revealed-keyboard", sizes = listOf(ScreenshotSize.COMPACT)) {
         AboveDock { remember { ApplyFixtures.sealedRevealed() }.Screen(WindowInsets(bottom = KEYBOARD)) }
     }
 
-    /** S9: the same at twice the font size, which the walk did not reach. */
+    /** The same at twice the font size. */
     @Test
     fun sealedRevealedKeyboardLargeFont() = ScreenshotMatrix.captureLargeFont("apply-sealed-revealed-keyboard", height = 860) {
         AboveDock { remember { ApplyFixtures.sealedRevealed() }.Screen(WindowInsets(bottom = KEYBOARD)) }
@@ -103,7 +103,7 @@ class ApplyScreenshotTest {
         remember { ApplyFixtures.sealDropped() }.Screen()
     }
 
-    // The review (A4b): every width, light and dark; fixture text only.
+    // The review: every width, light and dark; fixture text only.
 
     @Test
     fun reviewNew() = ScreenshotMatrix.capture("apply-review-new") { remember { ApplyFixtures.reviewNew() }.Screen() }
@@ -149,7 +149,7 @@ class ApplyScreenshotTest {
         remember { ApplyFixtures.conflict() }.Screen()
     }
 
-    /** The force's typed confirmation at twice the font on a 320 dp phone: the name field whole, not cut (followups 401). */
+    /** The force's typed confirmation at twice the font on a 320 dp phone: the name field whole, not cut. */
     @Test
     fun forcedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-forced-large-font", height = 2000) {
         remember { ApplyFixtures.forced() }.Screen()

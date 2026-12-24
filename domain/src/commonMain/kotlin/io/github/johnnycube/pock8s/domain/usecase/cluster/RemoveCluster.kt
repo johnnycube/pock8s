@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 /**
- * Removes a cluster with everything that belongs to it (A3, security finding 22): its port-forwards, its live session, its vault entries,
+ * Removes a cluster with everything that belongs to it: its port-forwards, its live session, its vault entries,
  * its consent binding, the active-cluster selection, and its database rows. When it was the last cluster of an OIDC
  * identity, the identity is logged out (refresh token revoked where supported) and deleted with its vault entries.
  * Idempotent: removing an unknown cluster succeeds.
@@ -56,7 +56,7 @@ class RemoveCluster(
             beyondStorage(StepSentences.LOGOUT) { oidc.logout(auth.identity) }
         }
         // From the first row on, the removal and its log lines are one step: the caller may leave the screen, and the log
-        // must still say what went (review M12).
+        // must still say what went.
         return withContext(NonCancellable) { caught(saving = true) { removeStored(config) } }
     }
 

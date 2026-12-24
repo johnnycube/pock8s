@@ -34,15 +34,14 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Backlog M7-5, step A11: what the Helm screens show, on releases real helm 3 and helm 4 binaries (`POCK8S_IT_HELM3`,
- * `POCK8S_IT_HELM4`) install and upgrade on a throwaway k3d cluster (`POCK8S_IT_KUBECONFIG`, context
- * `POCK8S_IT_HELM_CONTEXT` or else `k3d-pock8s-test`; only one that [LiveClusterGuard] takes). The
- * storage Secrets are read with kubectl, as the gateway's own live test reads them by
- * the API (`data-kube`, `LiveHelmTest`); this test decodes them with the app's decoder: the release, the values and the
- * chart's defaults as the bounded YAML, the notes, the Flux owner from the manifest's labels, and the diff of the two
- * revisions through `DiffHelmRevisions`. The seal here is the test's own (every `password:` line); the gateway's seal was
- * checked on helm's manifests in step A10. The release is uninstalled, its storage checked gone and the namespace deleted.
- * Every value is fake test data.
+ * What the Helm screens show, on releases real helm 3 and helm 4 binaries (`POCK8S_IT_HELM3`, `POCK8S_IT_HELM4`)
+ * install and upgrade on a throwaway k3d cluster (`POCK8S_IT_KUBECONFIG`, context `POCK8S_IT_HELM_CONTEXT` or else
+ * `k3d-pock8s-test`; only one that [LiveClusterGuard] takes). The storage Secrets are read with kubectl, as the
+ * gateway's own live test reads them by the API (`data-kube`, `LiveHelmTest`); this test decodes them with the app's
+ * decoder: the release, the values and the chart's defaults as the bounded YAML, the notes, the Flux owner from the
+ * manifest's labels, and the diff of the two revisions through `DiffHelmRevisions`. The seal here is the test's own
+ * (every `password:` line); `data-kube`'s `HelmManifestSealingTest` tests the gateway's seal on helm's manifests. The
+ * release is uninstalled, its storage checked gone and the namespace deleted. Every value is fake test data.
  */
 class LiveHelmDecodeTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()

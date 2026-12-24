@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
-/** The one check of a manifest's text from the clipboard or a file (M4-8 design 2.2, 3.1). */
+/** The one check of a manifest's text from the clipboard or a file. */
 class TextIntakeTest {
     private fun accepted(check: TextCheck): String = assertIs<TextCheck.Accepted>(check).text.value
 

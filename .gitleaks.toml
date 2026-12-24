@@ -206,3 +206,15 @@ regexTarget = "match"
 regexes = [
     '''^token":"RkFLRS1saXZlLXJlbGF0aW9ucw=="$''',
 ]
+
+[[allowlists]]
+description = "The SHA-256 of the certificate that signs the releases, which is public: SECURITY.md names it too"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^docs/fdroid/io\.github\.johnnycube\.pock8s\.yml$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^AllowedAPKSigningKeys: eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d5336005e7 ?$''',
+]

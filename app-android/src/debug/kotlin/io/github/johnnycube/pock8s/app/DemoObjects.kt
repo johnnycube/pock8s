@@ -86,9 +86,9 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
     }
 
     /**
-     * What Home reads of this namespace (backlog M7-1): the pods and Deployments above as the summary port projects
-     * them, so Home's feed and counts agree with the list and the detail. The crash-looping api pod is failed, the api
-     * Deployment warns with one of two replicas, and the worker waits for its first pod, below desired.
+     * What Home reads of this namespace: the pods and Deployments above as the summary port projects them, so Home's
+     * feed and counts agree with the list and the detail. The crash-looping api pod is failed, the api Deployment warns
+     * with one of two replicas, and the worker waits for its first pod, below desired.
      */
     fun observed(): List<ObservedHealth> {
         val observedPods = pods.map { pod ->

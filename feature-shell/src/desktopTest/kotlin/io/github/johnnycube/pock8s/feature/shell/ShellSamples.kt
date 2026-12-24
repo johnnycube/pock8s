@@ -115,8 +115,8 @@ internal object ShellSamples {
     )
 
     /**
-     * The kind picker as one of the three roles of the acceptance tests sees it (backlog M4-3): the split comes from
-     * the real `ObserveKinds` over the role's rules review.
+     * The kind picker as one of the three test roles sees it: the split comes from the real `ObserveKinds` over the
+     * role's rules review.
      */
     fun kindPickerOf(role: AccessRole): ShellState {
         val sessions = FakeClusterSessions()

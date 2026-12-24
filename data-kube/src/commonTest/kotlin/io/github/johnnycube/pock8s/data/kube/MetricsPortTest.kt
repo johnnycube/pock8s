@@ -23,7 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** metrics-server's API as the gateway reads it (M7-3): GETs of fixed paths, each with its own body limit, bytes only. */
+/** metrics-server's API as the gateway reads it: GETs of fixed paths, each with its own body limit, bytes only. */
 class MetricsPortTest {
     private val client = FakeKubeClient()
 

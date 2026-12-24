@@ -274,7 +274,7 @@ class DescriptorEngineTest {
         assertEquals("flux-system", request.namespace)
         assertEquals(listOf("apps"), request.names)
         assertEquals("""{"spec":{"suspend":true},"metadata":{"uid":"uid-apps"}}""", request.body)
-        // A patch of a custom kind is wide until someone reviewed what it does (security review M4).
+        // A patch of a custom kind is wide until someone reviewed what it does.
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.classify(request, production = false))
     }
 }

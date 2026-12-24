@@ -186,7 +186,7 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
     }
 }
 
-/** metrics-server's usage (M7-3): numbers the app formats, after the cluster's words. */
+/** metrics-server's usage: numbers the app formats, after the cluster's words. */
 @Composable
 private fun UsageLine(usage: Usage, prefix: String) {
     val spoken = usageCellText(usage)
@@ -314,7 +314,7 @@ internal fun TableHeader(
 
 /**
  * A column name from a cluster or a descriptor as it may be spoken in a state description, which `UntrustedText` does
- * not draw: capped as a descriptor's names are, with bidi and control characters spelled out as on screen (A2 review L4).
+ * not draw: capped as a descriptor's names are, with bidi and control characters spelled out as on screen.
  */
 internal fun spokenName(name: String): String =
     UntrustedString.of(name, maxLength = SPOKEN_NAME_LIMIT).let { if (it.omitted > 0) it.visibleText + "…" else it.visibleText }
@@ -444,7 +444,7 @@ internal fun TableRow(
                 val time = row.times[index]
                 val style = if (isName) Pock8sTheme.type.mono else MaterialTheme.typography.bodyMedium
                 // A descriptor's status column shows its word only: whether True is good depends on the condition
-                // (`Stalled=True` is not), and the row's own glyph already says the state (A2 review L1).
+                // (`Stalled=True` is not), and the row's own glyph already says the state.
                 RunningText(
                     runs = !isName && (time != null || index in row.since),
                     text = { tick ->

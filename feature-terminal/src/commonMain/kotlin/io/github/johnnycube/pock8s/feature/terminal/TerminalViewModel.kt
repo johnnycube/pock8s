@@ -64,7 +64,7 @@ data class TerminalArgs(
 }
 
 /**
- * The exec terminal of one container (backlog M5-3).
+ * The exec terminal of one container.
  *
  * A shell is a write: the screen asks [PlanWrite] what it needs, shows the confirmation or the read-only notice, and
  * hands the user's answer to [OpenExecSession], which goes through the write gate. Where the guard asks for no sheet

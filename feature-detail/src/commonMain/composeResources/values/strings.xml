@@ -176,7 +176,7 @@
     <string name="field_forbidden">Descriptions come from the schemas the cluster serves, and the server denied reading them. Everything else on this screen is complete. Ask for: get on the non-resource URL %1$s</string>
     <string name="field_failed_title">Could not read the schema</string>
     <string name="field_too_large">The schema document %1$s is %2$s MB, and pock8s reads documents of up to %3$s MB. Everything else on this screen is complete.</string>
-    <!-- The YAML editor (M4-1). -->
+    <!-- The YAML editor. -->
     <string name="editor_masked">‹masked value, locked›</string>
     <string name="editor_field">YAML lines %1$d to %2$d, editable</string>
     <string name="editor_editing_lines">Editing lines %1$d–%2$d</string>
@@ -186,7 +186,7 @@
     <string name="editor_undo">Undo</string>
     <string name="editor_redo">Redo</string>
     <string name="editor_done">Done</string>
-    <!-- The edit screen (M4-1). -->
+    <!-- The edit screen. -->
     <string name="edit_title">Edit %1$s</string>
     <string name="edit_back">Back</string>
     <string name="edit_opening">Opening %1$s for editing</string>
@@ -464,7 +464,7 @@
     <string name="apply_sealed_title">Sealed values (%1$d)</string>
     <string name="apply_sealed_expanded">Expanded</string>
     <string name="apply_sealed_collapsed">Collapsed</string>
-    <!-- Folded while values are shown: the count shown, so the header says the grant still runs (review of S9, F4). -->
+    <!-- Folded while values are shown: the count shown, so the header says the grant still runs. -->
     <string name="apply_sealed_collapsed_shown">Collapsed, %1$d shown</string>
     <string name="apply_sealed_body">Sealed when the text came in: they go into what is sent and nowhere else. Show asks for your fingerprint or screen lock.</string>
     <plurals name="apply_sealed_masked">
@@ -479,7 +479,7 @@
     <string name="apply_problem_unknown_field">Hint: the schema does not know this field; the cluster decides.</string>
     <string name="apply_problem_type_mismatch">Hint: the schema expects another type here; the cluster decides.</string>
     <string name="apply_problem_in_object">Object %1$d</string>
-    <!-- Showing a Secret's value (M4-12). Never a value, a key or a length in an announcement. -->
+    <!-- Showing a Secret's value. Never a value, a key or a length in an announcement. -->
     <string name="reveal_show">Show</string>
     <string name="reveal_show_label">Show the value of %1$s</string>
     <string name="reveal_hide">Hide all</string>

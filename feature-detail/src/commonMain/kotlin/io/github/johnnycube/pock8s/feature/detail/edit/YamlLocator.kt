@@ -2,9 +2,9 @@ package io.github.johnnycube.pock8s.feature.detail.edit
 
 /**
  * Finds the line of a field the server named in a 422 (`spec.template.spec.containers[0].image`) in the edited text, so
- * its message stands next to that line (M4-1 design 3.6). Block YAML only, by indentation: a key at the next deeper
- * level below its parent, an item by its position among the `- ` lines. A path it cannot follow (flow style, a key
- * with a dot, a list matched by key) gives null, and the message stands above the editor without a line.
+ * its message stands next to that line. Block YAML only, by indentation: a key at the next deeper level below its
+ * parent, an item by its position among the `- ` lines. A path it cannot follow (flow style, a key with a dot, a list
+ * matched by key) gives null, and the message stands above the editor without a line.
  */
 internal object YamlLocator {
     /** The 1-based line of [field] in [text], or null. */

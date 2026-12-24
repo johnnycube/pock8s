@@ -46,9 +46,9 @@ class ActionPermissionsTest {
     }
 
     /**
-     * 0.5 design, section 5 (A4 plant "a missing subresource in the RBAC check"): a descriptor's call asks what it sends.
-     * A `status` patch asks `patch <plural>/status`, which a grant of `patch <plural>` alone does not cover; a create asks
-     * `create` on the created kind's plural, not on the kind of the object it is offered on, and without a name.
+     * A descriptor's call asks what it sends. A `status` patch asks `patch <plural>/status`, which a grant of
+     * `patch <plural>` alone does not cover; a create asks `create` on the created kind's plural, not on the kind of
+     * the object it is offered on, and without a name.
      */
     @Test
     fun aDescriptorsCallAsksItsSubresourceAndItsTargetsPlural() {
@@ -86,7 +86,7 @@ class ActionPermissionsTest {
             AccessQuery("delete", "postgresql.cnpg.io", "backups", name = "old"),
             ActionPermissions.of(CallPreview.of(delete), backups).query,
         )
-        // The namespace comes with the question: the call's for a namespaced kind, none for a cluster-scoped one (A4a review).
+        // The namespace comes with the question: the call's for a namespaced kind, none for a cluster-scoped one.
         assertEquals("shop", ActionPermissions.of(CallPreview.of(create), backups).namespace)
         val nodePools = ResourceType(Fixtures.gvk("example.com", "v1", "Pool"), "pools", namespaced = false, verbs = emptySet())
         val pool = ActionRequest(ActionVerb.CREATE, nodePools.groupKind, null, listOf("p-1"), body = "{}")

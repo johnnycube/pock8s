@@ -71,9 +71,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The steps of a pack's action on screen (0.5 step A4b), on the domain's real use cases ([PackActionUseCases]), with a
- * test's answers in place of a step where it needs one: each refusal, each dry-run answer, the write window, the cancel
- * delay and each outcome.
+ * The steps of a pack's action on screen, on the domain's real use cases ([PackActionUseCases]), with a test's answers
+ * in place of a step where it needs one: each refusal, each dry-run answer, the write window, the cancel delay and each
+ * outcome.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PackActionFlowTest {
@@ -282,7 +282,7 @@ class PackActionFlowTest {
         flow.onEvent(PackEvent.OpenWindow)
         runCurrent()
         assertEquals(PackDryRun.Accepted, flow.confirm().dryRun)
-        // Prepared again from the object as it is now, as "Dry run again" does (A4b review).
+        // Prepared again from the object as it is now, as "Dry run again" does.
         assertEquals(before + 1, steps.prepares)
     }
 
@@ -337,7 +337,7 @@ class PackActionFlowTest {
         }
     }
 
-    /** 1.0 review C1 and C2 for a pack's action: it goes on without its screen, warns of a second run, and ends in the shell. */
+    /** A pack's confirmed action goes on without its screen, warns of a second run, and ends in the shell. */
     @Test
     fun aConfirmedCallOutlivesItsScreenAndEndsInTheShell() = packTest {
         val steps = Steps()
@@ -386,7 +386,7 @@ class PackActionFlowTest {
         assertTrue(home().isEmpty())
     }
 
-    /** Fix review W1 and W4 for a pack's call: out of sight it is the shell's to show, and it is sent only when it is. */
+    /** A pack's call that is out of sight is the shell's to show, and it is said to be sent only when it is. */
     @Test
     fun aHiddenScreensCallIsShownAndNotSaidToBeSentBeforeItWas() = packTest {
         val steps = Steps()

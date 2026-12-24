@@ -104,7 +104,7 @@ class StandardActionsWriteTest {
         }
         private val prepare = PrepareAction(sessions, TestTime(), SequentialIds("a1b2c"))
 
-        /** A delete as the domain builds it: only `PrepareAction` reads the facts its tier rests on (M4-2 review M2). */
+        /** A delete as the domain builds it: only `PrepareAction` reads the facts its tier rests on. */
         suspend fun readDelete(detail: ObjectDetail, propagation: Propagation): ActionRequest {
             sessions.session(lab.id).resources.obj(detail.ref).value = ObjectState.Ready(detail)
             val prepared = prepare(lab.id, detail.ref, StandardAction.DELETE, ActionInput.DeleteWith(propagation))
@@ -249,8 +249,8 @@ class StandardActionsWriteTest {
     }
 
     /**
-     * M4-2 review M2: the tier of a delete rests on what `PrepareAction` read. The adapter reads the object again and
-     * sends nothing when it is another object (uid), has finalizers now, or another controller.
+     * The tier of a delete rests on what `PrepareAction` read. The adapter reads the object again and sends nothing
+     * when it is another object (uid), has finalizers now, or another controller.
      */
     @Test
     fun aDeleteOfAnObjectThatChangedSinceItWasReadSendsNothing() = runTest(timeout = 30.seconds) {
@@ -302,15 +302,14 @@ class StandardActionsWriteTest {
         assertEquals("CronJob", owner["kind"]?.jsonPrimitive?.content)
         assertEquals("uid-nightly", owner["uid"]?.jsonPrimitive?.content)
         assertEquals("true", owner["controller"]?.jsonPrimitive?.content)
-        // As kubectl's `create job` (M4-2 review M3): blocking the owner's deletion needs `cronjobs/finalizers`.
+        // As kubectl's `create job`: blocking the owner's deletion needs `cronjobs/finalizers`.
         assertFalse("blockOwnerDeletion" in owner, "$owner")
         assertEquals(cronJob().objectAt("spec", "jobTemplate", "spec"), job["spec"] as JsonObject)
     }
 
     /**
-     * M4-2 review M4: the app locks while the adapter prepares a run now (the kind, the CronJob), after the ticket was
-     * claimed. Since step A3 kube-kmp also asks the ticket right before the request leaves (data-kube-writes'
-     * `KubeWriteChannelsTest`).
+     * The app locks while the adapter prepares a run now (the kind, the CronJob), after the ticket was claimed.
+     * kube-kmp also asks the ticket right before the request leaves (data-kube-writes' `KubeWriteChannelsTest`).
      */
     @Test
     fun aLockWhileTheAdapterPreparesSendsNothing() = runTest(timeout = 10.seconds) {
@@ -359,7 +358,7 @@ class StandardActionsWriteTest {
         assertEquals(listOf("test", "replace", "replace"), ops.map { it["op"]?.jsonPrimitive?.content })
         assertEquals("uid-api", ops[0]["value"]?.jsonPrimitive?.content)
         assertEquals("/spec/template", ops[1]["path"]?.jsonPrimitive?.content)
-        // kubectl's second op (M4-2 review L2): the revision's annotations come back, the Deployment keeps its bookkeeping.
+        // kubectl's second op: the revision's annotations come back, the Deployment keeps its bookkeeping.
         assertEquals("/metadata/annotations", ops[2]["path"]?.jsonPrimitive?.content)
         assertEquals(
             Json.parseToJsonElement("""{"deployment.kubernetes.io/revision":"3","kubernetes.io/change-cause":"to api:2"}"""),
@@ -375,7 +374,7 @@ class StandardActionsWriteTest {
         assertEquals("api:2", imageOf(stored))
     }
 
-    /** As `kubectl rollout restart` and `undo` (M4-2 review L1, L2): a paused rollout is resumed first. */
+    /** As `kubectl rollout restart` and `undo`: a paused rollout is resumed first. */
     @Test
     fun aRestartOrAnUndoOfAPausedDeploymentSendsNothing() = runTest(timeout = 10.seconds) {
         val rig = Rig(this)
@@ -413,8 +412,8 @@ class StandardActionsWriteTest {
     }
 
     /**
-     * A run now's create is not wrapped by a Secret's scrub, so the channel's last catch tells an admission refusal as one
-     * (M4-8 A4b review L5): a webhook's 403 is no missing permission, a quota's 403 neither, RBAC's own 403 still is.
+     * A run now's create is not wrapped by a Secret's scrub, so the channel's last catch tells an admission refusal as
+     * one: a webhook's 403 is no missing permission, a quota's 403 neither, RBAC's own 403 still is.
      */
     @Test
     fun anAdmissionRefusalOfARunNowIsOneRefusal() = runTest(timeout = 10.seconds) {

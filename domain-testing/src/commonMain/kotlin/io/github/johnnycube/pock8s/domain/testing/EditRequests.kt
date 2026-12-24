@@ -6,7 +6,7 @@ import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 
 /**
- * Update and apply requests (M4-1) for the write channel's tests, in any shape: only the edit use cases build one in main
+ * Update and apply requests for the write channel's tests, in any shape: only the edit use cases build one in main
  * code, and they alone set `force`, so a test that shows the channel refuses `force` on an update, or sends it only on an
  * apply, builds its request here, behind the test fixtures' marker.
  */
@@ -26,7 +26,7 @@ object EditRequests {
 }
 
 /**
- * A descriptor's declared call bound to the uid of its object (0.5 A4a review), for the write channel's tests: only
+ * A descriptor's declared call bound to the uid of its object, for the write channel's tests: only
  * `PrepareDescriptorAction` binds one in main code.
  */
 @WriteAuthorityFixture

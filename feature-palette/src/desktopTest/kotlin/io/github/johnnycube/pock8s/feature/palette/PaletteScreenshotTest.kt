@@ -147,13 +147,13 @@ class PaletteScreenshotTest {
 
     @Test fun `object search`() = palette("objects", state("api", objects = pods))
 
-    /** M29: objects without health show the kind's icon, not the glyph of Unknown. */
+    /** Objects without health show the kind's icon, not the glyph of Unknown. */
     @Test fun `object search in a kind without health`() =
         palette("objects-no-health", state("api", objects = pods.map { it.copy(health = HealthVerdict.None) }))
 
     /**
-     * Backlog M7-2: all clusters, a result row per cluster: found, cut at a page, sign in (a tap, never by itself), not
-     * reachable, no permission, and one still searching with what its live lists already hold.
+     * All clusters, a result row per cluster: found, cut at a page, sign in (a tap, never by itself), not reachable, no
+     * permission, and one still searching with what its live lists already hold.
      */
     @Test fun `search across clusters with a row per cluster`() {
         val north = Fixtures.cluster(id = "north", name = "north-berlin", code = "NOR", environment = Environment.PRODUCTION)
@@ -210,7 +210,7 @@ class PaletteScreenshotTest {
         ),
     )
 
-    /** Backlog M4-3: the palette finds the kinds each of the three roles may not list and labels them restricted. */
+    /** The palette finds the kinds each of the three roles may not list and labels them restricted. */
     @Test fun `kinds of the three roles with the restricted ones labelled`() = AccessRoles.all.forEach { role ->
         palette("kinds-${roleName(role)}", state("s", role = role))
     }
@@ -218,7 +218,7 @@ class PaletteScreenshotTest {
     @Test fun `a restricted kind still resolves and says what to expect`() =
         palette("restricted-kind", state("secrets", role = AccessRoles.namespaceViewer))
 
-    /** Backlog M4-3: `logs` for the three roles on a pod; the narrow role lacks `get pods/log` and is told ahead of time. */
+    /** `logs` for the three roles on a pod; the narrow role lacks `get pods/log` and is told ahead of time. */
     @Test fun `logs of the three roles with the denied one named`() = AccessRoles.all.forEach { role ->
         palette("logs-${roleName(role)}", state("logs", role = role, selection = ObjectRef(GroupKind.POD, "shop", "api-7d9f8-x2k4q")))
     }

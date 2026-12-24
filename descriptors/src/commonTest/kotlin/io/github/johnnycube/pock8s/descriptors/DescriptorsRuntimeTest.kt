@@ -88,7 +88,7 @@ class DescriptorsRuntimeTest {
         assertTrue(second.loaded && first != second)
     }
 
-    /** A2 review L6: a failed load keeps what was loaded, counts as a load and says it failed; the next load clears it. */
+    /** A failed load keeps what was loaded, counts as a load and says it failed; the next load clears it. */
     @Test
     fun aFailedLoadKeepsTheCatalogAndIsMarked() {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
@@ -139,7 +139,7 @@ class DescriptorsRuntimeTest {
         assertIs<KindComfort.Broken>(catalog.comfortFor(widget, "v1"))
     }
 
-    /** A1 review, M3: the badge says "generic view", so the pack it replaced neither reads, keeps nor plans anything. */
+    /** The badge says "generic view", so the pack it replaced neither reads, keeps nor plans anything. */
     @Test
     fun aBrokenUserReplacementLeavesTheKindGenericInTheRuntimeToo() {
         val broken = widgetDescriptor("mine").replace("\"as\": \"number\"", "\"as\": \"colour\"")
@@ -150,7 +150,7 @@ class DescriptorsRuntimeTest {
         assertEquals(DescriptorPlan.Refused(PlanRefusal.NOT_IN_USE), runtime.plan(widget, "v1", "pause", widgetContent, NOW))
     }
 
-    /** A1 review, M3: a descriptor written for v1beta2 is not evaluated against what a cluster serves as v1. */
+    /** A descriptor written for v1beta2 is not evaluated against what a cluster serves as v1. */
     @Test
     fun aDescriptorForOtherVersionsReadsAndPlansNothing() {
         runtime.load(
@@ -177,7 +177,7 @@ class DescriptorsRuntimeTest {
         val reading = runtime.read(widget, "v1", widgetContent)
         assertEquals(listOf("Running", "3"), reading.cells)
         assertEquals(HealthState.HEALTHY, reading.health)
-        // Actions and sections are a detail's (A2 re-review, H1): a row neither keeps nor reads their paths.
+        // Actions and sections are a detail's: a row neither keeps nor reads their paths.
         assertEquals(emptyList(), reading.actionIds)
         assertEquals(emptyList(), reading.sections)
         val whole = DescriptorEngine.read(descriptorOf(widgetDescriptor()), ObjectDocument.parse(widgetText)!!)
@@ -189,7 +189,7 @@ class DescriptorsRuntimeTest {
     @Test
     fun aListKeepsOnlyTheSubtreesItsColumnsAndHealthRead() {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
-        // Not the section's storageClass, the drill's selector or the action's paused (A2 re-review, H1).
+        // Not the section's storageClass, the drill's selector or the action's paused.
         assertEquals(
             setOf(
                 listOf("status", "phase"),
@@ -210,7 +210,7 @@ class DescriptorsRuntimeTest {
         assertEquals(listOf("w1"), planned.request.names)
         assertEquals(PatchType.MERGE, planned.preview.patchType)
         assertEquals("shop", planned.preview.namespace)
-        // A1 review, L6: the preview is made from the request, so the confirmed bytes are the sent bytes.
+        // The preview is made from the request, so the confirmed bytes are the sent bytes.
         assertEquals(planned.request.body, planned.preview.body)
         assertEquals(Json.parseToJsonElement(planned.request.body!!), Json.parseToJsonElement(planned.preview.body!!))
         assertEquals(CallPreview.of(planned.request), planned.preview)
@@ -237,7 +237,7 @@ class DescriptorsRuntimeTest {
         assertTrue("hunter2" !in asWidget && "last-applied" !in asWidget, asWidget)
     }
 
-    /** A1 review, L4: a Secret inside another object (the items of a list) is reduced to its metadata as well. */
+    /** A Secret inside another object (the items of a list) is reduced to its metadata as well. */
     @Test
     fun aSecretNestedInAListIsReadAsItsMetadataOnly() {
         val list = content(
@@ -256,7 +256,7 @@ class DescriptorsRuntimeTest {
         assertEquals("visible", JsonPath.parse(".items[0].data.k").firstText(document.tree))
     }
 
-    /** A2 brief, from A1's review: `kind: secret` is a Secret too, compared as the gateway's sealing compares it. */
+    /** `kind: secret` is a Secret too, compared as the gateway's sealing compares it. */
     @Test
     fun aSecretSpelledInAnyCaseIsReadAsItsMetadataOnly() {
         for (spelling in listOf("secret", "SECRET", " Secret ", "sEcReT")) {
@@ -282,7 +282,7 @@ class DescriptorsRuntimeTest {
         )
     }
 
-    /** A2 brief, from A1's review: a row that still says another version than the descriptor's is not read. */
+    /** A row that still says another version than the descriptor's is not read. */
     @Test
     fun anObjectOfAVersionTheDescriptorWasNotWrittenForIsNotRead() {
         runtime.load(
@@ -298,8 +298,8 @@ class DescriptorsRuntimeTest {
     }
 
     /**
-     * A2 brief, from A1's review: only the subtrees the paths read are converted. A spec nested deeper than the conversion
-     * takes would make the whole object unreadable; outside the kept paths it does not matter.
+     * Only the subtrees the paths read are converted. A spec nested deeper than the conversion takes would make the
+     * whole object unreadable; outside the kept paths it does not matter.
      */
     @Test
     fun onlyTheKeptSubtreesAreConvertedForAReading() {

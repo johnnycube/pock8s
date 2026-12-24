@@ -46,16 +46,16 @@ class DetailUseCases(
     val describeField: DescribeField,
     /** The standard actions of the detail (spec, "The standard actions"). */
     val standardActions: ActionSteps,
-    /** Showing a Secret's values after a fresh verification (M4-12). */
+    /** Showing a Secret's values after a fresh verification. */
     val requestSecretReveal: RequestSecretReveal? = null,
     val revealSecretValue: RevealSecretValue? = null,
-    /** The kind's descriptor on the overview: banner, sections, relations (M6-2); null where none is wired. */
+    /** The kind's descriptor on the overview: banner, sections, relations; null where none is wired. */
     val observeDescribedObject: ObserveDescribedObject? = null,
-    /** A built-in pack's actions on the overview (0.5 step A4b); null where none is wired. */
+    /** A built-in pack's actions on the overview; null where none is wired. */
     val packActions: PackActionSteps? = null,
-    /** Usage from metrics-server on the overview of a node, a pod or a workload (M7-3); null where none is wired. */
+    /** Usage from metrics-server on the overview of a node, a pod or a workload; null where none is wired. */
     val observeUsage: UsageFeed? = null,
-    /** The Prometheus charts on the overview of a node, a pod or a workload (M7-4); null where none is wired. */
+    /** The Prometheus charts on the overview of a node, a pod or a workload; null where none is wired. */
     val prometheus: PrometheusFeed? = null,
 ) {
     fun viewModel(

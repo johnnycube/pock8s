@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * A session's client as the write channel sees it: the session's own [ClientHolder] and the gateway's one failure
  * mapping. It says nothing about the client's server: the channel's check compares the server kube-kmp reports for each
- * outgoing write with the confirmed one (M4-5, step A3), so no word of the gateway decides where a write may go.
+ * outgoing write with the confirmed one, so no word of the gateway decides where a write may go.
  */
 internal class KubeWriteConnection(
     private val holder: ClientHolder,

@@ -10,7 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** A1 re-review: `PlanRefusal` codes had no words. Every code has its own, in ui-kit's strings only. */
+/** Regression: `PlanRefusal` codes had no words. Every code has its own, in ui-kit's strings only. */
 @OptIn(ExperimentalTestApi::class)
 class PlanRefusalTextTest {
     @Test

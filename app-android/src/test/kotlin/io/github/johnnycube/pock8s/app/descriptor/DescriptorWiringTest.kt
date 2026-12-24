@@ -31,15 +31,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
- * Descriptors through the real graph (M6-1): the built-in packs and a user's file read by the gateway's YAML reader,
- * loaded into the app's one runtime. A plain `Application`, so no Keystore is needed.
+ * Descriptors through the real graph: the built-in packs and a user's file read by the gateway's YAML reader, loaded
+ * into the app's one runtime. A plain `Application`, so no Keystore is needed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
 class DescriptorWiringTest {
     private val graph: AppGraph = createGraphFactory<AppGraph.Factory>().create(ApplicationProvider.getApplicationContext<Application>())
 
-    /** M6-1's acceptance test: a YAML descriptor with `as: colour` at line 12 is refused with its line and field. */
+    /** A YAML descriptor with `as: colour` at line 12 is refused with its line and field. */
     @Test
     fun `a descriptor with an unknown column type is refused at its line`() {
         graph.loadDescriptors(listOf(DescriptorSource(DescriptorOrigin.USER, "widget.yaml", COLOUR_DESCRIPTOR)))
@@ -93,11 +93,11 @@ class DescriptorWiringTest {
                 assertEquals(entry.kind, planned.request.target)
                 // Flux's and Argo CD's actions patch the object, cert-manager's Renew its status, as cmctl does.
                 assertEquals(if (pack == "cert-manager") "status" else null, planned.preview.subresource, "${entry.name}/${action.id}")
-                // Bound to the object it was rendered for, for the API server's check (0.5 A4a re-review).
+                // Bound to the object it was rendered for, for the API server's check.
                 assertTrue("uid-a" in checkNotNull(planned.request.body), "${entry.name}/${action.id}")
-                // Custom kinds: a patch of one is wide unless it is a reviewed pack patch, which only the domain's binding to
-                // the uid it read makes it. Bound, each of Flux's actions is its row, T2; cert-manager's Renew has no row, and a
-                // status patch is wide on every kind.
+                // Custom kinds: a patch of one is wide unless it is a reviewed pack patch, which only the domain's
+                // binding to the uid it read makes it. Bound, each of Flux's actions is its row, T2; cert-manager's
+                // Renew has no row, and a status patch is wide on every kind.
                 assertEquals(
                     RiskTier.T3_DESTRUCTIVE_WIDE,
                     RiskClassifier.classify(planned.request, production = true),
@@ -113,7 +113,7 @@ class DescriptorWiringTest {
     }
 
     /**
-     * M6-2: Flux's printer columns already have a Ready, and so has cert-manager's Certificate; the pack's status column
+     * Flux's printer columns already have a Ready, and so has cert-manager's Certificate; the pack's status column
      * takes its place on line one and the server's moves to the wide set, so a list does not show two of them.
      */
     @Test
@@ -130,8 +130,8 @@ class DescriptorWiringTest {
     }
 
     /**
-     * A2 re-review, H1: a list row keeps only what the pack's columns and health read. A Kustomization with 300 objects in
-     * its inventory stays under the row's node cap and shows its Ready, Revision and Suspended, and its health.
+     * A list row keeps only what the pack's columns and health read. A Kustomization with 300 objects in its inventory
+     * stays under the row's node cap and shows its Ready, Revision and Suspended, and its health.
      */
     @Test
     fun `a kustomization with a large inventory keeps its columns and health`() {

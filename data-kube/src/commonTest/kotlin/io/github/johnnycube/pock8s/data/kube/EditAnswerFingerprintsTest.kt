@@ -36,11 +36,11 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * The read gateway and the write channel mask with one key and take a fingerprint of the same thing (M4-1 design 3.5
- * and 3.6): a Secret opened for an edit, then sent as an update through a session's write port, comes back with every
- * masked value at the same path with the same fingerprint, so the diff can say "unchanged" without holding a value. And
- * the channel refuses a body that still holds the gateway's own tokens (S7), whatever reached it. What the server says
- * about a Secret reaches the domain without its values (review M1).
+ * The read gateway and the write channel mask with one key and take a fingerprint of the same thing: a Secret opened
+ * for an edit, then sent as an update through a session's write port, comes back with every masked value at the same
+ * path with the same fingerprint, so the diff can say "unchanged" without holding a value. And the channel refuses a
+ * body that still holds the gateway's own tokens, whatever reached it. What the server says about a Secret reaches the
+ * domain without its values.
  */
 class EditAnswerFingerprintsTest {
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
@@ -93,10 +93,10 @@ class EditAnswerFingerprintsTest {
     }
 
     /**
-     * An admission policy may quote a Secret's values in its words (M4-1 review M1): in a warning, in a 422's causes or
-     * in the message of any other refusal. None of them reaches the domain with a value in it, in any form, through the
-     * gateway's own mapping of the refusals the channel leaves to it; a refusal shows none of the server's free text, since
-     * it may quote a value only the stored Secret holds (M4-8 A3 review); and no failure prints a cause's message.
+     * An admission policy may quote a Secret's values in its words: in a warning, in a 422's causes or in the message
+     * of any other refusal. None of them reaches the domain with a value in it, in any form, through the gateway's own
+     * mapping of the refusals the channel leaves to it; a refusal shows none of the server's free text, since it may
+     * quote a value only the stored Secret holds; and no failure prints a cause's message.
      */
     @Test
     fun aSecretsValuesNeverComeBackInTheServersWords() = runTest {
@@ -110,7 +110,7 @@ class EditAnswerFingerprintsTest {
 
         sent.rig.client.warnings(Verb.UPDATE, listOf("policy says: $echo"))
         val answer = answer(sent.send(body.withVersionOf(sent)))
-        // A warning over a Secret that exists is hidden whole (M4-8 A6): it may quote a value only the stored object holds.
+        // A warning over a Secret that exists is hidden whole: it may quote a value only the stored object holds.
         val warning = answer.warnings.single()
         assertTrue(values.none { it in warning } && "policy says" !in warning, "a warning: $warning")
         sent.rig.client.warnings(Verb.UPDATE, emptyList())

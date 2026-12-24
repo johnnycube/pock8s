@@ -17,10 +17,10 @@ import androidx.lifecycle.ProcessLifecycleOwner
  * `Application.onCreate`.
  *
  * On Android 14 and newer a cached app is frozen about 10 seconds after it is cached, and its screen-off broadcast is
- * held until it returns; it then arrived a frame after the app's first draw (freezer findings, 2026-12-10). So a
- * return also locks when the device slept while the app was away ([SleepWatch]): a sleep means the screen was off.
- * Both checks run in `ProcessLifecycleOwner`'s ON_START, which comes in the first activity's `onStart`, before its first
- * frame, and both lock without waiting for refreshes, as the screen-off lock they stand in for.
+ * held until it returns; it then arrived a frame after the app's first draw. So a return also locks when the device
+ * slept while the app was away ([SleepWatch]): a sleep means the screen was off. Both checks run in
+ * `ProcessLifecycleOwner`'s ON_START, which comes in the first activity's `onStart`, before its first frame, and both
+ * lock without waiting for refreshes, as the screen-off lock they stand in for.
  *
  * A screen-off while the device stayed awake is not seen there and stays a race of a frame or so: a screen-off too
  * short for a suspend, or one while another app holds a wakelock (music, navigation, a call, a hotspot, sometimes
@@ -28,7 +28,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
  * API closes it: `PowerManager.isInteractive` is true at both ends, the screen-off broadcast is not sticky, and the
  * screen's history needs `PACKAGE_USAGE_STATS`.
  *
- * The held broadcast arrives after the return, 100 to 390 ms later in the findings, with the screen on again. If the
+ * The held broadcast arrives after the return, 100 to 390 ms later when measured, with the screen on again. If the
  * return has locked already, it is stale: locking again would bump the lock's epoch and close the prompt that has just
  * opened. So a screen-off that arrives while the screen is on ([ScreenState]) and the app is not unlocked adds no lock.
  * An unlocked app always locks on a screen-off, whatever the screen says by then.
@@ -48,7 +48,7 @@ class LockTriggers(
             if (intent.action != Intent.ACTION_SCREEN_OFF) return
             onScreenOff()
             if (!signals.unlocked && screen.isInteractive()) return
-            // No wait for a refresh in flight: the device may suspend right after the screen went off (M2-8).
+            // No wait for a refresh in flight: the device may suspend right after the screen went off.
             signals.lockNow(waitForRefreshes = false)
         }
     }

@@ -148,8 +148,8 @@ class WriteConfirmationTest {
     }
 
     /**
-     * A shell on production asks for its container: the prompt says so, the name comes from the
-     * cluster and is drawn as untrusted text, and only the container's exact name confirms, not the pod's.
+     * A shell on production asks for its container: the prompt says so, the name comes from the cluster and is drawn as
+     * untrusted text, and only the container's exact name confirms, not the pod's.
      */
     @Test
     fun aShellIsConfirmedByItsContainersName() = test(container("api")) {
@@ -268,7 +268,7 @@ class WriteConfirmationTest {
         mainClock.autoAdvance = true
     }
 
-    /** Second review M1: decided before anything is typed, so the keyboard does not put the button where the field was. */
+    /** Decided before anything is typed, so the keyboard does not put the button where the field was. */
     @Test
     fun inALowWindowTheButtonStandsBesideTheFieldFromTheStart() =
         runDesktopComposeUiTest(width = 915, height = 412, testTimeout = 5.minutes) {
@@ -286,7 +286,7 @@ class WriteConfirmationTest {
             assertEquals(before, besideTheField())
         }
 
-    /** Second review M1: the name is typed in full, then the keyboard opens again and leaves less room than before. */
+    /** The name is typed in full, then the keyboard opens again and leaves less room than before. */
     @Test
     fun aButtonTheKeyboardMovedTakesNoTapAtFirst() = runDesktopComposeUiTest(width = 412, height = 860, testTimeout = 5.minutes) {
         var keyboard by mutableStateOf(0.dp)

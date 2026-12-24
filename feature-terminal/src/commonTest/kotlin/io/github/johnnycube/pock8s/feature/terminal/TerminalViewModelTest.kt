@@ -282,7 +282,7 @@ class TerminalViewModelTest {
 
     /**
      * Back to the terminal from a screen drilled above it (the palette, My Access, a login prompt) is no tap on Shell:
-     * it shows the closed state, and only Reconnect opens a new shell (review of M5-3).
+     * it shows the closed state, and only Reconnect opens a new shell.
      */
     @Test
     fun backFromAScreenAboveShowsTheClosedStateAndOpensNothing() = runTest(dispatcher, timeout = 20.seconds) {
@@ -307,7 +307,7 @@ class TerminalViewModelTest {
         assertEquals(2, h.port().opened.size)
     }
 
-    /** The first show is saved at once, so a restore after a shell that never ran opens nothing either (review of M5-3). */
+    /** The first show is saved at once, so a restore after a shell that never ran opens nothing either. */
     @Test
     fun aRestoredRouteAfterAFailedOpenOpensNothing() = runTest(dispatcher, timeout = 20.seconds) {
         val h = harness()
@@ -403,11 +403,12 @@ class TerminalViewModelTest {
     }
 
     /**
-     * The emulator check S11's steps, as the field hands them over: Ctrl from the key row interrupts, then a line typed key
-     * by key runs whole, then a paste from Actions followed by the keyboard's Enter runs and prints, with and without the
-     * shell's bracketed paste. On the emulator the line after Ctrl+C reached the shell as `echechos11ok` and the pasted
-     * line printed nothing. Neither shows here, in the ViewModel, so the cause lies before it: `TerminalInputConnectionTest` in
-     * app-android drives the field, and both are still open until an emulator says more.
+     * The steps of a check on an emulator, as the field hands them over: Ctrl from the key row interrupts, then a line
+     * typed key by key runs whole, then a paste from Actions followed by the keyboard's Enter runs and prints, with and
+     * without the shell's bracketed paste. On the emulator the line after Ctrl+C reached the shell as `echechos11ok`
+     * and the pasted line printed nothing. Neither shows here, in the ViewModel, so the cause lies before it:
+     * `TerminalInputConnectionTest` in app-android drives the field, and both are still open until an emulator says
+     * more.
      */
     @Test
     fun afterCtrlCALineTypedKeyByKeyAndAPasteWithEnterRunWhole() = runTest(dispatcher, timeout = 20.seconds) {
@@ -441,7 +442,7 @@ class TerminalViewModelTest {
 
     /**
      * Text the keyboard puts in at once (a clipboard chip, an accessibility Paste, a dictation) takes the paste path when
-     * it holds a line break or a control character: the prompt, then stripped and bracketed (review of M5-3).
+     * it holds a line break or a control character: the prompt, then stripped and bracketed.
      */
     @Test
     fun textTheKeyboardInsertsAtOnceIsAPaste() = runTest(dispatcher, timeout = 20.seconds) {

@@ -25,9 +25,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * A pinned CA's fingerprint at twice the font size on the narrowest phone was cut at the right edge (followups 149): its
- * lines did not wrap, so the last group of each line lost characters and the two fingerprints could not be compared.
- * Each line now wraps between groups, and no group is split or cut.
+ * A pinned CA's fingerprint at twice the font size on the narrowest phone was cut at the right edge: its lines did not
+ * wrap, so the last group of each line lost characters and the two fingerprints could not be compared. Each line now
+ * wraps between groups, and no group is split or cut.
  */
 @OptIn(ExperimentalTestApi::class)
 class FingerprintWrapTest {

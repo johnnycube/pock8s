@@ -195,7 +195,7 @@ class ClusterPortsTest {
         assertEquals(DiscoveryState.Failed(KubeFailure.Unreachable()), state)
     }
 
-    /** Review finding M19: a Retry collects the catalog again, and that must reach the server. */
+    /** A Retry collects the catalog again, and that must reach the server. */
     @Test
     fun aFailedDiscoveryIsAskedAgainByANewCollection() = runTest {
         val client = FakeKubeClient().apply {
@@ -229,8 +229,8 @@ class ClusterPortsTest {
     }
 
     /**
-     * An action asks for the kinds several times, one after the other. They take over a failure that is a moment old and do
-     * not each wait for an attempt of their own (review DW-3); an older one is asked again, for a Retry that ends here.
+     * An action asks for the kinds several times, one after the other. They take over a failure that is a moment old
+     * and do not each wait for an attempt of their own; an older one is asked again, for a Retry that ends here.
      */
     @Test
     fun oneShotReadersInARowShareAFailedDiscovery() = runTest {
@@ -296,7 +296,7 @@ class ClusterPortsTest {
         assertIs<ListState.Ready>(first.last(), "$first")
     }
 
-    /** The document cache is safe to lose (LOW of the 1.0 review): a store that cannot be read or written costs nothing. */
+    /** The document cache is safe to lose: a store that cannot be read or written costs nothing. */
     @Test
     fun aBrokenDocumentCacheDoesNotFailDiscovery() = runTest {
         val client = FakeKubeClient().apply { serveDiscovery() }
@@ -348,7 +348,7 @@ class ClusterPortsTest {
         // One rules review for the namespace, through the session's cache, which first asks once who the session is.
         val kindsAsked = client.reviews.map { (it.raw["kind"] as kotlinx.serialization.json.JsonPrimitive).content }
         assertEquals(listOf("SelfSubjectReview", "SelfSubjectRulesReview"), kindsAsked)
-        // Through kube-kmp's review call, the read client's only POST, to the three self-subject review resources (M4-5 A3).
+        // Through kube-kmp's review call, the read client's only POST, to the three self-subject review resources.
         assertEquals(listOf(ReviewResource.SELF_SUBJECT_REVIEWS, ReviewResource.SELF_SUBJECT_RULES_REVIEWS), client.asked)
 
         // A failed review means unknown: nothing is hidden, and the server stays the authority.
@@ -405,8 +405,8 @@ class ClusterPortsTest {
     }
 
     /**
-     * 0.5 step A4a: a descriptor's call is asked as it is sent. A `status` patch reaches the server's review with its
-     * subresource and the object's name; a create with the created kind's plural, its namespace, and no name.
+     * A descriptor's call is asked as it is sent. A `status` patch reaches the server's review with its subresource and
+     * the object's name; a create with the created kind's plural, its namespace, and no name.
      */
     @Test
     fun aDescriptorsCallIsReviewedWithItsSubresourceAndTargetPlural() = runTest {
@@ -574,14 +574,14 @@ class ClusterPortsTest {
         val throttled = KubeFixtures.apiError(429, "TooManyRequests", "Too many requests, please try again later.")
         assertEquals(KubeFailure.TooManyRequests(null), KubeFailures.of(throttled))
         assertEquals(KubeFailure.TooManyRequests(7), KubeFailures.of(KubeException.Api(throttled.status, 7)))
-        // A wait is named only from 1 s to an hour (B1 review): a longer one, or none that could be read, is "later".
+        // A wait is named only from 1 s to an hour: a longer one, or none that could be read, is "later".
         assertEquals(KubeFailure.TooManyRequests(3600), KubeFailures.of(KubeException.Api(throttled.status, 3600)))
         for (wait in listOf(3601L, 86_400L * 365, 0L, -5L)) {
             assertEquals(KubeFailure.TooManyRequests(null), KubeFailures.of(KubeException.Api(throttled.status, wait)), "$wait")
         }
     }
 
-    /** Review finding: every IllegalStateException used to read as a closed session, so a bug of the app hid behind it. */
+    /** Regression: every IllegalStateException used to read as a closed session, so a bug of the app hid behind it. */
     @Test
     fun onlyAClosedClientIsAClosedSession() = runTest {
         val bug = IllegalStateException("the app is broken")
@@ -591,7 +591,7 @@ class ClusterPortsTest {
         assertEquals(KubeFailure.SessionClosed, KubeFailures.of(bug, auth = AuthContext(sessionClosed = { true })))
     }
 
-    /** M16: a server that answers an error with a megabyte of text. */
+    /** A server that answers an error with a megabyte of text. */
     @Test
     fun aServersMessageIsCut() = runTest {
         val failure = assertIs<KubeFailure.Server>(KubeFailures.of(KubeFixtures.apiError(500, message = "x".repeat(1_000_000))))
@@ -599,7 +599,7 @@ class ClusterPortsTest {
         assertTrue(failure.message!!.endsWith("\u2026"))
     }
 
-    /** H2: a handshake fails the same way when the client's own key does not sign; that is no doubt about the server. */
+    /** A handshake fails the same way when the client's own key does not sign; that is no doubt about the server. */
     @Test
     fun aFailedHandshakeAsksTheClientKeyFirst() = runTest {
         val tls = KubeException.Transport(TransportFailure.Tls())

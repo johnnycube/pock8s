@@ -106,9 +106,9 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The Helm screens' data against the helm CLI (backlog M7-5, step A11), end to end: real helm 3 and helm 4 binaries
- * (`POCK8S_IT_HELM3`, `POCK8S_IT_HELM4`, each skipped when unset) install a small chart of this test's own and upgrade it
- * once on a throwaway k3d cluster (`POCK8S_IT_KUBECONFIG`, never the default one, and `POCK8S_IT_HELM_CONTEXT`, which
+ * The Helm screens' data against the helm CLI, end to end: real helm 3 and helm 4 binaries (`POCK8S_IT_HELM3`,
+ * `POCK8S_IT_HELM4`, each skipped when unset) install a small chart of this test's own and upgrade it once on a
+ * throwaway k3d cluster (`POCK8S_IT_KUBECONFIG`, never the default one, and `POCK8S_IT_HELM_CONTEXT`, which
  * [LiveClusterGuard] must take). Then the app's own pieces, as its graph wires them, read the release: the real gateway, the
  * real decoder, the real seal and the reveal of the storage Secret, driven through the list's and the release's ViewModels.
  * What the screens hold is checked against `helm list`, `helm history`, `helm get manifest`, `helm get values`,

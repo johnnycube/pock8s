@@ -13,7 +13,7 @@ import kotlin.time.Instant
 /**
  * A column's sort must be a total order: a descriptor's number column may hold "1Gi" or "5x" beside numbers, and an
  * order that compared numbers as numbers but a mixed pair as text was not transitive, so the sort threw "Comparison
- * method violates its general contract" (A2 review M1).
+ * method violates its general contract".
  */
 class CellOrderTest {
     private val largeIntegers = listOf(
@@ -116,7 +116,7 @@ class CellOrderTest {
         assertEquals(0, order.compare(CellValue.LargeInteger("+0018446744073709551616"), CellValue.LargeInteger("18446744073709551616")))
     }
 
-    /** A2 review L3: times compare as instants, so half a second later sorts later, as its text would not. */
+    /** Times compare as instants, so half a second later sorts later, as its text would not. */
     @Test
     fun timesCompareAsInstants() {
         val whole = CellValue.Time(Instant.parse("2026-12-13T10:00:00Z"))

@@ -36,9 +36,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Helm's storage Secrets as the gateway reads them (M7-5): the revisions by one metadata list with
- * Helm's selectors, a release by one GET whose type, labels and name must agree, its value handed over without the API's
- * base64 and only up to the cap.
+ * Helm's storage Secrets as the gateway reads them: the revisions by one metadata list with Helm's selectors, a release
+ * by one GET whose type, labels and name must agree, its value handed over without the API's base64 and only up to the
+ * cap.
  */
 class HelmStoragePortTest {
     private val secrets = GroupVersionResource("", "v1", "secrets")
@@ -114,7 +114,7 @@ class HelmStoragePortTest {
         )
     }
 
-    /** Review A10, item 2: a plain list carries whole Secrets with their data; the list fails rather than read its rows. */
+    /** A plain list carries whole Secrets with their data; the list fails rather than read its rows. */
     @Test
     fun aPlainListInsteadOfATableFailsTheList() = runTest {
         val client = FakeKubeClient().apply { put(secrets, storage("web", 1), storage("web", 2)) }

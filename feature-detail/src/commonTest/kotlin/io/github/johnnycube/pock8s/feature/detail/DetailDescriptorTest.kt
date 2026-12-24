@@ -32,7 +32,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Backlog M6-2, step A3: the detail of a kind with a descriptor, in the ViewModel. */
+/** The detail of a kind with a descriptor, in the ViewModel. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailDescriptorTest {
     private val dispatcher = UnconfinedTestDispatcher()
@@ -50,7 +50,7 @@ class DetailDescriptorTest {
         return viewModel
     }
 
-    /** M6-2's acceptance for details: a forbidden and a missing relation each show their state in place. */
+    /** A forbidden and a missing relation each show their state in place. */
     @Test
     fun relationsShowTheirStatesInPlace() = runTest(dispatcher) {
         harness.applied()
@@ -91,7 +91,7 @@ class DetailDescriptorTest {
         assertEquals(DescriptorDetails.settings, opened.ref)
     }
 
-    /** M6-2's acceptance for details: a broken descriptor shows its banner over the generic detail and reads nothing. */
+    /** A broken descriptor shows its banner over the generic detail and reads nothing. */
     @Test
     fun aBrokenDescriptorLeavesTheGenericDetailUnderItsBanner() = runTest(dispatcher) {
         harness.broken()
@@ -118,7 +118,7 @@ class DetailDescriptorTest {
         assertEquals(DrillWord.PODS, viewModel.state.value.actions.drill)
     }
 
-    /** Review M22: the detail says the health the list says, from the descriptor's rules, the reason only where both agree. */
+    /** The detail says the health the list says, from the descriptor's rules, the reason only where both agree. */
     @Test
     fun theDescriptorsHealthIsTheDetailsHealth() = runTest(dispatcher) {
         harness.applied()

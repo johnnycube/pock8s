@@ -154,7 +154,7 @@ class ThreeWayMergeTest {
         }
     }
 
-    /** Keeping mine on an overlap overwrites the overlap only, never a change of theirs next to it (review L5). */
+    /** Keeping mine on an overlap overwrites the overlap only, never a change of theirs next to it. */
     @Test
     fun theirChangesOutsideTheOverlapsSurviveEitherChoice() {
         repeat(RUNS) { run ->

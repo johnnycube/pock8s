@@ -51,9 +51,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A built-in pack's action on the detail (0.5 step A4b), in the ViewModel, on the domain's real use cases and gate: it is
- * offered only when its permission is allowed, a refusal arrives as its code, the confirmation opens only after the dry
- * run, and a lock after the dry run makes it dry-run again instead of sending.
+ * A built-in pack's action on the detail, in the ViewModel, on the domain's real use cases and gate: it is offered only
+ * when its permission is allowed, a refusal arrives as its code, the confirmation opens only after the dry run, and a
+ * lock after the dry run makes it dry-run again instead of sending.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailPackActionTest {
@@ -121,8 +121,8 @@ class DetailPackActionTest {
     }
 
     /**
-     * Owner decision of 22 December 2026: a denied action is offered greyed out with the permission its call lacks. A tap
-     * opens the hint that names it, and starts nothing: no confirmation, no dry run.
+     * A denied action is offered greyed out with the permission its call lacks. A tap opens the hint that names it, and
+     * starts nothing: no confirmation, no dry run.
      */
     @Test
     fun aDeniedActionIsOfferedDisabledAndATapShowsItsPermissionAndNeverStarts() = runTest(dispatcher) {
@@ -184,7 +184,7 @@ class DetailPackActionTest {
         assertTrue(harness.session.writes.dryRuns.isEmpty())
     }
 
-    /** Two taps on the button while the send is on its way: one send, one permit, one log row of the write (A4b review). */
+    /** Two taps on the button while the send is on its way: one send, one permit, one log row of the write. */
     @Test
     fun aSecondConfirmationWhileSendingDoesNothing() = runTest(dispatcher) {
         rig()

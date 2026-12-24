@@ -259,7 +259,7 @@ class JobAndNodeHealthTest {
         // A pod has health even when none of it could be read; a ConfigMap has none.
         assertEquals(HealthVerdict.Unknown, HealthRules.evaluate(HealthInput(GroupKind.POD)))
         assertEquals(HealthVerdict.Unknown, HealthRules.withoutStatus(GroupKind.POD))
-        // Emulator walk F18: "?" and "Unknown" on kinds that have no health.
+        // Seen on an emulator: "?" and "Unknown" on kinds that have no health.
         listOf(GroupKind.SECRET, GroupKind.CONFIG_MAP, GroupKind.SERVICE).forEach {
             assertEquals(HealthVerdict.None, HealthRules.withoutStatus(it), "$it")
         }

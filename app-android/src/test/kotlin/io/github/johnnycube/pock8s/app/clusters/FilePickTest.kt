@@ -141,8 +141,8 @@ class FilePickTest {
     }
 
     /**
-     * The gate passed, then the app locked while the provider was still delivering (the breach the reviews planted: a
-     * read that finished behind the lock was handed over). Nothing reaches the locked app, what was read is zero, and the
+     * The gate passed, then the app locked while the provider was still delivering (without a second check, a read that
+     * finished behind the lock would be handed over). Nothing reaches the locked app, what was read is zero, and the
      * import is told that a lock cut the read off, which it says after the unlock.
      */
     @Test

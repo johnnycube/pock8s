@@ -97,11 +97,11 @@ class WritePortTest {
     }
 
     /**
-     * The adapter claims every ticket with the app's one write authority, the guard its graph gave it. The breaches of the
-     * review of 9 December 2026 no longer compile outside `domain` (`CapabilityFenceTest`); built here by the test fixture,
-     * the adapter still sends nothing for them, on production: a forged-shaped ticket (no permit, no window), a genuine
-     * ticket of a second authority with its own window open and a confirmed delete, and a second gate on the app's own
-     * guard whose repository lists production as an open lab cluster (the guard reads its own).
+     * The adapter claims every ticket with the app's one write authority, the guard its graph gave it. Earlier breaches
+     * no longer compile outside `domain` (`CapabilityFenceTest`); built here by the test fixture, the adapter still
+     * sends nothing for them, on production: a forged-shaped ticket (no permit, no window), a genuine ticket of a
+     * second authority with its own window open and a confirmed delete, and a second gate on the app's own guard whose
+     * repository lists production as an open lab cluster (the guard reads its own).
      */
     @Test
     fun aTicketOfASecondAuthoritySendsNothing() = runTest {
@@ -194,7 +194,7 @@ class WritePortTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aSessionClosedDuringItsFirstDiscoveryEndsTheWrite() = runTest {
-        // Review M-A: a closed session's discovery stays Loading for good; the write must end, not wait on it.
+        // A closed session's discovery stays Loading for good; the write must end, not wait on it.
         val rig = Rig(this, lab, prod)
         val holder = ClientHolder { rig.client }
         rig.sessions.session(lab.id).writes.delegate = writeChannel(lab.id, holder, rig.guard).writes
@@ -222,14 +222,14 @@ class WritePortTest {
 
     @Test
     fun aWriteWhoseAnswerMayBeLostHasAnUnknownOutcome() = runTest {
-        // Review F1: after the request went out, a lost answer is not a failure. Before it went out, it is.
+        // After the request went out, a lost answer is not a failure. Before it went out, it is.
         val cases = listOf<Pair<Throwable, WriteResult>>(
             KubeException.Transport(TransportFailure.Timeout(TimeoutPhase.READ)) to WriteResult.Unknown(UnknownReason.READ_TIMEOUT),
             KubeException.Transport(TransportFailure.Timeout(TimeoutPhase.REQUEST)) to WriteResult.Unknown(UnknownReason.REQUEST_TIMEOUT),
             KubeException.Api(KubeStatus(code = 504, status = "Failure", reason = "Timeout")) to
                 WriteResult.Unknown(UnknownReason.SERVER_TIMEOUT),
             KubeException.Transport(TransportFailure.ConnectionLost) to WriteResult.Unknown(UnknownReason.CONNECTION_LOST),
-            // etcd's "request timed out" or "leader changed", a proxy's 502 or 503: the change may be stored (review M1).
+            // etcd's "request timed out" or "leader changed", a proxy's 502 or 503: the change may be stored.
             serverError(500) to WriteResult.Unknown(UnknownReason.SERVER_ERROR),
             serverError(502) to WriteResult.Unknown(UnknownReason.SERVER_ERROR),
             serverError(503) to WriteResult.Unknown(UnknownReason.SERVER_ERROR),
@@ -265,9 +265,9 @@ class WritePortTest {
     }
 
     /**
-     * kube-kmp's client fails a call its close cut short with `KubeClientClosedException` and `maybeSent` true, after the
-     * request may have left (A3 review M2, review F1). The session closes the client on a lock, an eviction or a
-     * removal: the outcome is unknown, never "nothing was sent".
+     * kube-kmp's client fails a call its close cut short with `KubeClientClosedException` and `maybeSent` true, after
+     * the request may have left. The session closes the client on a lock, an eviction or a removal: the outcome is
+     * unknown, never "nothing was sent".
      */
     @Test
     fun aSessionThatClosesWhileTheWriteIsOutLeavesItsOutcomeUnknown() = runTest {
@@ -332,9 +332,9 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         val other = """{"apiVersion":"v1","kind":"Pod","metadata":{"name":"something-else"}}"""
         val create = ActionRequest(ActionVerb.CREATE, GroupKind.POD, "team-a", listOf("web-2"), body = other)
-        // A create is confirmed only on the receipt of its accepted dry run (M4-8 design, finding 2), and this one's dry
-        // run is refused by the adapter like its send. A pod's create is T3 (it runs as any ServiceAccount, 0.5 A4a review):
-        // the typed name is not enough without the receipt.
+        // A create is confirmed only on the receipt of its accepted dry run, and this one's dry run is refused by the
+        // adapter like its send. A pod's create is T3 (it runs as any ServiceAccount): the typed name is not enough
+        // without the receipt.
         assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), rig.gate(lab.id, create, Confirmation.Typed("web-2")).last())
         val failed = WriteProgress.Finished(WriteResult.Failed(KubeFailure.InvalidName("something-else")))
         assertEquals(failed, rig.preview(lab.id, create))

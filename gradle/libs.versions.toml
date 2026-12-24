@@ -56,7 +56,7 @@ android-compile-sdk-major = "37"
 android-compile-sdk-minor = "2"
 android-build-tools = "37.0.0"
 android-target-sdk = "37"
-android-min-sdk = "30"           # owner decision, see docs/decisions/0001
+android-min-sdk = "30"           # see docs/decisions/0001
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

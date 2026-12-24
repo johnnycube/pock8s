@@ -31,9 +31,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /**
- * Device walk S1: a Secret's value copied, the app in the background over the 60-second mark, and back: the value was
- * still on the clipboard 102 seconds after the copy and after a lock and an unlock. A clear that waits must run when
- * the activity's window gets focus, first, locked or not; a composition saw the focus too late or not at all.
+ * Regression: a Secret's value copied, the app in the background over the 60-second mark, and back: the value was still
+ * on the clipboard 102 seconds after the copy and after a lock and an unlock. A clear that waits must run when the
+ * activity's window gets focus, first, locked or not; a composition saw the focus too late or not at all.
  *
  * Robolectric runs the app's timer whenever its clock moves, so the timer cannot be held back here as Android's freezer
  * holds it; `SensitiveClipboardTest` proves the clear at focus once the time ran out without the timer. This test proves
@@ -77,8 +77,8 @@ class ClipboardFocusWiringTest {
     }
 
     /**
-     * Second device walk, S1: copy, power key. The activity hands the focus it loses to the clipboard, and with the device
-     * no longer interactive the copy goes at once, not at the next focus.
+     * Copy, power key. The activity hands the focus it loses to the clipboard, and with the device no longer
+     * interactive the copy goes at once, not at the next focus.
      */
     @Test
     // Not `turnScreenOn`, which also sends the screen-off broadcast: its lock clears too and would hide a missing hook.

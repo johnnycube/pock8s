@@ -1,6 +1,6 @@
 package io.github.johnnycube.pock8s.domain.model
 
-/** Whether the app's notifications can show: the forwards' notification is how a forward stays visible (M5-4). */
+/** Whether the app's notifications can show: the forwards' notification is how a forward stays visible. */
 enum class NotificationPermission {
     /** They show. */
     GRANTED,

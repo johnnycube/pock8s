@@ -30,10 +30,10 @@ data class ConflictChange(
 )
 
 /**
- * A stale conflict as the conflict view shows it (M4-1 design 3.10): what others changed since the edit was opened
- * ([theirChanges], with their owners from the fresh `managedFields`), the user's own changes ([myChanges]) and the values
- * both changed differently ([overlaps]). Only [ReadEditConflict] makes one, from the object as it is now ([theirs]);
- * [RebaseEdit] merges on it.
+ * A stale conflict as the conflict view shows it: what others changed since the edit was opened ([theirChanges], with
+ * their owners from the fresh `managedFields`), the user's own changes ([myChanges]) and the values both changed
+ * differently ([overlaps]). Only [ReadEditConflict] makes one, from the object as it is now ([theirs]); [RebaseEdit]
+ * merges on it.
  */
 class EditConflict private constructor(
     val mine: PreparedEdit,
@@ -65,8 +65,8 @@ class EditConflict private constructor(
 }
 
 /**
- * Reads the object as it is now after a stale conflict and lays the two sets of changes side by side (M4-1 design 3.10).
- * Reads only; nothing is merged or sent here.
+ * Reads the object as it is now after a stale conflict and lays the two sets of changes side by side. Reads only;
+ * nothing is merged or sent here.
  */
 @Inject
 class ReadEditConflict private constructor(private val sessions: ClusterSessions) {
@@ -99,8 +99,8 @@ class ReadEditConflict private constructor(private val sessions: ClusterSessions
     companion object {
         /**
          * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
-         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
-         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory];
+         * the app's graph builds the one instance on its sessions.
          */
         @SecondWriteAuthority
         fun forTests(sessions: ClusterSessions): ReadEditConflict = ReadEditConflict(sessions)

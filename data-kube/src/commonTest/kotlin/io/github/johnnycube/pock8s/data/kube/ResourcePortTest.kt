@@ -128,7 +128,7 @@ class ResourcePortTest {
         }
     }
 
-    /** 0.5 design, section 3: a row keeps what a descriptor reads, with the object's identity and resourceVersion. */
+    /** A row keeps what a descriptor reads, with the object's identity and resourceVersion. */
     @Test
     fun aRowKeepsOnlyTheSubtreesItIsAskedForAndItsResourceVersion() = runTest {
         val rig = Rig(this)
@@ -153,7 +153,7 @@ class ResourcePortTest {
         }
     }
 
-    /** A2 review L2: the JSON reduction and the domain's are one plan, so they keep the same for every path shape. */
+    /** The JSON reduction and the domain's are one plan, so they keep the same for every path shape. */
     @Test
     fun theJsonReductionKeepsWhatTheDomainsKeeps() {
         val raw = kotlinx.serialization.json.Json.parseToJsonElement(
@@ -174,7 +174,7 @@ class ResourcePortTest {
         }
     }
 
-    /** A2 re-review, item 2: the gateway counts the kept JSON before it converts it, by the domain's count and cap. */
+    /** The gateway counts the kept JSON before it converts it, by the domain's count and cap. */
     @Test
     fun theKeptJsonCountsAsTheFieldsItWouldBecome() {
         val raw = kotlinx.serialization.json.Json.parseToJsonElement(
@@ -200,7 +200,7 @@ class ResourcePortTest {
         }
     }
 
-    /** 0.5 design, section 6: a Secret's row keeps nothing, whatever a descriptor asks to keep. */
+    /** A Secret's row keeps nothing, whatever a descriptor asks to keep. */
     @Test
     fun aSecretRowKeepsNothingWhateverIsAsked() = runTest {
         val rig = Rig(this)
@@ -225,7 +225,7 @@ class ResourcePortTest {
         }
     }
 
-    /** 0.5 design, section 3: only a changed object's row is built again; the others are the very rows of before. */
+    /** Only a changed object's row is built again; the others are the very rows of before. */
     @Test
     fun anUnchangedRowIsNotBuiltAgainOnTheNextSnapshot() = runTest {
         val rig = Rig(this)
@@ -361,8 +361,8 @@ class ResourcePortTest {
     }
 
     /**
-     * A2 review M2: the palette's preview keeps nothing while the list of the same kind keeps a descriptor's paths. Both
-     * read one informer, one LIST and one WATCH, each with its own rows.
+     * The palette's preview keeps nothing while the list of the same kind keeps a descriptor's paths. Both read one
+     * informer, one LIST and one WATCH, each with its own rows.
      */
     @Test
     fun watchesThatKeepDifferentPathsShareOneInformer() = runTest {
@@ -522,7 +522,7 @@ class ResourcePortTest {
     }
 
     /**
-     * Emulator walk F18: a Service, a ConfigMap and a Secret have no health. Their rows showed "?" and their details
+     * Regression: a Service, a ConfigMap and a Secret have no health. Their rows showed "?" and their details
      * "Unknown"; both read the object as the cluster really sends it, a Service with its spec and its empty status.
      */
     @Test

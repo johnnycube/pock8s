@@ -26,7 +26,7 @@ import kotlin.test.assertEquals
 
 /**
  * A list on screen across a lock and an unlock, with the real session registry: it waits while locked and shows its
- * rows again after the unlock, with no retry and no "vault locked" state in between (the owner's report after v0.1.0).
+ * rows again after the unlock, with no retry and no "vault locked" state in between (regression after 0.1.0).
  */
 class LockRecoveryTest {
     private val time = TestTime()

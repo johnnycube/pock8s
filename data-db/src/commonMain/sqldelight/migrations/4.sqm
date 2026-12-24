@@ -1,4 +1,4 @@
--- 0.5: the user's imported descriptor files (backlog M6-4, UserDescriptor.sq). A new table; no existing row changes.
+-- 0.5: the user's imported descriptor files (UserDescriptor.sq). A new table; no existing row changes.
 CREATE TABLE user_descriptor (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     sha256 TEXT NOT NULL UNIQUE CHECK (length(sha256) = 64),

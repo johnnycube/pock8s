@@ -38,9 +38,9 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 
 /**
- * metrics-server's "top" for one screen (backlog M7-3): node or pod usage, read every [MetricsLimits.POLL_INTERVAL] for as
- * long as the flow is collected. Screens collect it only while they are on display, so nothing is read in the background,
- * and a lock closes the session, which ends the reads ([flowIn]); the unlock starts them again.
+ * metrics-server's "top" for one screen: node or pod usage, read every [MetricsLimits.POLL_INTERVAL] for as long as the
+ * flow is collected. Screens collect it only while they are on display, so nothing is read in the background, and a
+ * lock closes the session, which ends the reads ([flowIn]); the unlock starts them again.
  *
  * Detection first, from discovery: `metrics.k8s.io` must be served, not stale and not failed, or the state is
  * [UsageState.Unavailable] with the reason, and the APIService's own reason when the session may read it (also when

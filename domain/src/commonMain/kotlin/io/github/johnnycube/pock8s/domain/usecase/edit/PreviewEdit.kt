@@ -26,12 +26,12 @@ sealed interface EditPreview {
     /**
      * The server accepted the dry run of exactly [request]: [diff] shows what it will store, with the server's
      * [warnings] (text from the cluster) above it, and the confirmation asks for [friction]. [receipt] goes into the
-     * confirmation the sheet makes; the guard accepts it for this request, for ten minutes, until the app locks or goes to
-     * the background. Only [PreviewEdit] makes one, so [ApplyEdit] sends exactly what was previewed.
+     * confirmation the sheet makes; the guard accepts it for this request, for ten minutes, until the app locks or goes
+     * to the background. Only [PreviewEdit] makes one, so [ApplyEdit] sends exactly what was previewed.
      */
     class Ready private constructor(
         val base: EditBase,
-        /** What the dry run sent and the save sends: internal, because its body may hold a Secret's values (review L2). */
+        /** What the dry run sent and the save sends: internal, because its body may hold a Secret's values. */
         internal val request: ActionRequest,
         val receipt: DryRunReceipt,
         val diff: ObjectDiff,
@@ -85,12 +85,13 @@ sealed interface EditPreview {
 }
 
 /**
- * The dry run of a prepared edit and its diff (M4-1 design 3.6, 3.7): the request goes to the server as a dry run with
- * strict field validation through [PreviewWrite], and the guard's receipt of the accepted dry run binds exactly its
- * bytes. A refused, unanswered or stale dry run cannot be confirmed.
+ * The dry run of a prepared edit and its diff: the request goes to the server as a dry run with strict field validation
+ * through [PreviewWrite], and the guard's receipt of the accepted dry run binds exactly its bytes. A refused,
+ * unanswered or stale dry run cannot be confirmed.
  *
- * The request is the domain's: an update of the one object, the prepared body as it is, and the floor of the base or the
- * one [EditFloors] keeps for the object at that version (T3 after an overwrite). A screen cannot set another floor or `force` on it.
+ * The request is the domain's: an update of the one object, the prepared body as it is, and the floor of the base or
+ * the one [EditFloors] keeps for the object at that version (T3 after an overwrite). A screen cannot set another floor
+ * or `force` on it.
  */
 @Inject
 class PreviewEdit(private val preview: PreviewWrite, private val plan: PlanWrite, private val floors: EditFloors) {
@@ -102,7 +103,7 @@ class PreviewEdit(private val preview: PreviewWrite, private val plan: PlanWrite
             base.ref.namespace,
             base.ref.name,
             edit.body,
-            // The base's floor, and the one the domain keeps for this object at this version (review L1).
+            // The base's floor, and the one the domain keeps for this object at this version.
             minimumTier = floors.of(base),
         )
         val (tier, friction) = when (val planned = plan(cluster, request)) {

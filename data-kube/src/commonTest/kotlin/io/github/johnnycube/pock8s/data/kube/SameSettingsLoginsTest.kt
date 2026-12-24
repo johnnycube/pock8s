@@ -60,9 +60,9 @@ private const val ISSUER = "https://login.example.com/realms/ops"
 private const val NOW = 1_800_000_000L
 
 /**
- * Review finding H3: two identities with the same issuer, client and scopes, as versions up to 0.4.0 stored them for two
- * clusters on one Keycloak client. Whatever the app has stored, they never share a session: each keeps its own tokens and
- * its own servers, also when the other cluster opens while a refresh or a login is under way.
+ * Two identities with the same issuer, client and scopes, as versions up to 0.4.0 stored them for two clusters on one
+ * Keycloak client. Whatever the app has stored, they never share a session: each keeps its own tokens and its own
+ * servers, also when the other cluster opens while a refresh or a login is under way.
  */
 class SameSettingsLoginsTest {
     private val prod = Login("prod", "aa")
@@ -227,7 +227,7 @@ class SameSettingsLoginsTest {
         return failures.last
     }
 
-    /** Review finding M15, the refresh: the cluster is reached over a VPN, and its provider is on the LAN. */
+    /** The refresh: the cluster is reached over a VPN, and its provider is on the LAN. */
     @Test
     fun aRefreshAtAProviderOnTheLocalNetworkAsksForThePermission() = runTest {
         prod.loggedIn("prod-admin", exp = NOW - 60)

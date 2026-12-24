@@ -26,9 +26,9 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * One Helm release (backlog M7-5): its history from labels, one revision read and decoded with its
- * manifest sealed, the diff of two revisions' sealed manifests, and the values, notes and chart defaults behind the reveal
- * of the revision's storage Secret.
+ * One Helm release: its history from labels, one revision read and decoded with its manifest sealed, the diff of two
+ * revisions' sealed manifests, and the values, notes and chart defaults behind the reveal of the revision's storage
+ * Secret.
  *
  * - Only the tab, the revision and the diff's two sides are saved; never a value. A restored screen reads again and
  *   shows the values closed.

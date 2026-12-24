@@ -23,8 +23,8 @@ internal object RowModels {
 
     /**
      * The table's columns for the screen. A descriptor column whose name a server column it does not replace has too gets
-     * a suffix, so the two are told apart (0.5 design, section 3: a clash is never dropped); its marker says where it
-     * comes from. A column that replaces its namesake keeps the name: the replaced one is marked and italic.
+     * a suffix, so the two are told apart (a clash is never dropped); its marker says where it comes from. A column
+     * that replaces its namesake keeps the name: the replaced one is marked and italic.
      */
     fun columns(table: ResourceTable, namespaces: Boolean = false): List<ColumnModel> {
         val serverNames = table.columns.filter {

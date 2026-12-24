@@ -112,7 +112,7 @@ class DescriptorBadgeTest {
         }
     }
 
-    /** A broken or mismatched descriptor always says the generic view is shown, on a line of its own (A1 review, L2). */
+    /** A broken or mismatched descriptor always says the generic view is shown, on a line of its own. */
     @Test
     fun aDescriptorNotInUseSaysTheGenericViewIsShown() {
         val compact = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)
@@ -155,7 +155,7 @@ class DescriptorBadgeTest {
         }
     }
 
-    /** M6-4 review item 1: a user's file is matched by its whole hash and shown by its first 16 digits. */
+    /** A user's file is matched by its whole hash and shown by its first 16 digits. */
     @Test
     fun aUsersFileIsShownByTheFirstSixteenDigitsOfItsHash() {
         val hash = "0123456789abcdef" + "f".repeat(48)

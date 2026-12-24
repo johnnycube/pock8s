@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** A descriptor as an author writes it; `as: colour` stands at line 12 (M6-1's acceptance). */
+/** A descriptor as an author writes it; `as: colour` stands at line 12. */
 internal val COLOUR_DESCRIPTOR = """
     apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
     kind: ResourceDescriptor
@@ -37,8 +37,8 @@ class DescriptorTextsTest {
     private fun read(text: String) = assertIs<DescriptorTextReading.Read>(texts.read(text)).trees
 
     /**
-     * A1 review, L1: the reader takes kube-kmp's descriptor profile, not the wider manifest one: 256 KiB, depth 64,
-     * 100,000 nodes, 10,000 nodes made by aliases.
+     * The reader takes kube-kmp's descriptor profile, not the wider manifest one: 256 KiB, depth 64, 100,000 nodes,
+     * 10,000 nodes made by aliases.
      */
     @Test
     fun theReaderUsesTheDescriptorLimits() {

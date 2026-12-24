@@ -15,7 +15,7 @@ import kotlin.test.assertIs
 import kotlin.time.Instant
 
 /**
- * The CloudNativePG pack's contract on real CloudNativePG objects (M6-3, step A6a), read and rendered at [AT].
+ * The CloudNativePG pack's contract on real CloudNativePG objects, read and rendered at [AT].
  *
  * The fixtures were recorded on 22 December 2026 from CloudNativePG 1.31.0 (operator image
  * `ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0`, PostgreSQL image `ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie`, all

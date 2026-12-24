@@ -95,12 +95,12 @@ fun HelmListRoute(viewModel: HelmListViewModel, modifier: Modifier = Modifier) {
 }
 
 /**
- * The Helm releases of a namespace or of all (backlog M7-5): one row per release with what the storage Secrets' labels say,
- * its status by glyph and word, its newest revision and when it changed. Its chart only after Show charts, read when the row is
- * drawn; before that tap the list reads no storage Secret. A release whose revisions may go on past a cut
- * list says so, and Secrets that make no revision are counted below, never hidden. Names are the cluster's text.
- * Expanded windows show the row's facts in columns. A denied list says which permission is missing, as the events do,
- * with the `kubectl auth can-i` command to copy. Stateless: [state] in, [onIntent] out, [onCopy] copies the command.
+ * The Helm releases of a namespace or of all: one row per release with what the storage Secrets' labels say, its status
+ * by glyph and word, its newest revision and when it changed. Its chart only after Show charts, read when the row is
+ * drawn; before that tap the list reads no storage Secret. A release whose revisions may go on past a cut list says so,
+ * and Secrets that make no revision are counted below, never hidden. Names are the cluster's text. Expanded windows
+ * show the row's facts in columns. A denied list says which permission is missing, as the events do, with the
+ * `kubectl auth can-i` command to copy. Stateless: [state] in, [onIntent] out, [onCopy] copies the command.
  */
 @Composable
 fun HelmListScreen(
@@ -157,7 +157,7 @@ private fun Header(state: HelmListState, where: String, horizontal: Dp, onIntent
             ) { Text(stringResource(Res.string.list_refresh), maxLines = 1, softWrap = false) }
         }
         // The whole width under the title and the button: beside the button, "all namespaces" at large text had less room
-        // than its longest word and broke inside it (followups 2026-12-22).
+        // than its longest word and broke inside it.
         UntrustedText(
             "$where · ${state.clusterLabel}",
             style = MaterialTheme.typography.bodyMedium,

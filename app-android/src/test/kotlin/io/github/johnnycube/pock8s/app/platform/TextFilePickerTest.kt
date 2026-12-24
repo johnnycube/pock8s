@@ -42,10 +42,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The manifest's Open file on Android (M4-8 A4a): the bounds and rules of [TextIntake] on a picked document's bytes, the
- * read through the shared [DocumentReader] with no copy and no persisted permission, and the lock: a document picked
- * while the app is locked is opened only after the unlock, and not at all when the screen is gone by then; one whose
- * read ends after a lock is dropped.
+ * The manifest's Open file on Android: the bounds and rules of [TextIntake] on a picked document's bytes, the read
+ * through the shared [DocumentReader] with no copy and no persisted permission, and the lock: a document picked while
+ * the app is locked is opened only after the unlock, and not at all when the screen is gone by then; one whose read
+ * ends after a lock is dropped.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
@@ -113,8 +113,8 @@ class TextFilePickerTest {
 
     /**
      * A provider that throws, in opening or in reading, is a file that cannot be read, not a crash: nothing escapes the
-     * read into the reader's scope, where on a phone it ends the app (U1 review: without the handler this test passed
-     * with the catch removed).
+     * read into the reader's scope, where on a phone it ends the app (without the handler this test passed with the
+     * catch removed).
      */
     @Test
     fun aProviderThatThrowsIsUnreadableAndNothingEscapes() = runBlocking {
@@ -144,7 +144,7 @@ class TextFilePickerTest {
 
     /**
      * The cap of reads at once is the app's: two reads of the import that hang leave the manifest's Open file busy, and
-     * the other way round (U1 review: the graph built a reader per picker, four hanging reads in all).
+     * the other way round (the graph once built a reader per picker, four hanging reads in all).
      */
     @Test
     fun theReadsAtOnceAreCountedAcrossBothPickers() = runBlocking {

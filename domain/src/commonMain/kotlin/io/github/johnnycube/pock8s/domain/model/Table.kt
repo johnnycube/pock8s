@@ -8,7 +8,7 @@ import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-/** Where a column comes from. A descriptor only ever adds columns after the server's (0.5 design, section 3). */
+/** Where a column comes from. A descriptor only ever adds columns after the server's. */
 enum class ColumnSource { SERVER, DESCRIPTOR }
 
 /**
@@ -33,10 +33,10 @@ data class TableColumn(
 ) {
     /**
      * What sorts and finds the column: `descriptor:<name>` for a descriptor's, the server's name for the server's, so a
-     * saved sort never mixes up a server column and a descriptor column of the same name (0.5 design, section 3). A
-     * server name that itself starts with `descriptor:` or `server:` (a CRD's printer column may be called anything) is
-     * kept as `server:<name>`, so no server key ever equals a descriptor key (A2 re-review, item 5), and a saved sort by
-     * any other server column keeps the key it had.
+     * saved sort never mixes up a server column and a descriptor column of the same name. A server name that itself
+     * starts with `descriptor:` or `server:` (a CRD's printer column may be called anything) is kept as
+     * `server:<name>`, so no server key ever equals a descriptor key, and a saved sort by any other server column keeps
+     * the key it had.
      */
     val key: String get() = keyOf(source, name)
 

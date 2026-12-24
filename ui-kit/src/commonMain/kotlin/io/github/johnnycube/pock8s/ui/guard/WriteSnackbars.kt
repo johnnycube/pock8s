@@ -109,8 +109,8 @@ fun WriteResultSnackbar(message: String, place: WritePlace?, onDismiss: () -> Un
 }
 
 /**
- * The writes on their way (review M9), each by its sentence and where it acts. [sent] is false while none of them went out,
- * because the cluster's session is still being opened.
+ * The writes on their way, each by its sentence and where it acts. [sent] is false while none of them went out, because
+ * the cluster's session is still being opened.
  */
 @Composable
 fun SendingSnackbar(writes: List<Pair<String, WritePlace>>, sent: Boolean, modifier: Modifier = Modifier) {

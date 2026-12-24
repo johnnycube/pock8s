@@ -15,31 +15,31 @@ import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 
 /**
- * The read side of applying a manifest (M4-8): a session port of the read gateway, which knows YAML, JSON and discovery.
+ * The read side of applying a manifest: a session port of the read gateway, which knows YAML, JSON and discovery.
  * It sends no write; the dry run and the apply go through `PreviewWrite` and `WriteGate` like every write.
  */
 interface ManifestPort {
     /**
-     * Seals the values of every `v1` Secret in [text] the moment it enters the app (M4-8 design 6.1, step A6): each value
-     * of a Secret's `data` and `stringData` (and its `last-applied-configuration` annotation) is taken out and a token of a
-     * fresh nonce put in its place, `⟪masked:<nonce>:<n>⟫`, keeping the YAML's quoting; the values go to [factory], the
+     * Seals the values of every `v1` Secret in [text] the moment it enters the app: each value of a Secret's `data` and
+     * `stringData` (and its `last-applied-configuration` annotation) is taken out and a token of a fresh nonce put in
+     * its place, `⟪masked:<nonce>:<n>⟫`, keeping the YAML's quoting; the values go to [factory], the
      * domain's. A text whose Secret values cannot be sealed (an anchor, an alias, a tag, not YAML at all) is refused
      * whole, so no value reaches the editor. A text without a Secret comes back as it was. Reads nothing from the cluster.
      *
-     * [inEditor] seals a change of the editor's text (a paste into it, A6 review item 5): a value that already is a token
+     * [inEditor] seals a change of the editor's text (a paste into it): a value that already is a token
      * stays as it is, whatever its nonce (the read judges it), and the values found are added to [extending], the
      * screen's seal, under its nonce ([SealFactory.extended]); without one they get a seal of their own.
      */
     suspend fun seal(text: String, factory: SealFactory, extending: SealedValues? = null, inEditor: Boolean = false): ManifestSealing
 
     /**
-     * Splits [text] into its documents and checks each (M4-8 design, section 3): the bounds, one object per document,
-     * `kind: List` opened, the kind and its scope from discovery, the namespace ([defaultNamespace] where the manifest
-     * names none), the server's fields and masked values refused at their lines. Reads no object. Problems of the text
-     * stand in the reading; a failure is one of the cluster (discovery unreachable). Documents and the reading are made
-     * with [factory], the domain's.
+     * Splits [text] into its documents and checks each: the bounds, one object per document, `kind: List` opened, the
+     * kind and its scope from discovery, the namespace ([defaultNamespace] where the manifest names none), the server's
+     * fields and masked values refused at their lines. Reads no object. Problems of the text stand in the reading; a
+     * failure is one of the cluster (discovery unreachable). Documents and the reading are made with [factory], the
+     * domain's.
      *
-     * [sealed] holds the values of the text's Secrets (A6): a token of its nonce is accepted only where its value was
+     * [sealed] holds the values of the text's Secrets: a token of its nonce is accepted only where its value was
      * sealed, in a `v1` Secret, once; elsewhere it is [ManifestProblem.Kind.SEALED_VALUE_MOVED]. A Secret's value written
      * in the text is [ManifestProblem.Kind.SECRET_VALUES], a token of another nonce [ManifestProblem.Kind.MASKED_TOKEN].
      * Each document carries [sealed] and its tokens.
@@ -61,9 +61,9 @@ interface ManifestPort {
     suspend fun leave(document: ManifestDocument, fields: List<FieldManagerConflict>): Outcome<FieldsLeft>
 
     /**
-     * [text] without the fields only the server writes (design 3.6), in every document at once: `status`,
-     * `metadata.managedFields`, `uid`, `resourceVersion` and the other fields [ManifestProblem.Kind.SERVER_FIELD] names,
-     * and the annotation `kubectl.kubernetes.io/last-applied-configuration`. Whole lines go; a field the gateway cannot
+     * [text] without the fields only the server writes, in every document at once: `status`, `metadata.managedFields`,
+     * `uid`, `resourceVersion` and the other fields [ManifestProblem.Kind.SERVER_FIELD] names, and the annotation
+     * `kubectl.kubernetes.io/last-applied-configuration`. Whole lines go; a field the gateway cannot
      * take out as lines is listed, not guessed. Reads nothing from the cluster.
      */
     suspend fun withoutServerFields(text: String): Outcome<ServerFieldsRemoved>
@@ -77,7 +77,7 @@ interface ManifestPort {
      */
     suspend fun definitionApplied(name: String)
 
-    /** The port of a session that cannot apply manifests yet (until M4-8 step A2); every call fails without a request. */
+    /** The port of a session that cannot apply manifests; every call fails without a request. */
     object Unavailable : ManifestPort {
         private val failure = Outcome.Failure(KubeFailure.Unexpected("Applying a manifest is not available"))
 

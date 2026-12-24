@@ -28,8 +28,8 @@ sealed interface LockTimeoutDecision {
 }
 
 /**
- * Changes the app lock's background timeout (security review, App lock 5: a longer timeout needs authentication and
- * has a minimum; the minimum is the choice list itself, which ends at five minutes and has no "never").
+ * Changes the app lock's background timeout (a longer timeout needs authentication and has a minimum; the minimum is
+ * the choice list itself, which ends at five minutes and has no "never").
  *
  * A shorter timeout only protects more, so it is saved at once. A longer one leaves the app open longer for whoever
  * holds the phone, so it needs a proof of a strong biometric or device credential prompt for exactly this change,

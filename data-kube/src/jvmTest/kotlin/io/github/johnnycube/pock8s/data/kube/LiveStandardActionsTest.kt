@@ -94,7 +94,7 @@ import kotlin.time.Duration.Companion.minutes
 class LiveStandardActionsTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
 
-    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes. */
     private val adminWrites = KubectlAdmin(path, CONTEXT)
     private var keyManager: X509KeyManager? = null
 
@@ -135,8 +135,8 @@ class LiveStandardActionsTest {
         private val prepare = PrepareAction(sessions, Clock.System, SequentialIds())
 
         /**
-         * A delete as the domain builds it from what it read (M4-2 review M2): the object's uid, no owner, no
-         * finalizers. The adapter reads the live object again before it sends.
+         * A delete as the domain builds it from what it read: the object's uid, no owner, no finalizers. The adapter
+         * reads the live object again before it sends.
          */
         suspend fun readDelete(ref: ObjectRef, uid: String, propagation: Propagation): ActionRequest {
             sessions.session(cluster.id).resources.obj(ref).value = ObjectState.Ready(ObjectDetail(ref, uid, null))
@@ -245,7 +245,7 @@ class LiveStandardActionsTest {
         val pause = deploymentAction(ActionVerb.PAUSE_ROLLOUT, StandardChange.Paused(true))
         assertEquals(WriteResult.Accepted(), send(pause, Confirmation.Implicit()))
         assertEquals(true, admin.get(DEPLOYMENTS.obj("web", namespace)).boolean("spec", "paused"))
-        // As kubectl (M4-2 review L1): a paused rollout is not restarted, the adapter reads it first and sends nothing.
+        // As kubectl: a paused rollout is not restarted, the adapter reads it first and sends nothing.
         val pausedRestart = deploymentAction(ActionVerb.RESTART, StandardChange.Restart("2026-12-08T11:00:00Z"))
         assertEquals(WriteResult.Failed(KubeFailure.Changed(web)), send(pausedRestart, Confirmation.Implicit()))
         val resume = deploymentAction(ActionVerb.RESUME_ROLLOUT, StandardChange.Paused(false))
@@ -321,7 +321,7 @@ class LiveStandardActionsTest {
         val job = admin.get(JOBS.obj("nightly-manual-it001", namespace))
         assertEquals("manual", job.annotations["cronjob.kubernetes.io/instantiate"])
         assertEquals(uid, job.controller?.uid)
-        // As kubectl's `create job` (M4-2 review M3): no blockOwnerDeletion, which needs `cronjobs/finalizers`.
+        // As kubectl's `create job`: no blockOwnerDeletion, which needs `cronjobs/finalizers`.
         assertFalse("blockOwnerDeletion" in job.element("metadata", "ownerReferences").toString())
     }
 

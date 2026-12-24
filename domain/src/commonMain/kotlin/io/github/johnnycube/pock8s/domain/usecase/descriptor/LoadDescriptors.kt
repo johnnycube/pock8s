@@ -12,10 +12,9 @@ import io.github.johnnycube.pock8s.domain.descriptor.SourcedTree
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Loads the built-in packs and the user's descriptors into the app's one catalog (0.5 design, section 2): each text
- * through [DescriptorTexts], then all trees into [DescriptorRuntime.load] at once, so the catalog never shows half a
- * load. A text that cannot be read, also one its reader throws on, is kept as one problem of its source; nothing is
- * dropped without a word.
+ * Loads the built-in packs and the user's descriptors into the app's one catalog: each text through [DescriptorTexts],
+ * then all trees into [DescriptorRuntime.load] at once, so the catalog never shows half a load. A text that cannot be
+ * read, also one its reader throws on, is kept as one problem of its source; nothing is dropped without a word.
  *
  * True when the load finished, also with broken descriptors in it. CPU-bound: call it off the main thread.
  */
@@ -28,9 +27,9 @@ class LoadDescriptors(
     operator fun invoke(user: List<DescriptorSource> = emptyList()): Boolean {
         require(user.all { it.origin == DescriptorOrigin.USER }) { "User descriptors must be loaded as USER" }
         // Nothing a pack, a reader or the engine throws may end the app's start or leave every list waiting for a catalog
-        // that never comes (A2 re-review, item 3). A StackOverflowError of one deep text is caught as well: anything
-        // but a cancellation, as DescriptorLoader contains a parse. The app writes no log; the failure is shown instead,
-        // as the broken descriptor of its source or as a load that failed.
+        // that never comes. A StackOverflowError of one deep text is caught as well: anything but a cancellation, as
+        // DescriptorLoader contains a parse. The app writes no log; the failure is shown instead, as the broken
+        // descriptor of its source or as a load that failed.
         val builtIn = contained { packs.sources() }
         if (builtIn == null) {
             runtime.loadFailed()

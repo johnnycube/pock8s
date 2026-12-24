@@ -7,8 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 
 /**
- * Why an edit may not last, said above the editor without adding friction (M4-1 design
- * 3.3). Every name in it is text from the cluster.
+ * Why an edit may not last, said above the editor without adding friction. Every name in it is text from the cluster.
  */
 sealed interface EditNotice {
     /** A controller owns the object and sets back what its template says: "Deployment web owns this ReplicaSet". */

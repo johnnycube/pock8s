@@ -9,9 +9,9 @@ import kotlin.test.assertTrue
 
 /**
  * Every regex of the main code reads the same on Android's engine (ICU) as on the JDK's, which the JVM tests run on
- * (device walk D1: `SecretSealing.PLACEHOLDER` held a bare `}`, which ICU refuses, so Apply YAML crashed on Android at
- * the first paste while every JVM test passed). The scan reads the main code of every module as the architecture scans
- * do (`ShippedSources`), takes each regex literal ([RegexScan]) and walks it by [IcuRegexRules]. A regex that is not a
+ * (`SecretSealing.PLACEHOLDER` held a bare `}`, which ICU refuses, so Apply YAML crashed on Android at the first paste
+ * while every JVM test passed). The scan reads the main code of every module as the architecture scans do
+ * (`ShippedSources`), takes each regex literal ([RegexScan]) and walks it by [IcuRegexRules]. A regex that is not a
  * literal is named in [OPAQUE] with why it is safe. The root build file declares the repository's Kotlin files as inputs
  * of the app's unit tests.
  *
@@ -35,7 +35,7 @@ class AndroidRegexArchitectureTest {
     }
 
     @Test
-    fun theScanSeesTheTwoPatternsOfTheDeviceWalk() {
+    fun theScanSeesTheTwoPatternsThatHeldABareBrace() {
         val sealing = found.filter { it.file.endsWith("data/kube/SecretSealing.kt") }.mapNotNull { it.pattern }
         assertTrue(FIXED_PLACEHOLDER in sealing, "SecretSealing's placeholder as the scan reads it: $sealing")
         val template = found.filter { it.file.endsWith("descriptors/Template.kt") }.mapNotNull { it.pattern }
@@ -67,10 +67,10 @@ class AndroidRegexArchitectureTest {
         )
     }
 
-    /** The rules on the device walk's two patterns and on each other shape they refuse or allow. */
+    /** The rules on the two patterns that once held a bare `}` and on each other shape they refuse or allow. */
     @Test
     fun theRulesRefuseWhatIcuRefusesOrReadsOtherwise() {
-        assertTrue(IcuRegexRules.problems(D1_PLACEHOLDER).any { "unescaped }" in it }, "D1")
+        assertTrue(IcuRegexRules.problems(OLD_PLACEHOLDER).any { "unescaped }" in it }, "Placeholder")
         assertTrue(IcuRegexRules.problems(OLD_TEMPLATE).any { "unescaped }" in it }, "Template")
         listOf(
             """\[([A-Z_]+)]""",
@@ -135,12 +135,12 @@ class AndroidRegexArchitectureTest {
 
     /** The planted sources: what the scan must find in a file of main code, and what it must skip. */
     @Test
-    fun theScanFindsTheDeviceWalksPatternsInSourceAndSkipsCommentsStringsAndTests() {
+    fun theScanFindsThePatternsInSourceAndSkipsCommentsStringsAndTests() {
         val root = planted.root
         plant(
             root,
             "data-x/src/commonMain/kotlin/x/Sealing.kt",
-            "object Sealing {\n    private val P = Regex(\"\"\"$D1_PLACEHOLDER\"\"\", RegexOption.DOT_MATCHES_ALL)\n}",
+            "object Sealing {\n    private val P = Regex(\"\"\"$OLD_PLACEHOLDER\"\"\", RegexOption.DOT_MATCHES_ALL)\n}",
         )
         plant(
             root,
@@ -177,7 +177,7 @@ class AndroidRegexArchitectureTest {
             ),
             refused.map { "${it.file}:${it.line}" }.sorted(),
         )
-        assertEquals(D1_PLACEHOLDER, refused.first { it.file.endsWith("Sealing.kt") }.pattern)
+        assertEquals(OLD_PLACEHOLDER, refused.first { it.file.endsWith("Sealing.kt") }.pattern)
         assertEquals(OLD_TEMPLATE, refused.first { it.file.endsWith("Template.kt") }.pattern)
         assertEquals(listOf("pattern"), scanned.single { it.file.endsWith("Opaque.kt") }.opaque)
         assertEquals(listOf("[a-z]{2}"), scanned.filter { it.file.endsWith("Quiet.kt") }.map { it.pattern })
@@ -224,7 +224,7 @@ class AndroidRegexArchitectureTest {
         /** Modules of the repository that are not in the app: the build logic and the test configurations. */
         val SHIPPED_ELSEWHERE = listOf("build-logic/", "domain-testing/", "ui-testing/")
 
-        const val D1_PLACEHOLDER = """^\s*(\$\{[^}]*}|\$\([^)]*\)|\{\{.*}}|<[^<>]+>|%\{[^}]*}|__[A-Za-z0-9_.-]+__)\s*$"""
+        const val OLD_PLACEHOLDER = """^\s*(\$\{[^}]*}|\$\([^)]*\)|\{\{.*}}|<[^<>]+>|%\{[^}]*}|__[A-Za-z0-9_.-]+__)\s*$"""
         const val FIXED_PLACEHOLDER = """^\s*(\$\{[^\}]*\}|\$\([^)]*\)|\{\{.*\}\}|<[^<>]+>|%\{[^\}]*\}|__[A-Za-z0-9_.-]+__)\s*$"""
         const val OLD_TEMPLATE = """\{\{\s*([A-Za-z0-9_.-]*)\s*}}"""
         const val FIXED_TEMPLATE = """\{\{\s*([A-Za-z0-9_.-]*)\s*\}\}"""

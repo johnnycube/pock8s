@@ -13,8 +13,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * `apply` in the palette (M4-8 design 2.1): it opens the apply screen on the active cluster with the dock's namespace,
- * above what is shown, and only navigates. Nothing is read from the manifest port and nothing reaches the write port.
+ * `apply` in the palette: it opens the apply screen on the active cluster with the dock's namespace, above what is
+ * shown, and only navigates. Nothing is read from the manifest port and nothing reaches the write port.
  */
 class ApplyEntryTest {
     private fun applyTest(namespace: NamespaceScope, expected: String?) = runTest(UnconfinedTestDispatcher()) {

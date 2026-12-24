@@ -13,8 +13,8 @@ class JsonPathException internal constructor(internal val why: Why) : IllegalArg
 }
 
 /**
- * The node visits one row may cost a descriptor, all its paths together (0.5 design, section 3). A real pack visits under
- * 200; a path that needs more ([OverBudget]) leaves the row's values empty instead of taking the phone's time.
+ * The node visits one row may cost a descriptor, all its paths together. A real pack visits under 200; a path that
+ * needs more ([OverBudget]) leaves the row's values empty instead of taking the phone's time.
  */
 internal class VisitBudget(private var left: Int = DescriptorLimits.MAX_VISITS_PER_ROW) {
     fun visit() {

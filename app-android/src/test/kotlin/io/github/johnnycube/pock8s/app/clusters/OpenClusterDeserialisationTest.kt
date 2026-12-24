@@ -29,10 +29,10 @@ class DeserialisationProbe : Serializable {
 }
 
 /**
- * S5 review L1, the reviewer's probe as a regression test: the entry reads another app's extras without building an
- * object of any class. On SDK 30 a bundle reads every value on the first access, so a Serializable under any key makes
- * the whole request unreadable, which is no request; from SDK 33 on only the key read is built, so one under another key
- * leaves the servers readable. The probe never runs on either.
+ * The entry reads another app's extras without building an object of any class. On SDK 30 a bundle reads every value on
+ * the first access, so a Serializable under any key makes the whole request unreadable, which is no request; from SDK
+ * 33 on only the key read is built, so one under another key leaves the servers readable. [DeserialisationProbe] never
+ * runs on either.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30, Build.VERSION_CODES.BAKLAVA], application = Application::class)

@@ -86,10 +86,9 @@ internal class OpenApiDocument private constructor(
     }
 
     /**
-     * What the schema of [gvk] says about a whole object (M4-1 design 3.5): advice for an edit ([SchemaReading.hints],
-     * a field the schema does not name or a value of another type, at most [maxHints]) and the key fields of the keyed
-     * lists it holds. Advice only: the server's strict dry run decides. Null when the document has no schema of the
-     * kind.
+     * What the schema of [gvk] says about a whole object: advice for an edit ([SchemaReading.hints], a field the schema
+     * does not name or a value of another type, at most [maxHints]) and the key fields of the keyed lists it holds.
+     * Advice only: the server's strict dry run decides. Null when the document has no schema of the kind.
      *
      * A field is unknown only where the schema names the fields of its object and keeps no others
      * (`x-kubernetes-preserve-unknown-fields`, `additionalProperties`); a value is checked only where the schema gives

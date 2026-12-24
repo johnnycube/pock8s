@@ -22,8 +22,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Opens [database] after the unlock and shows [content] only once that worked (gap item 3d) and the user's descriptors in
- * it are loaded: [descriptorsLoadedFor] is the opening they were read from (`DescriptorStartup.loadedFor`). The shell and
+ * Opens [database] after the unlock and shows [content] only once that worked and the user's descriptors in it are
+ * loaded: [descriptorsLoadedFor] is the opening they were read from (`DescriptorStartup.loadedFor`). The shell and
  * every screen behind it read the database; a failure to open it gets this screen instead of a crash in one of them, and
  * the same crash after every unlock. It is composed anew with every unlock (`LockGate` drops it while locked), so each
  * unlock after a failure tries again by itself, once: the sweep after the unlock (`SweepAfterUnlock`) waits for this open
@@ -83,7 +83,7 @@ fun DatabaseGate(
 
 /**
  * Whether the shell may be composed, as one value: collected each on its own, the open state can reach a frame before the
- * opening and the lost list that belong to it (review finding dbgate-new-1).
+ * opening and the lost list that belong to it.
  */
 private fun shellReady(database: LocalDatabase, descriptorsLoadedFor: StateFlow<Int>): Flow<Boolean> =
     combine(database.state, database.openings, database.listLost, descriptorsLoadedFor) { _, _, _, _ ->

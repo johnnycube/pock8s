@@ -43,7 +43,7 @@ class CheckPaletteVerbTest {
 
     private fun actAs(role: AccessRole) = sessions.session(lab.id).actAs(role, "shop")
 
-    /** Acceptance M4-3 for the palette verb: of the three roles only the narrow one may not read logs. */
+    /** The palette verb: of the three roles only the narrow one may not read logs. */
     @Test
     fun logsAreNamedAsDeniedForTheRoleWithoutThem() = runTest {
         val missing = MissingPermission(ActionPermissions.logs(pod), "shop", AccessRoles.narrow.subject)

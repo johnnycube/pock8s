@@ -14,7 +14,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Loads the catalog from the built-in packs and the user's TRUSTED files (M6-4), at start and after every trust and
+ * Loads the catalog from the built-in packs and the user's TRUSTED files, at start and after every trust and
  * removal. A pending file never reaches the catalog, whatever happened between its import and its prompt. Loads run one
  * at a time, on [computation], the start's packs-only load included, so the last trust or removal is the catalog's last
  * word. When the store cannot be read, the packs load alone, [invoke] says false and [userFiles] says

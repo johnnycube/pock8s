@@ -25,7 +25,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What the screen draws of a reveal of one Secret's values (M4-12; M4-8 design 6.3).
+ * What the screen draws of a reveal of one Secret's values.
  *
  * It holds [RevealedValue]s, never their text: the screen asks a value for its text only while it draws it, and a value
  * whose reveal ended gives none. Nothing here is saved: no saved state, no `SavedStateHandle`, no log; [toString] of a
@@ -120,8 +120,8 @@ enum class RevealAnnouncement {
 }
 
 /**
- * The reveal of one Secret on one screen (M4-12): asks for the verification of exactly this Secret, by the uid the
- * screen shows, opens the reveal at once, reads each value by its own tap, and drops every value at every end.
+ * The reveal of one Secret on one screen: asks for the verification of exactly this Secret, by the uid the screen
+ * shows, opens the reveal at once, reads each value by its own tap, and drops every value at every end.
  *
  * Every grant it gets is watched ([RevealGrant.awaitEnd]): the two minutes, the lock and the background end it without
  * the screen, and every value is dropped at once. [end] ends it on Hide, Esc, another tab, or when the screen is left.

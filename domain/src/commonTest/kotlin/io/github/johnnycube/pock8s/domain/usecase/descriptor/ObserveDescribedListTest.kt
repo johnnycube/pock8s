@@ -115,7 +115,7 @@ class ObserveDescribedListTest {
         assertEquals(keep, session.resources.watchKeeps.last())
     }
 
-    /** M6-2's acceptance test, in the domain: a broken descriptor gives the generic list, with the problem beside it. */
+    /** A broken descriptor gives the generic list, with the problem beside it. */
     @Test
     fun aBrokenDescriptorGivesTheGenericListAndSaysWhy() = runTest {
         val broken =
@@ -153,7 +153,7 @@ class ObserveDescribedListTest {
         assertEquals(0, runtime.readCount)
     }
 
-    /** 0.5 design, section 6: whatever a descriptor asks, a Secret's list keeps nothing. */
+    /** Whatever a descriptor asks, a Secret's list keeps nothing. */
     @Test
     fun aSecretsListKeepsNothingWhateverTheRuntimeSays() = runTest {
         runtime.publish(ComfortCatalog(listOf(entry.copy(kind = GroupKind.SECRET)), revision = 2))
@@ -185,7 +185,7 @@ class ObserveDescribedListTest {
         assertEquals(listOf(emptySet(), keep), session.resources.watchKeeps)
     }
 
-    /** A2 review L6: a failed load ends the wait, the list stays generic and says why. */
+    /** A failed load ends the wait, the list stays generic and says why. */
     @Test
     fun aFailedLoadLeavesTheGenericListAndSaysSo() = runTest {
         runtime.publish(ComfortCatalog.Empty)
@@ -202,7 +202,7 @@ class ObserveDescribedListTest {
         }
     }
 
-    /** 0.5 design, section 3: one changed row among 5,000 is read once; an unchanged snapshot is not read at all. */
+    /** One changed row among 5,000 is read once; an unchanged snapshot is not read at all. */
     @Test
     fun onlyChangedRowsAreReadAgain() {
         val description = ListDescription(runtime, widget, "v1", KindComfort.Applied(entry))
@@ -224,9 +224,9 @@ class ObserveDescribedListTest {
     }
 
     /**
-     * A2 re-review, item 6: the generic verdict depends on the time (a Pod pending too long turns to a warning). A row at
-     * the same resourceVersion is not read again, but where no rule of the descriptor matched its health follows the new
-     * generic verdict, and where one matched the generic reason is judged again.
+     * The generic verdict depends on the time (a Pod pending too long turns to a warning). A row at the same
+     * resourceVersion is not read again, but where no rule of the descriptor matched its health follows the new generic
+     * verdict, and where one matched the generic reason is judged again.
      */
     @Test
     fun aRowAtTheSameVersionTakesTheNewGenericHealth() {
@@ -263,7 +263,7 @@ class ObserveDescribedListTest {
         WallBudget.assertScalesLikeReference("first sync of a described list", reference, measured, maxRatio = 30.0)
     }
 
-    /** 0.5 design, section 3: a row past the node budget or too large to keep is counted, never half read. */
+    /** A row past the node budget or too large to keep is counted, never half read. */
     @Test
     fun rowsTheDescriptorCannotReadAreCountedAndKeepTheirGenericHealth() {
         runtime.reader = { _, content ->

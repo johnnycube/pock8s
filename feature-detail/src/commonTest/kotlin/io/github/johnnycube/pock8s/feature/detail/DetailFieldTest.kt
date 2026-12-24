@@ -39,7 +39,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-/** Field descriptions in the detail (backlog M3-5, the 0.2 part): asked for by the user, one field at a time. */
+/** Field descriptions in the detail: asked for by the user, one field at a time. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailFieldTest {
     private val dispatcher = UnconfinedTestDispatcher()

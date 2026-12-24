@@ -31,10 +31,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
- * The review and the apply of a manifest's objects (M4-8 A4b, design 4 and 5): one object at a time through its dry run,
- * its diff, the receipt and the confirmation the sheet makes, and every way that can end. And the forgeries: no apply
- * without a review, after a change of the text, with another object's receipt, after the app went to the background,
- * twice on one confirmation; no `force` without a conflict on screen, and none for a webhook's 409.
+ * The review and the apply of a manifest's objects: one object at a time through its dry run, its diff, the receipt and
+ * the confirmation the sheet makes, and every way that can end. And the forgeries: no apply without a review, after a
+ * change of the text, with another object's receipt, after the app went to the background, twice on one confirmation;
+ * no `force` without a conflict on screen, and none for a webhook's 409.
  */
 class ApplyReviewTest {
     private val dispatcher = UnconfinedTestDispatcher()
@@ -130,7 +130,7 @@ class ApplyReviewTest {
         // Back to the text: the review is gone, and its confirmation with it.
         vm.onIntent(ApplyIntent.BackToEditor)
         vm.onIntent(ApplyIntent.Confirm(confirmation))
-        // A change of the text drops a review on screen (S21).
+        // A change of the text drops a review on screen.
         val again = vm.reviewObject(0)
         draft.replace("mode: fast", "mode: fast ")
         assertEquals(ApplyStep.Objects, vm.now.step)
@@ -345,7 +345,7 @@ class ApplyReviewTest {
 
     @Test
     fun aMissingNamespaceThatTheManifestMakesPointsAtItsDocument() = runTest(dispatcher) {
-        // The channel names the namespace of a 404 of an apply (k3s 1.37: `namespaces "shop" not found`, M4-8 A5).
+        // The channel names the namespace of a 404 of an apply (k3s 1.37: `namespaces "shop" not found`).
         server.dryRunFailure = KubeFailure.NotFound(ObjectRef(GroupKind.NAMESPACE, null, "shop"))
         val vm = viewModel()
         vm.onIntent(ApplyIntent.Paste(ApplyCluster.THREE))
@@ -357,8 +357,8 @@ class ApplyReviewTest {
     }
 
     /**
-     * A namespace that is written right but does not exist, and that no document of the text makes (M4-8 A5): the dry run
-     * says the namespace is missing, naming it, and points at no document. Before A5 it read "The object does not exist".
+     * A namespace that is written right but does not exist, and that no document of the text makes: the dry run says
+     * the namespace is missing, naming it, and points at no document. It used to read "The object does not exist".
      */
     @Test
     fun aMissingNamespaceThatNoDocumentMakesIsNamed() = runTest(dispatcher) {

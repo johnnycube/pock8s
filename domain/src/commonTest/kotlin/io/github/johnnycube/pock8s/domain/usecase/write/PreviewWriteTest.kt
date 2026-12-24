@@ -79,7 +79,7 @@ class PreviewWriteTest {
         assertTrue(log.entries.isEmpty())
     }
 
-    /** Review M13: a dry run changes nothing, so its answer counts also when the phone's storage cannot take the line. */
+    /** A dry run changes nothing, so its answer counts also when the phone's storage cannot take the line. */
     @Test
     fun aDryRunTheLogCannotRecordStillAnswers() = runTest {
         authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
@@ -97,7 +97,7 @@ class PreviewWriteTest {
         sessions.session(prod.id).writes.delegate = object : WritePort {
             override suspend fun send(ticket: WriteTicket): WriteResult = answer.await()
         }
-        // In the background with a hand-moved clock, so a missing bound fails the test instead of hanging it (review F2).
+        // In the background with a hand-moved clock, so a missing bound fails the test instead of hanging it.
         val dryRun = backgroundScope.async { preview(prod.id, deleteNamespace) }
         try {
             advanceTimeBy(SEND_TIMEOUT + 1.seconds)

@@ -49,7 +49,7 @@ class LeaveFieldsToOwnersTest {
         assertIs<Outcome.Failure>(h.leave(h.lab.id, conflict))
     }
 
-    /** A conflict of one cluster is not left to owners on another (review M2). */
+    /** A conflict of one cluster is not left to owners on another. */
     @Test
     fun aConflictIsLeftOnlyOnItsCluster() = runTest {
         val conflict = conflict()

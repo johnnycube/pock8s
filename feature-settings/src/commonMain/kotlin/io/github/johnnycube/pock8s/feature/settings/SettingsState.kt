@@ -47,7 +47,7 @@ sealed interface SettingsIntent {
 
     data object OpenLicences : SettingsIntent
 
-    /** Settings › Descriptors: the user's imported descriptor files (M6-4). */
+    /** Settings › Descriptors: the user's imported descriptor files. */
     data object OpenDescriptors : SettingsIntent
 
     /** Saves the action log as a CSV file where the user chooses. */

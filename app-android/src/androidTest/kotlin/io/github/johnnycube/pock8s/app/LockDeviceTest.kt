@@ -40,9 +40,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Backlog M2-2 and the authenticated half of M2-1 on an emulator with the PIN 1111 set
- * (`adb shell locksettings set-pin 1111`). The prompt is the real BiometricPrompt; the test types the PIN into the
- * system's credential screen.
+ * The app lock and the authenticated half of the vault on an emulator with the PIN 1111 set (`adb shell locksettings
+ * set-pin 1111`). The prompt is the real BiometricPrompt; the test types the PIN into the system's credential screen.
  */
 @RunWith(AndroidJUnit4::class)
 class LockDeviceTest {

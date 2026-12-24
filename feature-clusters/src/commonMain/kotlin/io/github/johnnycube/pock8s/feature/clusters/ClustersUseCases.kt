@@ -48,11 +48,11 @@ class ClustersUseCases(
     val changeLoginRedirect: ChangeLoginRedirect,
     val confirmIdentity: ConfirmIdentity,
     val restoreCredential: RestoreCredential,
-    /** The Prometheus charts' opt-in and the Service chosen (M7-4); null where none is wired, and then no section shows. */
+    /** The Prometheus charts' opt-in and the Service chosen; null where none is wired, and then no section shows. */
     val prometheus: PrometheusSettingUseCases? = null,
 )
 
-/** The cluster settings' Prometheus section (M7-4): the opt-in and the Service chosen. */
+/** The cluster settings' Prometheus section: the opt-in and the Service chosen. */
 class PrometheusSettingUseCases(
     val observe: ObservePrometheusSetting,
     val changeEnabled: ChangePrometheusEnabled,

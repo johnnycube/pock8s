@@ -81,10 +81,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.ZERO
 
 /**
- * The apply screen (M4-8 A4b) on the app's own route scopes, through the app's own [ApplyBranch] as `Pock8sApp` hosts it: Back from a review returns to the
- * text and Back from the text asks first; a rotation keeps the text and the review on screen; leaving drops the
- * manifest and its statuses, so the screen opened again starts empty; after process death nothing of the manifest, its
- * review or its receipt comes back.
+ * The apply screen on the app's own route scopes, through the app's own [ApplyBranch] as `Pock8sApp` hosts it: Back
+ * from a review returns to the text and Back from the text asks first; a rotation keeps the text and the review on
+ * screen; leaving drops the manifest and its statuses, so the screen opened again starts empty; after process death
+ * nothing of the manifest, its review or its receipt comes back.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])

@@ -24,7 +24,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
-/** Outcomes as the independent review of A4b asked for them (L1, L4, L7). */
+/** The outcomes of a review and of an apply, as the screen tells them. */
 class ApplyOutcomeTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(dispatcher)
@@ -47,7 +47,7 @@ class ApplyOutcomeTest {
 
     private val ApplyViewModel.now: ApplyState get() = state.value
 
-    /** L1: an unknown outcome is no failure: its own status, and its words stay above the text after Back. */
+    /** An unknown outcome is no failure: its own status, and its words stay above the text after Back. */
     @Test
     fun anUnknownOutcomeIsItsOwnStatusAndStaysAboveTheText() = runTest(dispatcher) {
         server.applyResult = WriteResult.Unknown(UnknownReason.READ_TIMEOUT)
@@ -67,7 +67,7 @@ class ApplyOutcomeTest {
         assertEquals(1, server.writes.sent.size, "never sent again by itself")
     }
 
-    /** L4: the gateway's own read before the dry run needs `get` to show the diff; the channel's needs it to check. */
+    /** The gateway's own read before the dry run needs `get` to show the diff; the channel's needs it to check. */
     @Test
     fun aForbiddenReadOfThePreparationNeedsGetToShowWhatChanges() = runTest(dispatcher) {
         val query = AccessQuery("get", "", "configmaps", name = "settings")
@@ -80,8 +80,8 @@ class ApplyOutcomeTest {
     }
 
     /**
-     * L5: the review shows what the server would store, its defaults included, in every view: the change list, the
-     * lines and side by side. A diff drawn from the manifest would miss the value only the server sets.
+     * The review shows what the server would store, its defaults included, in every view: the change list, the lines
+     * and side by side. A diff drawn from the manifest would miss the value only the server sets.
      */
     @Test
     fun everyViewOfTheDiffIsTheServersAnswer() = runTest(dispatcher) {
@@ -96,7 +96,7 @@ class ApplyOutcomeTest {
         assertTrue(review.diff.sideBySide.any { (it.right as? DiffLine.Added)?.text?.contains("eu-central") == true }, "side by side")
     }
 
-    /** L7: Back while the dry run runs ends it and returns to the text, as the edit screen does. */
+    /** Back while the dry run runs ends it and returns to the text, as the edit screen does. */
     @Test
     fun backDuringACheckEndsItAndReturnsToTheText() = runTest(dispatcher) {
         val answer = CompletableDeferred<Unit>()

@@ -36,9 +36,9 @@ data class AccessArgs(val cluster: ClusterId, val namespace: String, val cluster
 }
 
 /**
- * My Access of one cluster and namespace (backlog M4-3). The rules come from the permission cache of the cluster's
- * session, the review the kind picker and the action checks already made, so opening the screen usually costs no
- * request. Refresh forgets that review, which also makes the next action check ask the server.
+ * My Access of one cluster and namespace. The rules come from the permission cache of the cluster's session, the review
+ * the kind picker and the action checks already made, so opening the screen usually costs no request. Refresh forgets
+ * that review, which also makes the next action check ask the server.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccessViewModel(

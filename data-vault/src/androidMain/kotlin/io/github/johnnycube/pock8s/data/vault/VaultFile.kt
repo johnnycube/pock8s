@@ -112,9 +112,9 @@ internal class VaultFileStore(private val file: File) {
 }
 
 /**
- * Atomic replacement of a small file (security review, Vault 4): write a temporary file next to the target, fsync it,
- * rename it over the target, then fsync the directory. A crash leaves either the old or the new file, never a mix, so
- * a power cut during a put cannot lose the wrapped content key and with it every credential.
+ * Atomic replacement of a small file: write a temporary file next to the target, fsync it, rename it over the target,
+ * then fsync the directory. A crash leaves either the old or the new file, never a mix, so a power cut during a put
+ * cannot lose the wrapped content key and with it every credential.
  */
 object AtomicFiles {
     fun write(target: File, bytes: ByteArray) {

@@ -31,9 +31,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * In a text field, where a pasted kubeconfig or a filter of cluster names sits: the menu adds Cut and
- * Paste to Copy and Select all, and no other app. The selection menu of read-only text: `LineSheetCopyTest`.
- * Native graphics and API 30 for the same reasons as there.
+ * No other app in the menu of a text field, where a pasted kubeconfig or a filter of cluster names sits: the menu adds
+ * Cut and Paste to Copy and Select all. The selection menu of read-only text: `LineSheetCopyTest`. Native graphics and
+ * API 30 for the same reasons as there.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.R], shadows = [NoMagnifier::class])

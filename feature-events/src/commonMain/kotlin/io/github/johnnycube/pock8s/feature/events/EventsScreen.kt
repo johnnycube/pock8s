@@ -103,9 +103,9 @@ internal fun eventRowTag(key: String): String = "event:$key"
 internal const val MESSAGE_LENGTH: Int = 4096
 
 /**
- * The event stream (backlog M3-6). Stateless: [state] in, [onIntent] out. Compact and medium windows show two-line
- * rows; expanded windows a table with one column per field, since a stretched two-line row wastes the width.
- * A row opens its object's detail on the Events tab.
+ * The event stream. Stateless: [state] in, [onIntent] out. Compact and medium windows show two-line rows; expanded
+ * windows a table with one column per field, since a stretched two-line row wastes the width. A row opens its object's
+ * detail on the Events tab.
  */
 @Composable
 fun EventsScreen(

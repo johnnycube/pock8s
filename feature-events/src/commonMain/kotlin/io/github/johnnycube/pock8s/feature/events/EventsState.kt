@@ -7,7 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import kotlin.time.Instant
 
-/** What the event stream of one cluster and namespace draws (backlog M3-6). */
+/** What the event stream of one cluster and namespace draws. */
 @Immutable
 data class EventsScreenState(
     val cluster: String,

@@ -25,8 +25,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The gateway's side of a detail's relations (0.5 design, section 4): Table reads without objects, never a GET of an
- * object, within the caps whatever the caller asks, each answer what the cluster said or why it was not asked.
+ * The gateway's side of a detail's relations: Table reads without objects, never a GET of an object, within the caps
+ * whatever the caller asks, each answer what the cluster said or why it was not asked.
  */
 class LookupPortTest {
     private class Rig(scope: TestScope) {
@@ -77,9 +77,9 @@ class LookupPortTest {
     }
 
     /**
-     * Review of A3, item 1: a Secret is never read, and nothing of one is decoded: no GET, no list of objects or of their
-     * metadata (whose `last-applied-configuration` annotation holds the values), only rows of cells. An answer that does
-     * not begin as a Table, as a plain list of Secrets with that annotation would, is refused unparsed.
+     * A Secret is never read, and nothing of one is decoded: no GET, no list of objects or of their metadata (whose
+     * `last-applied-configuration` annotation holds the values), only rows of cells. An answer that does not begin as a
+     * Table, as a plain list of Secrets with that annotation would, is refused unparsed.
      */
     @Test
     fun nothingOfASecretButItsNameIsRead() = runTest {
@@ -100,7 +100,7 @@ class LookupPortTest {
         assertIs<KubeFailure.Unexpected>(answer.failure)
     }
 
-    /** Review of A3, item 2: an answer over the size a lookup takes is not parsed, and its targets say so. */
+    /** An answer over the size a lookup takes is not parsed, and its targets say so. */
     @Test
     fun anAnswerTooLargeIsNotParsed() = runTest {
         val rig = Rig(this)
@@ -120,7 +120,7 @@ class LookupPortTest {
         assertEquals(mapOf(pod("a") to LookupAnswer.NotLooked(NotLookedUp.SIZE)), rig.resources.lookup(listOf(pod("a"))))
     }
 
-    /** The reviewer's plant "100 references leading to 100 GETs": 8 reads for 50 targets at most, the rest not looked up. */
+    /** 100 references do not lead to 100 GETs: 8 reads for 50 targets at most, the rest not looked up. */
     @Test
     fun theCapsHoldInFrontOfTheCluster() = runTest {
         val rig = Rig(this)
@@ -147,7 +147,7 @@ class LookupPortTest {
         assertTrue(rig.client.calls.isEmpty())
     }
 
-    /** Review of A3, item 5: the scope of the kind decides the read; a namespaced kind without a namespace is not read. */
+    /** The scope of the kind decides the read; a namespaced kind without a namespace is not read. */
     @Test
     fun aTargetIsReadInTheScopeOfItsKind() = runTest {
         val rig = Rig(this)
@@ -192,7 +192,7 @@ class LookupPortTest {
         assertEquals(mapOf(gadget to LookupAnswer.NotFound), rig.resources.lookup(listOf(gadget)))
     }
 
-    /** Review of A3, item 4: a name not on a page that ended early was not looked up, and says why. */
+    /** A name not on a page that ended early was not looked up, and says why. */
     @Test
     fun aPageThatEndsEarlySaysNothingOfTheNamesItDidNotHold() = runTest {
         val rig = Rig(this)
@@ -214,7 +214,7 @@ class LookupPortTest {
         assertEquals(mapOf(pod("new") to LookupAnswer.Found), rig.resources.lookup(listOf(pod("new"))))
     }
 
-    /** Review of A3, item 3: the session keeps an answer for a short while; a failure is not kept. */
+    /** The session keeps an answer for a short while; a failure is not kept. */
     @Test
     fun anAnswerIsKeptForAShortWhile() = runTest {
         val rig = Rig(this)

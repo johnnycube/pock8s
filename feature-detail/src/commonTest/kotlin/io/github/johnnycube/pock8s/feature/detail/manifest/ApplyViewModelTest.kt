@@ -37,8 +37,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * The apply screen up to "ready for review" (M4-8 A4a): the three ways in, the refusals, the reading and its problems,
- * the server's fields removed as one change, the default namespace, the debounced and cancelled reads, the lock, and
+ * The apply screen up to "ready for review": the three ways in, the refusals, the reading and its problems, the
+ * server's fields removed as one change, the default namespace, the debounced and cancelled reads, the lock, and
  * leaving with a manifest. The text never reaches saved state or a state's `toString`.
  */
 class ApplyViewModelTest {
@@ -365,7 +365,7 @@ class ApplyViewModelTest {
 
     /**
      * The login done, the cluster is renewed and the login screen goes back to Apply: the text is read again by itself,
-     * with no failure and no Log in left on screen (re-review N1).
+     * with no failure and no Log in left on screen.
      */
     @Test
     fun theLoginRenewsTheClusterAndTheTextIsReadAgain() = runTest(dispatcher) {
@@ -399,7 +399,7 @@ class ApplyViewModelTest {
 
     /**
      * The pin after a paste that could not be sealed: the paste was not taken and is not taken now, so the notice says to
-     * paste again and no longer offers Review server, which would open a screen already done with (re-review N1).
+     * paste again and no longer offers Review server, which would open a screen already done with.
      */
     @Test
     fun aPinAfterAFailedSealAsksForThePasteAgain() = runTest(dispatcher) {
@@ -543,8 +543,8 @@ class ApplyViewModelTest {
     }
 
     /**
-     * U1 review: what the picker hands back reaches the screen only while the app is unlocked, as on Add cluster; only the
-     * notice that a lock cut the read off passes. "Reading" while the file arrives, and one pick at a time.
+     * What the picker hands back reaches the screen only while the app is unlocked, as on Add cluster; only the notice
+     * that a lock cut the read off passes. "Reading" while the file arrives, and one pick at a time.
      */
     @Test
     fun aFileHandedOverWhileLockedIsNotTakenAndOnlyTheInterruptedNoticePasses() = runTest(dispatcher) {

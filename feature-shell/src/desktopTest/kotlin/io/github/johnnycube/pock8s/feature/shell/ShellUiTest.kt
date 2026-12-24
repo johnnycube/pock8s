@@ -51,9 +51,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * M3-2 acceptance: every context switch is at most two interactions at compact, medium and expanded width. Each test
- * performs exactly the interactions it counts, on the real shell over the domain-testing fakes, and checks the target
- * row is on screen without scrolling before it taps it.
+ * Every context switch is at most two interactions at compact, medium and expanded width. Each test performs exactly
+ * the interactions it counts, on the real shell over the domain-testing fakes, and checks the target row is on screen
+ * without scrolling before it taps it.
  */
 class ShellUiTest {
     private fun shell(size: ScreenshotSize, block: DesktopComposeUiTest.(ShellHarness) -> Unit) {
@@ -201,7 +201,7 @@ class ShellUiTest {
         }
     }
 
-    /** Emulator walk F2: Back closes what is open over the screen. */
+    /** Back closes what is open over the screen. */
     @Test
     fun `system back closes a picker and another app's question`() {
         val question = OpenClusterPrompt.NotFound(listOf("https://10.0.0.1:6443"))
@@ -221,12 +221,12 @@ class ShellUiTest {
     }
 
     /**
-     * Emulator walk F9: with favourites, a previous cluster and four clusters the picker opened at its lower end, and the
+     * Regression: with favourites, a previous cluster and four clusters the picker opened at its lower end, and the
      * write window's row was above what one could see.
      */
     @Test
     fun `the cluster picker shows the write window and the active cluster as it opens`() {
-        val names = listOf("homelab", "staging", "prod", "edge")
+        val names = listOf("homelab", "staging", "prod", "north")
         val rows = names.mapIndexed { index, name ->
             PickerRow(
                 PickerValue.Cluster(ClusterId(name)),
@@ -279,7 +279,7 @@ class ShellUiTest {
         }
     }
 
-    /** Second review L3: the placeholder rows stand above the names, and the place of a row counts them. */
+    /** The placeholder rows stand above the names, and the place of a row counts them. */
     @Test
     fun `the cluster picker opens at the active cluster below placeholder rows`() {
         val clusters = (1..30).map { Fixtures.cluster(id = "c$it", name = "cluster-$it") }

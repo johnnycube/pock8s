@@ -38,9 +38,9 @@ interface DatabaseFiles {
 
 /**
  * [LocalDatabase] on [files]. The adapters share [database], and what reads it waits for an open [state]: a failure of the
- * open becomes [DatabaseState.Failed] here and has the database screen, not the crash of a statement behind a screen that
- * has none (gap item 3d). A statement that comes earlier all the same opens the database by the same checks and changes no
- * state; one that fails leaves the open to [open], which then tells the failure (review finding H1).
+ * open becomes [DatabaseState.Failed] here and has the database screen, not the crash of a statement behind a screen
+ * that has none. A statement that comes earlier all the same opens the database by the same checks and changes no
+ * state; one that fails leaves the open to [open], which then tells the failure.
  */
 class SqlLocalDatabase(private val files: DatabaseFiles, private val context: CoroutineContext) : LocalDatabase {
     private val driver = LazySqlDriver(files::open)

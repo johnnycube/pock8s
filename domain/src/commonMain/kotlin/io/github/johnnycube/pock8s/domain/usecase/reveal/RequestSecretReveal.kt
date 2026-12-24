@@ -35,10 +35,10 @@ sealed interface RevealRequest {
 }
 
 /**
- * Asks to show the values of one Secret (M4-12): a fresh prompt for exactly
- * `ReauthPurpose.RevealSecretValues(cluster, ref, uid)` (the Secret the screen read, by uid), then [OpenSecretReveal] with
- * the proof at once. The same on production and lab; no write window, no typed name. Every other way to a grant goes
- * through the same opener, which redeems only a proof of the app's verifier.
+ * Asks to show the values of one Secret: a fresh prompt for exactly
+ * `ReauthPurpose.RevealSecretValues(cluster, ref, uid)` (the Secret the screen read, by uid), then [OpenSecretReveal]
+ * with the proof at once. The same on production and lab; no write window, no typed name. Every other way to a grant
+ * goes through the same opener, which redeems only a proof of the app's verifier.
  */
 @Inject
 class RequestSecretReveal(private val prompt: ReauthPrompt, private val openSecretReveal: OpenSecretReveal) {

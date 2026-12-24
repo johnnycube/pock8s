@@ -12,8 +12,8 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 
 /**
- * Helm's storage on one cluster (backlog M7-5): the Secrets of Helm's Secret driver. A session
- * port of the read gateway; it decodes nothing. Helm's ConfigMap and SQL drivers are not read (after 1.0).
+ * Helm's storage on one cluster: the Secrets of Helm's Secret driver. A session port of the read gateway; it decodes
+ * nothing. Helm's ConfigMap and SQL drivers are not read (after 1.0).
  */
 interface HelmStoragePort {
     /**

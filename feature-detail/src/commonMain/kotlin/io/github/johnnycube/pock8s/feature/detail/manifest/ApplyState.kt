@@ -20,9 +20,9 @@ import io.github.johnnycube.pock8s.ui.input.TextRefusal
 data class ApplyArgs(val cluster: ClusterId, val namespace: String?)
 
 /**
- * What the apply screen shows (M4-8 design 2.3). The manifest's text is not in it: the text is in the editor, which the
- * ViewModel holds in memory only. Names, namespaces and problem paths are text of the manifest and drawn as
- * untrusted text; [toString] carries counts only, so a state in a log or a test failure never quotes the manifest.
+ * What the apply screen shows. The manifest's text is not in it: the text is in the editor, which the ViewModel holds
+ * in memory only. Names, namespaces and problem paths are text of the manifest and drawn as untrusted text; [toString]
+ * carries counts only, so a state in a log or a test failure never quotes the manifest.
  */
 @Immutable
 data class ApplyState(
@@ -46,13 +46,13 @@ data class ApplyState(
     /** How many runs of lines the last removal took out; the editor marks their places until the next change. */
     val removedRuns: Int = 0,
     val notice: ApplyNotice? = null,
-    /** How many values of Secrets the text's seal holds (A6); none without a Secret. */
+    /** How many values of Secrets the text's seal holds; none without a Secret. */
     val sealedCount: Int = 0,
-    /** The lock dropped the sealed values: the screen says to paste or open the manifest again (A6). */
+    /** The lock dropped the sealed values: the screen says to paste or open the manifest again. */
     val sealDropped: Boolean = false,
     /**
      * "Clear the clipboard", offered once after a paste whose text held Secret values, or one refused that may hold some
-     * ([clipboardRefused]), never unasked (A6); gone when the clipboard changed or the app was in the background.
+     * ([clipboardRefused]), never unasked; gone when the clipboard changed or the app was in the background.
      */
     val offerClearClipboard: Boolean = false,
     /** The offer follows a paste that was not taken: the clipboard holds the text as it was pasted. */
@@ -113,10 +113,10 @@ data class ApplyState(
 data class ApplyTarget(val code: String, val name: String, val environment: Environment)
 
 /**
- * Where the screen is: [Start], [NotStored] and [Objects] (A4a); then, for one object at a time ([index] in
+ * Where the screen is: [Start], [NotStored] and [Objects]; then, for one object at a time ([index] in
  * [ApplyState.objects]), its check and dry run, the write window's question, its review, a field-manager conflict, its
- * apply and an unknown outcome (A4b). The object list and its statuses stay in [ApplyState], so the list stays in view
- * during a review. A step that holds a preview or a conflict names counts only in its `toString`.
+ * apply and an unknown outcome. The object list and its statuses stay in [ApplyState], so the list stays in view during
+ * a review. A step that holds a preview or a conflict names counts only in its `toString`.
  */
 @Immutable
 sealed interface ApplyStep {
@@ -158,8 +158,8 @@ sealed interface ApplyStep {
     }
 
     /**
-     * Other managers own fields the object sets (design 5.4): leave them to their owners, take them over (a forced dry
-     * run, T3, as its own step) or go back to the editor. [leaving] while the fields are taken out of the text.
+     * Other managers own fields the object sets: leave them to their owners, take them over (a forced dry run, T3, as
+     * its own step) or go back to the editor. [leaving] while the fields are taken out of the text.
      */
     class Conflict(override val index: Int, val conflict: ManifestConflict, val leaving: Boolean = false) : ApplyStep {
         val owned: List<FieldManagerConflict> get() = conflict.owned
@@ -175,11 +175,11 @@ sealed interface ApplyStep {
 }
 
 /**
- * How the last review or apply of the object at [index] ended, when it did not end in a review (design 4.3, 4.4, 5.4):
- * [kind] says which, [failure], [causes] and [problems] carry a refusal's reasons, [rejected] the guard's, [atApply]
- * whether the apply was refused rather than its dry run, [namespaceDocument] the document of the text that makes a
- * missing namespace, and [unplacedFields] the fields "Leave those fields to their owners" could not find in the text.
- * The reasons are the cluster's text: drawn as untrusted text, and out of [toString].
+ * How the last review or apply of the object at [index] ended, when it did not end in a review: [kind] says which,
+ * [failure], [causes] and [problems] carry a refusal's reasons, [rejected] the guard's, [atApply] whether the apply was
+ * refused rather than its dry run, [namespaceDocument] the document of the text that makes a missing namespace, and
+ * [unplacedFields] the fields "Leave those fields to their owners" could not find in the text. The reasons are the
+ * cluster's text: drawn as untrusted text, and out of [toString].
  */
 @Immutable
 class ObjectOutcome(
@@ -238,7 +238,7 @@ class ObjectOutcome(
         /** The channel could not read the object to check it is still new: it needs `get` on the kind ([failure]). */
         NEEDS_GET,
 
-        /** The gateway could not read the object to draw the diff (review L4): it needs `get` on the kind to show it. */
+        /** The gateway could not read the object to draw the diff: it needs `get` on the kind to show it. */
         NEEDS_GET_TO_SHOW,
 
         /** The namespace does not exist yet, and [namespaceDocument] of this manifest makes it: apply that one first. */
@@ -250,7 +250,7 @@ class ObjectOutcome(
         /** The conflict's fields could not be taken out: the text is as it was. */
         LEAVE_FAILED,
 
-        /** The apply went out and no answer came back (review L1): its words stay above the text after Back. */
+        /** The apply went out and no answer came back: its words stay above the text after Back. */
         UNKNOWN,
     }
 
@@ -281,8 +281,8 @@ enum class Reading {
 /**
  * One object of the manifest, as the list shows it: kind, name, namespace and status. [namespace] is the one the apply
  * uses: the manifest's, or the default's when it names none ([fromDefault]); [otherThanDefault] when the manifest names
- * another namespace than the default (design 3.4). Null for a cluster-scoped kind and for a document that names no
- * object. [lines] are the document's in the whole text, from 1.
+ * another namespace than the default. Null for a cluster-scoped kind and for a document that names no object. [lines]
+ * are the document's in the whole text, from 1.
  */
 @Immutable
 data class ManifestObject(
@@ -295,29 +295,29 @@ data class ManifestObject(
     val lines: IntRange,
     val status: ObjectStatus,
     val problems: List<ManifestProblem>,
-    /** The values of this Secret sealed at entry that can be shown after a verification (A6), in the order of the text. */
+    /** The values of this Secret sealed at entry that can be shown after a verification, in the order of the text. */
     val sealedValues: List<SealedRow> = emptyList(),
 ) {
     override fun toString(): String = "ManifestObject(#$index, lines $lines, $status, ${problems.size} problems)"
 }
 
 /**
- * One sealed value of a Secret, as its line in "Sealed values" draws it (A6): where it stands ([path], [key], the
- * manifest's own text, drawn as untrusted text) and how long it is as written, as a mask says. Never the value.
+ * One sealed value of a Secret, as its line in "Sealed values" draws it: where it stands ([path], [key], the manifest's
+ * own text, drawn as untrusted text) and how long it is as written, as a mask says. Never the value.
  */
 @Immutable
 data class SealedRow(val path: ObjectPath, val key: String, val length: Int?)
 
 /**
- * The status of one object, each drawn with an icon and a word, never by colour alone (design 2.3). The reading sets
- * [Problems] and [NotPreviewed]; the review and the apply set the others, and they hold for the object's text as it was
- * reviewed: a change of that document makes it "not previewed" again.
+ * The status of one object, each drawn with an icon and a word, never by colour alone. The reading sets [Problems] and
+ * [NotPreviewed]; the review and the apply set the others, and they hold for the object's text as it was reviewed: a
+ * change of that document makes it "not previewed" again.
  */
 @Immutable
 sealed interface ObjectStatus {
     data class Problems(val count: Int) : ObjectStatus
 
-    /** Not previewed yet: read without a problem, and no dry run has looked at it (the review, A4b). */
+    /** Not previewed yet: read without a problem, and no dry run has looked at it. */
     data object NotPreviewed : ObjectStatus
 
     data object New : ObjectStatus
@@ -332,7 +332,7 @@ sealed interface ObjectStatus {
 
     data object Failed : ObjectStatus
 
-    /** The apply went out and no answer came back (review L1): neither applied nor failed; the user checks the object. */
+    /** The apply went out and no answer came back: neither applied nor failed; the user checks the object. */
     data object Unknown : ObjectStatus
 }
 
@@ -364,7 +364,7 @@ sealed interface ApplyNotice {
     /** The removal could not be done: the text is as it was. */
     data class RemoveFailed(val failure: KubeFailure) : ApplyNotice
 
-    /** The text held a Secret value the app cannot seal (A6); it never reached the editor. */
+    /** The text held a Secret value the app cannot seal; it never reached the editor. */
     data class NotSealable(val problem: ManifestProblem) : ApplyNotice
 
     /** The text could not be sealed (the cluster's session did not open); it never reached the editor. */
@@ -377,7 +377,7 @@ sealed interface ApplyNotice {
      */
     data object PasteAgain : ApplyNotice
 
-    /** A character typed into a Secret's value was taken out again (A6 review, item 5): values come in by paste or file. */
+    /** A character typed into a Secret's value was taken out again: values come in by paste or file. */
     data object ValueTyped : ApplyNotice
 
     /** A paste into the editor was not taken: the text changed while its values were sealed. */

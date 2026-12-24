@@ -52,9 +52,9 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Scale, restart and delete as a screen runs them, against a real API server (1.0 review, M8, C1 and C2): `ActionFlow` over
- * the app's use cases, the gate and the gateway's write channel. A confirmed delete outlives its screen and ends in the
- * shell, which cancels one that counts down, the lock stops one, and each goes out once.
+ * Scale, restart and delete as a screen runs them, against a real API server: `ActionFlow` over the app's use cases,
+ * the gate and the gateway's write channel. A confirmed delete outlives its screen and ends in the shell, which cancels
+ * one that counts down, the lock stops one, and each goes out once.
  *
  * Against the throwaway k3d cluster whose context `POCK8S_IT_ACTIONS_CONTEXT` names, in `POCK8S_IT_KUBECONFIG`; skipped
  * without them, and refused by [LiveClusterGuard] as every live test of the app ([LiveFluxCluster]; no Flux is needed here).

@@ -131,7 +131,7 @@ class LicencesNavigationTest {
         scope.cancel()
     }
 
-    /** K4: the list keeps its place after a text closes; a text of another entry starts at the top. */
+    /** The list keeps its place after a text closes; a text of another entry starts at the top. */
     @Test
     fun theListKeepsItsPlaceAfterATextClosesAndANewTextStartsAtTheTop() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

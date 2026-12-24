@@ -57,9 +57,9 @@ import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
  * The terminal's text field was emptied after every word and every key, and the keyboard heard of it only as a moved cursor
  * (Compose restarts the keyboard for such a change only while a word is held open). A keyboard that still held `ech` for
  * the text before the cursor then opened a word over it and sent `echo`: the field had nothing there to replace, so the
- * shell got `echecho`, the doubling the emulator check S11 saw (`echechos11ok` for `echo s11ok`; why the space was missing
- * there is not known). Here what the keyboard remembers of the line is what the connection holds, and nothing the terminal
- * does restarts the keyboard.
+ * shell got `echecho`, the doubling seen on an emulator (`echechos11ok` for `echo s11ok`; why the space was missing
+ * there is not known). Here what the keyboard remembers of the line is what the connection holds, and nothing the
+ * terminal does restarts the keyboard.
  */
 object AndroidTerminalKeyboard : TerminalKeyboard {
     @Composable

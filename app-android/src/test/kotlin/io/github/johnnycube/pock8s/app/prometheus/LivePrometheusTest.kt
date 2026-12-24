@@ -46,10 +46,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Backlog M7-4 against a throwaway k3d cluster (`POCK8S_IT_KUBECONFIG` and `POCK8S_IT_PROMETHEUS_CONTEXT`, checked by
- * [io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard]). The test installs a single-pod Prometheus that scrapes the
- * kubelets' cAdvisor in its own namespace, with the label the detection looks for, and removes it at the end, also when the
- * test fails.
+ * The Prometheus charts against a throwaway k3d cluster (`POCK8S_IT_KUBECONFIG` and `POCK8S_IT_PROMETHEUS_CONTEXT`,
+ * checked by [io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard]). The test installs a single-pod Prometheus
+ * that scrapes the kubelets' cAdvisor in its own namespace, with the label the detection looks for, and removes it at
+ * the end, also when the test fails.
  *
  * Through the real gateway, session, decoder and [ObservePrometheus]: the detection offers that one Service and nothing else,
  * and queries nothing until it is chosen; the charts of a pod, a node and a workload are read through the API server's
@@ -165,14 +165,14 @@ class LivePrometheusTest {
     }
 
     /**
-     * The backlog's acceptance test of M7-4, "Charts render against kube-prometheus-stack", on a k3d cluster with the chart
-     * installed at its default values (Grafana and Alertmanager off do not change Prometheus) in the namespace
-     * `POCK8S_IT_PROMETHEUS_STACK`. The test installs nothing: the chart is large, so whoever runs it installs it with helm
-     * and removes it after. The two Services in front of its Prometheus are offered as one, its own; a node's charts come
-     * from node-exporter, as the chart drops cAdvisor's root cgroup; a pod, a StatefulSet's pod and a Deployment have all
-     * their charts, restarts from the chart's kube-state-metrics included; each last point is what Prometheus answers. On a
-     * cluster whose node is registered under a name that is not its hostname (k3d with `--k3s-arg
-     * "--node-name=<name>@server:0"`), the node's charts can come only from the join to kube-state-metrics's `kube_pod_info`.
+     * The charts render against kube-prometheus-stack, on a k3d cluster with the chart installed at its default values
+     * (Grafana and Alertmanager off do not change Prometheus) in the namespace `POCK8S_IT_PROMETHEUS_STACK`. The test
+     * installs nothing: the chart is large, so whoever runs it installs it with helm and removes it after. The two
+     * Services in front of its Prometheus are offered as one, its own; a node's charts come from node-exporter, as the
+     * chart drops cAdvisor's root cgroup; a pod, a StatefulSet's pod and a Deployment have all their charts, restarts
+     * from the chart's kube-state-metrics included; each last point is what Prometheus answers. On a cluster whose node
+     * is registered under a name that is not its hostname (k3d with `--k3s-arg "--node-name=<name>@server:0"`), the
+     * node's charts can come only from the join to kube-state-metrics's `kube_pod_info`.
      */
     @Test
     fun theChartsRenderAgainstKubePrometheusStack() = runBlocking {

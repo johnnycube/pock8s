@@ -12,9 +12,9 @@ import kotlin.test.Test
 import kotlin.time.Duration
 
 /**
- * A budget check, not a frame-time measurement: M9-2 measures 60 fps on a device. Here a 5,000-row list must compose
- * and scroll through in steps without work proportional to the row count. It asserts what does not depend on the
- * machine's speed (see [Budget]): the lazy list composes the rows on screen only, and the jumps cost about what the
+ * A budget check, not a frame-time measurement: 60 fps can only be measured on a device. Here a 5,000-row list must
+ * compose and scroll through in steps without work proportional to the row count. It asserts what does not depend on
+ * the machine's speed (see [Budget]): the lazy list composes the rows on screen only, and the jumps cost about what the
  * same jumps through 250 rows cost.
  */
 @OptIn(ExperimentalTestApi::class)

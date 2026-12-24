@@ -172,8 +172,8 @@ class OidcLoginTest {
     }
 
     /**
-     * Backlog M2-8: while a lock waits for a refresh in flight the vault is still unlocked, but the lock has begun, and a
-     * code exchanged then would land in a vault about to lock. It waits for the unlock as it would behind a locked vault.
+     * While a lock waits for a refresh in flight the vault is still unlocked, but the lock has begun, and a code
+     * exchanged then would land in a vault about to lock. It waits for the unlock as it would behind a locked vault.
      */
     @Test
     fun aLockThatHasBegunHoldsTheCodeUntilTheUnlock() = runTest {
@@ -305,7 +305,7 @@ class OidcLoginTest {
         // False with a login waiting: the link activity must not bring the app forward over the user's browser tab.
         assertFalse(gateway.receiveLoginRedirect(appLink("attacker-code", "forged")))
         assertFalse(gateway.receiveLoginRedirect(appLink("attacker-code", null)))
-        // Malformed, or the right state twice: proves nothing, ends nothing (security review of M2-4, finding 1).
+        // Malformed, or the right state twice: proves nothing, ends nothing.
         val link = RedirectStyle.APP_LINK_URI
         for (query in listOf("a=1&a=2", "x=%ZZ", "code=attacker-code&state=$state&state=$state")) {
             assertFalse(gateway.receiveLoginRedirect("$link?$query"), query)

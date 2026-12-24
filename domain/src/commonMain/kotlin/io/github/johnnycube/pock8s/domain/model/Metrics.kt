@@ -5,9 +5,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * The bounds of metrics-server's "top" (backlog M7-3): which API, how often it is read, how much of it, and how much is
- * kept. Nothing of it is ever written to disk: the history lives in memory and goes with the process, a lock and a
- * renewal of the session ([io.github.johnnycube.pock8s.domain.usecase.metrics.MetricsHistory]).
+ * The bounds of metrics-server's "top": which API, how often it is read, how much of it, and how much is kept. Nothing
+ * of it is ever written to disk: the history lives in memory and goes with the process, a lock and a renewal of the
+ * session ([io.github.johnnycube.pock8s.domain.usecase.metrics.MetricsHistory]).
  */
 object MetricsLimits {
     const val GROUP: String = "metrics.k8s.io"

@@ -84,8 +84,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * A descriptor's problem in the screen's words: `line 12: spec.columns[1].as: is unknown. Use text, status, flag, age,
- * number`. The domain and the engine hold a code and its arguments only (A1 review, M4); the words are here. The field
- * and the arguments may hold the file's text (quoted, at most 40 characters), so show the result through `UntrustedText`.
+ * number`. The domain and the engine hold a code and its arguments only; the words are here. The field and the
+ * arguments may hold the file's text (quoted, at most 40 characters), so show the result through `UntrustedText`.
  */
 @Composable
 fun descriptorProblemText(problem: DescriptorProblem): String {

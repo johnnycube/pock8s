@@ -263,7 +263,7 @@ private fun IdentitySection(state: ClusterSettingsState, onIntent: (ClusterSetti
     }
 }
 
-/** The Prometheus charts' opt-in (M7-4): off by default, and the Service chosen with the way to choose again. */
+/** The Prometheus charts' opt-in: off by default, and the Service chosen with the way to choose again. */
 @Composable
 private fun PrometheusSection(setting: PrometheusSetting, busy: Boolean, onIntent: (ClusterSettingsIntent) -> Unit) {
     Section(stringResource(Res.string.settings_prometheus)) {

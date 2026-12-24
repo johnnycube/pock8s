@@ -5,10 +5,10 @@ import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 
 /**
- * The text of a masked object for the line diff (M4-1 design 3.7): block YAML, one value per line, with the noise left
- * out that the change list leaves out too (managed fields, resource version, generation, status behind a subresource).
- * A masked value is drawn by [masked] from its length alone, never its value; two masked values of the same length
- * read the same, so a value changed at the same length shows in the change list (by its fingerprint), not here.
+ * The text of a masked object for the line diff: block YAML, one value per line, with the noise left out that the
+ * change list leaves out too (managed fields, resource version, generation, status behind a subresource). A masked
+ * value is drawn by [masked] from its length alone, never its value; two masked values of the same length read the
+ * same, so a value changed at the same length shows in the change list (by its fingerprint), not here.
  */
 internal object TreeText {
     fun lines(content: FieldNode.Fields, noise: Noise, masked: (Int?) -> String): List<String> {

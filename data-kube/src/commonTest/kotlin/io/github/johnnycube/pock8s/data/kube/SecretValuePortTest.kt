@@ -48,8 +48,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The gateway's one unmasked read (M4-12, M4-8 design 6.3): no request without a holding grant of the app's reveal
- * authority for this cluster and server, the uid checked, one value back, nothing of it anywhere but the value.
+ * The gateway's one unmasked read: no request without a holding grant of the app's reveal authority for this cluster
+ * and server, the uid checked, one value back, nothing of it anywhere but the value.
  */
 class SecretValuePortTest {
     private val time = TestTime()
@@ -101,14 +101,14 @@ class SecretValuePortTest {
 
     @Test
     fun theLastAppliedCopyIsNotRevealed() = runTest {
-        // It repeats every value: one tap would show them all (review of R1, M2).
+        // It repeats every value: one tap would show them all.
         assertEquals(SecretValueRead.NotCovered, read(grant(), LAST_APPLIED_PATH))
         assertEquals(0, gets())
     }
 
     @Test
     fun aFactoryOfAnotherAuthoritySendsNothing() = runTest {
-        // Review of R1, L5: debug code with a test authority's factory cannot read around the reveal's use case and its log.
+        // Debug code with a test authority's factory cannot read around the reveal's use case and its log.
         val second = TestWriteAuthority(time, verifier, FakeSha256, clusters)
         assertEquals(SecretValueRead.Refused, port().read(grant(), PASSWORD_PATH, second.reveals))
         assertEquals(0, gets())
@@ -116,7 +116,7 @@ class SecretValuePortTest {
 
     @Test
     fun aTrustThatChangedInsideTheTwoMinutesSendsNothing() = runTest {
-        // Review of R1, L1: the session was built for the registration as it is now, with another CA or no verification.
+        // The session was built for the registration as it is now, with another CA or no verification.
         val grant = grant()
         val ca = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
         val changed = listOf(
@@ -130,7 +130,7 @@ class SecretValuePortTest {
 
     @Test
     fun aLockWhileDiscoveryAnswersSendsNothing() = runTest {
-        // Review of R1, L8: the grant is asked again right before the GET.
+        // The grant is asked again right before the GET.
         val answering = object : DiscoveryPort by FakeDiscoveryPort(DiscoveryState.Ready(EditFixtures.CATALOG)) {
             override suspend fun current(): DiscoveryState {
                 app.window.closeAll()

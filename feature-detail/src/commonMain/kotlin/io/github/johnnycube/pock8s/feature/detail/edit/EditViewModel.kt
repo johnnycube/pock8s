@@ -112,13 +112,13 @@ sealed interface EditIntent {
 }
 
 /**
- * The edit screen of M4-1: open, edit, check, dry run, diff, confirm, save, and the conflict view (design 3.2). Every
- * step goes through the domain's use cases; the save through [ApplyEdit] with the preview the user confirmed, which the
- * guard accepts only with that preview's receipt.
+ * The edit screen: open, edit, check, dry run, diff, confirm, save, and the conflict view. Every step goes through the
+ * domain's use cases; the save through [ApplyEdit] with the preview the user confirmed, which the guard accepts only
+ * with that preview's receipt.
  *
- * The draft is in [editor], in memory only, never in saved state: it may hold a Secret's keys. A rotation keeps
- * the ViewModel, so the draft, the diff and the conflict choices stay; after the process died the saved state says
- * only that an edit was open, and the screen says the draft is gone. The diff's view is the one saved choice.
+ * The draft is in [editor], in memory only, never in saved state: it may hold a Secret's keys. A rotation keeps the
+ * ViewModel, so the draft, the diff and the conflict choices stay; after the process died the saved state says only
+ * that an edit was open, and the screen says the draft is gone. The diff's view is the one saved choice.
  */
 class EditViewModel(
     private val args: EditArgs,
@@ -183,7 +183,7 @@ class EditViewModel(
             EditIntent.CancelConflict -> toEditor()
             EditIntent.OpenCurrent -> if (state.value.dirty) ask(reopen = true) else open()
             EditIntent.Retry -> open()
-            // Back from the diff, the window's question or the conflict view returns to the draft (A4 UX review).
+            // Back from the diff, the window's question or the conflict view returns to the draft.
             EditIntent.Leave -> when {
                 state.value.step.let { it is EditStep.Review || it == EditStep.NeedsWindow || it is EditStep.Conflict } -> toEditor()
                 state.value.dirty && state.value.step !is EditStep.Saved -> ask(reopen = false)
@@ -208,8 +208,8 @@ class EditViewModel(
 
     /**
      * A discarded draft is gone, not only off screen: the editor goes back to the object as it was opened, with no undo
-     * into the draft, should this ViewModel ever be shown again. The app clears it with its route (M4-1 A5); this holds
-     * without that.
+     * into the draft, should this ViewModel ever be shown again. The app clears it with its route; this holds without
+     * that.
      */
     private fun dropDraft() {
         work?.cancel()
@@ -316,16 +316,16 @@ class EditViewModel(
         }
     }
 
-    /** Each cause at its line of the draft; a walk of the whole text, so off the main thread (A4 security review I3). */
+    /** Each cause at its line of the draft; a walk of the whole text, so off the main thread. */
     private suspend fun located(causes: List<InvalidCause>): List<LocatedCause> {
         val text = editor?.text.orEmpty()
         return withContext(computation) { causes.map { LocatedCause(it, YamlLocator.lineOf(text, it.field)) } }
     }
 
     /**
-     * A refusal of the dry run or, [atSave], of the save. Field managers are listed and never forced (A3 review): no force
-     * offered. A webhook's or a policy's refusal is one refusal with its words and its causes below them, whatever its
-     * code (M4-8 A4b), and a 422 that names no field says so: never back in the editor without a word.
+     * A refusal of the dry run or, [atSave], of the save. Field managers are listed and never forced: no force offered.
+     * A webhook's or a policy's refusal is one refusal with its words and its causes below them, whatever its code, and
+     * a 422 that names no field says so: never back in the editor without a word.
      */
     private suspend fun refused(failure: KubeFailure, atSave: Boolean = false) {
         val reason = (failure as? KubeFailure.Conflict)?.reason
@@ -358,7 +358,7 @@ class EditViewModel(
         work = viewModelScope.launch {
             when (useCases.requestWriteWindow(cluster)) {
                 is WindowRequest.Opened -> if (inReview != null) {
-                    // The same receipt confirms while it holds (design 3.12): back to the diff, no new dry run.
+                    // The same receipt confirms while it holds: back to the diff, no new dry run.
                     mutable.update { it.copy(step = inReview.copy(windowClosed = false), message = null) }
                 } else {
                     preview(edit)
@@ -485,7 +485,7 @@ class EditViewModel(
     }
 }
 
-/** Why a confirmed save was not sent, in the user's words: each reason of the guard says what to do next (A4 UX review). */
+/** Why a confirmed save was not sent, in the user's words: each reason of the guard says what to do next. */
 internal fun notSentMessage(reason: Redemption.Reason): EditMessage = when (reason) {
     Redemption.Reason.UNKNOWN_OR_USED, Redemption.Reason.NOT_YET_SENDABLE, Redemption.Reason.EXPIRED -> EditMessage.NOT_SENT_EXPIRED
     Redemption.Reason.CANCELLED -> EditMessage.NOT_SENT_LOCKED

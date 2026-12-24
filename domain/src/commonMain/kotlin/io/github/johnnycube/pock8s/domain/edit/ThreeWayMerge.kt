@@ -19,7 +19,7 @@ data class MergeOverlap(val path: ObjectPath, val base: FieldNode?, val theirs: 
 data class MergeResult(val content: FieldNode.Fields, val keptMine: Boolean)
 
 /**
- * The three-way merge of the conflict view (M4-1 design 3.10): the user's changes since the base (Δmine) applied on the
+ * The three-way merge of the conflict view: the user's changes since the base (Δmine) applied on the
  * object as it is now (theirs). Changes on different values merge by themselves; each overlap keeps the side the user
  * chose, theirs unless the user said otherwise. The merge sends nothing: its result goes back to the editor and needs a
  * new dry run and a new confirmation, like any edit.

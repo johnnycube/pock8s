@@ -17,9 +17,9 @@ import kotlin.test.assertIs
 import kotlin.time.TestTimeSource
 
 /**
- * A write gets the strictest friction of every registration of its server (backlog M9-8): the write
- * channel binds a write to the confirmed server, not to the credentials, so a read-only registration marked lab next to
- * a production admin one of the same API server must not be a weaker way to write.
+ * A write gets the strictest friction of every registration of its server: the write channel binds a write to the
+ * confirmed server, not to the credentials, so a read-only registration marked lab next to a production admin one of
+ * the same API server must not be a weaker way to write.
  */
 class StrictestFrictionTest {
     private val time = TestTimeSource()

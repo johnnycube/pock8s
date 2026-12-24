@@ -32,8 +32,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * A glance reads a cluster for Home (backlog M7-1). It passes the same gate as a session and never takes one of the
- * three session slots, so looking at ten clusters closes nothing the user works in.
+ * A glance reads a cluster for Home. It passes the same gate as a session and never takes one of the three session
+ * slots, so looking at ten clusters closes nothing the user works in.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GlanceTest {

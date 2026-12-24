@@ -51,8 +51,8 @@ data class KindBadge(val kind: GroupKind, val shortName: String, val plural: Str
 data class Crumb(val label: String)
 
 /**
- * What the dock, the rail and the breadcrumb show (architecture review, finding 19). One state for all three, so a
- * window that is resized from compact to expanded shows the same values in the other chrome.
+ * What the dock, the rail and the breadcrumb show. One state for all three, so a window that is resized from compact to
+ * expanded shows the same values in the other chrome.
  */
 @Immutable
 data class ContextBarState(

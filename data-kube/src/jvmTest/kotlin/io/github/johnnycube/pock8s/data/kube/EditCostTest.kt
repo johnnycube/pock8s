@@ -21,9 +21,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
- * The budgets of the M4-1 design (3.4) for a 5,000-line object, on the CPU time of the test thread, which a machine
- * busy with other builds does not inflate: opening it (read, mask, encode, tokens, owners) within 300 ms, and
- * validating it and rendering its canonical body within 200 ms. The device's own measurement stays with M9-2.
+ * The budgets of the YAML editor for a 5,000-line object, on the CPU time of the test thread, which a machine busy with
+ * other builds does not inflate: opening it (read, mask, encode, tokens, owners) within 300 ms, and validating it and
+ * rendering its canonical body within 200 ms. The time on a device is not measured here.
  */
 class EditCostTest {
     private val threads = ManagementFactory.getThreadMXBean()

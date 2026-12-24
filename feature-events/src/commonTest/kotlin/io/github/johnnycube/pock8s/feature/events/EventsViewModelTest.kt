@@ -54,7 +54,7 @@ class EventsViewModelTest {
         return viewModel
     }
 
-    /** Acceptance M3-6, grouping: repeats of one object and reason are one line with the summed count and last seen. */
+    /** Grouping: repeats of one object and reason are one line with the summed count and last seen. */
     @Test
     fun repeatedEventsAreGroupedByObjectAndReason() = runTest(dispatcher) {
         val viewModel = events()
@@ -119,7 +119,7 @@ class EventsViewModelTest {
         assertEquals("kubelet", viewModel.state.value.rows.first().source)
     }
 
-    /** Acceptance M3-6, warning filter: only warnings remain, without reopening the watch, and the counts stay. */
+    /** The warning filter: only warnings remain, without reopening the watch, and the counts stay. */
     @Test
     fun warningFilterKeepsOnlyWarnings() = runTest(dispatcher) {
         val viewModel = events()
@@ -146,7 +146,7 @@ class EventsViewModelTest {
         assertEquals(EventsContent.Empty, viewModel.state.value.content)
     }
 
-    /** Acceptance M3-6, live updates: a new event shows as soon as the port emits it, with no delay of its own. */
+    /** Live updates: a new event shows as soon as the port emits it, with no delay of its own. */
     @Test
     fun newEventsAppearWithoutDelay() = runTest(dispatcher) {
         val viewModel = events()
@@ -241,7 +241,7 @@ class EventsViewModelTest {
         assertEquals(events().handoffKey, events(NamespaceScope.All).handoffKey)
     }
 
-    /** The owner's report after v0.1.0: a cluster screen whose server changed its CA opens the server trust, once. */
+    /** Regression test after 0.1.0: a cluster screen whose server changed its CA opens the server trust, once. */
     @Test
     fun aChangedCaOpensTheServerTrustOnceAndOffersItAfterBack() = runTest(dispatcher) {
         harness.navigator.navigate(Route.Events(harness.cluster, EventsHarness.shop))

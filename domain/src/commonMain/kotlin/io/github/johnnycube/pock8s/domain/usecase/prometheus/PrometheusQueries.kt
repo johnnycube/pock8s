@@ -10,7 +10,7 @@ import io.github.johnnycube.pock8s.domain.model.UsageTarget
 data class BuiltInQuery(val measure: PrometheusMeasure, val promql: String, val type: PrometheusResultType)
 
 /**
- * The built-in queries of the Prometheus charts (M7-4). There is no typed PromQL in 1.0: these are the only queries the app
+ * The built-in queries of the Prometheus charts. There is no typed PromQL in 1.0: these are the only queries the app
  * sends. They read cAdvisor's container metrics, which every Prometheus that scrapes the kubelets has, and for restarts
  * kube-state-metrics's counter; without kube-state-metrics that chart is empty.
  *

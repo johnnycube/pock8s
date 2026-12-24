@@ -12,12 +12,12 @@ import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.port.WritePort
 
 /**
- * The app's write channel (M4-5): the only code that sends a write, opens an exec or forwards a port. The app's graph
- * builds one, a singleton with its one [ActionGuard] (spec, "The write channel"), and hands it to the gateway, whose
- * sessions take their write, exec and port-forward ports from [forCluster]. The constructor is private and Metro builds
- * it: a second channel needs Metro's generated factory, behind an error-level deprecation whose suppression the domain's
- * `WriteGateArchitectureTest` refuses, or [forTests], which takes only a guard a test built. Outside this module only the
- * graph names the type other than as a type (`onlyTheGraphBuildsTheGateway`).
+ * The app's write channel: the only code that sends a write, opens an exec or forwards a port. The app's graph builds
+ * one, a singleton with its one [ActionGuard] (spec, "The write channel"), and hands it to the gateway, whose sessions
+ * take their write, exec and port-forward ports from [forCluster]. The constructor is private and Metro builds it: a
+ * second channel needs Metro's generated factory, behind an error-level deprecation whose suppression the domain's
+ * `WriteGateArchitectureTest` refuses, or [forTests], which takes only a guard a test built. Outside this module only
+ * the graph names the type other than as a type (`onlyTheGraphBuildsTheGateway`).
  *
  * Every send takes three steps before its request goes out: the ticket must be one the graph's guard issued
  * ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.issuedBy]); its request is taken once
@@ -34,7 +34,7 @@ class KubeWriteChannels private constructor(private val guard: ActionGuard) {
     /**
      * The ports of one session of [cluster], over its [connection]; [discovery] resolves the kinds a write names.
      * [fingerprints] is the process's key the session's edit port masks with: the answers of an update or an apply are
-     * masked with it too, so the diff of an edit can compare the masked values the two report (M4-1 design 3.5).
+     * masked with it too, so the diff of an edit can compare the masked values the two report.
      */
     fun forCluster(
         cluster: ClusterId,

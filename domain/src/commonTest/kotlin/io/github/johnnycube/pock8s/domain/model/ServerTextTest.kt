@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-/** M16: what a server says is cut before a failure carries it to a screen. */
+/** What a server says is cut before a failure carries it to a screen. */
 class ServerTextTest {
     @Test
     fun aShortTextStaysAndALongOneIsCut() {

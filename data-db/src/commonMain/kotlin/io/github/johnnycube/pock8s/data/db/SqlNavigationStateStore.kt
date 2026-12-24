@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 
 /**
- * [NavigationStateStore] on its own tables, apart from the cluster row (architecture review, finding 8).
+ * [NavigationStateStore] on its own tables, apart from the cluster row.
  *
  * Every per-cluster row references the cluster, so a write for a cluster that does not exist (any more) is dropped
  * instead of failing: a screen that saves its filters while the cluster is being removed must not crash, and the

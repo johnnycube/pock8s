@@ -7,7 +7,7 @@ import kotlin.test.assertNotEquals
 
 /**
  * A CRD's printer column may be called anything, `descriptor:Size` too. It must not be taken for the descriptor's
- * column Size, neither by a sort nor by a cell (A2 re-review, item 5).
+ * column Size, neither by a sort nor by a cell.
  */
 class TableColumnKeyTest {
     private val server = TableColumn("descriptor:Size", "string")

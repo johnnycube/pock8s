@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The built-in queries (M7-4): the only PromQL the app sends, with names checked before they go in. */
+/** The built-in queries: the only PromQL the app sends, with names checked before they go in. */
 class PrometheusQueriesTest {
     private fun workload(kind: GroupKind, name: String) = UsageTarget.Workload(ObjectRef(kind, "shop", name), "app=x")
 

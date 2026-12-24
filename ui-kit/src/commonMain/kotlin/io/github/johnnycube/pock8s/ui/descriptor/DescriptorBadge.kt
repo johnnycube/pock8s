@@ -35,11 +35,11 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Which descriptor is at work on a kind (0.5 design, section 6): its name and where it comes from, whether it replaces
- * the built-in one, or why none is used (broken, or written for other versions than the cluster serves) and that the
- * generic view is shown instead. Words carry
- * every state; the glyph only repeats it, so colour is never alone. A descriptor's name, its source and a problem's
- * text are the user's or a file's words and go through [UntrustedText]. Nothing is drawn for [KindComfort.None].
+ * Which descriptor is at work on a kind: its name and where it comes from, whether it replaces the built-in one, or why
+ * none is used (broken, or written for other versions than the cluster serves) and that the generic view is shown
+ * instead. Words carry every state; the glyph only repeats it, so colour is never alone. A descriptor's name, its
+ * source and a problem's text are the user's or a file's words and go through [UntrustedText]. Nothing is drawn for
+ * [KindComfort.None].
  */
 @Composable
 fun DescriptorBadge(comfort: KindComfort, modifier: Modifier = Modifier) {
@@ -128,7 +128,7 @@ private fun Problem(state: HealthState, title: String, name: String?, detail: St
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Its own line, so no long problem can cut it off: the list below is the generic one (A1 review, L2).
+            // Its own line, so no long problem can cut it off: the list below is the generic one.
             Text(
                 stringResource(Res.string.descriptor_generic_view),
                 style = MaterialTheme.typography.bodySmall,
@@ -144,7 +144,7 @@ private const val SHOWN_DIGITS = 16
 
 /**
  * A source as the badge shows it. A user's file is named in the catalog by its whole SHA-256, which everything matches
- * on (M6-4); the badge shows its first 16 digits, as Settings › Descriptors does. Any other source is shown as it is.
+ * on; the badge shows its first 16 digits, as Settings › Descriptors does. Any other source is shown as it is.
  */
 internal fun sourceText(source: String): String {
     val digits = source.removePrefix(HASH_PREFIX)

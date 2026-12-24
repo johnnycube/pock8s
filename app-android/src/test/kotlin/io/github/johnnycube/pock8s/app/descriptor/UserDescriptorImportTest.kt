@@ -20,8 +20,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * M6-4 end to end, review item 7: an import read by the gateway's real YAML reader and checked by the real parser, with
- * the bombs and edges a hostile file brings. Nothing that fails is stored or logged.
+ * The import of a user's descriptor end to end: read by the gateway's real YAML reader and checked by the real parser,
+ * with the bombs and edges a hostile file brings. Nothing that fails is stored or logged.
  */
 class UserDescriptorImportTest {
     private val log = FakeSecurityLog()

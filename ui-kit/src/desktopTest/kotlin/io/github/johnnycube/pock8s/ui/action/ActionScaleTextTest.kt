@@ -16,7 +16,7 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
 
-/** What a scale's confirmation says it does, with the count's own plural (the emulator walk of 0.2.0 read "1 replicas"). */
+/** What a scale's confirmation says it does, with the count's own plural (0.2.0 read "1 replicas"). */
 @OptIn(ExperimentalTestApi::class)
 class ActionScaleTextTest {
     @Test

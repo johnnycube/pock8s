@@ -11,8 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonUnquotedLiteral
 
 /**
- * The bridge from the domain's neutral trees to the JSON tree the engine reads (0.5 design, section 2). It stays inside
- * this module: no JSON reaches the domain, and no descriptor type leaves.
+ * The bridge from the domain's neutral trees to the JSON tree the engine reads. It stays inside this module: no JSON
+ * reaches the domain, and no descriptor type leaves.
  *
  * A [FieldNode.Masked] value becomes `null`, so a path finds nothing where a secret was. A [FieldNode.Numeric] keeps its
  * literal, so `1.0` stays `1.0`; a literal that is not a JSON number (a tree made by hand) becomes a string, so it can

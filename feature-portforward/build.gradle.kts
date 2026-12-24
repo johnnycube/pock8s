@@ -1,8 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Port-forward (backlog M5-4): the start screen of a pod or a service and the activity tray of every forward. build-logic
-// classifies the module as a feature by its name: production code may use domain, ui-kit and navigation only; tests
-// may add domain-testing.
+// Port-forward: the start screen of a pod or a service and the activity tray of every forward. build-logic classifies
+// the module as a feature by its name: production code may use domain, ui-kit and navigation only; tests may add
+// domain-testing.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)

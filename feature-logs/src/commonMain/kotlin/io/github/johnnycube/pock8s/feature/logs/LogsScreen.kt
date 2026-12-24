@@ -133,7 +133,7 @@ private val SourcePaneWidth = 300.dp
 private const val LABEL_SHARE = 0.4f
 
 /**
- * The log viewer (backlog M5-1; spec "Logs, terminal and editing"). Stateless: [state] in, [onIntent] out.
+ * The log viewer (spec "Logs, terminal and editing"). Stateless: [state] in, [onIntent] out.
  *
  * Compact windows stack the filter, the toggles and the source chips above the log and wrap long lines. Medium windows
  * put filter and toggles in one row and keep lines on one row each, scrolled sideways. Expanded windows show the source
@@ -199,7 +199,7 @@ fun LogsScreen(
 @Composable
 private fun Header(state: LogsScreenState, horizontal: Dp) {
     // With large text the target gets a line of its own, the whole width and two lines: beside the title it showed only
-    // "pod/…" at twice the font size on a narrow phone (followups 104).
+    // "pod/…" at twice the font size on a narrow phone.
     val ownLine = LocalDensity.current.fontScale >= TARGET_OWN_LINE_FONT_SCALE
     val target: @Composable (Modifier, Int) -> Unit = { modifier, lines ->
         UntrustedText(
@@ -279,7 +279,7 @@ private fun Toolbar(
     if (layout == LayoutClass.COMPACT) {
         Column(Modifier.fillMaxWidth().padding(horizontal = horizontal)) {
             FilterField(filter, setFilter, Modifier.fillMaxWidth())
-            // Wraps instead of scrolling sideways: at large text Previous and Copy were cut at the edge (followups 104).
+            // Wraps instead of scrolling sideways: at large text Previous and Copy were cut at the edge.
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

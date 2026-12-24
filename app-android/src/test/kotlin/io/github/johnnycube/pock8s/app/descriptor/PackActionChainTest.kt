@@ -50,8 +50,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
- * Every action of every built-in pack through the whole chain (A4b review, item 1): the graph's real descriptor engine
- * renders the call, `PrepareDescriptorAction` vets it (the uid check included), `PreviewDescriptorAction` dry-runs it and
+ * Every action of every built-in pack through the whole chain: the graph's real descriptor engine renders the call,
+ * `PrepareDescriptorAction` vets it (the uid check included), `PreviewDescriptorAction` dry-runs it and
  * `RunDescriptorAction` sends it through the gate to a fake write channel. The bytes dry-run and sent are the Call block's
  * (`CallPreview`), Flux's actions are their reviewed rows, T2 on the sheet, every other pack's patch is T3 with the
  * typed name, a create beside the object T2 on its diff, and the log names the pack with its fingerprint.
@@ -115,9 +115,9 @@ class PackActionChainTest {
                 val prepared = assertIs<DescriptorActionPreparation.Ready>(prepare(lab.id, ref, action.id), name).action
                 val call: CallPreview = prepared.call
                 val ready = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared), name)
-                // Flux's are their reviewed rows (step A5b): T2, the sheet without a hold off production.
-                // CloudNativePG's Backup now is a create beside the object, T2 on the dry run's diff. Any other pack's
-                // action is a patch of a custom kind without a row: T3 with the typed name.
+                // Flux's are their reviewed rows: T2, the sheet without a hold off production. CloudNativePG's Backup
+                // now is a create beside the object, T2 on the dry run's diff. Any other pack's action is a patch of a
+                // custom kind without a row: T3 with the typed name.
                 val confirmation = when {
                     entry.source == "flux pack" -> {
                         assertTrue("\"$uid\"" in checkNotNull(call.body), "$name: bound to the object's uid")

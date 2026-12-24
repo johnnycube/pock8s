@@ -23,7 +23,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.assertIs
 import kotlin.time.TestTimeSource
 
-/** Kinds as discovery serves them, and a rig around the manifest port on the library's fake client (M4-8 step A2). */
+/** Kinds as discovery serves them, and a rig around the manifest port on the library's fake client. */
 internal object ManifestFixtures {
     private val VERBS = setOf("get", "list", "watch", "create", "update", "patch", "delete")
 

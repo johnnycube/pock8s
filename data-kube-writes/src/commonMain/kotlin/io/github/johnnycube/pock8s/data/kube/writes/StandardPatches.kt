@@ -75,7 +75,7 @@ internal object StandardPatches {
     /**
      * Whether [current] is still the object a delete's tier was read from: the same uid, the same controlling owner's
      * kind, and finalizers only where there were some. Anything else may make the delete wider than what the user
-     * confirmed (M4-2 review M2), so the adapter sends nothing.
+     * confirmed, so the adapter sends nothing.
      */
     fun stillAsRead(current: KubeObject, read: StandardChange.Delete): Boolean {
         val controller = current.controller?.let { GroupKind.fromApiVersion(it.apiVersion, it.kind) }
@@ -87,9 +87,9 @@ internal object StandardPatches {
      * labels and annotations, the annotation `cronjob.kubernetes.io/instantiate: manual`, and the CronJob as controller
      * owner. Null when [cronJob] is not the one the user confirmed (another uid) or has no template.
      *
-     * The owner reference has no `blockOwnerDeletion`, as kubectl's `create job` (M4-2 review M3): setting it needs the
-     * `update` permission on `cronjobs/finalizers`, which a user who may create Jobs often lacks. Where the template
-     * sets `cronjob.kubernetes.io/instantiate` itself, `manual` wins; kubectl copies the template's annotations over it.
+     * The owner reference has no `blockOwnerDeletion`, as kubectl's `create job`: setting it needs the `update`
+     * permission on `cronjobs/finalizers`, which a user who may create Jobs often lacks. Where the template sets
+     * `cronjob.kubernetes.io/instantiate` itself, `manual` wins; kubectl copies the template's annotations over it.
      */
     fun job(cronJob: KubeObject, change: StandardChange.RunJob, namespace: String): KubeObject? {
         val uid = cronJob.uid ?: return null

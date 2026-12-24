@@ -30,7 +30,7 @@ data class DrillStack(
      * The routes whose state stays: those on the stack, and for each list a tapped label filtered, the same list without
      * the filter, which [back] brings back where it was even when the filter replaced it in place. Every other route left
      * for good, and the screen state and the ViewModels kept for it go: a route opened again starts afresh (a discarded
-     * edit draft must not come back, M4-1 A5).
+     * edit draft must not come back).
      */
     val kept: Set<Route>
         get() = routes.toSet() +

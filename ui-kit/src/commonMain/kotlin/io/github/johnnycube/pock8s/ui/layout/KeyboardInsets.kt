@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
  * Pads the bottom by the part of the [keyboard] that covers the screen, or the bar, it is set on. The app is edge to edge, and on a phone the screen
  * sits above the context dock, so the keyboard covers the dock first: the distance from the screen's bottom to the
  * window's counts as consumed, and only what reaches higher pads the screen. Padded by the whole keyboard, the screen
- * ended a dock's height above it (third device walk, S9: about 400 px blank above the keyboard on the apply screen).
+ * ended a dock's height above it (seen on a device: about 400 px blank above the keyboard on the apply screen).
  * [keyboard] is the platform's by default; a test hands in its own.
  */
 @Composable

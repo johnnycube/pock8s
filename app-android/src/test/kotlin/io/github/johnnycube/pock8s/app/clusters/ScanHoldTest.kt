@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
  * What the app-scoped pickers hold of a scan, and when they hand it over: the decoded text carries credentials, is
  * handed on once and only while the app is unlocked, and is never kept. A lock ends the wait for the scanner; a code
  * the scanner posts at or after the lock (it decoded in the instant of the screen-off) must find nothing that would
- * keep it (poctos's review finding M1). The camera is asked at the tap, over the import screen.
+ * keep it. The camera is asked at the tap, over the import screen.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)

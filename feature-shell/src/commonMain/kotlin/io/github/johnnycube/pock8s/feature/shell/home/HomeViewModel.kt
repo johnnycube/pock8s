@@ -57,8 +57,8 @@ class HomeUseCases(
 }
 
 /**
- * Home across clusters (backlog M7-1). App-scoped like the shell's ViewModel, so what the clusters answered survives
- * rotation, resizing and a visit to a list.
+ * Home across clusters. App-scoped like the shell's ViewModel, so what the clusters answered survives rotation,
+ * resizing and a visit to a list.
  *
  * It asks clusters only when the user is looking: when Home opens, on a refresh, on the Check of one row. Nothing
  * runs on a timer and nothing in the background. When Home opens it asks the pinned clusters and those with a live

@@ -219,10 +219,10 @@ fun HelmReleaseRoute(viewModel: HelmReleaseViewModel, modifier: Modifier = Modif
 }
 
 /**
- * One Helm release (backlog M7-5): Overview, History, Manifest, Values and Diff of the revision shown. Everything from the
- * cluster is drawn as untrusted text; the manifest's Secrets are sealed and a manifest that could not be sealed for sure is
- * withheld with the reason in words. The values, the notes and the chart's defaults are drawn only while their reveal is
- * open, read from the revealed values as they are drawn. Stateless: [state] in, [onIntent] out; [onCopy] copies the
+ * One Helm release: Overview, History, Manifest, Values and Diff of the revision shown. Everything from the cluster is
+ * drawn as untrusted text; the manifest's Secrets are sealed and a manifest that could not be sealed for sure is
+ * withheld with the reason in words. The values, the notes and the chart's defaults are drawn only while their reveal
+ * is open, read from the revealed values as they are drawn. Stateless: [state] in, [onIntent] out; [onCopy] copies the
  * rollback command, which is no secret.
  */
 @Composable
@@ -546,7 +546,7 @@ private fun HistoryRow(
     val modifier = Modifier.fillMaxWidth().selectedRow(current).testTag(helmRevisionTag(entry.revision))
         .padding(horizontal = 12.dp, vertical = 6.dp)
     // Every row places Open and Diff the same way: under the text on a phone, at the end of the row on a wider screen.
-    // A FlowRow put them beside the text only when both fitted, so rows of one list differed (followups 2026-12-22).
+    // A FlowRow put them beside the text only when both fitted, so rows of one list differed.
     if (LocalLayoutClass.current == LayoutClass.COMPACT) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             text(Modifier)

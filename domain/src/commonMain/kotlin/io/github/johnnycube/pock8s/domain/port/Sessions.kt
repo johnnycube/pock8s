@@ -30,42 +30,42 @@ interface ClusterSession {
     val logs: LogPort
     val summary: SummaryPort
 
-    /** Object names for the search across clusters (M7-2). A session without it has none to give. */
+    /** Object names for the search across clusters. A session without it has none to give. */
     val names: NameIndexPort get() = NameIndexPort.Unavailable
 
     /**
      * The read side of the YAML edit: opens an object for editing, checks an edited text and renders a merged one. Sends
-     * no write. Until the gateway implements it (M4-1 step A2) a session answers that editing is not available.
+     * no write. A session without it answers that editing is not available.
      */
     val edits: EditPort get() = EditPort.Unavailable
 
     /**
-     * The read side of applying a manifest (M4-8): reads a manifest's text into documents, prepares one for its dry run and
-     * leaves a conflict's fields to their owners. Sends no write. Until the gateway implements it (step A2) a session
-     * answers that applying a manifest is not available.
+     * The read side of applying a manifest: reads a manifest's text into documents, prepares one for its dry run and
+     * leaves a conflict's fields to their owners. Sends no write. A session without it answers that applying a manifest
+     * is not available.
      */
     val manifests: ManifestPort get() = ManifestPort.Unavailable
 
     /**
-     * The one unmasked read (M4-12): a Secret's value, on a live grant of the app's reveal authority. Features reach it
+     * The one unmasked read: a Secret's value, on a live grant of the app's reveal authority. Features reach it
      * through `RevealSecretValue` only. A session without it answers that showing values is not available.
      */
     val secretValues: SecretValuePort get() = SecretValuePort.Unavailable
 
     /**
-     * Helm's storage Secrets (M7-5): the revisions by their labels, and one release's Secret by one GET for the decoder.
+     * Helm's storage Secrets: the revisions by their labels, and one release's Secret by one GET for the decoder.
      * A session without it answers that reading Helm releases is not available.
      */
     val helm: HelmStoragePort get() = HelmStoragePort.Unavailable
 
     /**
-     * metrics-server's API (M7-3): node and pod usage, read while a screen that shows it is on display. A session without it
+     * metrics-server's API: node and pod usage, read while a screen that shows it is on display. A session without it
      * answers that reading metrics is not available.
      */
     val metrics: MetricsPort get() = MetricsPort.Unavailable
 
     /**
-     * Prometheus through the API server's proxy of a Service (M7-4), read only while a chart is on display and only when
+     * Prometheus through the API server's proxy of a Service, read only while a chart is on display and only when
      * the cluster's opt-in is on. A session without it answers that reading Prometheus is not available.
      */
     val prometheus: PrometheusPort get() = PrometheusPort.Unavailable
@@ -88,10 +88,10 @@ interface ManagedClusterSession : ClusterSession {
 
 /**
  * The network connections of the whole app, pooled across sessions: an idle connection stays open after its session
- * closed, so the next session of the cluster can reuse it. A lock must not leave one behind (security review, App lock
- * 4): a connection that presented a client certificate is authenticated as long as it is open. [closeAll] retires every
- * pooled connection, to clusters and to identity providers: each closes as soon as its last call ends, and the TLS state
- * behind it is dropped; the next request opens a new one. It returns without waiting for the sockets. Implemented by the
+ * closed, so the next session of the cluster can reuse it. A lock must not leave one behind: a connection that
+ * presented a client certificate is authenticated as long as it is open. [closeAll] retires every pooled connection, to
+ * clusters and to identity providers: each closes as soon as its last call ends, and the TLS state behind it is
+ * dropped; the next request opens a new one. It returns without waiting for the sockets. Implemented by the
  * gateway in `data-kube`.
  */
 fun interface ConnectionPool {
@@ -128,8 +128,8 @@ interface ClusterSessions {
      * Returns the live session or opens one. Fails before any credential is used: `UnknownCluster`,
      * `CredentialUnsupported`, `VaultLocked` (also between [disposeAll] and [resume]), `ConsentRequired`,
      * `LocalNetworkDenied`, or `TlsUntrusted(notPinnedYet = true)` for a cluster with verified TLS and no CA pin yet. It
-     * never pins a CA (owner decision, 22 December 2026): only the trust screen does, and a cluster screen that meets
-     * this failure opens it ("First connection").
+     * never pins a CA: only the trust screen does, and a cluster screen that meets this failure opens it ("First
+     * connection").
      */
     suspend fun open(id: ClusterId): Outcome<ClusterSession>
 

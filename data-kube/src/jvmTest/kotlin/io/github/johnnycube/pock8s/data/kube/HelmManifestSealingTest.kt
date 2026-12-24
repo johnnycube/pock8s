@@ -10,10 +10,10 @@ import kotlin.test.assertIs
 import kotlin.test.fail
 
 /**
- * Review A10, item 5: the real seal on the manifests Helm 3.22.2 and Helm 4.3.3 stored for the fixture chart of
- * `data-helm` (`src/jvmTest/resources/helm`, the same release decoded): a leading `---`, `# Source:` comments, a blank
- * document between Helm 4's, a Secret with `data` and `stringData`. Every value of the Secret becomes a token, the rest
- * stays; and the limits of the seal ([ManifestTexts.MAX_TEXT_BYTES], [ManifestTexts.MAX_OBJECTS]) withhold a larger chart.
+ * The real seal on the manifests Helm 3.22.2 and Helm 4.3.3 stored for the fixture chart of `data-helm`
+ * (`src/jvmTest/resources/helm`, the same release decoded): a leading `---`, `# Source:` comments, a blank document
+ * between Helm 4's, a Secret with `data` and `stringData`. Every value of the Secret becomes a token, the rest stays;
+ * and the limits of the seal ([ManifestTexts.MAX_TEXT_BYTES], [ManifestTexts.MAX_OBJECTS]) withhold a larger chart.
  */
 class HelmManifestSealingTest {
     private fun manifest(name: String): String =

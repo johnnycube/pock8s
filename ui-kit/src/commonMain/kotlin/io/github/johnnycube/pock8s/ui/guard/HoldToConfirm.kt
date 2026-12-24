@@ -82,9 +82,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Only the release confirms, and only by the times the platform stamped on the press and on the release: the release must
  * be stamped [holdFor] or more after the press. A busy phone hands a release over late, and a timer that confirmed would be
- * ahead of it (poctos, walk of 0.6.0: Enter let go after 0.922 s sent a reboot). The timer here fills the button and
+ * ahead of it (seen in poctos 0.6.0: Enter let go after 0.922 s sent a reboot). The timer here fills the button and
  * changes its words, nothing else. It runs on `delay`, never on the fill, which ends at once with the device's animations
- * off (review H1). Without a time on either event, or with the release before the press, nothing is confirmed.
+ * off. Without a time on either event, or with the release before the press, nothing is confirmed.
  *
  * Every other end confirms nothing, after the second too: a release the platform canceled, a finger that left the button
  * or began a scroll, a second finger on the button, another key, another mouse button, a key and a finger at once, a lost
@@ -305,7 +305,7 @@ private class Hold(private val scope: CoroutineScope, private val now: () -> Sur
      * The key went down after the button and the window got the focus. Android may take the first key down after a touch
      * to leave touch mode (ViewRootImpl's navigation keys: Enter, Space, the D-pad centre), and then only the repeats come.
      * It also went down after the last hold here ended: a press that a hold already met starts over, its repeats begin
-     * nothing (review N1), whatever ended that hold.
+     * nothing, whatever ended that hold.
      */
     private fun begunHere(stamp: KeyStamp): Boolean {
         val pressed = stamp.pressed ?: return false

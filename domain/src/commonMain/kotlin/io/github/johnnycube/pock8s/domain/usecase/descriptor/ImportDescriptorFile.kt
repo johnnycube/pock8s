@@ -34,7 +34,7 @@ sealed interface ImportOutcome {
 }
 
 /**
- * Imports a descriptor file the user picked (M6-4). The file is checked whole first, by the parser and limits of a load;
+ * Imports a descriptor file the user picked. The file is checked whole first, by the parser and limits of a load;
  * one that does not read or holds a descriptor with a problem is never stored, and its text is dropped. A file that
  * passes is stored as [DescriptorTrust.PENDING] with a `DESCRIPTOR_IMPORTED` line and changes nothing: only
  * [TrustDescriptor], after the trust prompt, lets it apply. A process that dies between the two leaves a pending file,

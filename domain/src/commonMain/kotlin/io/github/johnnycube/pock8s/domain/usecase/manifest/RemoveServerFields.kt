@@ -9,10 +9,10 @@ import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * "Remove the server's fields" (M4-8 design 3.6): a manifest copied from `kubectl get -o yaml` carries fields only the
- * server writes, each refused at its line; this one action takes them all out of the text, visibly, for the editor, which
- * marks the removed lines and can undo it. Nothing is read from the cluster and nothing is sent; the new text is read and
- * checked again like any other.
+ * "Remove the server's fields": a manifest copied from `kubectl get -o yaml` carries fields only the server writes,
+ * each refused at its line; this one action takes them all out of the text, visibly, for the editor, which marks the
+ * removed lines and can undo it. Nothing is read from the cluster and nothing is sent; the new text is read and checked
+ * again like any other.
  */
 @Inject
 class RemoveServerFields(private val sessions: ClusterSessions) {

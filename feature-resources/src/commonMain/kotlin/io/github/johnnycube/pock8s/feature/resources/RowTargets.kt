@@ -87,7 +87,7 @@ internal fun RowTargets(
             )
             .onSecondaryClick { currentActions() },
     ) {
-        // The text decides the height: at a large font size a row of a fixed height cut its second line (M24).
+        // The text decides the height: at a large font size a row of a fixed height cut its second line.
         Row(
             Modifier.fillMaxWidth().heightIn(min = minHeight).padding(end = if (drills) InfoZoneWidth + DividerWidth else 0.dp),
             verticalAlignment = Alignment.CenterVertically,

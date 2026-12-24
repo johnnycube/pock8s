@@ -50,9 +50,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-// A built-in pack's action, from the tap to the cluster (0.5 design, section 5; backlog M6-2): `PrepareDescriptorAction`
-// renders the one call once, `PreviewDescriptorAction` plans it and dry-runs it, `RunDescriptorAction` sends it through
-// `WriteGate`. One `ActionRequest` object travels all three steps; no step renders, copies or builds another, so the call
+// A built-in pack's action, from the tap to the cluster: `PrepareDescriptorAction` renders the one call once,
+// `PreviewDescriptorAction` plans it and dry-runs it, `RunDescriptorAction` sends it through `WriteGate`. One
+// `ActionRequest` object travels all three steps; no step renders, copies or builds another, so the call
 // the confirmation shows ([CallPreview], made from that request), the dry run and the send carry the same bytes.
 
 /**
@@ -76,7 +76,7 @@ class PreparedDescriptorAction private constructor(
      */
     val permission: CallPermission,
     internal val request: ActionRequest,
-    /** What the action log names as its origin: the pack, the descriptor and the action (0.5 step A4b). */
+    /** What the action log names as its origin: the pack, the descriptor and the action. */
     internal val origin: String,
 ) {
     /** The one call, for the confirmation's Call block: made from [request], so what is shown is what is sent. */
@@ -99,7 +99,7 @@ class PreparedDescriptorAction private constructor(
 
         /**
          * `flux pack: flux-kustomization/suspend sha256:<64 hex digits>`: the pack's own words, never the object's, and the
-         * SHA-256 of the pack's text, which names the exact descriptor that rendered the call (0.5 design, section 5).
+         * SHA-256 of the pack's text, which names the exact descriptor that rendered the call.
          */
         fun originOf(entry: ComfortEntry, actionId: String, fingerprint: String): String =
             "${entry.source}: ${entry.name}/$actionId sha256:$fingerprint"
@@ -120,8 +120,8 @@ sealed interface DescriptorActionPreparation {
 }
 
 /**
- * The first step of a built-in pack's action (0.5 design, section 5): reads the object as the cluster holds it now, checks
- * that the descriptor in force for its kind is a built-in one that applies at the served version, that the action is one
+ * The first step of a built-in pack's action: reads the object as the cluster holds it now, checks that the descriptor
+ * in force for its kind is a built-in one that applies at the served version, that the action is one
  * of it and its `when` holds on the object now, and has the runtime render the one call once, with `now` and `stamp`
  * fixed here, in whole seconds.
  *
@@ -131,7 +131,7 @@ sealed interface DescriptorActionPreparation {
  * read here so the channel sends nothing to an object recreated under its name since; or a create of one named object of
  * a kind the cluster serves, in the object's namespace, or in none when the descriptor declares the kind cluster-scoped and
  * the cluster serves it so; never of a kind that grants rights or changes how the cluster works; never with a standard
- * change. An imported descriptor's actions are refused before the runtime is asked: they are view-only (decided for 0.5).
+ * change. An imported descriptor's actions are refused before the runtime is asked: they are view-only.
  *
  * The tier is not decided here: the guard tiers the request (a patch of a custom kind, of `status`, a create of a
  * privileged or cluster-scoped kind are T3) and the descriptor's floor only raises it. Nothing is sent here.
@@ -168,10 +168,10 @@ class PrepareDescriptorAction(
             is KindComfort.Broken, is KindComfort.Mismatch -> return refused(PlanRefusal.NOT_IN_USE)
             is KindComfort.Applied -> comfort.entry
         }
-        // An imported descriptor's actions are inert: refused here whatever the runtime would answer (0.5 design, section 5).
+        // An imported descriptor's actions are inert: refused here whatever the runtime would answer.
         if (entry.origin != DescriptorOrigin.BUILT_IN) return refused(PlanRefusal.IMPORTED)
         // A built-in descriptor comes from a pack the app ships, whose text it fingerprints for the action log. One from a
-        // pack it cannot name is not run without its origin (A4b re-review): refused, never sent with a log line short.
+        // pack it cannot name is not run without its origin: refused, never sent with a log line short.
         val fingerprint = fingerprints[entry.source] ?: return refused(PlanRefusal.NOT_IN_USE)
         val action = entry.actions.firstOrNull { it.id == actionId } ?: return refused(PlanRefusal.NO_SUCH_ACTION)
         val detail = when (val read = read(session, ref)) {
@@ -261,7 +261,7 @@ class PrepareDescriptorAction(
             else -> planned.subresource == null && planned.patchType == null && planned.body == null
         }
         if (!shape) return Vetted.Refused(PlanRefusal.UNSUPPORTED_CALL)
-        // A patch carries the uid it was rendered for, which the server checks (0.5 A4a re-review); the domain reads no
+        // A patch carries the uid it was rendered for, which the server checks; the domain reads no
         // JSON, so it looks for the uid as a JSON string in the bytes. The channel reads the object before the send too.
         if (planned.verb == ActionVerb.PATCH && planned.body?.contains("\"$uid\"") != true) {
             return Vetted.Refused(PlanRefusal.UNSUPPORTED_CALL)
@@ -318,7 +318,7 @@ sealed interface DescriptorActionPreview {
      * The server accepted the dry run of exactly [action]'s request: confirm with [friction], on the sheet that shows
      * [PreparedDescriptorAction.call]. A create's confirmation carries [receipt], which binds the dry run's bytes;
      * a patch, a scale or a delete has none, and [mark] holds it to its dry run instead: [RunDescriptorAction] refuses it
-     * after a lock or a trip to the background, or once it is older than a receipt may be (0.5 A4a review). [warnings]
+     * after a lock or a trip to the background, or once it is older than a receipt may be. [warnings]
      * are the server's, untrusted text. Only [PreviewDescriptorAction] makes one, so [RunDescriptorAction] sends what was
      * previewed.
      */
@@ -363,8 +363,8 @@ sealed interface DescriptorActionPreview {
 }
 
 /**
- * The dry run of a prepared action (0.5 design, section 5: "every descriptor action is dry-run through `PreviewWrite`"):
- * its plan through [PlanWrite], then a server-side dry run of exactly its request through [PreviewWrite], which logs it as
+ * The dry run of a prepared action (every descriptor action is dry-run through `PreviewWrite`): its plan through
+ * [PlanWrite], then a server-side dry run of exactly its request through [PreviewWrite], which logs it as
  * one and, for a create, gets the guard's receipt of it.
  */
 @Inject
@@ -409,10 +409,10 @@ class PreviewDescriptorAction(private val preview: PreviewWrite, private val pla
 }
 
 /**
- * Sends a previewed action (0.5 design, section 5): exactly the request of [DescriptorActionPreview.Ready] through
- * [WriteGate], with the user's [Confirmation] from the sheet. Nothing is rendered again: `now` and `stamp` are what the
- * preview showed and the dry run sent. The guard decides again at the confirmation and at the send. A preview made before a
- * lock or a trip to the background, or longer ago than a receipt lasts, sends nothing: dry run again.
+ * Sends a previewed action: exactly the request of [DescriptorActionPreview.Ready] through [WriteGate], with the user's
+ * [Confirmation] from the sheet. Nothing is rendered again: `now` and `stamp` are what the preview showed and the dry
+ * run sent. The guard decides again at the confirmation and at the send. A preview made before a lock or a trip to the
+ * background, or longer ago than a receipt lasts, sends nothing: dry run again.
  */
 @Inject
 class RunDescriptorAction(private val gate: WriteGate, private val guard: ActionGuard) {

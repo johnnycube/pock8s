@@ -31,8 +31,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Owner decision, 22 December 2026: a CA is trusted only on the server trust screen, never silently. Home reads through
- * the real [DefaultClusterSessions], so a cluster with verified TLS and no pin is "Not trusted yet" without any contact.
+ * Decided: a CA is trusted only on the server trust screen, never silently. Home reads through the real
+ * [DefaultClusterSessions], so a cluster with verified TLS and no pin is "Not trusted yet" without any contact.
  */
 class HomeNeverPinsTest {
     private val pin = CaFingerprint("aa".repeat(32))

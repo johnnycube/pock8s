@@ -74,7 +74,7 @@ fun FormField(
  * only and would strip the line breaks of a pasted kubeconfig. Copy and cut stay disabled for a password transformation.
  *
  * Compose offers every such field to the platform's autofill service as a password, which then asks to save the
- * cluster's token (review M4). [ContentDataType.None] takes the field out; on Android the whole window is out as well.
+ * cluster's token. [ContentDataType.None] takes the field out; on Android the whole window is out as well.
  */
 @Suppress("DEPRECATION")
 @Composable

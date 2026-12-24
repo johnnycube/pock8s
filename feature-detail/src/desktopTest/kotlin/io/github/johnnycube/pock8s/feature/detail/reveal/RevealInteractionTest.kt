@@ -46,8 +46,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The reveal on screen (M4-12): Show asks first, each value shows by its own tap, Hide and Esc mask every value at once,
- * Copy copies the whole value only on its tap, and nothing of a value reaches a screen reader unasked.
+ * The reveal on screen: Show asks first, each value shows by its own tap, Hide and Esc mask every value at once, Copy
+ * copies the whole value only on its tap, and nothing of a value reaches a screen reader unasked.
  */
 @OptIn(ExperimentalTestApi::class)
 class RevealInteractionTest {
@@ -209,8 +209,8 @@ class RevealInteractionTest {
     }
 
     /**
-     * Review of R2, 2: a credential is copied exactly. Control characters, CR LF and a bidi override stay, and the block
-     * says so before the tap (the override too since the R2 re-review: the screen draws it as a marker, the copy keeps it).
+     * A credential is copied exactly. Control characters, CR LF and a bidi override stay, and the block says so before the
+     * tap (the override too: the screen draws it as a marker, the copy keeps it).
      */
     @Test
     fun hostileValuesAreCopiedByteForByteAndControlCharactersAreSaidFirst() = uiTest(compactLight) {
@@ -250,9 +250,8 @@ class RevealInteractionTest {
     }
 
     /**
-     * R2 re-review: zero-width and bidi characters, which the screen draws as markers and the copy keeps, are said before
-     * the tap as control characters are, and so is every variation selector; a tab, which every copy keeps, and plain text
-     * are not.
+     * Zero-width and bidi characters, which the screen draws as markers and the copy keeps, are said before the tap as
+     * control characters are, and so is every variation selector; a tab, which every copy keeps, and plain text are not.
      */
     @Test
     fun invisibleCharactersAreSaidFirstAndATabIsNot() = uiTest(compactLight) {
@@ -261,7 +260,7 @@ class RevealInteractionTest {
             RevealFixtures.key("data", "joiner") to ("FAKE-te\u2060st" to true),
             RevealFixtures.key("data", "isolate") to ("FAKE-\u2067test\u2069" to true),
             RevealFixtures.key("data", "bom") to ("\uFEFFFAKE-test" to true),
-            // Every variation selector counts, an emoji's own too: the copy keeps its bytes (review of 23 December, F1).
+            // Every variation selector counts, an emoji's own too: the copy keeps its bytes.
             RevealFixtures.key("data", "digit") to ("FAKE-4711\uFE0E" to true),
             RevealFixtures.key("data", "emoji") to ("FAKE-\u2764\uFE0F" to true),
             RevealFixtures.key("data", "tab") to ("FAKE-test\tcolumn" to false),
@@ -282,7 +281,7 @@ class RevealInteractionTest {
         }
     }
 
-    /** Review of R2, 3: a value longer than the clipboard can take says so, and offers no Copy. */
+    /** A value longer than the clipboard can take says so, and offers no Copy. */
     @Test
     fun aValueTooLargeToCopySaysSoAndOffersNoCopy() = uiTest(compactLight) {
         val huge = RevealFixtures.key("data", "huge")
@@ -300,8 +299,8 @@ class RevealInteractionTest {
     }
 
     /**
-     * Review of R2, 4: the value is not selectable, so the one way to the clipboard is Copy. A double click and Ctrl+C,
-     * which copy selected text, put nothing on the clipboard Compose copies a selection to.
+     * The value is not selectable, so the one way to the clipboard is Copy. A double click and Ctrl+C, which copy
+     * selected text, put nothing on the clipboard Compose copies a selection to.
      */
     @Test
     fun theValueIsNotSelectable() = uiTest(compactLight) {

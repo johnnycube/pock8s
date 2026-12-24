@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** Backlog M7-1: what Home learns about a cluster, what that costs, and that one cluster never waits for another. */
+/** What Home learns about a cluster, what that costs, and that one cluster never waits for another. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RefreshClusterSummariesTest {
     private val time = TestTime()

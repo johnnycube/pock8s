@@ -10,16 +10,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * The floors of the app's edits by object and version (M4-1 review L1): once the user kept their own value over a
- * concurrent change, every edit of that object at that version is T3, whichever base it starts
- * from. Opening the object again at the same version gives a new base without the floor; [PreviewEdit] still asks here.
+ * The floors of the app's edits by object and version: once the user kept their own value over a concurrent change,
+ * every edit of that object at that version is T3, whichever base it starts from. Opening the object again at the same
+ * version gives a new base without the floor; [PreviewEdit] still asks here.
  *
  * Keyed by the object's uid and `resourceVersion`, not by the registration: a uid names one object on one server, so a
  * second registration of the same server finds the floor too, and another server's objects never share it.
  *
  * In memory only, one per app (its graph builds it; the constructor is private), and bounded. Only a floor above T0 is
- * kept, so a rebase that kept their values takes no room (re-review N2): only [CAPACITY] overwrites after it evict a
- * floor, and a version that changed since is no conflict to overwrite any more.
+ * kept, so a rebase that kept their values takes no room: only [CAPACITY] overwrites after it evict a floor, and a
+ * version that changed since is no conflict to overwrite any more.
  */
 @SingleIn(AppScope::class)
 @Inject

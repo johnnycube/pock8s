@@ -23,15 +23,15 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * How long a send may take before the gate gives up on it. The send runs without interruption (review H2); without a
- * bound a port that never answers would keep the write on "Sending" for good and leave a STARTED line without an
- * outcome (review M-A). It sits above the gateway's worst case for one attempt of a write that reads nothing first: up
- * to 40 s for discovery and the client, a credential refresh (10 s connect within a 60 s request) and the request itself
- * (60 s, connect included), 160 s in all.
+ * How long a send may take before the gate gives up on it. The send runs without interruption; without a bound a port
+ * that never answers would keep the write on "Sending" for good and leave a STARTED line without an outcome. It sits
+ * above the gateway's worst case for one attempt of a write that reads nothing first: up to 40 s for discovery and the
+ * client, a credential refresh (10 s connect within a 60 s request) and the request itself (60 s, connect included),
+ * 160 s in all.
  *
  * A write that reads its object first adds up to 60 s per read: 220 s for the apply of a manifest's new object, whose
- * existence read is one such GET (M4-8). Only a cluster that uses up nearly every one of these limits gets there, and
- * the send then ends as [UnknownReason.NO_ANSWER] like a hang, at worst where only the read was out and nothing was sent.
+ * existence read is one such GET. Only a cluster that uses up nearly every one of these limits gets there, and the send
+ * then ends as [UnknownReason.NO_ANSWER] like a hang, at worst where only the read was out and nothing was sent.
  *
  * Since kube-kmp 0.5.0 a write has no retries left to cover: the client sends it once, never again after a 429 or a 401,
  * and tries it again only after a failed connect (within the 10 s connect of the first attempt and a backoff of at most
@@ -43,10 +43,10 @@ internal val SEND_TIMEOUT: Duration = 180.seconds
 
 /**
  * [send], or [UnknownReason.NO_ANSWER] once [SEND_TIMEOUT] passed: the request may have reached the cluster, so it is
- * not a failure (review F1). Whatever escapes the port becomes an outcome too, so a STARTED line always gets its
- * second line (review M2): a cancellation that is not ours (the gate runs without interruption, so it comes from a
- * client the session closed) is [UnknownReason.SESSION_CLOSED], any other exception [UnknownReason.SENDER_ERROR]. Our
- * own cancellation, the timeout's included, still ends the call.
+ * not a failure. Whatever escapes the port becomes an outcome too, so a STARTED line always gets its second line: a
+ * cancellation that is not ours (the gate runs without interruption, so it comes from a client the session closed) is
+ * [UnknownReason.SESSION_CLOSED], any other exception [UnknownReason.SENDER_ERROR]. Our own cancellation, the timeout's
+ * included, still ends the call.
  */
 internal suspend fun boundedSend(send: suspend () -> WriteResult): WriteResult =
     withTimeoutOrNull(SEND_TIMEOUT) {
@@ -78,8 +78,8 @@ internal suspend fun ActionLogStore.tryAppend(entry: ActionLogEntry): Boolean = 
 }
 
 /**
- * What the action log keeps of an edit or an apply besides its hash: how many values it changes and the version it
- * was based on; null for an apply that creates its object (M4-8), logged as `rv=new`.
+ * What the action log keeps of an edit or an apply besides its hash: how many values it changes and the version it was
+ * based on; null for an apply that creates its object, logged as `rv=new`.
  */
 internal class EditFacts(val changedValues: Int, val baseResourceVersion: String?)
 
@@ -87,10 +87,10 @@ internal class EditFacts(val changedValues: Int, val baseResourceVersion: String
  * One action on its way to the log: everything but the time and the outcome, fixed when it was confirmed. Every line it
  * writes carries [attempt], so the STARTED line and the outcome line of one send read as one action.
  *
- * An edit or an apply adds what an admin needs to find the request in the server's audit log:
- * [bodyDigest], the SHA-256 of the exact body (not for a Secret), the number of changed values and the `resourceVersion` before and after
- * ([edit]), and `force`. Never the body, the diff or the paths: they can hold confidential values, and the export leaves
- * the device.
+ * An edit or an apply adds what an admin needs to find the request in the server's audit log: [bodyDigest], the SHA-256
+ * of the exact body (not for a Secret), the number of changed values and the `resourceVersion` before and after
+ * ([edit]), and `force`. Never the body, the diff or the paths: they can hold confidential values, and the export
+ * leaves the device.
  */
 internal class ActionRecord(
     private val config: ClusterConfig,
@@ -127,7 +127,7 @@ internal class ActionRecord(
     )
 
     private fun editDetail(resultVersion: String?): List<String> = listOfNotNull(
-        // Never of a Secret: a plain hash of a short value is an offline guessing oracle (review L3, stricter than decided).
+        // Never of a Secret: a plain hash of a short value is an offline guessing oracle.
         bodyDigest?.takeIf { request.target != GroupKind.SECRET }?.let { "sha256=$it" },
         edit?.let { "fields=${it.changedValues}" },
         edit?.let { facts -> "rv=${facts.baseResourceVersion?.let(::version) ?: NEW}" + (resultVersion?.let { "→${version(it)}" } ?: "") },

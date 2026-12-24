@@ -31,7 +31,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The two ways back of the 1.0 review: the phone's prompt for a client key (H2) and a lost credential (M1). */
+/** The two ways back: the phone's prompt for a client key, and a new credential for a lost one. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CredentialViewModelsTest {
     private val lab = Fixtures.cluster()
@@ -196,7 +196,7 @@ class CredentialViewModelsTest {
         assertTrue(harness.vault.entries.isEmpty())
     }
 
-    /** Second review M3 and L8, as in the add flow. */
+    /** As in the add flow: what is over the limit is refused and not cut. */
     @Test
     fun `nothing of an oversized kubeconfig or token is kept`() = credentialTest { harness, viewModel ->
         viewModel.onIntent(ClusterCredentialIntent.Paste("y".repeat(KubeconfigLimits.MAX_CHARS + 1)))

@@ -50,8 +50,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The terminal's input as a soft keyboard drives it, through the real input connection ([AndroidTerminalKeyboard]): the
- * emulator check S11 saw `echechos11ok` reach the shell for `echo s11ok` in 1 line of 3. A keyboard that holds a word open
+ * The terminal's input as a soft keyboard drives it, through the real input connection ([AndroidTerminalKeyboard]): on
+ * an emulator, `echechos11ok` reached the shell for `echo s11ok` in 1 line of 3. A keyboard that holds a word open
  * while it is typed sends the whole word again with every key (`setComposingText`) and commits it at the end; one that
  * remembers what it typed opens a word over it again. Every one of them must reach the shell as the keys it stands for, and
  * nothing the terminal does may restart the keyboard. Under [ProvideKeyboardPrivacy], as in the app. On API 30, like the
@@ -178,10 +178,10 @@ class TerminalInputConnectionTest {
     }
 
     /**
-     * S11's paste: a line from Actions > Paste, then Enter on the keyboard, which stayed up. The menu takes the focus from
+     * A paste: a line from Actions > Paste, then Enter on the keyboard, which stayed up. The menu takes the focus from
      * the field for a moment; the Enter still reaches the shell after the line, as a key event or as a committed line
-     * break (AOSP's keyboard commits Enter as text). On the emulator the line printed nothing; this does not show it, so
-     * the notes keep it as a known problem until an emulator says more.
+     * break (AOSP's keyboard commits Enter as text). On the emulator the line printed nothing; this does not show it,
+     * so it stays a known problem until an emulator says more.
      */
     @Test
     fun aPasteFromActionsThenTheKeyboardsEnterKeyReachesTheShell() {
@@ -212,7 +212,7 @@ class TerminalInputConnectionTest {
     /**
      * A keyboard that keeps its own copy of the text: it knows that `ech`, typed key by key, is before the cursor, opens a
      * word over it (`setComposingRegion`) and sends `echo`. The text field had been emptied by then, so the shell got `ech`
-     * and then `echo`, the shape of S11's `echechos11ok`.
+     * and then `echo`, the shape of the emulator's `echechos11ok`.
      */
     @Test
     fun aKeyboardThatOpensAWordOverTextTypedBeforeSendsOnlyWhatIsNew() {

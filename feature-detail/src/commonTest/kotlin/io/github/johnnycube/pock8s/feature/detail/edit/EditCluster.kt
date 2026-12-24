@@ -246,7 +246,7 @@ class TextEditor(initial: String, private val onChange: () -> Unit) : YamlEditor
     override var insertions: InsertionGuard? = null
 
     /**
-     * A paste into the field, as the section editor takes it (A6): [new] is the whole text with the paste in. When the
+     * A paste into the field, as the section editor takes it: [new] is the whole text with the paste in. When the
      * screen's guard holds it, the text stays as it was and the screen gets it after the edit; else it is typed.
      */
     fun paste(new: String) {

@@ -284,15 +284,14 @@ private val EDITOR_MAX_WIDTH = 900.dp
 private const val MAX_PROBLEMS = 50
 
 /**
- * The share of the height beside the editor the sealed values' panel takes at most (second device walk): a third at the
- * normal font size, a quarter at twice the size, whose editor's own search and buttons are twice as high too.
+ * The share of the height beside the editor the sealed values' panel takes at most: a third at the normal font size, a
+ * quarter at twice the size, whose editor's own search and buttons are twice as high too.
  */
 private fun sealedShare(fontScale: Float): Float = 1f / (2f + fontScale.coerceAtLeast(1f))
 
 /**
- * The share the panel may grow to below its header for a value shown, so its key's line and the whole value fit (third
- * device walk, S9): a half at the normal font size, a third at twice the size, where the editor's search and buttons are
- * twice as high.
+ * The share the panel may grow to below its header for a value shown, so its key's line and the whole value fit: a half
+ * at the normal font size, a third at twice the size, where the editor's search and buttons are twice as high.
  */
 private fun sealedShareShown(fontScale: Float): Float = 1f / (1f + fontScale.coerceAtLeast(1f))
 
@@ -307,9 +306,9 @@ private val SEALED_BOTTOM_PADDING = 4.dp
 private val SEALED_FOLD_BELOW = 480.dp
 
 /**
- * The apply screen up to "ready for review" (M4-8 A4a; design 2.3): the target strip on top, then the start's three
- * buttons, or the editor with the manifest's objects and problems. Compact shows one object as a line that opens the
- * list as a sheet; medium a collapsible strip of the list above the editor; expanded the list in a pane at the left.
+ * The apply screen up to "ready for review": the target strip on top, then the start's three buttons, or the editor
+ * with the manifest's objects and problems. Compact shows one object as a line that opens the list as a sheet; medium a
+ * collapsible strip of the list above the editor; expanded the list in a pane at the left.
  *
  * [onPaste] reads the clipboard: only on the button's tap, never in an effect (the route does it, as the terminal does).
  * [onOpenFile] opens the platform's picker.
@@ -322,9 +321,9 @@ fun ApplyScreen(
     onPaste: () -> Unit,
     onOpenFile: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Copies a shown sealed value exactly, on its own tap (A6); false when nothing was copied. */
+    /** Copies a shown sealed value exactly, on its own tap; false when nothing was copied. */
     onCopySecret: (String) -> Boolean = { false },
-    /** Empties the clipboard on the tap of "Clear the clipboard" (A6). */
+    /** Empties the clipboard on the tap of "Clear the clipboard". */
     onClearClipboard: () -> Boolean = { false },
     /** The software keyboard's insets: the platform's, or a test's. */
     keyboard: WindowInsets = WindowInsets.ime,
@@ -338,8 +337,8 @@ fun ApplyScreen(
             else -> Layout.COMPACT
         }
         // On a phone the keyboard leaves little room: while it is open over the objects, the target and the object's line
-        // fold away and the text gets the height, as on Edit YAML (S9: at twice the font size no line was left). The
-        // review shows the target again before anything is sent.
+        // fold away and the text gets the height, as on Edit YAML (at twice the font size no line was left). The review
+        // shows the target again before anything is sent.
         val typing = layout == Layout.COMPACT && keyboardOpen(keyboard) && state.step == ApplyStep.Objects
         Column(Modifier.fillMaxSize().applyEscape(state, sheet = layout == Layout.COMPACT, onIntent)) {
             TopBar(state, editor, onIntent, onPaste, onOpenFile)
@@ -464,7 +463,7 @@ private fun TargetStrip(state: ApplyState, showNamespace: Boolean, onIntent: (Ap
 
 /**
  * The default namespace, and the way to change it while the screen is in the text. Not during a review, its window's
- * question, its conflict, its apply or an unknown outcome (review M1): those are of the object in this namespace.
+ * question, its conflict, its apply or an unknown outcome: those are of the object in this namespace.
  */
 @Composable
 private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier) {
@@ -489,7 +488,7 @@ private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, 
     ) {
         // The label above the name, so a long name or large text keeps the name in view.
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.End) {
-            // Wraps rather than cuts at a large font (review L7).
+            // Wraps rather than cuts at a large font.
             Text(
                 stringResource(Res.string.apply_default_namespace),
                 style = MaterialTheme.typography.labelSmall,
@@ -509,7 +508,7 @@ private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, 
 
 @Composable
 private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
-    // "Copied…" goes when the copy is gone from the clipboard, or after a lock (S9).
+    // "Copied…" goes when the copy is gone from the clipboard, or after a lock.
     if (notice == ApplyNotice.ValueCopied) WhenSensitiveCopyGone { onIntent(ApplyIntent.CopyCleared) }
     val text = when (notice) {
         ApplyNotice.ClipboardEmpty -> stringResource(Res.string.apply_clipboard_empty)
@@ -575,7 +574,7 @@ private fun Start(notStored: Boolean, onPaste: () -> Unit, onOpenFile: () -> Uni
                     ) {
                         Text(stringResource(Res.string.apply_start_empty))
                     }
-                    // The action log, not a reconstruction, says which objects were applied before (design 8).
+                    // The action log, not a reconstruction, says which objects were applied before.
                     if (notStored) {
                         TextAction(onClick = { onIntent(ApplyIntent.OpenSettings) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(Res.string.apply_open_settings))
@@ -604,7 +603,7 @@ private fun Compact(
             // The review replaces the editor and its problems; the line above still names the object.
             if (state.step == ApplyStep.Objects) Problems(state, current, onIntent, Modifier.heightIn(max = 180.dp))
             // The panel takes what it needs, up to a third of the height it shares with the editor, and folds to its
-            // header when that height is low; with the keyboard open it yields: the editor keeps the rest (device walks).
+            // header when that height is low; with the keyboard open it yields: the editor keeps the rest.
             if (state.step == ApplyStep.Objects) {
                 SealedValuesPanel(state, current, onIntent, onCopySecret, room = room, keyboardOpen = keyboardOpen, phone = true)
             }
@@ -668,7 +667,7 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
         Box(Modifier.fillMaxHeight().width(1.dp).background(Pock8sTheme.colors.line))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             ReadingBar(state, onIntent)
-            // The list stays in view during the review, so the user sees what comes next (design 2.3).
+            // The list stays in view during the review, so the user sees what comes next.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Work(state, editor, onIntent, Modifier.widthIn(max = EDITOR_MAX_WIDTH).fillMaxSize())
             }
@@ -729,7 +728,7 @@ private fun ListHeader(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
     }
 }
 
-/** A picked file on its way from its provider, which may be slow or offline (U1). */
+/** A picked file on its way from its provider, which may be slow or offline. */
 @Composable
 private fun ReadingFile() {
     Column(Modifier.fillMaxWidth().testTag(APPLY_READING_FILE_TAG)) {
@@ -738,7 +737,7 @@ private fun ReadingFile() {
     }
 }
 
-/** The lock dropped the sealed values (A6): said until another text comes in. */
+/** The lock dropped the sealed values: said until another text comes in. */
 @Composable
 private fun SealDropped() {
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().testTag(APPLY_SEAL_DROPPED_TAG)) {
@@ -751,9 +750,9 @@ private fun SealDropped() {
 }
 
 /**
- * Offered once after a paste that held a Secret's values, or one not taken that may hold some: the clipboard still holds
- * them (A6). Never cleared unasked. A change of the clipboard or a trip to the background ends the offer, which would no
- * longer say what the clipboard holds (A6 review, item 11).
+ * Offered once after a paste that held a Secret's values, or one not taken that may hold some: the clipboard still
+ * holds them. Never cleared unasked. A change of the clipboard or a trip to the background ends the offer, which would
+ * no longer say what the clipboard holds.
  */
 @Composable
 internal fun ClearClipboardOffer(refused: Boolean, onClearClipboard: () -> Boolean, onIntent: (ApplyIntent) -> Unit) {
@@ -785,23 +784,24 @@ internal fun ClearClipboardOffer(refused: Boolean, onClearClipboard: () -> Boole
 }
 
 /**
- * The sealed values of the selected Secret (A6; design 6.3): each key with its mask and its own Show, which asks for a
- * fresh verification of this manifest's Secret when no reveal is open. A shown value is drawn inline below its line by
- * the reveal's own parts, as on a Secret's overview: untrusted text, password semantics and sensitive data, never
+ * The sealed values of the selected Secret: each key with its mask and its own Show, which asks for a fresh
+ * verification of this manifest's Secret when no reveal is open. A shown value is drawn inline below its line by the
+ * reveal's own parts, as on a Secret's overview: untrusted text, password semantics and sensitive data, never
  * selectable, Copy only on its tap. The values come from the seal, never from the cluster.
  *
  * Beside the editor ([room] the height they share) the panel takes at most [sealedShare] of it and starts folded to its
- * header below [SEALED_FOLD_BELOW] times the font scale (second device walk: with the keyboard open, or at twice the
- * font size, it left the editor no line). The header says the count and whether the panel is open, and a tap opens or
- * folds it; the choice holds until the height crosses the fold again. While the keyboard is open ([keyboardOpen]) on a
- * [phone], or elsewhere with the height below the fold, the panel yields to the editor: it stays folded, and the header's tap closes the keyboard
- * and opens it (third device walk, S9: opened with the keyboard up it left the editor no line).
+ * header below [SEALED_FOLD_BELOW] times the font scale (with the keyboard open, or at twice the font size, it left the
+ * editor no line). The header says the count and whether the panel is open, and a tap opens or folds it; the choice
+ * holds until the height crosses the fold again. While the keyboard is open ([keyboardOpen]) on a [phone], or elsewhere
+ * with the height below the fold, the panel yields to the editor: it stays folded, and the header's tap closes the
+ * keyboard and opens it (opened with the keyboard up it left the editor no line).
  *
- * While a reveal is open the header holds Hide all, so it is in view without a swipe (S9: five swipes away at twice
- * the font size), folded too, where the header's state also says how many values are shown (review of S9, F4). Below the header everything scrolls, the explanation last. A value shown is scrolled into view as it
- * appears with as much above it as fits, and never further than its key's line, so the value is always seen with its
- * name; the panel grows for it beyond its share, up to its header and [sealedShareShown] below it, so the key's line and the whole value fit (S9:
- * cut to 13 px at twice the font size). A shown value's line drops its mask, which the value below says better.
+ * While a reveal is open the header holds Hide all, so it is in view without a swipe (five swipes away at twice the
+ * font size), folded too, where the header's state also says how many values are shown. Below the header everything
+ * scrolls, the explanation last. A value shown is scrolled into view as it appears with as much above it as fits, and
+ * never further than its key's line, so the value is always seen with its name; the panel grows for it beyond its
+ * share, up to its header and [sealedShareShown] below it, so the key's line and the whole value fit (cut to 13 px at
+ * twice the font size). A shown value's line drops its mask, which the value below says better.
  */
 @Composable
 private fun SealedValuesPanel(
@@ -842,7 +842,7 @@ private fun SealedValuesPanel(
             if (top == null || end == null) null else with(density) { (headerHeight + end - top).toDp() + SEALED_BOTTOM_PADDING }
         }
         val shared = room * sealedShare(fontScale)
-        // Below the header: at twice the font size the header can take two lines of the share (S9).
+        // Below the header: at twice the font size the header can take two lines of the share.
         val grown = with(density) { headerHeight.toDp() } + room * sealedShareShown(fontScale)
         val wanted = span?.let { minOf(it, grown) }
         Modifier.heightIn(max = if (wanted != null && wanted > shared) wanted else shared)
@@ -862,7 +862,7 @@ private fun SealedValuesPanel(
                     choice = !open
                 }
             },
-            // Folded too: while the keyboard folds the panel, the grant runs on and Hide all must stay at hand (F4).
+            // Folded too: while the keyboard folds the panel, the grant runs on and Hide all must stay at hand.
             onHideAll = if (reveal.phase == RevealPhase.Open) ({ onIntent(ApplyIntent.HideSealed) }) else null,
             modifier = Modifier.onSizeChanged { headerHeight = it.height },
         )
@@ -904,7 +904,7 @@ private fun SealedValuesPanel(
                             modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
                         )
                     }
-                    // The panel's header has the one Hide all; no second one under a shown value (A6 review, item 12).
+                    // The panel's header has the one Hide all; no second one under a shown value.
                     RevealToggle(
                         row.path,
                         row.key,
@@ -985,7 +985,7 @@ private fun SealedHeader(
                 onHideAll,
                 Modifier.padding(end = 4.dp).testTag(REVEAL_HIDE_TAG),
             )
-            // Narrow padding: beside it the title keeps its width, and its lines at twice the font size (S9).
+            // Narrow padding: beside it the title keeps its width, and its lines at twice the font size.
             else -> HideAllButton(onHideAll, Modifier.padding(end = 8.dp), PaddingValues(horizontal = 12.dp))
         }
     }
@@ -1139,8 +1139,8 @@ private fun StatusWord(status: ObjectStatus) {
 }
 
 /**
- * The sign of a status. New and Changes have their own, a plus and a delta: the six health shapes
- * keep their meanings, and the half-filled circle stays free for an apply that runs (A4b).
+ * The sign of a status. New and Changes have their own, a plus and a delta: the six health shapes keep their meanings,
+ * and the half-filled circle stays free for an apply that runs.
  */
 @Composable
 private fun ObjectStatusGlyph(status: ObjectStatus) {
@@ -1153,7 +1153,7 @@ private fun ObjectStatusGlyph(status: ObjectStatus) {
         )
         is ObjectStatus.Changes ->
             Icon(Pock8sIcons.Delta, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
-        // Neither applied nor failed (review L1): its own sign, which none of the health shapes has.
+        // Neither applied nor failed: its own sign, which none of the health shapes has.
         ObjectStatus.Unknown -> Icon(
             Pock8sIcons.Info,
             contentDescription = null,
@@ -1341,8 +1341,8 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
 }
 
 /**
- * The reader's problems a text that may hold a Secret is refused with when it cannot be read (A6 review, item 6); a
- * reading with one does not move the text a typed value goes back to (re-review, item 2).
+ * The reader's problems a text that may hold a Secret is refused with when it cannot be read; a reading with one does
+ * not move the text a typed value goes back to.
  */
 internal val UNREADABLE = setOf(
     ManifestProblem.Kind.SYNTAX,

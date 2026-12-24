@@ -67,7 +67,7 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.DRAIN, GroupKind("", "Node"), null)))
     }
 
-    /** A shell can change anything in the container: the highest tier on production, a reversible write elsewhere (M5-3). */
+    /** A shell can change anything in the container: the highest tier on production, a reversible write elsewhere. */
     @Test
     fun execIsTheHighestTierOnProduction() {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.EXEC, GroupKind.POD), production = true))
@@ -76,7 +76,7 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T0_READ, relaxed)
     }
 
-    /** A forward lets every app on the device reach the pod's port: the tier of a shell (M5-4). */
+    /** A forward lets every app on the device reach the pod's port: the tier of a shell. */
     @Test
     fun portForwardIsTheHighestTierOnProduction() {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.PORT_FORWARD, GroupKind.POD), production = true))
@@ -88,14 +88,14 @@ class RiskClassifierTest {
     @Test
     fun scaleToZeroOnProductionAsksForTheName() {
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 0)))
-        // A production service at zero is down: typed, as a wide delete (M4-2 review L3).
+        // A production service at zero is down: typed, as a wide delete.
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.SCALE, replicas = 0), production = true))
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 2), production = true))
         // A scale that does not say to what could be to zero.
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.SCALE, replicas = null), production = true))
     }
 
-    /** M4-2 review M5: a CNPG Cluster's scale is its database instances; only the reviewed workload kinds scale at T1. */
+    /** A CNPG Cluster's scale is its database instances; only the reviewed workload kinds scale at T1. */
     @Test
     fun aScaleOfAKindOutsideTheReviewedWorkloadsIsAtLeastT2() {
         val cnpg = GroupKind("postgresql.cnpg.io", "Cluster")
@@ -133,7 +133,7 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.DELETE, GroupKind.POD, owned = true, names = emptyList())))
     }
 
-    /** M4-2 review M2: only the facts the domain read lower a delete; a request that does not carry them is wide. */
+    /** Only the facts the domain read lower a delete; a request that does not carry them is wide. */
     @Test
     fun aDeleteWithoutTheFactsTheDomainReadIsWide() {
         val pod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"))
@@ -148,8 +148,8 @@ class RiskClassifierTest {
     }
 
     /**
-     * M4-2 review M1: a controller is no promise of a replacement. A KubeVirt launcher, a Job's, a Spark driver's or a
-     * database operator's pod may not come back as it was; a Node's mirror pod is left out as well.
+     * A controller is no promise of a replacement. A KubeVirt launcher, a Job's, a Spark driver's or a database
+     * operator's pod may not come back as it was; a Node's mirror pod is left out as well.
      */
     @Test
     fun onlyAPodOfAReplicaSetStatefulSetOrDaemonSetIsASmallDelete() {
@@ -196,8 +196,8 @@ class RiskClassifierTest {
     }
 
     /**
-     * 0.5 design, section 5 (A4 plant "a status patch tiered T2"): a patch of `status` fights the controller, so it is
-     * wide on every kind, also on one whose patch is otherwise small, and on production or not.
+     * A patch of `status` fights the controller, so it is wide on every kind, also on one whose patch is otherwise
+     * small, and on production or not.
      */
     @Test
     fun aStatusPatchIsWideOnEveryKind() {
@@ -227,8 +227,8 @@ class RiskClassifierTest {
     }
 
     /**
-     * 0.5 design, section 5 (A4 plant "a RoleBinding create at T2"): a create is small only for one namespaced object of
-     * an ordinary kind; one of a kind that holds credentials or grants rights is wide, like a cluster-scoped one.
+     * A create is small only for one namespaced object of an ordinary kind; one of a kind that holds credentials or
+     * grants rights is wide, like a cluster-scoped one.
      */
     @Test
     fun aCreateOfAPrivilegedOrClusterScopedKindIsWide() {
@@ -250,7 +250,7 @@ class RiskClassifierTest {
             tier(request(ActionVerb.CREATE, GroupKind("example.com", "Widget"), names = listOf("a", "b"))),
         )
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.CREATE, GroupKind("postgresql.cnpg.io", "Backup"))))
-        // A create of a kind that runs pods runs them as any ServiceAccount its template names (0.5 A4a review).
+        // A create of a kind that runs pods runs them as any ServiceAccount its template names.
         val workloads = listOf(
             GroupKind.POD,
             GroupKind.DEPLOYMENT,
@@ -298,7 +298,7 @@ class RiskClassifierTest {
         assertTrue("hunter2" !in apply.toString())
     }
 
-    /** An edit or an apply is tiered like a patch of its kind, and credentials and rights are T3. */
+    /** Decided: an edit or an apply is tiered like a patch of its kind, and credentials and rights are T3. */
     @Test
     fun anEditIsTieredLikeAPatchOfItsKind() {
         for (verb in listOf(ActionVerb.UPDATE, ActionVerb.APPLY)) {
@@ -325,7 +325,7 @@ class RiskClassifierTest {
 
     /**
      * The kinds that hold credentials or grant rights stay T3 for an edit even if one of them became a common kind for
-     * patches one day: the check does not rest on their absence from that list (review L5).
+     * patches one day: the check does not rest on their absence from that list.
      */
     @Test
     fun privilegeKindsAreT3WhateverTheCommonKinds() {

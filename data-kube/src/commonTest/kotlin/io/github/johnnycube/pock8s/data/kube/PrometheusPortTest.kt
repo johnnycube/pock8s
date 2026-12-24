@@ -34,8 +34,8 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Prometheus as the gateway reads it (M7-4): Services listed by their labels with only names and ports kept, and GETs
- * through kube-kmp's Service proxy to the two query paths only, bounded, with the API server's failures told by code.
+ * Prometheus as the gateway reads it: Services listed by their labels with only names and ports kept, and GETs through
+ * kube-kmp's Service proxy to the two query paths only, bounded, with the API server's failures told by code.
  */
 class PrometheusPortTest {
     private val client = FakeKubeClient()

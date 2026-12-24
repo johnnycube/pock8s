@@ -53,7 +53,7 @@ class FileAppSettingsStoreTest {
     }
 
     /**
-     * Review L1: a file that exists but names no timeout the app knows, from damage or a later version, fails closed to
+     * A file that exists but names no timeout the app knows, from damage or a later version, fails closed to
      * Immediately. Only a missing file, a new install, means the default 60 seconds. An unknown theme is harmless and
      * reads as System.
      */
@@ -93,7 +93,7 @@ class FileAppSettingsStoreTest {
         assertEquals(listOf("app.properties"), file.parentFile.list()!!.toList())
     }
 
-    /** Review M2: a write that fails changes nothing and says so instead of throwing into the screen's scope. */
+    /** A write that fails changes nothing and says so instead of throwing into the screen's scope. */
     @Test
     fun `a write that fails leaves the settings and the file as they were`() = runTest {
         val store = store()

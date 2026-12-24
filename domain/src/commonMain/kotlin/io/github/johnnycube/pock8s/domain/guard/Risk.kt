@@ -65,12 +65,12 @@ enum class ActionVerb(val isRead: Boolean = false) {
     EXEC,
     PORT_FORWARD,
 
-    /** Server-side apply of a configuration with the field manager `pock8s` (manifests, M4-8). */
+    /** Server-side apply of a configuration with the field manager `pock8s` (manifests). */
     APPLY,
 
     /**
      * An edited object written back whole (PUT) with the `resourceVersion` it was read at, so a concurrent change is a
-     * conflict instead of being overwritten (YAML edit, M4-1).
+     * conflict instead of being overwritten (YAML edit).
      */
     UPDATE,
 
@@ -92,13 +92,13 @@ enum class PatchType { MERGE, JSON, STRATEGIC }
  * The body is part of the request so that the permit can bind its hash. It is kept out of [toString],
  * because an apply of a Secret carries the secret values.
  *
- * Only `domain` attaches a [change] (M4-5 step A2): the constructor and `copy` are private, the public factory
- * ([invoke], called as `ActionRequest(…)`) has no change, and only `PrepareAction` builds a request with one
- * ([standard]). So a screen or an adapter cannot attach, swap or drop the change the domain read, by name, by position, by
- * `copy` or through a type alias: the compiler refuses each (`CapabilityFenceTest`). Reading a change is harmless.
+ * Only `domain` attaches a [change]: the constructor and `copy` are private, the public factory ([invoke], called as
+ * `ActionRequest(…)`) has no change, and only `PrepareAction` builds a request with one ([standard]). So a screen or an
+ * adapter cannot attach, swap or drop the change the domain read, by name, by position, by `copy` or through a type
+ * alias: the compiler refuses each (`CapabilityFenceTest`). Reading a change is harmless.
  *
  * [force] takes over the fields other managers own on a server-side apply. Only `domain` sets it too ([edit]), after a
- * field-manager conflict, and the guard makes it T3 and refuses it on every other verb (M4-1).
+ * field-manager conflict, and the guard makes it T3 and refuses it on every other verb.
  */
 @ConsistentCopyVisibility
 data class ActionRequest private constructor(
@@ -128,8 +128,8 @@ data class ActionRequest private constructor(
     /** `force=true` on a server-side apply: take over the conflicting fields. Bound by the permit, T3. */
     val force: Boolean = false,
     /**
-     * The uid of the object as the domain read it before the dry run, for a declared patch, scale or delete (0.5 A4a
-     * review): the write channel sends nothing to an object of that name with another uid, one recreated since. A delete
+     * The uid of the object as the domain read it before the dry run, for a declared patch, scale or delete: the write
+     * channel sends nothing to an object of that name with another uid, one recreated since. A delete
      * carries it as the server's precondition, a patch or a scale reads the object right before the send. Bound by the
      * permit; only the domain sets it ([onObject]).
      */
@@ -275,7 +275,7 @@ object RiskClassifier {
      * Kinds that grant rights or hand out credentials to whoever holds them: RBAC's roles and bindings, cluster-wide or
      * not, and the ServiceAccount whose tokens act with them. A descriptor's action never writes one: the parser refuses
      * such a target or match with actions, the domain refuses to prepare one, and the guard refuses a declared patch or a
-     * create of one ([ActionGuard], 0.5 design, section 5). Compared by group and kind; `core` and `""` are one group.
+     * create of one ([ActionGuard]). Compared by group and kind; `core` and `""` are one group.
      */
     val grantKinds: Set<GroupKind> = setOf(
         GroupKind(GroupKind.CORE_GROUP, "ServiceAccount"),
@@ -291,8 +291,8 @@ object RiskClassifier {
      * points, a CustomResourceDefinition defines a kind, a CertificateSigningRequest asks for a client certificate, a
      * FlowSchema or PriorityLevelConfiguration (`flowcontrol.apiserver.k8s.io`) decides whose requests the API server serves,
      * a PriorityClass whose pods are preempted, a RuntimeClass which runtime runs pods. A
-     * descriptor's action never writes one: refused like [grantKinds], by the parser, the domain and the guard (0.5 A4a
-     * review). The app's own standard actions and edits are tiered as before. Compared by group and kind.
+     * descriptor's action never writes one: refused like [grantKinds], by the parser, the domain and the guard. The
+     * app's own standard actions and edits are tiered as before. Compared by group and kind.
      */
     fun controlsTheCluster(kind: GroupKind): Boolean =
         kind.group == ADMISSION_GROUP || kind.group == FLOW_CONTROL_GROUP || kind in clusterControlKinds
@@ -307,7 +307,7 @@ object RiskClassifier {
 
     /**
      * Kinds whose object runs pods. A created one runs as whatever ServiceAccount its template names, with that account's
-     * rights, so a create of one is wide like a create of a kind that grants rights (0.5 A4a review).
+     * rights, so a create of one is wide like a create of a kind that grants rights.
      */
     private val workloadKinds: Set<GroupKind> = setOf(
         GroupKind.POD,
@@ -321,8 +321,7 @@ object RiskClassifier {
 
     /**
      * The subresource that carries what a controller observed. A patch of it fights the controller, which writes it again
-     * on its next pass, and can tell every reader of the object something that is not so: wide whatever the kind (0.5
-     * design, section 5).
+     * on its next pass, and can tell every reader of the object something that is not so: wide whatever the kind.
      */
     const val STATUS_SUBRESOURCE: String = "status"
 
@@ -336,7 +335,7 @@ object RiskClassifier {
     /**
      * The controllers that recreate a pod they own as it was: the delete of such a pod is a restart of one replica. A pod
      * of any other controller (a Job, a KubeVirt VM, a Spark driver, a database operator) may be the only one of its kind,
-     * or come back as something else, so its delete is wide, like any other (M4-2 review M1). Node-owned mirror pods are
+     * or come back as something else, so its delete is wide, like any other. Node-owned mirror pods are
      * left out: deleting one does nothing, and it is no reason for less friction.
      */
     val podReplacingControllers: Set<GroupKind> = setOf(GroupKind.REPLICA_SET, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)
@@ -344,13 +343,13 @@ object RiskClassifier {
     /**
      * Kinds whose `scale` subresource is the count of identical pods and nothing else. A custom kind's scale can mean
      * anything its operator makes of it (the instances of a database cluster, a ring's members), so a scale of one is
-     * at least T2, like a patch of it (M4-2 review M5).
+     * at least T2, like a patch of it.
      */
     private val knownScaleKinds = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.REPLICA_SET)
 
     /**
      * [production] matters for a scale, which can take a production service down: to zero, or to a count the request does
-     * not name, which then asks for the typed name as a wide delete does (M4-2 review L3), and for an exec or a port-forward,
+     * not name, which then asks for the typed name as a wide delete does, and for an exec or a port-forward,
      * which are the highest tier there. [execCountsAsWrite] is whether exec and port-forward are writes on the cluster
      * (spec, "Production guard rails"): when not, they are reads there, without window and confirmation. The guard passes
      * `ClusterProfile.execIsAWrite`, which is always true on a production cluster.
@@ -369,8 +368,7 @@ object RiskClassifier {
 
         // A shell can change anything the container can reach, a mounted volume or the cluster through its service
         // account, and nothing tells what it did. On production, or behind a write window, it is the highest tier, typed:
-        // the guard asks for the container's name. Elsewhere it opens at
-        // once, like a reversible write.
+        // the guard asks for the container's name. Elsewhere it opens at once, like a reversible write.
         ActionVerb.EXEC -> when {
             !execCountsAsWrite -> RiskTier.T0_READ
             production || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE
@@ -378,8 +376,8 @@ object RiskClassifier {
         }
 
         // A forward lets every app on the device reach the pod's port with the user's credentials: a database, an admin
-        // UI, whatever listens there. So it is the tier of a shell (M5-4, the spec names none, pending the owner's
-        // review): the pod's name typed on production or behind a window, a tap elsewhere.
+        // UI, whatever listens there. So it is the tier of a shell: the pod's name typed on production or behind a
+        // window, a tap elsewhere.
         ActionVerb.PORT_FORWARD -> when {
             !execCountsAsWrite -> RiskTier.T0_READ
             production || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE
@@ -394,15 +392,14 @@ object RiskClassifier {
         // An undo replaces the running pod template; a manual job may send mail, migrate or bill, and cannot be undone.
         ActionVerb.UNDO_ROLLOUT, ActionVerb.RUN_NOW -> if (request.isBulk) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
 
-        // No reviewed row: a reconcile is sent as a patch, tiered by its bytes (M4-4 security review).
+        // No reviewed row: a reconcile is sent as a patch, tiered by its bytes.
         ActionVerb.RECONCILE -> RiskTier.T3_DESTRUCTIVE_WIDE
 
         // A patch can be patched back, but nothing tells what it set before: a removed field, a changed image, a status
         // that fights the controller. So never less than T2, and T3 on a kind nobody looked at. A label or annotation is
         // a patch too: a controller may act on one (an annotation is how Flux is told to reconcile).
-        // A patch of `status` is wide on every kind, a Deployment's too: it fights the controller (0.5 design, section 5).
-        // A custom kind's patch is small only as a reviewed pack patch has it, byte for byte (Flux reconcile, suspend and
-        // resume, step A5b).
+        // A patch of `status` is wide on every kind, a Deployment's too: it fights the controller. A custom kind's
+        // patch is small only as a reviewed pack patch has it, byte for byte (Flux reconcile, suspend and resume).
         ActionVerb.PATCH, ActionVerb.LABEL, ActionVerb.ANNOTATE -> when {
             request.subresource == STATUS_SUBRESOURCE -> RiskTier.T3_DESTRUCTIVE_WIDE
             request.target in knownPatchKinds -> RiskTier.T2_DESTRUCTIVE_SMALL
@@ -412,7 +409,7 @@ object RiskClassifier {
 
         // A create is small only for one object of an ordinary kind in its namespace: a cluster-scoped object, several, one
         // that holds credentials or grants rights, or one that runs pods (as any ServiceAccount its template names) is wide
-        // (0.5 design, section 5, and its A4a review; the guard refuses [grantKinds] and [controlsTheCluster]).
+        // (the guard refuses [grantKinds] and [controlsTheCluster]).
         ActionVerb.CREATE -> when {
             !request.namespaced || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE
             request.target in privilegeKinds || request.target in grantKinds -> RiskTier.T3_DESTRUCTIVE_WIDE
@@ -420,8 +417,8 @@ object RiskClassifier {
             else -> RiskTier.T2_DESTRUCTIVE_SMALL
         }
 
-        // An edit or an apply is tiered like a patch of the same kind: it can change any field of
-        // the object. T2 only for one namespaced object of a common kind; T3 for a custom kind, a cluster-scoped object,
+        // An edit or an apply is tiered like a patch of the same kind: it can change any field of the object. T2 only
+        // for one namespaced object of a common kind; T3 for a custom kind, a cluster-scoped object,
         // several objects, the kinds that hold credentials or grant rights, and a takeover of other managers' fields.
         ActionVerb.UPDATE, ActionVerb.APPLY -> when {
             request.force || !request.namespaced || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE

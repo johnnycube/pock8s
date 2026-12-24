@@ -13,8 +13,8 @@ import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Prometheus on one cluster (backlog M7-4): a session port of the read gateway, so every call goes
- * through the session's credentials, its trust and its consent like any other read. It writes nothing and decodes nothing.
+ * Prometheus on one cluster: a session port of the read gateway, so every call goes through the session's credentials,
+ * its trust and its consent like any other read. It writes nothing and decodes nothing.
  */
 interface PrometheusPort {
     /**

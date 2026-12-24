@@ -18,18 +18,18 @@ import io.github.johnnycube.pock8s.domain.model.PreparedManifest
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 
 /**
- * Checks one document of a manifest before its dry run (M4-8 design 4.1 to 4.5). The read gateway reads the object it
- * names, right before it renders the canonical body with the live `resourceVersion`, or without one for an object that
- * does not exist. The domain checks again what it can see without JSON, so a gateway that slipped cannot hand on another
- * object, a copied version or a server's field:
+ * Checks one document of a manifest before its dry run. The read gateway reads the object it names, right before it
+ * renders the canonical body with the live `resourceVersion`, or without one for an object that does not exist. The
+ * domain checks again what it can see without JSON, so a gateway that slipped cannot hand on another object, a copied
+ * version or a server's field:
  *
  * - a document with a blocking problem goes nowhere: nothing is read for it;
  * - the prepared manifest belongs to this document, and its body is not empty;
  * - `apiVersion`, kind, name and namespace of the tree are the document's, the default namespace where it named none;
  * - an existing object: `metadata.resourceVersion` is the one of the live object the gateway read, so a change since
- *   is a stale conflict; a new one: there is none, and the channel creates or sends nothing (design 7.3);
+ *   is a stale conflict; a new one: there is none, and the channel creates or sends nothing;
  * - no uid, no `metadata.managedFields`, no `status`, no masked value's token, and a body the API server stores;
- * - a document whose tokens stand for sealed values the lock dropped goes nowhere (A6): the gateway puts the values back
+ * - a document whose tokens stand for sealed values the lock dropped goes nowhere: the gateway puts the values back
  *   into the body only while the seal holds, so a token left in a body is refused above.
  */
 @Inject
@@ -37,9 +37,9 @@ class PrepareManifest private constructor(private val sessions: ClusterSessions,
     private val factory = EditFactory.create()
 
     suspend operator fun invoke(cluster: ClusterId, document: ManifestDocument): ManifestPreparation {
-        // The values its tokens stand for were dropped at a lock: never typed back, never sent as tokens (A6).
+        // The values its tokens stand for were dropped at a lock: never typed back, never sent as tokens.
         if (!document.sealedHolds) return ManifestPreparation.Invalid(listOf(ManifestProblem(Kind.SEALED_VALUES_DROPPED)))
-        // Only the graph's authority's seal puts values into a body (A6 review, item 14).
+        // Only the graph's authority's seal puts values into a body.
         if (document.sealedValues.isNotEmpty() && document.sealed?.sealedBy(seals) != true) {
             return ManifestPreparation.Failed(KubeFailure.Unexpected(ReadManifest.OTHER_SEAL))
         }
@@ -50,7 +50,7 @@ class PrepareManifest private constructor(private val sessions: ClusterSessions,
                 }.ifEmpty { listOf(ManifestProblem(Kind.IDENTITY_MISSING)) },
             )
         }
-        // Read on another cluster, or by no `ReadManifest`: its namespace and discovery are not this cluster's (review M2).
+        // Read on another cluster, or by no `ReadManifest`: its namespace and discovery are not this cluster's.
         if (document.cluster != cluster) return ManifestPreparation.Failed(KubeFailure.Unexpected(OTHER_CLUSTER))
         val session = when (val opened = sessions.open(cluster)) {
             is Outcome.Success -> opened.value
@@ -106,10 +106,10 @@ class PrepareManifest private constructor(private val sessions: ClusterSessions,
     companion object {
         private const val RESOURCE_VERSION = "metadata.resourceVersion"
 
-        /** How a masked value's token starts; no body may carry one (S7). */
+        /** How a masked value's token starts; no body may carry one. */
         private const val TOKEN = "⟪masked:"
 
-        /** The largest body an apply sends (design 3.1): the API server stores about 1.5 MiB per object. */
+        /** The largest body an apply sends: the API server stores about 1.5 MiB per object. */
         internal const val MAX_BODY_BYTES = 1024 * 1024
 
         /**

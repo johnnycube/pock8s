@@ -35,7 +35,7 @@ class LazySqlDriverTest {
         assertEquals(1, opens)
     }
 
-    /** Review finding H1: Android's driver opens its file at the first statement, so only that one tells whether it opens. */
+    /** Android's driver opens its file at the first statement, so only that one tells whether it opens. */
     @Test
     fun `a driver whose first statement throws is not kept, whoever asks first`() {
         var readable = false

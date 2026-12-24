@@ -17,8 +17,8 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * The keyboard request of a private field (M4-1): no personalised learning, no suggestions, no correction; for a field
- * of keys also a visible password's keyboard.
+ * The keyboard request of a private field: no personalised learning, no suggestions, no correction; for a field of keys
+ * also a visible password's keyboard.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -55,7 +55,7 @@ class AndroidKeyboardPrivacyTest {
 
     /**
      * A field of keys (the pickers' search, the palette, a list's filter, the terminal) is a visible password to the
-     * keyboard: Gboard kept its strip of suggestions with the two flags alone (emulator check S11). Only the variation
+     * keyboard: Gboard kept its strip of suggestions with the two flags alone on an emulator. Only the variation
      * changes; multi-line, the terminal's, stays.
      */
     @Test

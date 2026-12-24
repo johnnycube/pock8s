@@ -9,7 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 
 /**
- * The read side of the YAML edit (M4-1): a session port of the read gateway, which knows YAML and JSON and holds the
+ * The read side of the YAML edit: a session port of the read gateway, which knows YAML and JSON and holds the
  * masked values the domain never sees. It sends no write; the edit's dry run and save go through `PreviewWrite` and
  * `WriteGate` like every write.
  */
@@ -17,14 +17,14 @@ interface EditPort {
     /**
      * Reads [ref] at the version discovery prefers and returns it as an [EditBase]: the text with a token for each masked
      * value, under a nonce of this opening, and the tree, the owners and the list keys. The base is made with [factory],
-     * the domain's (review L1).
+     * the domain's.
      */
     suspend fun open(ref: ObjectRef, factory: EditFactory): Outcome<EditBase>
 
     /**
      * Checks [text] as an edit of [base] (syntax, one object, identity, tokens), puts the masked values back from the
      * object as it is at the base's `resourceVersion`, and renders the canonical body. A newer object is a stale
-     * conflict, before any dry run. The edit is made with [factory], from the same text as its tree (review L2).
+     * conflict, before any dry run. The edit is made with [factory], from the same text as its tree.
      */
     suspend fun prepare(base: EditBase, text: String, factory: EditFactory): EditPreparation
 

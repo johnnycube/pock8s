@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.Flow
  * dry-run ticket; a ticket that was used or ran out is [WriteResult.TicketRefused], one that lapses after the port took
  * it and before the request leaves is [WriteResult.Lapsed], and nothing goes out.
  *
- * Exec and port-forward are sessions, not requests. Their ports will take a ticket the same way (M5); until then this
- * port answers them [WriteResult.Unsupported], like a server-side apply before M4-1.
+ * Exec and port-forward are sessions, not requests. Their ports take a ticket the same way; this port answers them
+ * [WriteResult.Unsupported].
  */
 interface WritePort {
     suspend fun send(ticket: WriteTicket): WriteResult

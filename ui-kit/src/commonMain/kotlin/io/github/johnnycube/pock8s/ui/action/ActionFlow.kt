@@ -143,7 +143,7 @@ sealed interface ActionStep {
 
 /**
  * The server's answer to the dry run of a T3 action. Only [Accepted] opens the name field, and [ActionFlow] takes no
- * typed confirmation before it (M4-2 review L7).
+ * typed confirmation before it.
  */
 @Immutable
 sealed interface DryRun {
@@ -157,7 +157,7 @@ sealed interface DryRun {
     /** It ended before the server judged the request, for example without a login; it may be asked again. */
     data class Failed(val failure: KubeFailure) : DryRun
 
-    /** It never went out, so the server said nothing (review M10): [reason] says why, and a lapsed one may be asked again. */
+    /** It never went out, so the server said nothing: [reason] says why, and a lapsed one may be asked again. */
     data class NotSent(val reason: NotSentReason) : DryRun
 
     /** No answer came back (a timeout, a lost connection): it says nothing about the request, so it may be asked again. */
@@ -214,7 +214,7 @@ sealed interface ActionNotice {
 
     /**
      * The answer never came back: it may have been applied. No retry, only Check. [job] is the Job a run now may have
-     * created, named so the user looks for it rather than runs it again; Check then opens it (M4-2 review L8).
+     * created, named so the user looks for it rather than runs it again; Check then opens it.
      */
     data class Unknown(
         override val ref: ObjectRef,
@@ -247,8 +247,8 @@ enum class NotSentReason {
     WINDOW_NOT_OPENED,
 
     /**
-     * The write channel found the session's server or trust other than the ones the user confirmed (M4-5, A2 review L6):
-     * the cluster's endpoint changed since, or the session is wired to another server. Nothing was sent.
+     * The write channel found the session's server or trust other than the ones the user confirmed: the cluster's
+     * endpoint changed since, or the session is wired to another server. Nothing was sent.
      */
     SERVER_CHANGED,
 
@@ -318,7 +318,7 @@ private const val MAX_COUNT_DIGITS = 6
 
 /**
  * What a delete asks before its confirmation. A namespace, a kind of its own and a volume take what they hold with them
- * whatever the propagation, so offering "what it owns stays" there would promise something else (review M8).
+ * whatever the propagation, so offering "what it owns stays" there would promise something else.
  */
 internal val ObjectRef.offersPropagation: Boolean get() = kind !in TAKES_ITS_CONTENT
 
@@ -341,8 +341,8 @@ private val TAKES_ITS_CONTENT =
  * What the user confirmed is the app's to finish, not the screen's ([ConfirmedWrites]): it goes on when the screen goes,
  * and while the screen is not on the display ([onScreen]) the shell shows how it goes and how it ended. A write that
  * counts down stops with Cancel, or when the user starts another action here, which a notice says. One that went out is
- * nobody's to stop: its outcome waits behind the notice on screen (M4-2 review L10). Each confirmation sends once: a
- * second tap finds nothing left to confirm.
+ * nobody's to stop: its outcome waits behind the notice on screen. Each confirmation sends once: a second tap finds
+ * nothing left to confirm.
  */
 class ActionFlow(
     private val cluster: ClusterId,

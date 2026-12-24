@@ -15,9 +15,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A manifest at the caps (M4-8 design 3.1, 11.2): about 512 KiB in 100 documents is read and checked, and has its
- * server's fields taken out, in time that grows with the text, not faster. Measured as `WallBudget` measures, against the
- * same work on a tenth of the text, so a machine busy with other builds does not fail it.
+ * A manifest at the caps: about 512 KiB in 100 documents is read and checked, and has its server's fields taken out, in
+ * time that grows with the text, not faster. Measured as `WallBudget` measures, against the same work on a tenth of the
+ * text, so a machine busy with other builds does not fail it.
  */
 class ManifestCostTest {
     /** [documents] ConfigMaps of some 4.6 KiB each, copied from `kubectl get -o yaml` with their server's fields. */
@@ -49,8 +49,8 @@ class ManifestCostTest {
     }
 
     /**
-     * A6 review, item 13: sealing a Secret of many values and putting them back into its body grow with the number of
-     * values, not with its square (one rebuild of the tree, not one per value): 8,000 values against 800.
+     * Sealing a Secret of many values and putting them back into its body grow with the number of values, not with its
+     * square (one rebuild of the tree, not one per value): 8,000 values against 800.
      */
     @Test
     fun sealingAndPuttingBackManyValuesGrowsWithTheirNumber() {
@@ -94,9 +94,9 @@ class ManifestCostTest {
     }
 
     /**
-     * The review's probe (M1): about 380 KB of one non-Latin text, anchored, and as many aliases of it as the rest of the
-     * 512 KiB holds. Its expansion is refused while it is counted, so the read costs about what the text with one alias
-     * costs, not a walk over every copy (which took seconds on a desktop and would take tens of them on a phone).
+     * About 380 KB of one non-Latin text, anchored, and as many aliases of it as the rest of the 512 KiB holds. Its
+     * expansion is refused while it is counted, so the read costs about what the text with one alias costs, not a walk
+     * over every copy (which took seconds on a desktop and would take tens of them on a phone).
      */
     @Test
     fun manyAliasesOfALongTextCostAboutWhatOneDoes(): Unit = runBlocking {

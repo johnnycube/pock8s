@@ -46,7 +46,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** M3-3 acceptance: `po`, `deploy` and a CRD short name resolve, through the palette, on the active cluster. */
+/** `po`, `deploy` and a CRD short name resolve, through the palette, on the active cluster. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PaletteViewModelTest {
     private class Run(val viewModel: PaletteViewModel, val effects: MutableList<PaletteEffect>)
@@ -90,7 +90,7 @@ class PaletteViewModelTest {
 
     @Test fun `a CRD short name goes to the CRD`() = assertGoesTo("wd", GroupKind("example.com", "Widget"), "widgets")
 
-    /** M6-2: a descriptor's alias joins the kind index once the descriptors are loaded; a core kind keeps its words. */
+    /** A descriptor's alias joins the kind index once the descriptors are loaded; a core kind keeps its words. */
     @Test
     fun `a descriptor alias goes to its kind and core keeps po`() = paletteTest(
         PaletteHarness().apply {
@@ -296,7 +296,7 @@ class PaletteViewModelTest {
         assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
     }
 
-    /** Acceptance M4-3 for the palette verb: the role without `get pods/log` sees why, ahead of time, and Enter does nothing. */
+    /** The palette verb `logs`: the role without `get pods/log` sees why, ahead of time, and Enter does nothing. */
     @Test
     fun `denied logs are named with the permission and the command and do not run`() {
         val pod = ObjectRef(GroupKind.POD, "default", "api-7d9f8-x2k4q")
@@ -403,7 +403,7 @@ class PaletteViewModelTest {
         }
     }
 
-    /** Acceptance M4-3 for kinds: the palette finds what the picker keeps behind its counter row, and says so. */
+    /** The palette finds what the picker keeps behind its counter row, and says so. */
     @Test
     fun `restricted kinds are found and labelled for each role`() {
         val expected = mapOf(
@@ -555,7 +555,7 @@ class PaletteViewModelTest {
     private fun Run.namespaceRows(): List<String> = rows().filterIsInstance<PaletteRow.Namespace>().map { it.name }
 
     @Test
-    fun `the owner's flow - dep then complete deployments then kub then tap kube-system`() = paletteTest { harness, run ->
+    fun `dep then complete deployments then kub then tap kube-system`() = paletteTest { harness, run ->
         run.type("dep")
         run.viewModel.onIntent(PaletteIntent.Complete(run.row<PaletteRow.Kind> { it.kind == GroupKind.DEPLOYMENT }))
 

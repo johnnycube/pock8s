@@ -28,7 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
-/** The usage on the node and pod lists (M7-3): read only while the list is on screen, matched to rows by name. */
+/** The usage on the node and pod lists: read only while the list is on screen, matched to rows by name. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListUsageTest {
     private val dispatcher = UnconfinedTestDispatcher()

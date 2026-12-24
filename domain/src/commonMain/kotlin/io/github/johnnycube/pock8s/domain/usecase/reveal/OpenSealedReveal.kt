@@ -8,7 +8,7 @@ import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 
 /**
- * Opens a reveal of a manifest's sealed Secret (M4-8 design 6.3, step A6): the screen prompts for
+ * Opens a reveal of a manifest's sealed Secret: the screen prompts for
  * `ReauthPurpose.RevealSecretValues(cluster, ref, SecretReveals.sealedUid(sealed))` and calls this right after with the
  * proof. As [OpenSecretReveal], with a private constructor; the graph builds the one instance.
  */

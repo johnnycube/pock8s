@@ -8,8 +8,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Turns the words of an object into the references of a relation (0.5 design, section 4). The object never chooses a
- * kind: its `kind` and `apiVersion` only pick one of the kinds the descriptor declares, and a word that names none is
+ * Turns the words of an object into the references of a relation. The object never chooses a kind: its `kind` and
+ * `apiVersion` only pick one of the kinds the descriptor declares, and a word that names none is
  * [RelationRef.NotAllowed]. A name or namespace that is not one of Kubernetes' names is [RelationRef.Unreadable], so no
  * text of the cluster reaches a request as anything but a checked name.
  */

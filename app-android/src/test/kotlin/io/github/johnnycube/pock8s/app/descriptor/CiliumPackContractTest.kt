@@ -9,11 +9,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The Cilium pack's contract (M6-3, step A6c), read and rendered at [PackRig.NOW].
+ * The Cilium pack's contract, read and rendered at [PackRig.NOW].
  *
- * Unlike the other packs' fixtures, these are not recorded from a running operator: the owner chose to check Cilium by
- * fixtures only. They were written from the CRDs of Cilium v1.20.6 (all six kinds served at `cilium.io/v2`) and from what
- * that release's agent and operator write into them, as `descriptors/packs/fixtures/cilium/README.md` says, and
+ * Unlike the other packs' fixtures, these are not recorded from a running operator: Cilium is checked by fixtures only.
+ * They were written from the CRDs of Cilium v1.20.6 (all six kinds served at `cilium.io/v2`) and from what that
+ * release's agent and operator write into them, as `descriptors/packs/fixtures/cilium/README.md` says, and
  * [LiveCiliumFixturesTest] has the API server admit each of them unchanged on a k3d cluster with only the CRDs. Network
  * policies: valid ones of each rule shape (from endpoints, L7 HTTP and DNS-aware egress, default deny with deny rules,
  * CIDRs, several rules in `specs`), one the operator has not checked yet and one it found invalid; clusterwide: a host

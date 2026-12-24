@@ -83,20 +83,19 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Backlog M7-1, the acceptance test for real: "Unreachable cluster does not block the others". The real session gate,
- * the real gateway and a real API server (the throwaway k3d cluster named by `POCK8S_IT_KUBECONFIG`; skipped when it
- * is unset), next to three servers that are away, each in its own way:
+ * Home across clusters against a real server: an unreachable cluster does not block the others. The real session gate,
+ * the real gateway and a real API server (the throwaway k3d cluster named by `POCK8S_IT_KUBECONFIG`; skipped when it is
+ * unset), next to three servers that are away, each in its own way:
  *
- * - `closed`: a port nothing listens on, so the connection is refused at once. Pinned: Home never contacts a
- *   cluster that is not pinned yet (owner decision, 22 December 2026), so the request itself is what fails.
+ * - `closed`: a port nothing listens on, so the connection is refused at once. Pinned: Home never contacts a cluster
+ *   that is not pinned yet, so the request itself is what fails.
  * - `silent`: a socket that accepts the connection and never says a word, so the TLS handshake waits.
  * - `blackhole`: a listening socket whose accept queue is full, so the kernel drops every SYN and the connection
  *   attempt itself waits. On loopback this is what a firewall that drops packets looks like from a phone.
  * - `changed`: the k3d cluster itself, pinned to another CA, as after a CA rotation. The handshake fails on the pin
  *   before any request is sent, and Home reports the trust state instead of reading.
- * - `unpinned` and `watched`: never pinned, the k3d cluster itself and a socket that counts every connection made to it.
- *   Home contacts neither (owner decision, 22 December 2026): both are "Not trusted yet" at once, the socket saw no
- *   connection, and no CA is pinned.
+ * - `unpinned` and `watched`: never pinned, the k3d cluster itself and a socket that counts every connection made to
+ *   it. Home contacts neither: both are "Not trusted yet" at once, the socket saw no connection, and no CA is pinned.
  *
  * Home's clusters are four views of the one k3d cluster: three as the cluster admin, which hold the three live
  * sessions the user works in, and one as a service account that may only view one namespace.
@@ -113,7 +112,7 @@ import kotlin.time.TimeSource
 class LiveHomeTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
 
-    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes. */
     private val adminWrites = KubectlAdmin(path, CONTEXT)
     private val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "home"
     private val vault = FakeCredentialVault()

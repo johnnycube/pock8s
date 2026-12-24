@@ -61,10 +61,10 @@ sealed interface ClipMarker {
 }
 
 /**
- * Every copy of the app (spec, "Security model"; security review, App lock 4; decision 0003, keyboard and clipboard
- * hygiene). A sensitive copy is flagged so the system hides its preview and keyboards keep it out of their history, and
- * it is taken off the clipboard [clearAfter] later and on every lock ([onLock]), but only while the clipboard still holds
- * that very clip: a later copy, in this app or in another, is never cleared.
+ * Every copy of the app (spec, "Security model"; decision 0003, keyboard and clipboard hygiene). A sensitive copy is
+ * flagged so the system hides its preview and keyboards keep it out of their history, and it is taken off the clipboard
+ * [clearAfter] later and on every lock ([onLock]), but only while the clipboard still holds that very clip: a later
+ * copy, in this app or in another, is never cleared.
  *
  * The app knows its clip by a random marker in the clip's description, kept in memory only; reading the description
  * does not count as reading the clipboard, so Android shows no "pasted" notice for it. Android lets only the app whose
@@ -173,13 +173,13 @@ class SensitiveClipboard(
     }
 
     /**
-     * A Secret's value (M4-12): exactly as it is, control characters and CR LF included, since a credential changed by a
-     * single character is a wrong credential. The screen says before the tap when a value holds such characters. Longer
-     * than [SECRET_COPY_LIMIT], or refused by the platform: nothing is copied, and false.
+     * A Secret's value: exactly as it is, control characters and CR LF included, since a credential changed by a single
+     * character is a wrong credential. The screen says before the tap when a value holds such characters. Longer than
+     * [SECRET_COPY_LIMIT], or refused by the platform: nothing is copied, and false.
      */
     override fun copySecret(text: String): Boolean = text.length <= SECRET_COPY_LIMIT && put(text, sensitive = true)
 
-    /** "Clear the clipboard" after a paste of a Secret's values (M4-8 A6): whatever the clipboard holds goes, on the tap. */
+    /** "Clear the clipboard" after a paste of a Secret's values: whatever the clipboard holds goes, on the tap. */
     override fun clearClipboard(): Boolean {
         port.clear()
         forget()
@@ -232,9 +232,9 @@ class SensitiveClipboard(
      * Another readable moment the window's focus callback may not report: the unlock prompt closed, whatever its outcome.
      * Android hands a window's focus to the app's main thread as a message, and a gain followed quickly by a loss (the
      * prompt taking the focus while the main thread, just unfrozen, was busy) reaches it as the loss alone, so [onReadable]
-     * never ran (third device walk, S9). A due clear is tried here again: it reads first and clears only the app's own
-     * clip; a read Android still refuses (the prompt was left with Home, another app is in front) keeps it due for the
-     * next focus. Never a clear without a read.
+     * never ran. A due clear is tried here again: it reads first and clears only the app's own clip; a read Android
+     * still refuses (the prompt was left with Home, another app is in front) keeps it due for the next focus. Never a
+     * clear without a read.
      */
     fun retryDueClear() {
         val ours = pending ?: return

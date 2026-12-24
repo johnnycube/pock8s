@@ -22,8 +22,8 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * kubectl as the oracle of a pack on a live install (M6-3): one object read through the real gateway (its list row with
- * the kept subtrees, and its detail) into the real engine, and every column, the health, every section field and every
+ * kubectl as the oracle of a pack on a live install: one object read through the real gateway (its list row with the
+ * kept subtrees, and its detail) into the real engine, and every column, the health, every section field and every
  * relation compared with what `kubectl get -o jsonpath` says of the same path at the same resourceVersion. Every target
  * must exist, found by the gateway's lookup and by kubectl, except the ones a test names as missing on purpose (an
  * issuer's CA Secret that was never made), which both must not find. A cluster-scoped kind is read without a namespace,

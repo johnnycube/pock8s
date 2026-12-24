@@ -120,7 +120,7 @@ object ListFixtures {
         )
     }
 
-    /** The pods with metrics-server's usage (M7-3): one pod has no value yet, and the last read failed a minute ago. */
+    /** The pods with metrics-server's usage: one pod has no value yet, and the last read failed a minute ago. */
     fun podsWithUsage(stale: Boolean = false): ResourceListState = ready(drills = false).let { state ->
         val usage = state.rows.filter { it.ref.name != "worker-0" }.mapIndexed { index, row ->
             UsageKey(row.ref.kind, row.ref.namespace, row.ref.name) to Usage((index + 1) * 37_000_000L, (index + 2) * 61L * 1024 * 1024)
@@ -129,7 +129,7 @@ object ListFixtures {
         state.copy(usage = UsageState.Ready(usage, if (stale) now - 1.minutes else now, stale = failure))
     }
 
-    /** The pods while metrics.k8s.io is registered but its APIService is not available (M7-3). */
+    /** The pods while metrics.k8s.io is registered but its APIService is not available. */
     fun podsUsageUnavailable(): ResourceListState =
         ready(drills = false).copy(usage = UsageState.Unavailable(MetricsUnavailable.NOT_AVAILABLE, "MissingEndpoints"))
 
@@ -241,8 +241,8 @@ object ListFixtures {
     )
 
     /**
-     * The sheet of a deployment as one of the three test roles gets it (backlog M4-3): the same table of permissions
-     * and the same rules the ViewModel asks, which `theSheetOfTheThreeRolesDisablesWhatEachMayNotDo` holds it to.
+     * The sheet of a deployment as one of the three test roles gets it: the same table of permissions and the same
+     * rules the ViewModel asks, which `theSheetOfTheThreeRolesDisablesWhatEachMayNotDo` holds it to.
      */
     fun withSheetOf(role: AccessRole, state: ResourceListState = deployments()): ResourceListState {
         val row = state.rows.first()

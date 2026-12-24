@@ -128,7 +128,7 @@ class PaletteViewModel(
         cluster?.let { useCases.observeHistory(it, HistoryType.COMMAND) } ?: flowOf(PickerHistory())
     }.onStart { emit(PickerHistory()) }
 
-    /** Descriptor aliases of the active cluster's kinds (M6-2); none until its catalog and the descriptors are loaded. */
+    /** Descriptor aliases of the active cluster's kinds; none until its catalog and the descriptors are loaded. */
     private val aliases: Flow<Map<GroupKind, Set<String>>> = browse.map {
         it?.cluster?.id
     }.distinctUntilChanged().flatMapLatest { cluster ->
@@ -185,12 +185,11 @@ class PaletteViewModel(
 
     /**
      * The names of every cluster while the line is a search of [SearchPolicy.MIN_QUERY] characters or more and the
-     * scope is all clusters (M7-2). Keyed on that alone, not on the text: the names are read once and every keystroke
-     * matches them again without a request. Typing flips a line between a search and a kind as a word grows into a
-     * kind name or past it, so the key settles for [ACROSS_SETTLE_MILLIS] before a search starts or stops,
-     * and a search that does start soon after uses the names the last one read ([SearchPolicy.keepNames]). Leaving the
-     * search, switching back to this cluster or closing the palette cancels what still reads, the session a glance
-     * opened included.
+     * scope is all clusters. Keyed on that alone, not on the text: the names are read once and every keystroke matches
+     * them again without a request. Typing flips a line between a search and a kind as a word grows into a kind name or
+     * past it, so the key settles for [ACROSS_SETTLE_MILLIS] before a search starts or stops, and a search that does
+     * start soon after uses the names the last one read ([SearchPolicy.keepNames]). Leaving the search, switching back
+     * to this cluster or closing the palette cancels what still reads, the session a glance opened included.
      */
     private val clusterNames: Flow<List<ClusterNames>> = combine(current, searchScope) { current, scope ->
         scope == SearchScope.ALL_CLUSTERS && acrossText(current) != null

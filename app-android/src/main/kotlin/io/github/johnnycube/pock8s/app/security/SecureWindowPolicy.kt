@@ -9,16 +9,15 @@ import android.view.Window
 import android.view.WindowManager
 
 /**
- * Window protection for every activity of the app (security review, finding 15), registered once in the
- * [Application] so a new activity cannot forget it. Setting the flags per activity is how the first version missed
- * every screen but the launcher.
+ * Window protection for every activity of the app, registered once in the [Application] so a new activity cannot forget
+ * it. Setting the flags per activity is how the first version missed every screen but the launcher.
  *
  * - `FLAG_SECURE` blocks screenshots, screen recording, casting to non-secure displays and the recents preview.
  * - On API 31 and newer, overlays of other apps are hidden while a pock8s window is shown, so a tapjacking overlay
  *   cannot sit over a confirmation. API 30 has no such switch; there the controls that change or reveal something
  *   refuse obscured touches (`ObscuredTouchGuard` in `ui-kit`, built into the confirmations).
- * - The window is hidden from the autofill service (review M4), a password manager of the user's choice: nothing in the
- *   app is a login it could fill, and it would ask to save a cluster's token typed into a masked field.
+ * - The window is hidden from the autofill service, a password manager of the user's choice: nothing in the app is a
+ *   login it could fill, and it would ask to save a cluster's token typed into a masked field.
  *
  * The flags are applied in [onActivityPreCreated], before the activity's `onCreate` sets any content, so not even
  * the first frame can be captured.

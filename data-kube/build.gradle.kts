@@ -27,7 +27,7 @@ kotlin {
         // module having one target). kube-kmp-client depends on the writes artifact as `implementation`, which keeps it
         // off this module's JVM classpath, but a shared metadata compilation sees a dependency's commonMain
         // `implementation` too, so declared on commonMain the writes artifact would reach this module's metadata/main,
-        // which checkCompileClasspaths refuses (M4-5, step A3).
+        // which checkCompileClasspaths refuses.
         jvmMain.dependencies {
             implementation(project(":data-kube-writes"))
             implementation(libs.kube.kmp.core)

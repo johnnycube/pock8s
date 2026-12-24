@@ -9,7 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.SecretValueRead
 import io.github.johnnycube.pock8s.domain.port.SecretValuePort
 
 /**
- * The gateway's [SecretValuePort] for use case and screen tests (M4-12): it checks a grant as the gateway does, without
+ * The gateway's [SecretValuePort] for use case and screen tests: it checks a grant as the gateway does, without
  * the network. [reveals] is the authority whose grants it takes (the app's graph gives the gateway its one); null takes
  * any authority's, and with it only its own factory's values are made. [values] are the Secret's values as stored, by
  * path, and [uid] its uid; [result] overrides the answer. [reads] records each read the checks let through, as the

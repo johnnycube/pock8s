@@ -52,7 +52,7 @@ data class WriteTarget(
         fun of(cluster: ClusterProfile, request: ActionRequest): WriteTarget =
             WriteTarget(cluster.code, cluster.name, cluster.environment, request.namespace, request.target.kind, request.names)
 
-        /** A pack action's one call (0.5 step A4b), from the stored profile and the call made from its request. */
+        /** A pack action's one call, from the stored profile and the call made from its request. */
         fun of(cluster: ClusterProfile, call: CallPreview): WriteTarget =
             WriteTarget(cluster.code, cluster.name, cluster.environment, call.namespace, call.target.kind, listOfNotNull(call.name))
     }

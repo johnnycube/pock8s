@@ -50,9 +50,9 @@ interface LockSignals {
     /**
      * Lock at once. [waitForRefreshes] false, the default, for the screen turning off and a locked device: the vault locks
      * without waiting for an OIDC refresh in flight, and a lock still waiting for one stops waiting, because the device
-     * may suspend right away and the wait's timer does not count deep sleep (M2-8). Also false for a return after the
-     * device slept, which stands in for a screen-off lock the frozen app did not hear in time. True for a lock with the
-     * screen on: the background timeout and immediately.
+     * may suspend right away and the wait's timer does not count deep sleep. Also false for a return after the device
+     * slept, which stands in for a screen-off lock the frozen app did not hear in time. True for a lock with the screen
+     * on: the background timeout and immediately.
      */
     fun lockNow(waitForRefreshes: Boolean = false)
 
@@ -66,7 +66,7 @@ interface LockSignals {
 }
 
 /**
- * The app lock (backlog M2-2, security review "App lock" 1 to 4).
+ * The app lock (spec, "Security model").
  *
  * - Starts [LockState.Locked] in every new process, so a cold start and a restore after process death show the lock
  *   screen first; the shell composes nothing else until [state] is [LockState.Unlocked].
@@ -79,10 +79,10 @@ interface LockSignals {
  *   ([LockTriggers]); a screen-off while the device stayed awake (too short for a sleep, or another app held a
  *   wakelock, as music playing does) locks when its held broadcast arrives, a frame or so later.
  *   Until then the key stays in the frozen process's memory. Immediately locks before Android can freeze the app.
- * - The timeout is the user's choice ([lockTimeout], M2-2): immediately, 30 or 60 seconds (the default) or 5 minutes,
- *   never longer. Only the settings screen changes it, so it cannot change while the app is away. Immediately locks on
- *   the background report itself, which `ProcessLifecycleOwner` sends 700 ms after the last activity stopped, so a
- *   rotation does not lock.
+ * - The timeout is the user's choice ([lockTimeout]): immediately, 30 or 60 seconds (the default) or 5 minutes, never
+ *   longer. Only the settings screen changes it, so it cannot change while the app is away. Immediately locks on the
+ *   background report itself, which `ProcessLifecycleOwner` sends 700 ms after the last activity stopped, so a rotation
+ *   does not lock.
  * - One exception: while an interactive login waits for the browser ([pendingLogins], the identity provider's page in
  *   a Custom Tab of the app's own task), the background timeout does not run, because locking would lock the vault
  *   before the tokens arrive and lose the login. The login ends with the tokens stored, a cancel, a failure or its own
@@ -92,14 +92,13 @@ interface LockSignals {
  *   holds its code and exchanges it only after the unlock, and one whose five minutes run out first fails with
  *   `VaultLocked`, which the login screen shows after the unlock.
  * - Going to the background closes every write window at once, before any timeout, so a window opened for one task
- *   never waits for whoever picks the phone up next. A port-forward started in a window runs on
- *   until the lock, and stops at the lock's deadline by its own check even when the timer here runs late in deep sleep
- *   (`LockApp.dueAt`).
+ *   never waits for whoever picks the phone up next. A port-forward started in a window runs on until the lock, and
+ *   stops at the lock's deadline by its own check even when the timer here runs late in deep sleep (`LockApp.dueAt`).
  * - On lock: the state flips synchronously, before the next frame, and OIDC refreshes stop; then write windows close,
  *   `LockApp` disposes every cluster session, closes the pooled connections, gives a refresh already sent up to
- *   `LockApp.REFRESH_WAIT` to store a rotated token (M2-8; not for screen off and device lock, which also cut a wait
- *   that runs, see [lockNow]) and wipes the vault's key material, and [onLock] takes a sensitive copy off the clipboard
- *   if it is still there (`SensitiveClipboard`) and revokes pending re-auth proofs. [onLock] runs even when `LockApp`
+ *   `LockApp.REFRESH_WAIT` to store a rotated token (not for screen off and device lock, which also cut a wait that
+ *   runs, see [lockNow]) and wipes the vault's key material, and [onLock] takes a sensitive copy off the clipboard if
+ *   it is still there (`SensitiveClipboard`) and revokes pending re-auth proofs. [onLock] runs even when `LockApp`
  *   throws or the cleanup is cancelled. The write windows close once more after it, so a proof redeemed before the
  *   revoke cannot leave a window open.
  *   An unlock waits until that cleanup is done, so a lock never takes effect after the unlock that followed it.
@@ -171,7 +170,7 @@ class AppLock(
     /**
      * When the lock that holds fell due, until the next unlock. A lock found on the app's return while it is locked
      * already is no new lock: it reports this time, so a request that brought the app back is not dropped by a lock
-     * older than it (review M1 of S5: the timer or Immediately locked the app while it was away, then the device slept).
+     * older than it (the timer or Immediately locked the app while it was away, then the device slept).
      */
     private var lockedSince: ComparableTimeMark? = null
 
@@ -251,10 +250,10 @@ class AppLock(
 
     /**
      * Starts the vault over from the lock screen, then asks for an unlock, which makes an empty vault. It runs in [scope],
-     * not in the lock screen's composition, so a rotation does not cut it off (gap item 3c), and it waits for the cleanup
-     * of the last lock, as an unlock does. A lock that comes while it runs keeps its own lock screen and prompt; a reset
-     * that fails shows its failure, and the lock screen offers the reset again. Ignored unless the app is locked and no
-     * reset runs.
+     * not in the lock screen's composition, so a rotation does not cut it off, and it waits for the cleanup of the last
+     * lock, as an unlock does. A lock that comes while it runs keeps its own lock screen and prompt; a reset that fails
+     * shows its failure, and the lock screen offers the reset again. Ignored unless the app is locked and no reset
+     * runs.
      */
     fun resetVault() {
         if (mutableState.value !is LockState.Locked || resetJob?.isActive == true) return
@@ -359,7 +358,7 @@ class AppLock(
     private fun lock(waitForRefreshes: Boolean, dueAt: ComparableTimeMark, onReturn: Boolean = false) {
         val holding = lockedSince?.takeIf { onReturn && mutableState.value != LockState.Unlocked }
         val due = holding?.let { minOf(it, dueAt) } ?: dueAt
-        // In the same frame as the lock screen: no OIDC refresh starts from now on (M2-8). Then a lock still waiting for a
+        // In the same frame as the lock screen: no OIDC refresh starts from now on. Then a lock still waiting for a
         // refresh, say a background timeout when the power button is pressed, locks the vault now.
         lockApp.begin()
         if (!waitForRefreshes) {
@@ -391,7 +390,7 @@ class AppLock(
                     onLock()
                     // The first closeAll revoked every proof issued before the lock. A proof issued after it (a prompt
                     // that was still showing when the lock began) reads the new epoch and can open a window while the
-                    // cleanup runs; this one closes it, so the lock ends with every window closed (review M5, R1 N1).
+                    // cleanup runs; this one closes it, so the lock ends with every window closed.
                     writeWindow.closeAll()
                 }
             }

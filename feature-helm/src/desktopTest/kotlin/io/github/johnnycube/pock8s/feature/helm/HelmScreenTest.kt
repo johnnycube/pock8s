@@ -366,7 +366,7 @@ class HelmScreenTest {
         onNodeWithTag(helmRevisionTag(6)).assertIsDisplayed()
     }
 
-    /** Emulator walk F21: most releases say nothing of it, and the overview read "Applied with: none". */
+    /** Regression: most releases say nothing of it, and the overview read "Applied with: none". */
     @Test
     fun howAReleaseWasAppliedIsSaidOnlyWhenItSaysSo() = uiTest(compactLight) {
         var method by mutableStateOf<String?>("client-side apply")

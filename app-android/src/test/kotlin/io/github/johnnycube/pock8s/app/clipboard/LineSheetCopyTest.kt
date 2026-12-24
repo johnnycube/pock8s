@@ -137,7 +137,7 @@ class LineSheetCopyTest {
         assertNull(port.clip)
     }
 
-    /** Copy and Select all, and no other app the text could be handed to. */
+    /** Decided: Copy and Select all, and no other app the text could be handed to. */
     @Test
     fun theMenuOfTheSelectionOffersCopyAndSelectAllOnly() {
         installTextProcessor(compose.activity)

@@ -51,8 +51,8 @@ data class HealthVerdict(val state: HealthState, val reason: String? = null, val
 
     /**
      * This generic verdict with the state a rule of the kind's descriptor gave ([rule], null when none matched). The rule
-     * wins (0.5 design, section 3). The generic reason stays only where both agree; a reason for another state would
-     * contradict the word beside it. The list and the detail both ask here, so an object has one health.
+     * wins. The generic reason stays only where both agree; a reason for another state would contradict the word beside
+     * it. The list and the detail both ask here, so an object has one health.
      */
     fun judgedBy(rule: HealthState?): HealthVerdict = if (rule == null) this else HealthVerdict(rule, reason.takeIf { state == rule })
 

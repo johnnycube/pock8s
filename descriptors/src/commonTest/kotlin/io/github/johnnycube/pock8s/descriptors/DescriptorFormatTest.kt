@@ -94,7 +94,7 @@ class DescriptorFormatTest {
         assertEquals(2, loaded.actions.size)
     }
 
-    /** M6-1's acceptance on the descriptor's side: the gateway's reader gives the lines; the app's test reads real YAML. */
+    /** The descriptor's side: the gateway's reader gives the lines; the app's test reads real YAML. */
     @Test
     fun anUnknownColumnTypeIsRefusedAtItsOwnLine() {
         val (problem, lines) = failed(edited(listOf("spec", "columns", 1, "as")) { JsonPrimitive("colour") })

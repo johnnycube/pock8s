@@ -148,8 +148,8 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
     }
 
     /**
-     * An API group: `""` or `core` for the core group, else a DNS name of at most 253 characters, so neither a
-     * long text nor an invisible character reaches a problem, the catalog or a request (A1 review, M2).
+     * An API group: `""` or `core` for the core group, else a DNS name of at most 253 characters, so neither a long
+     * text nor an invisible character reaches a problem, the catalog or a request.
      */
     private fun group(json: JsonObject, at: At): String {
         val group = json.text("group", at) ?: fail(at.key("group"), Code.REQUIRED_GROUP)
@@ -165,7 +165,7 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         val kind = json.text("kind", at) ?: fail(kindAt, Code.REQUIRED)
         Texts.nameProblem(kind, max = MAX_KIND)?.let { fail(kindAt, it) }
         if (!kind[0].isAsciiLetter() || !kind.all { it.isAsciiLetter() || it in '0'..'9' }) fail(kindAt, Code.NOT_KIND)
-        // `List` and the `<Kind>List` kinds wrap other objects, a Secret among them (A1 review, L4).
+        // `List` and the `<Kind>List` kinds wrap other objects, a Secret among them.
         if (kind.endsWith(LIST)) fail(kindAt, Code.LIST_KIND)
         return kind
     }
@@ -387,10 +387,10 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         val targetAt = at.key("target")
         val target = json.mapping("target", at)?.let { target(it, targetAt) }
         // No action writes a kind that grants rights or holds credentials: not as a create's target, not as the matched
-        // kind a patch or a delete writes (0.5 design, section 5). The domain and the guard refuse it again.
+        // kind a patch or a delete writes. The domain and the guard refuse it again.
         if ((target?.groupKind ?: match) in RiskClassifier.grantKinds) fail(if (target != null) targetAt else at, Code.GRANTS_RIGHTS)
-        // Nor a kind that changes how the cluster works for everyone: a webhook, an admission policy, an APIService, a CRD, a
-        // CSR (0.5 A4a review).
+        // Nor a kind that changes how the cluster works for everyone: a webhook, an admission policy, an APIService, a
+        // CRD, a CSR.
         if (RiskClassifier.controlsTheCluster(target?.groupKind ?: match)) {
             fail(if (target != null) targetAt else at, Code.CONTROLS_THE_CLUSTER)
         }

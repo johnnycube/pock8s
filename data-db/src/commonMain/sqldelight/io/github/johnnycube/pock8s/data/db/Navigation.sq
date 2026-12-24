@@ -1,7 +1,6 @@
 -- Where the user was: active cluster, last namespace and kind per cluster, recents, favourites and list preferences.
--- Kept out of the cluster row so saving a cluster never resets navigation (architecture review, finding 8). Every
--- per-cluster table references the cluster and cascades, so removing a cluster leaves nothing behind (security
--- review, finding 22).
+-- Kept out of the cluster row so saving a cluster never resets navigation. Every per-cluster table references the
+-- cluster and cascades, so removing a cluster leaves nothing behind.
 
 -- One row at most. Ids of removed clusters become null through the foreign keys.
 CREATE TABLE selection (

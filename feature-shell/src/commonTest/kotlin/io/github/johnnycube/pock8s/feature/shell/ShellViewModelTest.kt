@@ -73,7 +73,7 @@ class ShellViewModelTest {
         assertEquals(listOf("PRD", "LAB", "STG"), viewModel.state.value.rail.clusters.map { it.code }.sortedBy { it != "PRD" })
     }
 
-    /** A forward runs on in the background; the activity button counts it, so it is never out of sight (M5-4). */
+    /** A forward runs on in the background; the activity button counts it, so it is never out of sight. */
     @Test
     fun `a running port-forward is counted in the chrome until it stops`() = shellTest { viewModel ->
         assertEquals(0, viewModel.state.value.bar.activityCount)
@@ -154,7 +154,7 @@ class ShellViewModelTest {
         assertEquals(DrillStack(list(GroupKind.POD, NamespaceScope.Named("payments"))), viewModel.state.value.stack)
     }
 
-    /** Acceptance M4-3: for each of the three roles the kind picker keeps what RBAC denies behind its counter row. */
+    /** For each of the three roles the kind picker keeps what RBAC denies behind its counter row. */
     @Test
     fun `the kind picker of each role keeps the kinds it may not list behind the counter`() = shellTest { viewModel ->
         val session = harness.sessions.session(lab)
@@ -354,8 +354,8 @@ class ShellViewModelTest {
     }
 
     /**
-     * The owner's rule, on the path the app's system back gesture takes (`BackHandler` calls [ShellViewModel.back])
-     * and after process death: a list a tapped label filtered loses the filter first and stays.
+     * On the path the app's system back gesture takes (`BackHandler` calls [ShellViewModel.back]) and after process
+     * death: a list a tapped label filtered loses the filter first and stays.
      */
     @Test
     fun `back on a list a tapped label filtered drops the filter first and also after process death`() {

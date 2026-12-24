@@ -47,7 +47,7 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * Follows the log of a container, a pod or a workload (backlog M5-1, spec "Logs, terminal and editing").
+ * Follows the log of a container, a pod or a workload (spec "Logs, terminal and editing").
  *
  * Every source is one stream of its own, appended in the order its server sends it, so the merged buffer keeps each
  * pod and container in strict order; between sources there is no global clock order, only arrival. The buffer is a ring

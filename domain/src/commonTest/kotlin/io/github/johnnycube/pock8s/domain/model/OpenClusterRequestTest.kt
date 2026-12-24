@@ -131,7 +131,7 @@ class OpenClusterRequestTest {
         assertNull(url("https://k8s.example/" + "x".repeat(10_000_000)))
     }
 
-    /** As poctos's sender refuses them (owner decision in the S5 review): the phone itself and no address name no cluster. */
+    /** As poctos's sender refuses them: the phone itself and no address name no cluster. */
     @Test
     fun loopbackAndNoAddressAreRefused() {
         listOf(

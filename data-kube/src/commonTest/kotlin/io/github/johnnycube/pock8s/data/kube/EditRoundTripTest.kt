@@ -21,10 +21,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Encode then decode is the identity (M4-1 design 3.5): an object opened and prepared without an edit renders to exactly
- * the bytes the server sent, without `managedFields`, and to the same masked tree. Over the shapes of the demo
- * clusters' objects (`DemoObjects.kt`: pods with status and owners, deployments with one and two containers), objects
- * whose strings a YAML reader could take for something else, and a seeded generator of trees.
+ * Encode then decode is the identity: an object opened and prepared without an edit renders to exactly the bytes the
+ * server sent, without `managedFields`, and to the same masked tree. Over the shapes of the demo clusters' objects
+ * (`DemoObjects.kt`: pods with status and owners, deployments with one and two containers), objects whose strings a
+ * YAML reader could take for something else, and a seeded generator of trees.
  */
 class EditRoundTripTest {
     private val configMaps = GroupVersionResource("", "v1", "configmaps")

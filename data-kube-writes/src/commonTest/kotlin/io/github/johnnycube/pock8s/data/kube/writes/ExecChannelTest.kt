@@ -53,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The exec adapter behind the domain's gate, at the moments around the upgrade that need the writer's hooks
  * ([HookedClient]), which data-kube's tests cannot build: they do not see kube-kmp's writes artifact (moved from
- * data-kube's `ExecPortTest` in step A3).
+ * data-kube's `ExecPortTest`).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ExecChannelTest {
@@ -97,7 +97,7 @@ class ExecChannelTest {
 
     /**
      * The session closes while the upgrade is out, and kube-kmp's client fails the call with `KubeClientClosedException`,
-     * `maybeSent` true (A3 review M2): the shell may have opened, so the log says unknown, not refused.
+     * `maybeSent` true: the shell may have opened, so the log says unknown, not refused.
      */
     @Test
     fun aSessionThatClosesWhileTheUpgradeIsOutIsUnknown() = runTest(timeout = 20.seconds) {
@@ -214,7 +214,7 @@ class ExecChannelTest {
 
     /**
      * A proxy's 502, 503 or 504 to the upgrade may come after it passed the upgrade on, so it is not told as a refusal
-     * that started nothing: the shell did not open, and the log says unknown (B1 review). Only 501 and 505 are refusals.
+     * that started nothing: the shell did not open, and the log says unknown. Only 501 and 505 are refusals.
      */
     @Test
     fun aGatewaysAnswerToTheUpgradeIsNotARefusal() = runTest(timeout = 20.seconds) {
@@ -235,7 +235,7 @@ class ExecChannelTest {
 
     /**
      * A status on the error channel after the shell opened ends the session: it is the session's failure, never the
-     * upgrade's refusal, and never says that nothing started (B1 review: `Refused` only while no session is open).
+     * upgrade's refusal, and never says that nothing started (`Refused` only while no session is open).
      */
     @Test
     fun aFailureAfterTheShellOpenedIsNoRefusal() = runTest(timeout = 20.seconds) {

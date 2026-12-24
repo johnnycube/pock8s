@@ -20,9 +20,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Through the app itself (S5 review M2): whether pock8s was on the screen when a request came is read from the process's
- * lifecycle. A request that brought a locked pock8s to the front opens after the unlock without a question; one that came
- * while pock8s was on the screen, locked or not, asks first.
+ * Through the app itself: whether pock8s was on the screen when a request came is read from the process's lifecycle. A
+ * request that brought a locked pock8s to the front opens after the unlock without a question; one that came while
+ * pock8s was on the screen, locked or not, asks first.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Pock8sApplication::class)

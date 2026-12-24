@@ -204,8 +204,8 @@ class PrepareActionTest {
     }
 
     /**
-     * M4-2 review M1, the reviewer's probe as a regression test: a KubeVirt launcher pod has a controller, but nothing
-     * recreates it as it was. Its delete is wide, and the screen does not promise a replacement.
+     * Regression: a KubeVirt launcher pod has a controller, but nothing recreates it as it was. Its delete is wide, and
+     * the screen does not promise a replacement.
      */
     @Test
     fun aPodOfAVirtualMachineIsNotASmallDelete() = runTest(timeout = 10.seconds) {
@@ -219,7 +219,7 @@ class PrepareActionTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, assertIs<GuardDecision.Proceed>(decision).tier)
     }
 
-    /** M4-2 review L1: as `kubectl rollout restart`, a paused rollout is resumed first. */
+    /** As `kubectl rollout restart`, a paused rollout is resumed first. */
     @Test
     fun aRestartOfAPausedDeploymentIsRefused() = runTest(timeout = 10.seconds) {
         live(detail(deploymentRef, spec = fields("paused" to FieldNode.Bool(true))))

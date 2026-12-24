@@ -27,7 +27,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** M2-6: a cluster typed by hand, with the homelab opt-in rules and the secrets kept out of the saved state. */
+/** A cluster typed by hand, with the homelab opt-in rules and the secrets kept out of the saved state. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ManualAddTest {
     private fun manualTest(
@@ -178,7 +178,7 @@ class ManualAddTest {
         assertEquals("aa".repeat(32), stored.endpoint.pin?.sha256Hex)
     }
 
-    /** Second review L8: a secret over 64 KiB was cut without a word and stored as it was cut. */
+    /** Regression: a secret over 64 KiB was cut without a word and stored as it was cut. */
     @Test
     fun `a secret over the limit is refused and not cut`() = manualTest { harness, viewModel ->
         viewModel.type(ManualField.NAME, "north")

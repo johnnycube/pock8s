@@ -15,7 +15,7 @@ import java.io.IOException
  * incomplete never fall back to an unsigned APK silently.
  */
 sealed interface ReleaseSigning {
-    /** Store and key share one password (owner decision, docs/RELEASING.md). */
+    /** Store and key share one password (docs/RELEASING.md). */
     class Key(val keystore: File, val password: String, val alias: String) : ReleaseSigning {
         // Build logs and exception messages may print this object; the password must never appear there.
         override fun toString(): String = "Key(keystore=$keystore, alias=$alias)"

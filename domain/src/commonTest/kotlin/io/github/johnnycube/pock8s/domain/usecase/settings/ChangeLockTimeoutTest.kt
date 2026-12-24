@@ -86,8 +86,8 @@ class ChangeLockTimeoutTest {
     }
 
     /**
-     * Review M1: logged first, like `AuthorizeSecuritySettings`. A change that cannot be logged must not happen. Confirm
-     * review L1: and it is reported, not thrown into the screen's scope.
+     * Logged first, like `AuthorizeSecuritySettings`. A change that cannot be logged must not happen. And it is
+     * reported, not thrown into the screen's scope.
      */
     @Test
     fun `a change that cannot be logged is reported and not saved`() = runTest {

@@ -117,7 +117,7 @@ class SensitiveClipboardTest {
         assertEquals("kubectl get pods]0;x", port.clip?.text)
     }
 
-    /** M4-12: a Secret's value is a credential; one character changed is a wrong one. Other copies keep [pasteSafe]. */
+    /** A Secret's value is a credential; one character changed is a wrong one. Other copies keep [pasteSafe]. */
     @Test
     fun aSecretsValueIsCopiedExactlyAndClearedLikeEverySensitiveCopy() = runTest {
         val clipboard = clipboard()
@@ -140,7 +140,7 @@ class SensitiveClipboardTest {
         assertNull(port.clip, "cleared after 60 seconds")
     }
 
-    /** M4-12: above the limit nothing is copied, and the clip the user had stays; a refused clip is no copy either. */
+    /** Above the limit nothing is copied, and the clip the user had stays; a refused clip is no copy either. */
     @Test
     fun aSecretsValueTooLargeOrRefusedIsNotCopiedAtAll() = runTest {
         val clipboard = clipboard()
@@ -156,7 +156,7 @@ class SensitiveClipboardTest {
         assertEquals(0, port.clears, "a refused copy is not tracked, so nothing of the user's is cleared")
     }
 
-    /** M4-8 A6: "Clear the clipboard" after a paste that held a Secret's values clears what another app put there, once. */
+    /** "Clear the clipboard" after a paste that held a Secret's values clears what another app put there, once. */
     @Test
     fun clearingTheClipboardTakesWhateverItHoldsOnTheTap() = runTest {
         val clipboard = clipboard()
@@ -169,8 +169,8 @@ class SensitiveClipboardTest {
     }
 
     /**
-     * M4-8 A6 review, item 11: a clip that changed, here or in another app, and a trip to the background say the clipboard
-     * may hold something else, so the offer to clear a pasted text goes.
+     * A clip that changed, here or in another app, and a trip to the background say the clipboard may hold something
+     * else, so the offer to clear a pasted text goes.
      */
     @Test
     fun aChangedClipAndATripToTheBackgroundAreSaid() = runTest {
@@ -345,7 +345,7 @@ class SensitiveClipboardTest {
         assertNull(port.clip)
     }
 
-    /** S1 (iii): a lock while another window has focus is remembered, and the next focus clears, before the 60 seconds. */
+    /** A lock while another window has focus is remembered, and the next focus clears, before the 60 seconds. */
     @Test
     fun aClearRefusedAtTheLockRunsAtTheNextFocus() = runTest {
         val clipboard = clipboard()
@@ -361,7 +361,7 @@ class SensitiveClipboardTest {
         assertEquals(1, port.clears)
     }
 
-    /** S1 (ii): the mark passes while the app cannot read, and focus comes back while it is locked: cleared at that focus. */
+    /** The mark passes while the app cannot read, and focus comes back while it is locked: cleared at that focus. */
     @Test
     fun theMarkPassesWhileUnreadableAndFocusReturnsWhileLocked() = runTest {
         val clipboard = clipboard()
@@ -379,8 +379,8 @@ class SensitiveClipboardTest {
     }
 
     /**
-     * S1 (ii), the device walk: Android froze the app in the background, so its timer did not run at the mark. The first
-     * focus after it clears at once, and the late timer clears nothing more.
+     * Regression, seen on a device: Android froze the app in the background, so its timer did not run at the mark. The
+     * first focus after it clears at once, and the late timer clears nothing more.
      */
     @Test
     fun theMarkPassesWhileFrozenAndTheFirstFocusClearsBeforeTheLateTimer() = runTest {
@@ -412,10 +412,10 @@ class SensitiveClipboardTest {
     }
 
     /**
-     * Third device walk, S9: a Secret's value copied, another app for 93 seconds, back. Android froze pock8s, its timer
-     * and its lock read nothing, and on the return the unlock prompt took the focus before the activity's focus callback
-     * ran: the gain and the loss reached the main thread together, as one loss, and no read happened. Here the read at
-     * the focus is refused (the focus already moved on); the prompt's close tries again and clears.
+     * Regression, seen on a device: a Secret's value copied, another app for 93 seconds, back. Android froze pock8s,
+     * its timer and its lock read nothing, and on the return the unlock prompt took the focus before the activity's
+     * focus callback ran: the gain and the loss reached the main thread together, as one loss, and no read happened.
+     * Here the read at the focus is refused (the focus already moved on); the prompt's close tries again and clears.
      */
     private fun TestScope.copiedThenAwayPastTheMark(): SensitiveClipboard {
         val clipboard = clipboard()
@@ -490,8 +490,9 @@ class SensitiveClipboardTest {
     }
 
     /**
-     * S9: "Copied…" stayed on screen after the lock had cleared the clipboard. The screens follow
-     * [SensitiveClipboard.sensitiveCopyHeld]: true from a sensitive copy until it is cleared, replaced or the app locks.
+     * Regression: "Copied…" stayed on screen after the lock had cleared the clipboard. The screens follow
+     * [SensitiveClipboard.sensitiveCopyHeld]: true from a sensitive copy until it is cleared, replaced or the app
+     * locks.
      */
     @Test
     fun aSensitiveCopyIsHeldUntilItIsClearedReplacedOrTheAppLocks() = runTest {
@@ -521,7 +522,7 @@ class SensitiveClipboardTest {
         assertFalse(held.value, "another app's copy replaced it")
     }
 
-    /** S1 (iv): what another app copied while pock8s was frozen stays, at the focus and when the late timer runs. */
+    /** What another app copied while pock8s was frozen stays, at the focus and when the late timer runs. */
     @Test
     fun anotherAppsClipIsLeftAloneWhenTheMarkPassesWhileFrozen() = runTest {
         val clipboard = clipboard()
@@ -538,7 +539,7 @@ class SensitiveClipboardTest {
         assertEquals(0, port.clears)
     }
 
-    /** S1 (i): focus back before the mark clears nothing early; the mark clears in focus. */
+    /** Focus back before the mark clears nothing early; the mark clears in focus. */
     @Test
     fun focusReturnsBeforeTheMarkThenTheMarkClears() = runTest {
         val clipboard = clipboard()
@@ -582,8 +583,8 @@ class SensitiveClipboardTest {
     }
 
     /**
-     * Second device walk, S1: copy, power key. The app's window had focus until the device stopped being interactive,
-     * so the clip is still the app's: it is cleared at that focus loss without a read, not left until the next focus.
+     * Copy, power key. The app's window had focus until the device stopped being interactive, so the clip is still the
+     * app's: it is cleared at that focus loss without a read, not left until the next focus.
      */
     @Test
     fun theScreenGoingOffWhileTheAppIsInFrontClearsWithoutARead() = runTest {
@@ -717,9 +718,9 @@ class SensitiveClipboardTest {
     }
 
     /**
-     * F4 review: the lock or the timer runs while the screen is still on and before the focus callback, as when the
-     * system's prompt or another window took the focus a moment ago. The clip may not be the app's any more: no clear
-     * without a read; the clear is due and runs at the next focus.
+     * The lock or the timer runs while the screen is still on and before the focus callback, as when the system's
+     * prompt or another window took the focus a moment ago. The clip may not be the app's any more: no clear without a
+     * read; the clear is due and runs at the next focus.
      */
     @Test
     fun aLockOrTheTimeUpWithTheScreenOnBeforeTheFocusCallbackNeverClearsUnseen() = runTest {
@@ -780,8 +781,8 @@ class SensitiveClipboardTest {
     }
 
     /**
-     * F4 review: the focus loss never came (the window went away, the main thread was busy), only the stop. Another
-     * app's copy after that, which the app is not told of, stays when the screen goes off.
+     * The focus loss never came (the window went away, the main thread was busy), only the stop. Another app's copy
+     * after that, which the app is not told of, stays when the screen goes off.
      */
     @Test
     fun theBackgroundEndsTheClaimWhenTheFocusLossNeverCame() = runTest {

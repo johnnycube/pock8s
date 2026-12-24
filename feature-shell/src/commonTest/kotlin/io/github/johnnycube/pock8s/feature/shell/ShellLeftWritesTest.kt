@@ -45,7 +45,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
-/** The writes whose screen is not on the display, in the shell's ViewModel (1.0 review C1 and C2, fix review W1). */
+/** The writes whose screen is not on the display, in the shell's ViewModel. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellLeftWritesTest {
     @Test

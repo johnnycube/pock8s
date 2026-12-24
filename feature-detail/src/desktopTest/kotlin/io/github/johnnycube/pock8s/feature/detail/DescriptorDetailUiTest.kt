@@ -18,9 +18,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * M6-2, step A3, on the screen: each relation state is a word in place (never colour alone), a found target opens its
- * detail, and a broken descriptor's banner stands over the generic overview. Goldens let a changed word pass, so the words
- * are asserted here as nodes.
+ * A kind with a descriptor on the screen: each relation state is a word in place (never colour alone), a found target
+ * opens its detail, and a broken descriptor's banner stands over the generic overview. Goldens let a changed word pass, so
+ * the words are asserted here as nodes.
  */
 @OptIn(ExperimentalTestApi::class)
 class DescriptorDetailUiTest {
@@ -55,7 +55,7 @@ class DescriptorDetailUiTest {
         assertEquals(listOf<DetailIntent>(DetailIntent.OpenRelation(DescriptorDetails.settings)), intents)
     }
 
-    /** Review of A3, item 7: the descriptor's words stand in its own frame, and a section spelled as the app's says whose it is. */
+    /** The descriptor's words stand in its own frame, and a section spelled as the app's says whose it is. */
     @Test
     fun theDescriptorsSectionsStandInItsFrame() = uiTest(compactLight) {
         setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.describedWidget(), ScreenshotSize.COMPACT) } }
@@ -75,7 +75,7 @@ class DescriptorDetailUiTest {
         onNodeWithTag(RELATIONS_TAG).assertDoesNotExist()
     }
 
-    /** M6-4: the frame of an imported descriptor says it is yours, from which file, and which built-in it replaces. */
+    /** The frame of an imported descriptor says it is yours, from which file, and which built-in it replaces. */
     @Test
     fun yourDescriptorSaysSoInItsFrame() = uiTest(compactLight) {
         setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.yoursWidget(), ScreenshotSize.COMPACT) } }

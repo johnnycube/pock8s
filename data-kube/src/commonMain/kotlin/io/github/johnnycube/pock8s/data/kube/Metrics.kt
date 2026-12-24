@@ -9,10 +9,10 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.port.MetricsPort
 
 /**
- * metrics-server's API on one cluster (M7-3): raw GETs of `metrics.k8s.io/v1beta1`, each bounded by its own `maxBodyBytes`
- * ([MetricsLimits.MAX_NODE_BYTES], [MetricsLimits.MAX_POD_BYTES]) so a large cluster's answer fails as too large before it
- * is read whole, and one GET of the metrics APIService. The answers leave as bytes for the domain's decoder; nothing is
- * parsed here, and nothing is cached.
+ * metrics-server's API on one cluster: raw GETs of `metrics.k8s.io/v1beta1`, each bounded by its own `maxBodyBytes`
+ * ([MetricsLimits.MAX_NODE_BYTES], [MetricsLimits.MAX_POD_BYTES]) so a large cluster's answer fails as too large before
+ * it is read whole, and one GET of the metrics APIService. The answers leave as bytes for the domain's decoder; nothing
+ * is parsed here, and nothing is cached.
  *
  * Paths are built from validated segments by kube-kmp; a namespace must be a DNS label and a name may not hold a `/`, so
  * neither reaches another path. A label selector goes as the query parameter `labelSelector`, encoded by the engine. The

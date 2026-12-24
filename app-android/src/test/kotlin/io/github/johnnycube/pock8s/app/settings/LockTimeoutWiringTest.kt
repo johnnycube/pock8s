@@ -16,10 +16,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Review L3: the stored timeout reaches the app lock through the real graph, from the file of a previous process. A
- * plain `Application`, so the graph is created after the file is written. (A change in this process goes through the
- * security log, whose database needs the AndroidKeyStore that Robolectric lacks; `AppLockTimeoutTest` covers a change
- * between two trips to the background.)
+ * The stored timeout reaches the app lock through the real graph, from the file of a previous process. A plain
+ * `Application`, so the graph is created after the file is written. (A change in this process goes through the security
+ * log, whose database needs the AndroidKeyStore that Robolectric lacks; `AppLockTimeoutTest` covers a change between
+ * two trips to the background.)
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)

@@ -96,7 +96,7 @@ class OpenClusterScreenshotTest {
 
     @Test fun hostile() = capture("shell-open-cluster-hostile", hostile)
 
-    /** The notice after a request opened a cluster without a question (review M2), with a long name. */
+    /** The notice after a request opened a cluster without a question, with a long name. */
     @Test fun opened() = capture(
         "shell-open-cluster-opened",
         ShellSamples.listShown.copy(
@@ -163,8 +163,8 @@ class OpenClusterScreenshotTest {
     }
 
     /**
-     * Review L2: a newer request swaps the prompt under the finger. A tap on the buttons or rows counts only once the
-     * prompt has been on the screen for [TAP_GUARD], after it appeared and after its content changed.
+     * A newer request swaps the prompt under the finger. A tap on the buttons or rows counts only once the prompt has
+     * been on the screen for [TAP_GUARD], after it appeared and after its content changed.
      */
     @Test
     fun `a tap in the first half second of a prompt is ignored`() {
@@ -196,7 +196,7 @@ class OpenClusterScreenshotTest {
         }
     }
 
-    /** Review M2: the shell says when it comes on the screen and when it leaves it, by the lifecycle it is composed in. */
+    /** The shell says when it comes on the screen and when it leaves it, by the lifecycle it is composed in. */
     @Test
     fun `the shell reports when its lifecycle starts and stops`() {
         val sent = mutableListOf<ShellIntent>()

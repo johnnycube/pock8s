@@ -27,7 +27,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Two revisions of a release side by side (M7-5): both read sealed, their tokens read alike, a withheld or unreadable side
+ * Two revisions of a release side by side: both read sealed, their tokens read alike, a withheld or unreadable side
  * compares nothing, and the diff handed out is bounded.
  */
 class DiffHelmRevisionsTest {

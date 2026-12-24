@@ -93,8 +93,8 @@ class AndroidHoldKeysTest {
     }
 
     /**
-     * After a touch, ViewRootImpl may take the first key down of Enter to leave touch mode, and only the repeats come here
-     * (review F3). A press that began on the button holds from its first repeat on, and is judged from there.
+     * After a touch, ViewRootImpl may take the first key down of Enter to leave touch mode, and only the repeats come
+     * here. A press that began on the button holds from its first repeat on, and is judged from there.
      */
     @Test
     fun theRepeatsOfAPressBegunHereHold() {

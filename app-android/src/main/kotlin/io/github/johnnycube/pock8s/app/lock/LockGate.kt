@@ -19,19 +19,19 @@ import io.github.johnnycube.pock8s.ui.guard.rejectObscuredTouches
 
 /**
  * Shows [content] only while unlocked. While locked not even the composition of [content] exists, so nothing of a
- * cluster is drawn before unlock (security review, App lock 1), and a lock removes it at once.
+ * cluster is drawn before unlock, and a lock removes it at once.
  *
  * The look is the shell's [LockScreen]; the mechanism is [AppLock]. The gate adds what only Android has: the prompt
  * once the lock screen's window has the focus ([focused]), and taps refused while another app draws over the window.
  *
- * The prompt waits for the focus, not for the resume (third device walk, S9). The activity's focus callback reads the
- * clipboard first, so a sensitive copy whose clear fell due while the app was away goes before anything else. The prompt
- * takes the focus from the window; asked for at the resume, it took it about a second later, and a main thread just
- * unfrozen and still busy got the window's gain and loss of the focus as one loss: the read never ran and the copy stayed
- * under the prompt. Compose sees the focus in the same callback, after the activity: asked from here, the prompt comes
- * after the read. The window gets the focus back when the device's lock screen goes away, which does not always resume
- * the activity again; the prompt skipped behind the lock screen comes then. A resume with the window's focus asks too
- * (review of S9, F3); `AppLock.unlockOnResume` asks once per lock, however many of these come.
+ * The prompt waits for the focus, not for the resume. The activity's focus callback reads the clipboard first, so a
+ * sensitive copy whose clear fell due while the app was away goes before anything else. The prompt takes the focus from
+ * the window; asked for at the resume, it took it about a second later, and a main thread just unfrozen and still busy
+ * got the window's gain and loss of the focus as one loss: the read never ran and the copy stayed under the prompt.
+ * Compose sees the focus in the same callback, after the activity: asked from here, the prompt comes after the read.
+ * The window gets the focus back when the device's lock screen goes away, which does not always resume the activity
+ * again; the prompt skipped behind the lock screen comes then. A resume with the window's focus asks too;
+ * `AppLock.unlockOnResume` asks once per lock, however many of these come.
  */
 @Composable
 fun LockGate(

@@ -48,7 +48,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * One release (M7-5): the history, the revision read with its manifest sealed or withheld, the bounded diff, and the values
+ * One release: the history, the revision read with its manifest sealed or withheld, the bounded diff, and the values
  * behind the reveal of the storage Secret, dropped at every end. Every reveal test names a breach it keeps out.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

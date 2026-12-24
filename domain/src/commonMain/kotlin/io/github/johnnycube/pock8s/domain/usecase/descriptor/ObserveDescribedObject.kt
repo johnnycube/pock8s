@@ -49,9 +49,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What a descriptor adds to one object's detail (0.5 design, section 4). [comfort] says which descriptor is at work, or
- * why none is: a broken or mismatched one leaves the generic detail, and the screen shows the banner. [sections] and
- * [relations] are empty unless it is applied. Section values, relation names and a not-allowed kind are untrusted text.
+ * What a descriptor adds to one object's detail. [comfort] says which descriptor is at work, or why none is: a broken
+ * or mismatched one leaves the generic detail, and the screen shows the banner. [sections] and [relations] are empty
+ * unless it is applied. Section values, relation names and a not-allowed kind are untrusted text.
  */
 data class DescribedObject(
     val comfort: KindComfort = KindComfort.None,
@@ -61,7 +61,7 @@ data class DescribedObject(
     val unread: Boolean = false,
     /**
      * A built-in pack's actions whose `when` holds on the object now, in the pack's order, each with the permission its
-     * one call needs (0.5 step A4b); empty for an imported descriptor, whose actions never run, and for an unread object.
+     * one call needs; empty for an imported descriptor, whose actions never run, and for an unread object.
      */
     val actions: List<DescribedAction> = emptyList(),
     /** The pack the [actions] come from, as the app names it (`flux pack`); null without actions. */
@@ -77,8 +77,8 @@ data class DescribedObject(
 data class DescribedAction(val id: String, val label: String, val permission: CallPermission)
 
 /**
- * A detail's descriptor (backlog M6-2): the object read by [DescriptorRuntime.readObject] as it changes, and its
- * relations looked up by name through [io.github.johnnycube.pock8s.domain.port.ResourcePort.lookup], metadata only.
+ * A detail's descriptor: the object read by [DescriptorRuntime.readObject] as it changes, and its relations looked up
+ * by name through [io.github.johnnycube.pock8s.domain.port.ResourcePort.lookup], metadata only.
  *
  * The caps hold here, whatever the descriptor and the object say ([RelationPlan]): 16 relations, 50 targets shown, 8
  * reads per object; a target past the reads is [RelationState.Cut], one past the targets counted, not shown. A target
@@ -87,7 +87,7 @@ data class DescribedAction(val id: String, val label: String, val permission: Ca
  *
  * No bursts: a lookup runs again only when the set of targets changes (not on an update of the object, nor when only a
  * relation's count does), and at most once per three seconds; a set that changed meanwhile is looked up after it, only the
- * latest. Two answers are asked for again (review M23), they alone, after 5 seconds and then less and less often, at most
+ * latest. Two answers are asked for again, they alone, after 5 seconds and then less and less often, at most
  * once a minute, and what they said stays shown until another answer comes: a lookup that failed for a reason that passes
  * ([mayPass]), and a target that was not there. The missing one waits for the object to change, as it does when its
  * controller made the target, or for the minute to pass, since anyone else may have made it. After such a quiet minute the
@@ -242,7 +242,7 @@ class ObserveDescribedObject(
 }
 
 /**
- * The relations of one reading within the caps (0.5 design, section 4). Targets are taken in the object's order until
+ * The relations of one reading within the caps. Targets are taken in the object's order until
  * [RelationLimits.MAX_TARGETS]; those past it are counted in the relation's total, not shown. Each kind and namespace is
  * one read; the first [RelationLimits.MAX_READS] of them are looked up, the targets of any other are [RelationState.Cut].
  * A target named twice is one lookup. A not-allowed or unreadable entry costs no read and is shown as it is.

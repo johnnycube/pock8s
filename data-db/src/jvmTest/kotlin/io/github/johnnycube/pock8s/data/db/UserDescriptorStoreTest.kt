@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-/** M6-4: a file is stored pending, trusted once with its replacements and lines in one transaction; its bytes never change. */
+/** A file is stored pending, trusted once with its replacements and lines in one transaction; its bytes never change. */
 class UserDescriptorStoreTest {
     private val db = TestDatabase(EmptyCoroutineContext)
     private val store = SqlUserDescriptorStore(db.database, EmptyCoroutineContext)
@@ -81,7 +81,7 @@ class UserDescriptorStoreTest {
         )
     }
 
-    /** Review item 2: the second of two trusts for one kind sees the first inside its transaction and changes nothing. */
+    /** The second of two trusts for one kind sees the first inside its transaction and changes nothing. */
     @Test
     fun theSecondOfTwoTrustsForOneKindChangesNothing() = runTest {
         val a = pending(sha1, "a")
@@ -93,7 +93,7 @@ class UserDescriptorStoreTest {
         assertEquals(1, loggedKinds().count { it == "DESCRIPTOR_TRUSTED" })
     }
 
-    /** Review item 3: a line that cannot be written takes the change with it, and a change that fails logs nothing. */
+    /** A line that cannot be written takes the change with it, and a change that fails logs nothing. */
     @Test
     fun aChangeAndItsLineAreOneTransaction() = runTest {
         val stored = pending(sha1, "x")

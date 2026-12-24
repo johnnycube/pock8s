@@ -7,9 +7,9 @@ import io.github.johnnycube.pock8s.ui.clipboard.pasteSafe
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 
 /**
- * How one shown value is drawn (M4-8 design 6.3): a `data` value decoded when its bytes are UTF-8 text without a NUL, else
- * as binary with its base64; `stringData` as text. At most [ON_SCREEN] characters are drawn; the rest is reached only by
- * Copy, which copies the whole value exactly, up to [SECRET_COPY_LIMIT] characters.
+ * How one shown value is drawn: a `data` value decoded when its bytes are UTF-8 text without a NUL, else as binary with
+ * its base64; `stringData` as text. At most [ON_SCREEN] characters are drawn; the rest is reached only by Copy, which
+ * copies the whole value exactly, up to [SECRET_COPY_LIMIT] characters.
  *
  * Made from the value at the moment it is drawn, and null once its reveal ended: nothing of it is kept anywhere else.
  */
@@ -31,10 +31,10 @@ internal class RevealedText private constructor(
     /**
      * The value as copied holds characters every other copy cleans ([pasteSafe]: control characters, CR LF) or that the
      * screen draws as a `‹U+XXXX›` marker ([UntrustedString.hides]: bidi controls, zero-width and other invisible
-     * characters, R2 re-review); a value's copy keeps them all, and the screen says so before the tap. A tab, which every
-     * copy keeps, is not counted. Every variation selector counts, an emoji's own presentation selector too, which the
-     * screen draws as it is: the copy keeps its bytes whatever the glyph looks like, and a pasted password or token with
-     * one fails or carries it unseen.
+     * characters); a value's copy keeps them all, and the screen says so before the tap. A tab, which every copy keeps,
+     * is not counted. Every variation selector counts, an emoji's own presentation selector too, which the screen draws
+     * as it is: the copy keeps its bytes whatever the glyph looks like, and a pasted password or token with one fails
+     * or carries it unseen.
      */
     val controls: Boolean,
 ) {
@@ -43,7 +43,7 @@ internal class RevealedText private constructor(
     override fun toString(): String = "RevealedText(hidden)"
 
     companion object {
-        /** 16 KiB of characters on screen at most (design 6.3); a longer value is drawn in part and copied whole. */
+        /** 16 KiB of characters on screen at most; a longer value is drawn in part and copied whole. */
         const val ON_SCREEN: Int = 16 * 1024
 
         /** [value] as the screen draws it, or null once its reveal ended. */

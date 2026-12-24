@@ -203,7 +203,7 @@ class OidcAdaptersTest {
         source.credentials()
         assertEquals(KubeFailure.Unreachable("The login cannot be renewed right now"), failures.last)
 
-        // What no connection cures is no lost connection: a store that cannot be read, a token the server refuses (review DW-1).
+        // What no connection cures is no lost connection: a store that cannot be read, a token the server refuses.
         val refusals = listOf(
             Credentials.Unavailable("The login could not be read", IllegalStateException("disk I/O error")),
             Credentials.Unavailable("The server does not accept this login"),

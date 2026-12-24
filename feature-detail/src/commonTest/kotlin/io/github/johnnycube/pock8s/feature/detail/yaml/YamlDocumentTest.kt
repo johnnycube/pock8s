@@ -84,9 +84,9 @@ class YamlDocumentTest {
     }
 
     /**
-     * M3-7: a 5,000-line object is highlighted and its folds computed well inside one frame budget per hundred lines.
-     * The cost is compared with that of 500 lines a moment earlier (linear work is 10 times, the limit is 25), so a
-     * busy machine does not fail it and a pass that is quadratic in the lines does.
+     * A 5,000-line object is highlighted and its folds computed well inside one frame budget per hundred lines. The
+     * cost is compared with that of 500 lines a moment earlier (linear work is 10 times, the limit is 25), so a busy
+     * machine does not fail it and a pass that is quadratic in the lines does.
      */
     @Test
     fun fiveThousandLinesParseWithinBudget() {

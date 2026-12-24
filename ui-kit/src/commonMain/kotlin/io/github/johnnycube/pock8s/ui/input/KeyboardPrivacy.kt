@@ -6,7 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 /**
  * How a text field asks the platform's keyboard not to learn from what is typed into it: a keyboard that learns words
  * keeps them on the device and offers them elsewhere, and in the YAML editor they can be a Secret's key, a token or a
- * password typed by mistake (M4-1).
+ * password typed by mistake.
  *
  * The field's own `KeyboardOptions` turn autocorrect and capitals off everywhere. The rest needs the platform: on
  * Android the app provides [LocalKeyboardPrivacy] with an input interceptor that sets `IME_FLAG_NO_PERSONALIZED_LEARNING`

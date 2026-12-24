@@ -13,9 +13,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The Flux pack's contract on real Flux objects (M6-3, step A5): every fixture of `descriptors/packs/fixtures/flux`, read
- * by the embedded pack in the real engine, gives exactly its golden in `descriptors/packs/contract/flux`: each column,
- * the health, each section field and relation, the actions offered and the exact call of each.
+ * The Flux pack's contract on real Flux objects: every fixture of `descriptors/packs/fixtures/flux`, read by the
+ * embedded pack in the real engine, gives exactly its golden in `descriptors/packs/contract/flux`: each column, the
+ * health, each section field and relation, the actions offered and the exact call of each.
  *
  * The fixtures were recorded on 22 December 2026 from Flux v2.8.8 (source-controller v1.8.5, kustomize-controller v1.8.5,
  * helm-controller v1.5.5, notification-controller v1.8.4; Kustomization and GitRepository served at v1, HelmRelease at
@@ -27,11 +27,11 @@ import kotlin.test.assertTrue
  */
 class FluxPackContractTest : PackContractTest("flux", minimumFixtures = 16) {
     /**
-     * The reviewed rows of Flux's actions (step A5b) and the pack say the same, both ways: every action
-     * the pack renders on every real object, bound to its uid as the domain binds it, is exactly the row of its id, so T2;
-     * every row is rendered by the pack on some object of each of its kinds; and the pack renders no Flux action outside
-     * a row. Changing a body in `flux.yaml` without a review of the row fails here (and in the goldens' `tier=`), and so
-     * does a row that no longer matches what Flux is sent.
+     * The reviewed rows of Flux's actions and the pack say the same, both ways: every action the pack renders on every
+     * real object, bound to its uid as the domain binds it, is exactly the row of its id, so T2; every row is rendered
+     * by the pack on some object of each of its kinds; and the pack renders no Flux action outside a row. Changing a
+     * body in `flux.yaml` without a review of the row fails here (and in the goldens' `tier=`), and so does a row that
+     * no longer matches what Flux is sent.
      */
     @Test
     fun everyFluxActionIsExactlyItsReviewedRow() {
@@ -77,8 +77,8 @@ class FluxPackContractTest : PackContractTest("flux", minimumFixtures = 16) {
     }
 
     /**
-     * A5 review, F2: a release whose first install failed has no `status.history`, and its row is the one the user must
-     * identify. The list shows the chart and version asked for, from the spec, not only what Flux last released.
+     * A release whose first install failed has no `status.history`, and its row is the one the user must identify. The
+     * list shows the chart and version asked for, from the spec, not only what Flux last released.
      */
     @Test
     fun aHelmReleaseThatNeverInstalledShowsTheChartAskedForInItsRow() {
@@ -91,8 +91,8 @@ class FluxPackContractTest : PackContractTest("flux", minimumFixtures = 16) {
     }
 
     /**
-     * A5 review, F3: after a failed upgrade the newest entry of `status.history` is the failed release, not the one that
-     * runs. The pack names it the last release and shows its status, so 0.2.0 is never read as installed.
+     * After a failed upgrade the newest entry of `status.history` is the failed release, not the one that runs. The
+     * pack names it the last release and shows its status, so 0.2.0 is never read as installed.
      */
     @Test
     fun aFailedUpgradeShowsItsLastReleaseAsFailed() {

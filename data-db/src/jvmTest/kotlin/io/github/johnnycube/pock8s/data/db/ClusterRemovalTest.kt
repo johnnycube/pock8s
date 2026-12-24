@@ -32,9 +32,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Security review, finding 22: removing a cluster leaves no row behind. Runs the domain's RemoveCluster against the real
- * adapters, so the test covers the use case's calls and the schema's cascades together. The security log is the one
- * table that keeps the cluster's id: it records the removal itself.
+ * Removing a cluster leaves no row behind. Runs the domain's RemoveCluster against the real adapters, so the test
+ * covers the use case's calls and the schema's cascades together. The security log is the one table that keeps the
+ * cluster's id: it records the removal itself.
  */
 class ClusterRemovalTest {
     private val db = TestDatabase(EmptyCoroutineContext)

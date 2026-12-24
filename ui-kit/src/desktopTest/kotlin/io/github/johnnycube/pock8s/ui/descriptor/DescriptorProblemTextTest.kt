@@ -11,7 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** A descriptor's problem codes in the screen's words (A1 review, M4): the words live in ui-kit's strings only. */
+/** A descriptor's problem codes in the screen's words: the words live in ui-kit's strings only. */
 @OptIn(ExperimentalTestApi::class)
 class DescriptorProblemTextTest {
     private val compact = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)
@@ -22,7 +22,7 @@ class DescriptorProblemTextTest {
         return texts.take(problems.size)
     }
 
-    /** M6-1's acceptance wording, from the code the parser gives for `as: colour` at line 12. */
+    /** The expected wording, from the code the parser gives for `as: colour` at line 12. */
     @Test
     fun anUnknownColumnTypeReadsWithItsLineAndField() {
         val problem = DescriptorProblem(Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number"))

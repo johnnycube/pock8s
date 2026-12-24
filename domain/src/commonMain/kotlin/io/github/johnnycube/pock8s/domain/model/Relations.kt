@@ -3,8 +3,8 @@ package io.github.johnnycube.pock8s.domain.model
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 
 /**
- * The caps of a detail's relations (0.5 design, section 4): what one object can make the app read, whatever its
- * descriptor and its data say. The use case plans within them and the gateway refuses beyond them again.
+ * The caps of a detail's relations: what one object can make the app read, whatever its descriptor and its data say.
+ * The use case plans within them and the gateway refuses beyond them again.
  */
 object RelationLimits {
     /** Relations of one descriptor, as the format allows. */
