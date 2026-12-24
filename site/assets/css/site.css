@@ -1,0 +1,9 @@
+/* What only this site has, after shared.css and tokens.css. Uses the tokens only, no colour of its own. */
+
+/* The release a page describes, under its title (layouts/_partials/custom/content-begin.html) */
+.content .docs-release {
+  color: var(--poc-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin-block: -0.5rem 1.25rem;
+}

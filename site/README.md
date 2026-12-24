@@ -8,20 +8,34 @@ The site is not part of the Gradle build.
 
 ## Build
 
-Needs Hugo (developed with v0.171.0). Go is only needed to update the theme.
+Needs Hugo (developed with v0.171.0) and Python 3 for the checks. Go is only needed to update the theme.
 
 ```
 cd site
-hugo server            # http://localhost:1313, live reload
-hugo --minify          # the site in public/
-./check-offline.sh     # build without network, check public/ for anything remote, check accessibility
+hugo server            # http://localhost:1313, live reload; the coming release is at /next/
+hugo --minify          # the site in public/, released versions only
+./check-offline.sh     # build without network, check public/ for anything remote, links and accessibility
 A11Y=require ./check-offline.sh   # the same, and it fails where the accessibility checks cannot run
 ```
 
-`check-offline.sh` builds with `hugo --minify` inside `unshare -rn` (a user namespace without network), with
-`HUGO_MODULE_PROXY=off`, `GOFLAGS=-mod=vendor` and an empty Hugo cache, and fails on any build warning. Before the
-build it checks that the two forms of the accent in `assets/css/tokens.css` agree. Then it scans
-`public/`: every URL in a URL-bearing attribute of a tag (`href`, `src`, `srcset`, `imagesrcset`, `poster`, `data`,
+`check-offline.sh` first checks that everything `hugo.yaml` mounts is there, then runs `shared/check.sh`, the checks every
+docs site of johanneskueber.com has:
+
+- `hugo.yaml`, `versions/` and `versions/versions.json` agree, and so do the two forms of the accent in
+  `assets/css/tokens.css`;
+- `hugo --minify` builds inside `unshare -rn` (a user namespace without network), with `HUGO_MODULE_PROXY=off`,
+  `GOFLAGS=-mod=vendor` and an empty Hugo cache, without any warning. Where unprivileged user namespaces are not
+  available, it falls back to the environment variables alone and says so;
+- the same once more with the coming release, into a temporary directory: `content/` is not in `public/`, and a mistake in it
+  would only show on the day of the release;
+- nothing in either build names a source on another host, in HTML, stylesheets, SVG or scripts (`shared/check-hosts.py`);
+- every link and anchor resolves, in every version and in the coming one, also in the pages' Markdown and in `/llms.txt`,
+  and every page has a title, a description of its own, one `h1` and a canonical address;
+- the accessibility checks below.
+
+Then it checks what only this site needs: that the CSP hashes of `static/oidc/callback/index.html` match its style and
+script, and every URL in `public/` and in the coming release. For that it scans both:
+every URL in a URL-bearing attribute of a tag (`href`, `src`, `srcset`, `imagesrcset`, `poster`, `data`,
 `action`, `formaction`, `background`, `ping`, `manifest`, `icon`, `xlink:href`, `attributionsrc`, a meta refresh's
 target with or without `url=`, the `to`, `from` and `values` of an SVG `set` or `animate` of an `href`, `cite`,
 `longdesc`), read in order from the tag's name (twice: over the text as it stands, and over it without comments, CDATA
@@ -41,10 +55,9 @@ host. Not checked: URLs that a script builds or fetches at run time, and attribu
 CSS escapes (`\75 rl(`; the site's Tailwind CSS needs backslashes in its selectors, so they cannot be refused) and CSS
 other than these forms; other attributes; and markup a browser repairs in ways neither pass reads (broken tags or
 quotes). `./check-offline.sh --self-test` runs only the check of these rules, which also runs
-before every build. Where unprivileged user namespaces are not available, it falls back to the environment variables
-alone and says so.
+before every build.
 
-Its last step runs `a11y-check.mjs` on `public/` in a headless Chromium:
+The accessibility checks are `shared/a11y-check.mjs`, which opens `public/` in a headless Chromium:
 
 - every page loads, has text and asks for no file that the site does not have;
 - the contrast of every text on every page in light and dark, at 1280 and at 360 px, with the text of `::before`
@@ -53,51 +66,127 @@ Its last step runs `a11y-check.mjs` on `public/` in a headless Chromium:
   light and dark, and with Tab in forced colours; and through every other page with Tab, at 360 px in light: every
   stop is on the screen, not inside anything hidden, not under the navbar or anything else, and shows an outline;
 - at 360 px with the drawer open, no stop in the page behind it; without JavaScript, no stop in the closed drawer;
-- no page scrolls sideways at 320 px.
+- no page scrolls sideways at 320 px;
+- no page asks another host for anything while all this runs, and while every page of the older versions loads once;
+- the version picker, open, is on the screen and readable.
+
+Of the versions that are not the latest, only the first page of the guide goes through these checks: the layout is the
+same.
 
 It needs Node 22 or newer and Chromium (`CHROME=/path` names the browser to use), serves `public/` on 127.0.0.1,
 lets the browser resolve no other host, and keeps what the browser writes in a temporary directory that it removes.
 Where Node or Chromium is missing, the step is skipped with a message, and the last line says "accessibility NOT
 checked". **Before a merge, run `A11Y=require ./check-offline.sh`:** with it a missing Node or Chromium fails the
-check, so a pass always means that the accessibility checks ran. `node a11y-check.mjs --walk` prints the tab order
+check, so a pass always means that the accessibility checks ran. `node shared/a11y-check.mjs --walk` prints the tab order
 of the home page.
 
 It does not see text that lies over a picture, and it is no test with a screen reader.
 
+## Versions
+
+The site keeps the guide of every minor release. The newest one is at the root of the site, older ones are under
+`/vX.Y/`, the picker beside the logo switches between them, and `/versions/` lists them. Every page says under its title
+which release it is for. A page of an older version says above it that it is one, and links to the same page of the latest, or
+to the latest guide where that has no such page; a page of the coming release says that it is unreleased.
+
+| Path | What it is |
+| --- | --- |
+| `content/` | The coming release. A user-facing change to the app updates it in the same commit. `hugo server` shows it under `/next/`; the built site does not have it |
+| `versions/vX.Y/content/` | What pock8s X.Y says: a copy of `content/`, made when X.Y.0 was released. `versions/vX.Y/screenshots/` holds the goldens it shows, as they were then |
+| `versions/versions.json` | The versions, with the newest patch release of each and its date. `layouts/` reads the release number from here, also for the home page and for `{{< version >}}` |
+| `hugo.yaml`, between `versions:begin` and `end` and between `version-mounts:begin` and `end`; `config/production/` | Written by `shared/versions.py` from that list, never by hand |
+
+`versions/v0.4/` is the guide as it was at the tag v0.4.0, with a description added to each page and the words on warranty
+added to `licences.md` and `security.md`. It is expected to go with 1.0.0 (`docs/RELEASING.md`, "Release steps").
+
+`content/releases/` and `content/versions.md` are about all versions and are not copied. The home page, the security and
+the privacy page at the root are those of the newest release, from `versions/vX.Y/content/`.
+
+**A new minor or major release** needs its docs in the release commit, before the tag:
+
+```
+site/shared/versions.py cut 1.0.0          # content/ becomes versions/v1.0/, the version at the root of the site
+A11Y=require site/check-offline.sh
+git add site
+```
+
+Write `docs/releases/v1.0.0.md` first: the home page and `/versions/` link to it, and the check fails without it.
+
+**A patch release** needs nothing: the deploy reads its number and date from the tag. Its notes appear on their own once
+`docs/releases/v<version>.md` exists. When a patch changed what the guide says, change the page in
+`versions/vX.Y/content/` as well as in `content/`; `shared/versions.py cut 1.0.1 --docs` copies all of `content/` again,
+which is right only as long as it describes nothing that comes later.
+
+**To correct a page of a released version**, change it in `versions/vX.Y/content/`, and in `content/` where it says the
+same, push it to `main` and run the workflow `.gitea/workflows/deploy.yml` by hand. Such a run publishes what `main` has:
+only the pages are kept per version, not `hugo.yaml`, `layouts/`, `assets/` and the release notes. Look at
+`git log v<newest release>.. -- site docs/releases` first.
+
+**To take a version off the site**, remove `versions/vX.Y/` and its line in `versions/versions.json` (and the comma that
+is then left at the end of the line before), run `shared/versions.py config`, then `A11Y=require ./check-offline.sh`.
+
+The workflow deploys on every `v*` tag but `v0.*` and prereleases (`v1.1.0-rc1`: a tag with a hyphen is checked and never
+deployed, and notes with a hyphen in their name get no page). It stops with a message when the docs and the tags do not fit:
+
+- the tag is of a minor that has no `versions/vX.Y/`: run `cut`, push to `main` and start the workflow by hand; a tag is
+  never moved;
+- `main` has the docs of a release whose tag is not there yet: push the tag;
+- `versions/versions.json` lists a version without a tag in the repository that deploys: push that tag, or take the version
+  off the site;
+- the tag is a patch of an older minor, on a checkout without the newer docs: put its notes into `docs/releases/` on
+  `main` and start the workflow there by hand ([shared/README.md](shared/README.md), "A patch of an older minor").
+
 ## Where the content comes from
+
+The pages of a released version are copies of these, see above.
 
 | Path | Source |
 | --- | --- |
-| `content/_index.md` | The home page, as front matter only: the sentence, the facts, the rows of what works and what not yet, the screenshots, the security lines and the install steps. `layouts/home.html` renders it and documents the fields. The fingerprint is read from `content/docs/install.md`, so it stands in one place |
+| `content/_index.md` | The home page, as front matter only: the sentence, the facts, the rows of what works and what not yet, the screenshots, the security lines and the install steps. `layouts/home.html` renders it and documents the fields. The fingerprint is read from `docs/install.md` of the same version, so it stands in one place |
 | `content/accessibility.md` | What the app and the site are built for, what is known not to work, what is not checked yet, where to report a problem. Only what the code and the site's checks show; it names targets, not colours |
 | `content/licences.md` | The licence of the app and the licences of what the site ships, with a link to each text. The same list as `THIRD-PARTY.md` |
 | `content/docs/` | The guide. Written from `docs/spec.md`, checked against the code: only what is built is described |
 | `content/security.md` | Security model, and the reporting policy from `SECURITY.md` |
 | `content/privacy.md` | Privacy policy |
-| `content/releases/` | Generated: `_content.gotmpl` makes one page per `docs/releases/v*.md`, the same files the release workflow publishes. Nothing is copied |
+| `content/releases/` | Generated: `_content.gotmpl` makes one page per `docs/releases/v*.md`, the same files the release workflow publishes. Nothing is copied. The description of each page is the start of its notes |
 | Screenshots | The committed Roborazzi goldens, `<module>/screenshots/<name>/<size>-<theme>.png`, mounted from `..` (see `module.mounts` in `hugo.yaml`) and shown with the `screenshot` shortcode. Only images a page uses are published. Goldens use fake data only; never add emulator screenshots of real clusters. The home page takes the light golden for the site's light theme and the dark one for its dark theme, unless `params.screenshotTheme` in `hugo.yaml` names one theme for both. pock8s sets `dark`: since 0.1.4 the app has light and dark themes, but the site shows the dark goldens on both of its themes, one look for every picture; in the guide, name dark goldens for the same reason. A tablet golden is small on a phone, so `layouts/home.html` adds a link to the picture in full size there |
 | Logo and favicons | `branding/`, generated by `branding/logo.py`, mounted from `..` |
 | `static/fonts/` | Atkinson Hyperlegible Next and Mono, copied from `ui-kit/src/commonMain/composeResources/font/`, with their SIL Open Font License texts from `ui-kit/licenses/` |
-| `assets/css/tokens.css` | The site's colours and radii as custom properties, light and dark, from `Pock8sColors` in `ui-kit`. The only stylesheet that differs between the pock8s and the poctos site. A change of palette is this file alone. The accent stands there twice in each theme, as a colour and as the three `--primary-*` values the theme wants: `check-offline.sh` fails when their hue and saturation differ from the colour's; the lightness is set by hand, as the comment there says. The web app manifest is made from this file (`layouts/_partials/custom/head-end.html`): its `theme_color` and `background_color` are the dark `--poc-page`. Nothing else in `site/` names a colour (the logo comes from `branding/`); run the check afterwards, it measures the contrast again |
+| `assets/css/tokens.css` | The site's colours and radii as custom properties, light and dark, from `Pock8sColors` in `ui-kit`. The only stylesheet that differs between the pock8s and the poctos site. A change of palette is this file alone. The accent stands there twice in each theme, as a colour and as the three `--primary-*` values the theme wants: `shared/check.sh` fails when their hue and saturation differ from the colour's; the lightness is set by hand, as the comment there says. The web app manifest is made from this file (`shared/layouts/_partials/docs/styles.html`): its `theme_color` and `background_color` are the dark `--poc-page`. Nothing else in `site/` names a colour (the logo comes from `branding/`); run the check afterwards, it measures the contrast again |
 | `assets/css/custom.css` | Fonts, the theme's variables set from the tokens, the accessibility fixes on top of Hextra, screenshots, the home page, the 404 page and the footer. Uses the tokens only, no colour of its own |
 
-A user-facing change to the app updates `content/` in the same commit. When a release is cut, update
-`params.version` in `hugo.yaml`; its notes appear on their own once `docs/releases/v<version>.md` exists.
+Every page has a `description`, 80 to 160 characters that say what a reader finds there. Search results show it, and
+`/llms.txt` lists the pages with it. The checks fail without one.
 
-## Shared with the sibling site
+Every page is also there as Markdown, at its address with `.md`. A shortcode that writes HTML has a second file for that,
+`layouts/_shortcodes/<name>.markdown.md`; the checks fail when the theme's HTML ends up in the Markdown.
 
-The pock8s and the poctos site use one layout. These files are the same in both repositories, byte for byte; change
+## Shared with other sites
+
+`shared/` is the same directory in every repository with a docs site of johanneskueber.com: the version picker, search per
+version, what search engines read, the checks, FlexSearch and the licence texts of what every site ships. Its
+[README](shared/README.md) says how it works. Change it in one repository and copy it with `shared/sync.sh`. A file of
+the same name in `layouts/` or `assets/` wins over the one in `shared/`. This site has three of its own that the others do
+not have yet:
+
+- `layouts/_partials/docs/version-notice.html`, in place of the shared one: the notice on an older version and on the
+  coming release, in plainer words;
+- `layouts/_partials/custom/content-begin.html`: the line under a page's title with the release it is for;
+- `assets/css/site.css`: the look of that line.
+
+The pock8s and the poctos site also have one look. These files are the same in both repositories, byte for byte; change
 them in both:
 
 ```
-layouts/home.html                       layouts/_partials/poc/glyph.html
-layouts/404.html                        layouts/_partials/poc/md.html
-layouts/_partials/custom/head-end.html  layouts/_partials/poc/shot.html
-layouts/_partials/custom/footer.html    layouts/_shortcodes/screenshot.html
-assets/css/custom.css                   layouts/_shortcodes/screenshot-strip.html
-a11y-check.mjs                          licenses/hextra-MIT.txt
-licenses/tailwindcss-MIT.txt            licenses/heroicons-MIT.txt
+layouts/404.html                        layouts/_partials/poc/glyph.html
+layouts/_shortcodes/screenshot.html     layouts/_partials/poc/md.html
+layouts/_shortcodes/*.markdown.md       layouts/_partials/poc/shot.html
+layouts/_shortcodes/release-list.html   layouts/_shortcodes/screenshot-strip.html
+assets/css/custom.css
 ```
+
+`layouts/home.html` differs in one line, which puts the notice of a version on the home page too, and
+`layouts/_partials/custom/footer.html` in its words and links.
 
 What makes a site its own is in `hugo.yaml`, `content/`, `assets/css/tokens.css` and the logo from `branding/`.
 
@@ -124,12 +213,12 @@ default FlexSearch version changed (`site.Params.search.flexsearch.version` in
 `THIRD-PARTY.md` lists what the site ships that the project did not write, with licence and licence text, and
 `content/licences.md` shows the same list to visitors; change them together. Hugo vendors only the folders a build
 needs, so the `LICENSE` files of the theme, of Tailwind CSS and of Heroicons are not in `_vendor/`; their texts are
-in `licenses/`. Take them again from the release when the theme is updated.
+in `shared/licenses/`. Take them again from the release when the theme is updated.
 
 ## FlexSearch, pinned
 
 The theme's search downloads FlexSearch from jsDelivr during the build unless `params.search.flexsearch.js` points
-to a local file. `assets/vendor/flexsearch/` holds `flexsearch.bundle.min.js` 0.8.143 from the npm registry tarball,
+to a local file. `shared/assets/vendor/flexsearch/` holds `flexsearch.bundle.min.js` 0.8.143 from the npm registry tarball,
 checked against the registry's sha512 integrity, with its licence. Its `README.md` has the hashes and the update
 steps.
 

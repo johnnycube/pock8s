@@ -1,5 +1,6 @@
 ---
 title: Prometheus charts
+description: "Chart an hour of CPU, memory and restarts of a node, a pod or a workload in pock8s from the Prometheus in your cluster: how to turn it on, and what it reads."
 weight: 8
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: App lock and vault
+description: How pock8s stores credentials in an encrypted vault, when the app locks, what a lock ends, and what happens to copied text on the clipboard.
 weight: 8
 ---
 

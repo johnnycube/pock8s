@@ -1,5 +1,6 @@
 ---
 title: Licences in the app
+description: The fonts and libraries inside the pock8s app, where to open their licences in the app, and how the list is checked at every build.
 weight: 11
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Navigate
+description: "Change cluster, namespace and kind in pock8s: the context dock on phones, the rail on tablets, the k9s-style command palette and keyboard keys."
 weight: 4
 ---
 

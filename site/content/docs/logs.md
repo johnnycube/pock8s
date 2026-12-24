@@ -1,5 +1,6 @@
 ---
 title: Logs
+description: Follow the logs of a container, a pod or a whole workload in pock8s, merged and tagged by source, with a line filter and the previous log.
 weight: 7
 ---
 

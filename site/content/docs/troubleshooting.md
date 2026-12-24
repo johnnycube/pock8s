@@ -1,5 +1,6 @@
 ---
 title: Troubleshooting and FAQ
+description: "What the messages of pock8s mean and what to do: a changed server CA, an expired or failed login, missing permissions, and an unlock that fails."
 linkTitle: Troubleshooting
 weight: 13
 ---

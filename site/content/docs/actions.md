@@ -1,5 +1,6 @@
 ---
 title: Standard actions
+description: Scale, restart, undo a rollout, cordon a node, run a CronJob, edit labels or delete an object in pock8s, and what each action asks you first.
 weight: 9
 ---
 

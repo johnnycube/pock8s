@@ -1,5 +1,6 @@
 ---
 title: Add a cluster
+description: Add a Kubernetes cluster to pock8s from a kubeconfig file, pasted text, a QR code or by hand, review every context, and pin the server's CA.
 weight: 2
 ---
 

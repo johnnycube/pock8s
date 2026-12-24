@@ -1,5 +1,6 @@
 ---
 title: Helm releases
+description: "See the Helm releases of a cluster in pock8s, read-only: status and history, the manifest of each revision, the diff between two, and the values."
 weight: 8
 ---
 

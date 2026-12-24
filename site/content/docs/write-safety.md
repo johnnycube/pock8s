@@ -1,5 +1,6 @@
 ---
 title: Write window and action log
+description: Every cluster in pock8s is read-only until you open a write window of 10 minutes. How to open one, what closes it, and what the action log keeps.
 linkTitle: Write window
 weight: 9
 ---

@@ -1,5 +1,6 @@
 ---
 title: Port-forward
+description: "Forward a port on the phone to a port of a pod or service with pock8s: the permissions, the confirmation, and what keeps it running."
 weight: 7
 ---
 

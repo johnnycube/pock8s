@@ -3,7 +3,7 @@ title: pock8s
 description: A Kubernetes admin app for Android with k9s-style navigation, OIDC login, every CRD and a strict security model. Every cluster is read-only until you open a write window.
 
 # The home page is laid out by layouts/home.html from these values. Strings are inline Markdown; {version} becomes
-# params.version of hugo.yaml. Describe only what is built.
+# the release the version of the docs describes. Describe only what is built.
 
 statement: pock8s is a Kubernetes admin app for Android with k9s-style navigation.
 lead: >-

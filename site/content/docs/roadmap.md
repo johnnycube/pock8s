@@ -1,5 +1,6 @@
 ---
 title: Roadmap
+description: What comes next in pock8s up to 1.0, version by version, what is not planned before 1.0, and which Kubernetes versions its client library covers.
 weight: 14
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Terminal
+description: "Open a shell in a running container from an Android phone: the permissions it needs, the confirmation, the key row, and copy and paste."
 weight: 7
 ---
 

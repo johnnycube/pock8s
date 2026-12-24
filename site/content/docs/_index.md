@@ -1,5 +1,6 @@
 ---
 title: Guide
+description: "The guide to pock8s, the Kubernetes admin app for Android: install it, add clusters, sign in, browse, read logs, edit YAML and open a shell."
 weight: 1
 sidebar:
   open: true

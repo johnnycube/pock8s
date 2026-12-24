@@ -1,0 +1,13 @@
+{{- /*
+  Under the title of every page that is kept per version: the release it describes. Release notes and the list of versions
+  are about no version in particular.
+*/ -}}
+{{- if not (or (eq .Section "releases") (eq .Layout "versions")) }}
+<p class="docs-release">
+  {{- if eq site.Version.Name "next" -}}
+    For the coming release of {{ site.Title }}, unreleased
+  {{- else -}}
+    For {{ site.Title }} {{ partial "docs/release.html" . }}{{ if site.Version.IsDefault }}, the latest release{{ end }}
+  {{- end -}}
+</p>
+{{- end }}

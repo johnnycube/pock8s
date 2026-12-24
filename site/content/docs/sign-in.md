@@ -1,5 +1,6 @@
 ---
 title: Sign in
+description: Sign in to a cluster with a bearer token, a client certificate or OIDC. pock8s works with an existing kubelogin client and its redirect URIs.
 weight: 3
 ---
 

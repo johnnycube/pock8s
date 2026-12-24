@@ -1,5 +1,6 @@
 ---
 title: Home
+description: Home in pock8s shows failing pods, workloads short of replicas and nodes that are not ready in all your clusters, and when it asks each one.
 weight: 5
 ---
 

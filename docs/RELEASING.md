@@ -170,6 +170,37 @@ the look that step 5 of "Release steps" describes.
    F-Droid. `tools/check-release.py` checks most of this; the workflow refuses a tag that it refuses, and a kube-kmp tag whose
    `version` differs.
 
+   A new minor or major version also brings its guide to the website, in the same commit. When `docs/releases/v<version>.md`
+   is there and `site/content` says nothing that stops being true with the release ("not yet", the roadmap), one command
+   copies the guide and the screenshots it shows to `site/versions/vX.Y`, here `v1.0`, and makes it the version at the root
+   of the website; the guides of the older versions stay under `/vX.Y/`. Then check and add it:
+
+   ```
+   site/shared/versions.py cut 1.0.0
+   A11Y=require site/check-offline.sh
+   git add site
+   ```
+
+   Pushing the tag deploys it; without the cut the deployment stops. A patch release needs no cut: the website reads its
+   number and date from the tag. `site/README.md`, "Versions", has the details.
+
+   For 1.0.0 the same commit also sets, on the website:
+
+   - Before the cut, in `site/content`: `docs/roadmap.md` and its `description`, which speak of the way up to 1.0, and
+     "pock8s is at 0.x" in `security.md`.
+   - Before the cut, once the repository is public: the sentences that say it is not, or that the source is still to be
+     published (`grep -rnE 'is private|is public|will be published' site/content`).
+   - Once the repository is public, in `site/hugo.yaml`: `sourcePublic: true`, `codeRepository` under `seo.software` and the
+     GitHub entry of the menu; the comments there have the lines.
+   - After the cut, the guide of 0.4. Expected for 1.0.0 is to remove it; this is open until the maintainer confirms it:
+     1. Delete `site/versions/v0.4/` and its line in `site/versions/versions.json`, with the comma that is then left at the
+        end of the line before.
+     2. Run `site/shared/versions.py config`.
+     3. Run `A11Y=require site/check-offline.sh`, then `git add site`.
+
+     To keep it under `/v0.4/` instead, the tag `v0.4.0` must exist in the repository that deploys. Without it
+     `versions.py labels` stops the deployment of `v1.0.0`.
+
 2. **kube-kmp.** If the release needs a kube-kmp change, release kube-kmp first: set its `version` in
    `build.gradle.kts`, tag the commit the app was tested against and push the tag. Its gate is a green run of its
    `compatibility.yml` for that commit (`../kube-kmp/docs/COMPATIBILITY.md`). Then put the tag into

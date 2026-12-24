@@ -1,10 +1,16 @@
 # Gitea Actions - build the website (site/) on every branch and PR, deploy it on release tags.
 # check-offline.sh is the sanity check: it builds with Hugo from the vendored theme only, fails on any warning and
-# on any page that loads something from another host.
-# Deployed is a tag vMAJOR.MINOR.PATCH from v1.0.0 on (always tagged on main), so https://pock8s.johanneskueber.com
-# documents the released app, or a manual run of a chosen ref. A v0.* tag and a prerelease tag with a hyphen, such as
-# v1.1.0-rc1, are checked and never deployed. Any other v* tag fails its run, so it is not deployed either. Never start a
-# run by hand on a tag before v1.0.0: it would deploy the website of that old version.
+# on any page that loads something from another host, and checks links and accessibility.
+# Deployed is a tag vMAJOR.MINOR.PATCH from v1.0.0 on (always tagged on main), or a manual run of a chosen ref. A v0.* tag
+# and a prerelease tag with a hyphen, such as v1.1.0-rc1, are checked and never deployed. Any other v* tag fails its run,
+# so it is not deployed either. Never start a run by hand on a tag before v1.0.0: it would deploy the website of that old
+# version.
+# https://pock8s.johanneskueber.com shows released versions only: site/versions/ holds the pages of every minor release,
+# and the pages of the coming one (site/content/) are not in the built site. So a manual run from main can publish a
+# corrected page between two releases. It also publishes what is not kept per version, as it is on main then: hugo.yaml,
+# layouts/, assets/ and the release notes. versions.py labels stops a run that does not fit the tags: a tag whose minor has
+# no pages in site/versions/, main between a release commit and its tag, a tag on a checkout without the newest docs (a
+# patch of an older minor), and a run by hand on a prerelease tag. See site/README.md, "Versions".
 # A tag runs the workflow file of its own commit, and old tags carry an older one that deploys them: push tags to a new
 # repository or mirror only while its Actions are off.
 # The deploy job is a shared workflow of the same server: it receives the built site as an artifact and never sees this
@@ -57,6 +63,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # versions.py labels reads the release tags
           persist-credentials: false
 
       - name: Setup Hugo
@@ -64,6 +71,12 @@ jobs:
         with:
           hugo-version: '0.171.0' # the version site/README.md names
           extended: true
+
+      - name: Newest patch of every version, from the tags
+        # a patch release needs no commit for the site; fails when the docs and the tags do not fit
+        # (the same condition as the upload and the deploy job below)
+        if: github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/v0.') && !contains(github.ref, '-'))
+        run: python3 site/shared/versions.py labels
 
       - name: Build site
         # builds site/public offline and checks it for anything loaded from another host
@@ -83,7 +96,7 @@ jobs:
 
   deploy:
     needs: build
-    # Deploy on v* release tags from 1.0.0 on, and on a manual run (for example a fix before the next release) -
+    # Deploy on v* release tags from 1.0.0 on, and on a manual run (for example to correct a page of a released version) -
     # never on a v0.* or a prerelease tag, from a branch push or a PR.
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/v0.') && !contains(github.ref, '-'))
     uses: johnny/build/.gitea/workflows/deploy-static-page.yaml@7ef1094fcc90197dfb69785bdd9940b764a90eaf # v12

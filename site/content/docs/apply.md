@@ -1,5 +1,6 @@
 ---
 title: Apply a manifest
+description: "Apply a Kubernetes manifest from Android with pock8s: paste or open the YAML, then review and confirm each object after the server's dry run."
 weight: 9
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Release notes
+description: "The release notes of every pock8s version, newest first: what is new, what changed and what was fixed in the Kubernetes app for Android."
 type: docs
 weight: 1
 cascade:

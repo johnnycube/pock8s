@@ -2,7 +2,7 @@
 # builds: that is `./gradlew build`.
 minimum_prek_version: "0.6.0"
 # Kept byte for byte: what the website takes from others, and what tests read.
-exclude: ^(site/(_vendor|assets/vendor|licenses)/|[^/]+/src/[^/]+Test/(resources|fence)/)
+exclude: ^(site/(_vendor|shared/assets/vendor|shared/licenses)/|[^/]+/src/[^/]+Test/(resources|fence)/)
 repos:
   - repo: builtin
     hooks:

@@ -1,5 +1,6 @@
 ---
 title: Settings and appearance
+description: "The settings of pock8s: the themes System, Dark, Light and True black, the time until the app locks in the background, and the action log."
 linkTitle: Settings
 weight: 11
 ---

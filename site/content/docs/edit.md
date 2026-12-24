@@ -1,5 +1,6 @@
 ---
 title: Edit YAML
+description: "Edit a Kubernetes object's YAML on Android with pock8s: the server's dry run, the diff you confirm, and what to do when someone else changed it."
 weight: 9
 ---
 

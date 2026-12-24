@@ -1,5 +1,6 @@
 ---
 title: Open from another app
+description: How another Android app, such as poctos, asks pock8s to open a cluster by its API server address, what pock8s asks you, and the intent to send.
 weight: 10
 ---
 

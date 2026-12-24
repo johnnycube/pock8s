@@ -1,0 +1,18 @@
+{{- /*
+  Above the text of a page that does not belong to the latest version: which version it is, and the way out. In place of
+  shared/layouts/_partials/docs/version-notice.html, with plainer words; for next it says that the release is not out.
+*/ -}}
+{{- if not site.Version.IsDefault -}}
+  {{- $name := strings.TrimPrefix "v" site.Version.Name -}}
+  {{- range partial "docs/versions.html" . -}}
+    {{- if .latest }}
+<p class="docs-notice" role="note">
+  {{- if eq $name "next" -}}
+    <strong>Unreleased.</strong> This page is about the coming release of {{ site.Title }}, which is not out yet. The latest is {{ .patch }}.
+  {{- else -}}
+    This page is about {{ site.Title }} {{ $name }}. The latest is {{ .patch }}.
+  {{- end }} <a href="{{ .url }}">{{ if .same }}Read this page for {{ .short }}{{ else }}Read the guide for {{ .short }}{{ end }}</a>
+</p>
+    {{- end -}}
+  {{- end -}}
+{{- end -}}

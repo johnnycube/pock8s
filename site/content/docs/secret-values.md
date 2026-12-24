@@ -1,5 +1,6 @@
 ---
 title: Show a Secret's value
+description: Show and copy one value of a Kubernetes Secret in pock8s after you verify again, for two minutes, and what hides it again and what is logged.
 weight: 7
 ---
 

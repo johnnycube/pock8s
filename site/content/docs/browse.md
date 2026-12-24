@@ -1,5 +1,6 @@
 ---
 title: Browse resources
+description: List, filter and sort every Kubernetes kind and CRD in pock8s, open an object's detail, YAML and events, and see what your RBAC allows.
 weight: 6
 ---
 

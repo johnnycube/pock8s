@@ -1,5 +1,6 @@
 ---
 title: Install and verify
+description: Install pock8s on Android 11 or newer from GitHub Releases or with Obtainium, and check the SHA-256 fingerprint of the APK's signing certificate first.
 weight: 1
 ---
 

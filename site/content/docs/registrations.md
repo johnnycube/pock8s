@@ -1,5 +1,6 @@
 ---
 title: Read-only and admin registrations
+description: Add the same cluster to pock8s twice, read-only for browsing and as admin for changes, and create a read-only kubeconfig for the first.
 linkTitle: Read-only and admin
 weight: 9
 ---

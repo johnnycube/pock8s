@@ -1,5 +1,6 @@
 ---
 title: Your own descriptors
+description: Import a descriptor file into pock8s to add columns, a health rule, sections and relations to one kind, and what an imported file can never do.
 linkTitle: Descriptors
 weight: 11
 ---

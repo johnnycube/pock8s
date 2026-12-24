@@ -1,5 +1,6 @@
 ---
 title: CPU and memory
+description: "See how much CPU and memory nodes and pods use in pock8s, as kubectl top shows it, read from metrics-server: in the lists and in the details."
 weight: 8
 ---
 
