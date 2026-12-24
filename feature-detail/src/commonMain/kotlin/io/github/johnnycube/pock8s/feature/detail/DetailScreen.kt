@@ -83,6 +83,7 @@ import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.FieldStep
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.PrometheusState
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
@@ -149,7 +150,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.no_conditions
 import io.github.johnnycube.pock8s.feature.detail.generated.no_containers
 import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_from
 import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_note
-import io.github.johnnycube.pock8s.feature.detail.generated.prometheus_not_chosen
+import io.github.johnnycube.pock8s.feature.detail.generated.prometheus_warning_hidden
+import io.github.johnnycube.pock8s.feature.detail.generated.prometheus_warning_not_hidden
 import io.github.johnnycube.pock8s.feature.detail.generated.retry
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_shown_spoken
 import io.github.johnnycube.pock8s.feature.detail.generated.section_annotations
@@ -591,13 +593,13 @@ private fun Overview(
             section("usage", Res.string.section_usage)
             item(key = "usage-body") { UsageSection(usage.state, usage.capacity, state.now, onCopy) }
         }
-        state.prometheus?.let { prometheus ->
+        state.prometheus?.takeIf { it != PrometheusState.Hidden }?.let { prometheus ->
             section("prometheus", Res.string.section_prometheus)
             item(key = "prometheus-body") {
                 PrometheusSection(
                     prometheus,
-                    onChoose = { onIntent(DetailIntent.ChoosePrometheus(it)) },
-                    onOpenSettings = { onIntent(DetailIntent.OpenClusterSettings) },
+                    onOpenSettings = { onIntent(DetailIntent.OpenPrometheusSettings) },
+                    onDismiss = { onIntent(DetailIntent.DismissPrometheusWarning(it)) },
                     onCopy = onCopy,
                 )
             }
@@ -1581,7 +1583,9 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
         DetailMessage.CopiedValue -> stringResource(Res.string.copied_value)
         DetailMessage.ValueNotCopied -> stringResource(Res.string.value_not_copied)
         is DetailMessage.DrillFailed -> stringResource(Res.string.drill_failed, failureText(message.failure))
-        is DetailMessage.PrometheusNotChosen -> stringResource(Res.string.prometheus_not_chosen, failureText(message.failure))
+        DetailMessage.PrometheusWarningHidden -> stringResource(Res.string.prometheus_warning_hidden)
+        is DetailMessage.PrometheusWarningNotHidden ->
+            stringResource(Res.string.prometheus_warning_not_hidden, failureText(message.failure))
     }
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

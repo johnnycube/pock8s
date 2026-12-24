@@ -25,7 +25,7 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
  * names and namespaces are technical text a keyboard should not learn and offer in other apps ([PrivateKeyboard]).
  *
  * [typed], [clean] and the number in [onChange] are those of [rememberFieldText]; a ViewModel that cuts or changes what is
- * typed hands the same function in as [clean].
+ * typed hands the same function in as [clean]. [keysOnly] is [PrivateKeyboard]'s, for a field of the cluster's own names.
  */
 @Composable
 fun FormField(
@@ -43,11 +43,12 @@ fun FormField(
     mono: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    keysOnly: Boolean = false,
 ) {
     val text = rememberFieldText(value, typed, clean, onChange)
     // The box carries the caller's modifier, a row's weight included, whatever the privacy wraps the field in.
     Box(modifier.fillMaxWidth()) {
-        PrivateKeyboard {
+        PrivateKeyboard(keysOnly) {
             OutlinedTextField(
                 value = text.value,
                 onValueChange = text::change,

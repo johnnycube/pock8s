@@ -88,7 +88,7 @@ rows:
     name: CPU and memory
     text: >-
       What nodes, pods and workloads use, from metrics-server. For an hour of history, charts from the Prometheus in
-      your cluster, off until you turn them on.
+      your cluster, unless you turn them off.
     link: docs/usage/
     linkText: CPU and memory
   - state: works

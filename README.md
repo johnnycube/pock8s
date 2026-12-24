@@ -104,8 +104,8 @@ The next release adds, already in this repository:
   health and relations to any kind; its actions never run.
 - **Helm releases,** read-only: status, history, the manifest of each revision, the diff between two, and the values
   after you verify again.
-- **CPU and memory** from metrics-server in lists and details, and, opt-in per cluster, an hour of charts from the
-  Prometheus in the cluster.
+- **CPU and memory** from metrics-server in lists, which sort by them, and details, and an hour of charts from the
+  Prometheus in the cluster, found automatically, set by you, or off.
 - **Search across clusters** by name in the command palette.
 
 What it does not do yet:

@@ -1,73 +1,85 @@
 package io.github.johnnycube.pock8s.domain.usecase.prometheus
 
-import io.github.johnnycube.pock8s.domain.model.ClusterId
-import io.github.johnnycube.pock8s.domain.model.DetectedService
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
-import io.github.johnnycube.pock8s.domain.model.ServicePortInfo
-import io.github.johnnycube.pock8s.domain.port.PrometheusSettingsStore
-import io.github.johnnycube.pock8s.domain.testing.FakePrometheusSettingsStore
+import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
+import io.github.johnnycube.pock8s.domain.model.SettingsWrite
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
+import io.github.johnnycube.pock8s.domain.testing.FakePrometheusDecoder
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 
-/** The opt-in and the choice of the Service. */
+/** What the user sets for the charts of a cluster. */
 class PrometheusSettingsTest {
     private val cluster = Fixtures.cluster().id
-    private val store = FakePrometheusSettingsStore()
-    private val source = PrometheusSource("monitoring", "prometheus", "web")
+    private val store = FakeClusterSettingsStore()
+    private val sessions = FakeClusterSessions()
+    private val endpoint = PrometheusEndpoint("monitoring", "prometheus", "web")
+
+    private fun TestScope.detections() =
+        PrometheusDetections(sessions, store, FakeClusterRepository(), FakePrometheusDecoder(), TestTime(), backgroundScope)
 
     @Test
-    fun offByDefaultAndTurningItOffForgetsTheChoice() = runTest {
-        assertEquals(PrometheusSetting.Off, ObservePrometheusSetting(store)(cluster).first())
-        ChangePrometheusEnabled(store)(cluster, true)
-        assertEquals(PrometheusSetting(true), store.observe(cluster).first())
-        ChoosePrometheusSource(store)(cluster, source)
-        assertEquals(PrometheusSetting(true, source), store.observe(cluster).first())
-        ChangePrometheusEnabled(store)(cluster, true)
-        assertEquals(source, store.observe(cluster).first().source, "turning on what is on keeps the choice")
-        ChangePrometheusEnabled(store)(cluster, false)
-        ChangePrometheusEnabled(store)(cluster, true)
-        assertNull(store.observe(cluster).first().source)
+    fun automaticUntilTheUserSaysOtherwiseAndTheEndpointStaysWhenItIsNotUsed() = runTest {
+        val detections = detections()
+        assertEquals(PrometheusSetting(), ObserveClusterSettings(store)(cluster).first().settings.prometheus)
+        SavePrometheusEndpoint(store, detections)(cluster, endpoint)
+        assertEquals(PrometheusSetting(PrometheusMode.CUSTOM, endpoint), store.prometheus(cluster))
+        ChangePrometheusMode(store, detections)(cluster, PrometheusMode.OFF)
+        assertEquals(PrometheusSetting(PrometheusMode.OFF, endpoint), store.prometheus(cluster))
     }
 
     @Test
-    fun aChoiceNeedsTheChartsOnAndAValidService() = runTest {
-        assertIs<Outcome.Failure>(ChoosePrometheusSource(store)(cluster, source))
-        assertEquals(PrometheusSetting.Off, store.observe(cluster).first(), "a stale screen cannot turn them on")
-        ChangePrometheusEnabled(store)(cluster, true)
-        assertIs<Outcome.Failure>(ChoosePrometheusSource(store)(cluster, PrometheusSource("monitoring", "Prom/../x", "web")))
-        assertIs<Outcome.Failure>(ChoosePrometheusSource(store)(cluster, PrometheusSource("monitoring", "prometheus", "0")))
-        assertNull(store.observe(cluster).first().source)
+    fun aChangeBringsAWarningPutAwayBackAndTheSameChoiceDoesNot() = runTest {
+        val detections = detections()
+        val dismiss = DismissPrometheusWarning(store, detections)
+        dismiss(cluster, PrometheusWarning.SEVERAL)
+        ChangePrometheusMode(store, detections)(cluster, PrometheusMode.AUTOMATIC)
+        assertEquals(PrometheusWarning.SEVERAL, store.prometheus(cluster).dismissed)
+        ChangePrometheusMode(store, detections)(cluster, PrometheusMode.OFF)
+        assertEquals(null, store.prometheus(cluster).dismissed)
+        dismiss(cluster, PrometheusWarning.NOT_INSTALLED)
+        SavePrometheusEndpoint(store, detections)(cluster, endpoint)
+        assertEquals(null, store.prometheus(cluster).dismissed)
+        dismiss(cluster, PrometheusWarning.NOT_INSTALLED)
+        dismiss(cluster, null)
+        assertEquals(null, store.prometheus(cluster).dismissed)
+    }
+
+    @Test
+    fun whatIsNoEndpointOrNoChoiceIsRefused() = runTest {
+        val detections = detections()
+        assertIs<Outcome.Failure>(SavePrometheusEndpoint(store, detections)(cluster, endpoint.copy(service = "Prom/../x")))
+        assertIs<Outcome.Failure>(SavePrometheusEndpoint(store, detections)(cluster, endpoint.copy(pathPrefix = "/..")))
+        assertIs<Outcome.Failure>(ChangePrometheusMode(store, detections)(cluster, PrometheusMode.UNREADABLE))
+        assertEquals(emptyMap(), store.reads.value)
     }
 
     /** As every use case the cluster's settings start: a database that cannot be written is said, it does not end the app. */
     @Test
-    fun aDatabaseThatCannotBeWrittenIsAFailureTheScreenShows() = runTest {
-        val broken = object : PrometheusSettingsStore by store {
-            override suspend fun save(cluster: ClusterId, setting: PrometheusSetting) = throw IllegalStateException("SQLITE_FULL")
-        }
+    fun whatCannotBeStoredIsAFailureTheScreenShows() = runTest {
+        val detections = detections()
+        store.failure = IllegalStateException("SQLITE_FULL")
         val shown = Outcome.Failure(KubeFailure.LocalData(saving = true))
-        assertEquals(shown, ChangePrometheusEnabled(broken)(cluster, true))
-        ChangePrometheusEnabled(store)(cluster, true)
-        assertEquals(shown, ChoosePrometheusSource(broken)(cluster, source))
-    }
-
-    @Test
-    fun theDetectionPrefersTheWebPortThen9090ThenTheOnlyPort() {
-        fun of(vararg ports: ServicePortInfo) = ObservePrometheus.sourceOf(DetectedService("m", "p", ports.toList()))?.port
-        assertEquals("web", of(ServicePortInfo("reloader-web", 8080), ServicePortInfo("web", 9090)))
-        assertEquals("http-web", of(ServicePortInfo("http", 80), ServicePortInfo("http-web", 9090)))
-        assertEquals("9090", of(ServicePortInfo(null, 9090), ServicePortInfo("grpc", 10901)))
-        assertEquals("8080", of(ServicePortInfo(null, 8080)))
-        assertEquals("metrics", of(ServicePortInfo("metrics", 8080)))
-        assertNull(of(ServicePortInfo("a", 1), ServicePortInfo("b", 2)))
-        assertNull(of())
+        assertEquals(shown, ChangePrometheusMode(store, detections)(cluster, PrometheusMode.OFF))
+        assertEquals(shown, SavePrometheusEndpoint(store, detections)(cluster, endpoint))
+        assertEquals(shown, DismissPrometheusWarning(store, detections)(cluster, PrometheusWarning.SEVERAL))
+        store.failure = null
+        for (refusal in listOf(SettingsWrite.DAMAGED, SettingsWrite.CLUSTER_GONE)) {
+            store.refuse = refusal
+            assertIs<Outcome.Failure>(ChangePrometheusMode(store, detections)(cluster, PrometheusMode.OFF))
+        }
+        assertEquals(emptyMap(), store.reads.value)
     }
 }

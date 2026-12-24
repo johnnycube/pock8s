@@ -64,6 +64,7 @@ class RouteTest {
         Route.HelmRelease(lab, "shop", "web", revision = 3),
         Route.Apply(lab, null),
         Route.ClusterSettings(lab),
+        Route.ClusterSettings(lab, ClusterSettingsSection.METRICS),
         Route.ServerTrust(lab),
         Route.ClusterLogin(lab),
         Route.ConfirmIdentity(lab),
@@ -163,7 +164,7 @@ class RouteTest {
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(27, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(28, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test

@@ -3,8 +3,15 @@ package io.github.johnnycube.pock8s.feature.resources
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -31,6 +38,34 @@ class ListUsageUiTest {
     }
 
     @Test
+    fun theUsageHeadersSortAndSayHowTheListIsSorted() {
+        val intents = mutableListOf<ListIntent>()
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = {
+            ListFixtures.Screen(ListFixtures.podsByCpu(), withPane = false, onIntent = { intents += it })
+        }) {
+            onNode(hasText("CPU") and hasClickAction()).assert(hasStateDescription("descending"))
+            onNode(hasText("Memory") and hasClickAction()).assert(hasStateDescription("not sorted")).performClick()
+        }
+        assertEquals(listOf<ListIntent>(ListIntent.SortBy(SortKey.Memory)), intents.filterIsInstance<ListIntent.SortBy>())
+    }
+
+    @Test
+    fun aPhoneOffersTheUsageInItsSortMenuOnlyWhereThereIsAny() {
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+            ListFixtures.Screen(ListFixtures.podsByCpu(), withPane = false)
+        }) {
+            onNodeWithText("Sort: CPU").performClick()
+            onNodeWithText("Memory").assertExists()
+        }
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+            ListFixtures.Screen(ListFixtures.ready(), withPane = false)
+        }) {
+            onNodeWithText("Sort: Name").performClick()
+            onNodeWithText("Memory").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun anUnavailableApiIsANoteAndNoValues() {
         ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = {
             ListFixtures.Screen(ListFixtures.podsUsageUnavailable(), withPane = false)
@@ -38,6 +73,8 @@ class ListUsageUiTest {
             onNodeWithTag(USAGE_NOTE_TAG).assertExists()
             val cells = onAllNodesWithTag(USAGE_CELL_TAG, useUnmergedTree = true).fetchSemanticsNodes()
             assertEquals(16, cells.size, "two empty cells a row in the table")
+            onNodeWithText("CPU").assertExists()
+            onNode(hasText("CPU") and hasClickAction()).assertDoesNotExist()
             cells.forEach {
                 assertEquals(listOf(), it.config.getOrNull(SemanticsProperties.Text)?.map { text -> text.text }?.filter(String::isNotEmpty))
             }

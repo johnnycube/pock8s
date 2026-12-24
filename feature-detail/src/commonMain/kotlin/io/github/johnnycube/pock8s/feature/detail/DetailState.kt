@@ -10,8 +10,8 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
 import io.github.johnnycube.pock8s.domain.model.UsageCapacity
 import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
@@ -65,7 +65,7 @@ data class DetailState(
     val usage: UsageModel? = null,
     /**
      * The Prometheus charts of a node, a pod or a workload, while the overview is shown; null for other kinds and where
-     * none is wired. [PrometheusState.Off] when the cluster's opt-in is off, which reads nothing.
+     * none is wired. [PrometheusState.Hidden] draws no section.
      */
     val prometheus: PrometheusState? = null,
 ) {
@@ -275,8 +275,10 @@ data class WriteActionModel(val action: StandardAction?, val missing: MissingPer
 sealed interface DetailMessage {
     data class DrillFailed(val failure: KubeFailure) : DetailMessage
 
-    /** The Prometheus Service the user tapped was not stored, for example as the charts were turned off meanwhile. */
-    data class PrometheusNotChosen(val failure: KubeFailure) : DetailMessage
+    /** The warning about the Prometheus charts is hidden for the cluster from now on, and where it comes back. */
+    data object PrometheusWarningHidden : DetailMessage
+
+    data class PrometheusWarningNotHidden(val failure: KubeFailure) : DetailMessage
 
     data object Copied : DetailMessage
 
@@ -413,11 +415,11 @@ sealed interface DetailIntent {
      */
     data class FilterByLabel(val key: String, val value: String) : DetailIntent
 
-    /** Reads the Prometheus behind [source] from now on, among those the detection offered. */
-    data class ChoosePrometheus(val source: PrometheusSource) : DetailIntent
+    /** Hides the warning about the Prometheus charts with this cause, for the whole cluster. */
+    data class DismissPrometheusWarning(val warning: PrometheusWarning) : DetailIntent
 
-    /** Opens the cluster's settings, where the Prometheus charts are turned on and the Service is forgotten. */
-    data object OpenClusterSettings : DetailIntent
+    /** Opens the cluster's settings at the source of the Prometheus charts. */
+    data object OpenPrometheusSettings : DetailIntent
 }
 
 /** What the usage section shows: the read's state and what the object may use, from its own fields. */

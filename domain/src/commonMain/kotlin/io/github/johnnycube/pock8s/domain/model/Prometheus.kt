@@ -2,13 +2,14 @@ package io.github.johnnycube.pock8s.domain.model
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
  * The bounds of the Prometheus charts: read only, through the API server's proxy of a Service and nothing else,
- * built-in queries only, a fixed range and step, and a bounded answer. Nothing is stored but the per-cluster opt-in and
- * the Service the user chose ([PrometheusSetting]).
+ * built-in queries only, a fixed range and step, and a bounded answer. Nothing is stored but what the user set for the
+ * cluster ([PrometheusSetting]); what the detection found is not.
  */
 object PrometheusLimits {
     /** The two paths of Prometheus's HTTP API the app reads; the gateway refuses any other. */
@@ -47,28 +48,55 @@ object PrometheusLimits {
     const val MAX_CANDIDATES: Int = 20
 
     /**
-     * The labels a Prometheus Service carries in the common installs, each listed on its own (a label selector cannot
-     * say "or"): the prometheus-community chart and many others (`app.kubernetes.io/name=prometheus`), the operator's
-     * governing Service (`operated-prometheus=true`) and kube-prometheus-stack's own Service
-     * (`app=kube-prometheus-stack-prometheus`). Nothing else is probed.
+     * The labels of the Services Automatic looks for, each listed on its own: kube-prometheus-stack's own Service
+     * ([STACK_SELECTOR]), the Prometheus Operator's shared one ([GOVERNING_SELECTOR]), and by name the Service of the
+     * prometheus-community chart and of kube-prometheus, or the VictoriaMetrics operator's `vmsingle-*`
+     * ([NAME_SELECTOR]). Nothing else is looked for.
      */
-    val SELECTORS: List<String> = listOf(
-        "app.kubernetes.io/name=prometheus",
-        "operated-prometheus=true",
-        "app=kube-prometheus-stack-prometheus",
-    )
+    const val STACK_SELECTOR: String = "app=kube-prometheus-stack-prometheus"
+    const val GOVERNING_SELECTOR: String = "operated-prometheus=true"
+    const val NAME_SELECTOR: String = "app.kubernetes.io/name in (prometheus,vmsingle)"
+    val SELECTORS: List<String> = listOf(STACK_SELECTOR, GOVERNING_SELECTOR, NAME_SELECTOR)
+
+    /** The label [NAME_SELECTOR] looks at, and its value on a single-node VictoriaMetrics, which tells it from a Prometheus. */
+    const val NAME_LABEL: String = "app.kubernetes.io/name"
+    const val VM_SINGLE: String = "vmsingle"
+
+    /** kube-prometheus's own Service, which the operator's shared one stands beside. */
+    const val KUBE_PROMETHEUS_SERVICE: String = "prometheus-k8s"
+
+    /** The Service port names of the web port in those installs, preferred in this order; else a number of the kind. */
+    val PORT_NAMES: List<String> = listOf("web", "http-web", "http")
+    val PROMETHEUS_PORTS: List<Int> = listOf(9090)
+    val VM_SINGLE_PORTS: List<Int> = listOf(8429, 8428)
 
     /**
-     * The operator's governing Service (headless, in front of every Prometheus of its namespace) and kube-prometheus-stack's
-     * own Service. Where the second is in a namespace, the first in that namespace is the same Prometheus and is not offered.
+     * The probe: a query that names nothing of the cluster and that every server with Prometheus's query API answers with
+     * one sample of 1, so an endpoint is known to be one before a query names what the user looks at.
      */
-    const val GOVERNING_SELECTOR: String = "operated-prometheus=true"
-    const val STACK_SELECTOR: String = "app=kube-prometheus-stack-prometheus"
+    const val PROBE_QUERY: String = "vector(1)"
+    val PROBE_TIMEOUT: Duration = 10.seconds
+    const val PROBE_MAX_BODY_BYTES: Long = 64L * 1024
 
-    /** The Service port names of Prometheus's web port in those installs, preferred in this order; else port 9090. */
-    val PORT_NAMES: List<String> = listOf("web", "http-web", "http")
-    const val PORT_NUMBER: Int = 9090
+    /** The longest one detection may take, its lists and its probe together. */
+    val DETECTION_TIMEOUT: Duration = 30.seconds
 
+    /** How long an answer that may pass by itself is kept: the API server not reached, or a Prometheus that does not answer. */
+    val RETRY_AFTER: Duration = 30.seconds
+
+    /** A Service that was found and is gone is looked for again at most this often. */
+    val LOOK_AGAIN_AFTER: Duration = 5.minutes
+
+    /**
+     * How long "nothing found", "several", a denial and a sign-in refused by a proxy in front of Prometheus are kept: a
+     * chart screen opened later looks again, so a Prometheus installed or a permission granted meanwhile shows its charts,
+     * also behind a warning that was put away.
+     */
+    val WARNING_KEPT_FOR: Duration = 10.minutes
+
+    private const val MAX_PREFIX = 200
+    private const val MAX_PREFIX_SEGMENTS = 8
+    private val PREFIX_SEGMENT = Regex("[A-Za-z0-9._~-]{1,63}")
     private val SERVICE_NAME = Regex("[a-z]([-a-z0-9]*[a-z0-9])?")
     private val PORT_NAME = Regex("[a-z0-9]([-a-z0-9]*[a-z0-9])?")
     private val PORT_DIGITS = Regex("[1-9][0-9]{0,4}")
@@ -85,37 +113,215 @@ object PrometheusLimits {
         val name = port.length <= MAX_PORT_NAME && PORT_NAME.matches(port) && "--" !in port && port.any { it in 'a'..'z' }
         return number || name
     }
+
+    /**
+     * What may stand in front of the query API's path: nothing, or `/a/b` of plain segments. No `?`, `#`, `%`, `\`, `:`,
+     * space, empty segment, `.` or `..`, so what the user typed is what is sent and nothing leaves the Service's proxy path.
+     */
+    fun isPathPrefix(prefix: String): Boolean {
+        if (prefix.isEmpty()) return true
+        if (prefix.length > MAX_PREFIX || !prefix.startsWith('/')) return false
+        val segments = prefix.substring(1).split('/')
+        return segments.size <= MAX_PREFIX_SEGMENTS && segments.all { PREFIX_SEGMENT.matches(it) && it != "." && it != ".." }
+    }
 }
 
-/** A Prometheus behind a Service: the port is its name or its number as text. Valid only as [isValid] says. */
-data class PrometheusSource(val namespace: String, val service: String, val port: String) {
-    val isValid: Boolean get() = Names.isDns1123Label(namespace) && PrometheusLimits.isServiceName(service) && PrometheusLimits.isPort(port)
+/**
+ * Where the charts are read: a Service, its port (a name, or a number as text) and what stands in front of the query API's
+ * path. Never a URL. Valid only as [isValid] says; nothing else is ever sent.
+ */
+data class PrometheusEndpoint(val namespace: String, val service: String, val port: String, val pathPrefix: String = "") {
+    val isValid: Boolean get() = PrometheusEndpointField.entries.all { it.accepts(of(it)) }
 
-    /** `monitoring/prometheus:web`, as the screens name it. */
-    val label: String get() = "$namespace/$service:$port"
+    /** `monitoring/prometheus:web`, with the path prefix behind it, as the screens name it. */
+    val label: String get() = "$namespace/$service:$port$pathPrefix"
 
     /**
      * The name the API server authorizes a proxy request by: the path's segment, `prometheus:web`, not the Service's
      * name alone. A `services/proxy` rule limited to `prometheus` is refused for this path (measured on k3s v1.35.5).
      */
     val proxyName: String get() = "$service:$port"
+
+    fun of(field: PrometheusEndpointField): String = when (field) {
+        PrometheusEndpointField.NAMESPACE -> namespace
+        PrometheusEndpointField.SERVICE -> service
+        PrometheusEndpointField.PORT -> port
+        PrometheusEndpointField.PATH_PREFIX -> pathPrefix
+    }
 }
 
+/** One value of a [PrometheusEndpoint] as the user types it: the rule it is cleaned by while typing, and the one it must meet. */
+enum class PrometheusEndpointField(val maxLength: Int) {
+    NAMESPACE(63),
+    SERVICE(63),
+    PORT(15),
+    PATH_PREFIX(200),
+    ;
+
+    /** [text] without white space and control characters, in lowercase but for the path, whose case counts, and cut to its length. */
+    fun clean(text: String): String {
+        val plain = text.filterNot { it.isWhitespace() || it.isISOControl() }
+        return (if (this == PATH_PREFIX) plain else plain.lowercase()).take(maxLength)
+    }
+
+    fun accepts(value: String): Boolean = when (this) {
+        NAMESPACE -> Names.isDns1123Label(value)
+        SERVICE -> PrometheusLimits.isServiceName(value)
+        PORT -> PrometheusLimits.isPort(value)
+        PATH_PREFIX -> PrometheusLimits.isPathPrefix(value)
+    }
+}
+
+/** Where a cluster's charts come from. */
+enum class PrometheusMode {
+    /** The detection looks for a known Prometheus; the default. */
+    AUTOMATIC,
+
+    /** The endpoint the user entered, and no other. */
+    CUSTOM,
+
+    /** No charts, no warning and no request. */
+    OFF,
+
+    /**
+     * A choice is stored that this version cannot read (a newer app's word, a damaged document). It may have been Off, so it
+     * is treated like Off until the user chooses again. Never stored.
+     */
+    UNREADABLE,
+    ;
+
+    /** Whether anything may be sent for the charts. */
+    val reads: Boolean get() = this == AUTOMATIC || this == CUSTOM
+}
+
+/** What a warning is about, as far as the user can put it away: a warning with another cause is shown all the same. */
+enum class PrometheusWarning { NOT_INSTALLED, NOT_ALLOWED, SEVERAL, NO_ANSWER }
+
 /**
- * The per-cluster opt-in (schema 7, migration 6): off unless the user turned it on in the cluster's settings, and then the
- * Service the user chose, or none yet (the detection then offers what it finds).
+ * What the user set for the Prometheus charts of one cluster. [endpoint] is kept in every mode and read in
+ * [PrometheusMode.CUSTOM] only. [dismissed] hides the warning of that cause and nothing else: the detection goes on.
  */
-data class PrometheusSetting(val enabled: Boolean = false, val source: PrometheusSource? = null) {
-    companion object {
-        val Off: PrometheusSetting = PrometheusSetting()
+data class PrometheusSetting(
+    val mode: PrometheusMode = PrometheusMode.AUTOMATIC,
+    val endpoint: PrometheusEndpoint? = null,
+    val dismissed: PrometheusWarning? = null,
+)
+
+/** By which mark a Prometheus was found, for the screens to say. */
+enum class FoundBy {
+    KUBE_PROMETHEUS_STACK,
+
+    /** The operator's shared Service, in front of every Prometheus of its namespace. */
+    PROMETHEUS_OPERATOR,
+    PROMETHEUS_NAME,
+    VM_SINGLE,
+
+    /** Entered by the user. */
+    CUSTOM,
+}
+
+/** What the detection may not do. */
+sealed interface PrometheusDenial {
+    val failure: KubeFailure.Forbidden
+
+    /** Listing Services in all namespaces, so nothing could be looked for. */
+    data class ListServices(override val failure: KubeFailure.Forbidden) : PrometheusDenial
+
+    /** Reading [endpoint] through the API server's proxy. */
+    data class Proxy(val endpoint: PrometheusEndpoint, override val failure: KubeFailure.Forbidden) : PrometheusDenial
+}
+
+/** Why an endpoint gives no charts although the app may read it. */
+sealed interface NoAnswerReason {
+    /** The API server could not hand the request on. */
+    data class Proxy(val problem: ProxyProblem) : NoAnswerReason
+
+    /** The workload answered with an error code of its own: a proxy in front of it (401, 403) or a wrong path prefix (404). */
+    data class Rejected(val code: Int) : NoAnswerReason {
+        /** A proxy in front of Prometheus wants a sign-in, which the API server never passes on: it does not pass by itself. */
+        val refusesSignIn: Boolean get() = code == UNAUTHORIZED || code == FORBIDDEN
+
+        private companion object {
+            const val UNAUTHORIZED = 401
+            const val FORBIDDEN = 403
+        }
+    }
+
+    /** Something answered, but not as Prometheus's query API does. */
+    data object NotPrometheus : NoAnswerReason
+}
+
+/** What is known of a cluster's Prometheus in this session. */
+sealed interface PrometheusDetection {
+    /** [endpoint] answered the probe, so the charts are read from it. */
+    data class Found(val endpoint: PrometheusEndpoint, val how: FoundBy) : PrometheusDetection
+
+    /** No Service carries one of the marks of [PrometheusLimits.SELECTORS]. */
+    data object NotInstalled : PrometheusDetection
+
+    data class NotAllowed(val what: PrometheusDenial) : PrometheusDetection
+
+    data class NoAnswer(val endpoint: PrometheusEndpoint, val how: FoundBy, val why: NoAnswerReason) : PrometheusDetection
+
+    /**
+     * Several Services carry the marks and none is read: whoever may create a Service can set them, and a ranking would let
+     * such a Service win and receive the names of what the user opens. The user picks one. [more] when there are others
+     * beyond [candidates], which are [PrometheusLimits.MAX_CANDIDATES] at most.
+     */
+    data class Ambiguous(val candidates: List<Found>, val more: Boolean = false) : PrometheusDetection
+
+    /** [PrometheusMode.CUSTOM] without a valid endpoint. */
+    data object NotSetUp : PrometheusDetection
+
+    /** The API server itself could not be asked. Says nothing about Prometheus, so it is no warning and is soon asked again. */
+    data class Unknown(val failure: KubeFailure) : PrometheusDetection
+
+    /** The cause under which the user can put the warning away, or null where it always shows. */
+    val warning: PrometheusWarning? get() = when (this) {
+        NotInstalled -> PrometheusWarning.NOT_INSTALLED
+        is NotAllowed -> PrometheusWarning.NOT_ALLOWED
+        is Ambiguous -> PrometheusWarning.SEVERAL
+        is NoAnswer -> PrometheusWarning.NO_ANSWER
+        is Found, NotSetUp, is Unknown -> null
+    }
+}
+
+/** What the cluster's settings say of the detection. */
+sealed interface DetectionStatus {
+    /** Nothing was sent for it in this session. */
+    data object NotLooked : DetectionStatus
+
+    data object Looking : DetectionStatus
+
+    /** [afterCharts] when charts were shown earlier in this session, so that a warning now is news. */
+    data class Done(val result: PrometheusDetection, val afterCharts: Boolean = false) : DetectionStatus {
+        /** The cause the user can put away in Automatic: none of a warning that follows charts in the same session. */
+        val dismissible: PrometheusWarning? get() = result.warning.takeUnless { afterCharts }
     }
 }
 
 /** One port of a Service as the detection reads it: its name, when it has one, and its number. */
 data class ServicePortInfo(val name: String?, val port: Int)
 
-/** A Service the detection found by its labels. Names as the API server holds them; ports at most a few. */
-data class DetectedService(val namespace: String, val name: String, val ports: List<ServicePortInfo>)
+/**
+ * A Service the detection found by its labels. Names as the API server holds them; ports at most a few. [selectsPods] is
+ * false for one that points where its author says instead of at pods it selects: an `ExternalName`, or a Service without a
+ * selector, whose endpoints are written by hand. Automatic never reads such a one. [vmSingle] is true for one whose
+ * [PrometheusLimits.NAME_LABEL] says [PrometheusLimits.VM_SINGLE]. [selector] is what its pods must be labelled, as its
+ * `spec.selector` says.
+ */
+data class DetectedService(
+    val namespace: String,
+    val name: String,
+    val ports: List<ServicePortInfo>,
+    val selectsPods: Boolean = true,
+    val vmSingle: Boolean = false,
+    val selector: Map<String, String> = emptyMap(),
+) {
+    /** Whether every pod of [other] is one of this Service's too: its selector asks for nothing [other]'s does not. */
+    fun covers(other: DetectedService): Boolean =
+        namespace == other.namespace && selector.isNotEmpty() && other.selector.entries.containsAll(selector.entries)
+}
 
 /** The bytes of one answer of Prometheus, through the proxy, for the decoder. Untrusted: the workload wrote them. */
 class PrometheusPayload(val bytes: ByteArray) {
@@ -229,33 +435,23 @@ sealed interface ChartState {
 
 data class PrometheusChart(val measure: PrometheusMeasure, val state: ChartState)
 
-/**
- * What a screen shows of Prometheus for one object. [Off] reads nothing. [NotFound] and [Choose] come from the
- * detection, [Forbidden] from a denied list of Services or a denied `services/proxy`, [Unreachable] from the API
- * server's proxy, and [Ready] holds the charts, each with its own state (values, empty, query error).
- */
+/** What a screen shows of Prometheus for one object. */
 sealed interface PrometheusState {
     data object Loading : PrometheusState
 
-    /** Turned off for the cluster, the default. */
-    data object Off : PrometheusState
+    /** Nothing to show and nothing said: turned off for the cluster, or the user put this warning away. */
+    data object Hidden : PrometheusState
 
-    /** On, and no Service carries one of the labels of [PrometheusLimits.SELECTORS]. */
-    data object NotFound : PrometheusState
-
-    /**
-     * On, no Service chosen yet, and one or several match: the user picks one, also when there is only one. A Service's
-     * labels are anyone's who may create a Service, and every query names what the user opens, so nothing is sent to a
-     * Service before the user chose it.
-     */
-    data class Choose(val candidates: List<PrometheusSource>) : PrometheusState
-
-    data class Forbidden(val failure: KubeFailure.Forbidden) : PrometheusState
-
-    data class Unreachable(val source: PrometheusSource, val problem: ProxyProblem) : PrometheusState
+    /** No charts, and why. [dismissible] where "Don't show again" can hide a warning of this cause. */
+    data class Warning(val detection: PrometheusDetection, val dismissible: Boolean) : PrometheusState
 
     data class Failed(val failure: KubeFailure) : PrometheusState
 
-    /** The charts of [source], the Service the user chose. */
-    data class Ready(val source: PrometheusSource, val charts: List<PrometheusChart>, val readAt: Instant) : PrometheusState
+    /** The charts of [endpoint], and [how] it was found. */
+    data class Ready(
+        val endpoint: PrometheusEndpoint,
+        val how: FoundBy,
+        val charts: List<PrometheusChart>,
+        val readAt: Instant,
+    ) : PrometheusState
 }

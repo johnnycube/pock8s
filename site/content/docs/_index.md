@@ -20,7 +20,7 @@ shell in a container and forward a port; every cluster stays read-only until you
 8. [Your own descriptors](descriptors/): columns, health and relations for a kind of your choice, from a file.
 9. [Logs](logs/): of a container, a pod or a whole workload.
 10. [CPU and memory](usage/): of nodes, pods and workloads, from metrics-server.
-11. [Prometheus charts](prometheus/): an hour of CPU, memory and restarts, off until you turn it on.
+11. [Prometheus charts](prometheus/): an hour of CPU, memory and restarts, and how to set them up or turn them off.
 12. [Helm releases](helm/): their status, history, manifests and values, to read.
 13. [Show a Secret's value](secret-values/): one value at a time, after you verify again.
 14. [App lock and vault](app-lock/): when the app locks and what that does.

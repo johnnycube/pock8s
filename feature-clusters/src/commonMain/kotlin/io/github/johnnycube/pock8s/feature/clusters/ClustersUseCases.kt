@@ -19,9 +19,12 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RestoreCredential
-import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusEnabled
-import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChoosePrometheusSource
-import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusSetting
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusMode
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.DetectPrometheus
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.DismissPrometheusWarning
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObserveClusterSettings
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusDetection
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.SavePrometheusEndpoint
 
 /**
  * The use cases behind adding, trusting, signing in to and configuring clusters (contracts, "Screens of v0.1": import
@@ -48,13 +51,16 @@ class ClustersUseCases(
     val changeLoginRedirect: ChangeLoginRedirect,
     val confirmIdentity: ConfirmIdentity,
     val restoreCredential: RestoreCredential,
-    /** The Prometheus charts' opt-in and the Service chosen; null where none is wired, and then no section shows. */
+    /** Where the Prometheus charts come from; null where none is wired, and then no section shows. */
     val prometheus: PrometheusSettingUseCases? = null,
 )
 
-/** The cluster settings' Prometheus section: the opt-in and the Service chosen. */
+/** The cluster settings' section on the Prometheus charts. Only [detect] sends requests. */
 class PrometheusSettingUseCases(
-    val observe: ObservePrometheusSetting,
-    val changeEnabled: ChangePrometheusEnabled,
-    val choose: ChoosePrometheusSource,
+    val observeSettings: ObserveClusterSettings,
+    val observeDetection: ObservePrometheusDetection,
+    val changeMode: ChangePrometheusMode,
+    val saveEndpoint: SavePrometheusEndpoint,
+    val dismissWarning: DismissPrometheusWarning,
+    val detect: DetectPrometheus,
 )

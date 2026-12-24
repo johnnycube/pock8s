@@ -18,15 +18,15 @@ class SchemaTest {
     fun `the schema has the tables up to v0_6 and no credentials`() {
         assertEquals(
             listOf(
-                "action_log", "cluster", "cluster_nav_state", "cluster_recent", "cluster_summary", "favourite", "global_favourite",
-                "global_recent",
-                "http_cache", "identity", "identity_server_binding", "list_prefs", "prometheus_source", "recent", "security_log",
+                "action_log", "cluster", "cluster_nav_state", "cluster_recent", "cluster_settings", "cluster_summary", "favourite",
+                "global_favourite", "global_recent",
+                "http_cache", "identity", "identity_server_binding", "list_prefs", "recent", "security_log",
                 "selection",
                 "user_descriptor",
             ),
             db.tables(),
         )
-        assertEquals(7, Pock8sDatabase.Schema.version)
+        assertEquals(8, Pock8sDatabase.Schema.version)
     }
 
     @Test

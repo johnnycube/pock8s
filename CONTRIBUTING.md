@@ -159,7 +159,8 @@ release with each helm and decodes it as the Helm screens show it, in a namespac
 (`./gradlew :app-android:testDebugUnitTest --tests '*LiveMetricsTest*'`): it compares the app's usage with `kubectl top`, scales
 metrics-server to zero to see "unavailable", and scales it back. `LivePrometheusTest` takes `POCK8S_IT_PROMETHEUS_CONTEXT`, any throwaway
 k3d cluster (`--tests '*LivePrometheusTest*'`): it installs a single-pod Prometheus in `pock8s-it-prometheus`, compares the app's
-charts with Prometheus's own answers through the proxy, and deletes the namespace and its ClusterRole after. `LiveConfirmedWritesTest`
+charts with Prometheus's own answers through the proxy, causes each warning (one with a user of its own, for which it needs
+`openssl`), and deletes the namespace, the user's certificate request and its ClusterRoles after. `LiveConfirmedWritesTest`
 takes `POCK8S_IT_ACTIONS_CONTEXT`, a throwaway k3d cluster without any operator (`--tests '*LiveConfirmedWritesTest*'`): it scales,
 restarts and deletes through `ActionFlow`, with a delete whose screen is gone, one cancelled from the shell, one stopped by the lock
 and a namespace by its typed name, in namespaces `pock8s-it-writes*` only. With the kubeconfig set, a test task is never up to date and never from the cache.
@@ -266,7 +267,7 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | `navigation` | Serializable `Route`, `DrillStack`, `Navigator` | `domain`, kotlinx.serialization |
 | `descriptors` | The descriptor model, parser, JSONPath subset and engine, the built-in packs (`packs/`) and the published schema (`schema/`). It reads no YAML: `data-kube` hands it trees with lines. The app loads the packs at start, off the main thread (`DescriptorStartup`). A list row keeps of its object only the subtrees the paths of the descriptor's columns and health rules start with (`KeptFields.plan` in `domain`), never a Secret's, and the engine reads only those | `domain`, kotlinx.serialization JSON |
 | `terminal-core` | The terminal emulator: UTF-8 decoder, ANSI parser, screen and scrollback, key and paste encoder | nothing |
-| `data-db` | The encrypted database: clusters, identities, consent, navigation state, the logs, the discovery cache | `domain` |
+| `data-db` | The encrypted database: clusters, the settings document of each, identities, consent, navigation state, the logs, the discovery cache | `domain`; JSON for the settings document only |
 | `data-vault` | Android only: the vault on the Keystore, client certificate keys, the key of the database, the biometric prompt and its proofs | `domain` |
 | `data-kube` | The gateway: sessions, the connection probe, the kubeconfig reader, OIDC login, discovery, live tables, objects, events, logs, YAML, schemas, access reviews, the sealing of a manifest's Secrets, and the one mapping from `KubeException` to `KubeFailure`. It sends no write itself. JVM target, which Android uses | `domain`, `data-kube-writes`, `kube-kmp` |
 | `data-kube-writes` | The write channel, the only code that sends a write, opens an exec or forwards a port. JVM target | `domain`, `kube-kmp` |
@@ -346,6 +347,10 @@ The fence around the writes, so that no other code can send one:
   matches the name in any case but turns a suppressed error into an error only for the upper-case spelling. So
   `WriteGateArchitectureTest` refuses every other spelling, and any suppression of a visibility, an opt-in or a `DEPRECATION_ERROR`
   error in any case. The names of detekt's rules that it lets pass are listed there.
+- **A new setting of one cluster is a member of its settings document**, not a column or a table: a property with a default in
+  `ClusterSettings` and its member in `ClusterSettingsCodec`, by the rules of `docs/spec.md`, "Cluster settings document".
+  A setting that needs re-authentication does not belong there. `ClusterSettingsArchitectureTest` names the members and the
+  use cases that write.
 - **No `expect` or `actual` in main code outside `domain`**, but for `DriverLock` in `data-db`, `portForwardPort` in
   `data-kube-writes`, and `platformKeyStamps` and `platformObscuredTouches` in `ui-kit`: common code calls an expected constructor without its marker, so an alias would make a confirmation. A new one
   needs a reviewed entry in `noMainCodeOutsideTheDomainAliasesAnExpectedClass`.

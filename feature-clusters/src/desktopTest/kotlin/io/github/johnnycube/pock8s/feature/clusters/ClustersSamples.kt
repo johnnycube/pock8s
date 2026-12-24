@@ -6,7 +6,9 @@ import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
+import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.FoundBy
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
@@ -15,10 +17,16 @@ import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LoginStage
+import io.github.johnnycube.pock8s.domain.model.NoAnswerReason
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.PrometheusDetection
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpointField
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
+import io.github.johnnycube.pock8s.domain.model.ProxyProblem
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.TlsMode
@@ -43,6 +51,7 @@ import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListState
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginIntent
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginState
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
+import io.github.johnnycube.pock8s.feature.clusters.settings.ChartsState
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsIntent
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsState
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustState
@@ -242,21 +251,49 @@ object ClustersSamples {
         redirect = RedirectStyle.APP_LINK,
     )
 
+    private val prometheus = PrometheusEndpoint("monitoring", "prometheus", "web")
+
+    val chartsFound = ChartsState(
+        detection = DetectionStatus.Done(
+            PrometheusDetection.Found(
+                PrometheusEndpoint("monitoring", "kube-prometheus-stack-prometheus", "http-web"),
+                FoundBy.KUBE_PROMETHEUS_STACK,
+            ),
+        ),
+    )
+    val chartsCustom = ChartsState(
+        setting = PrometheusSetting(PrometheusMode.CUSTOM, prometheus.copy(port = "9091")),
+        detection = DetectionStatus.Done(
+            PrometheusDetection.NoAnswer(prometheus.copy(port = "9091"), FoundBy.CUSTOM, NoAnswerReason.Proxy(ProxyProblem.PORT_NOT_FOUND)),
+        ),
+        endpointDraft = prometheus.copy(port = "90900"),
+        endpointErrors = setOf(PrometheusEndpointField.PORT),
+    )
+    val chartsSeveral = ChartsState(
+        detection = DetectionStatus.Done(
+            PrometheusDetection.Ambiguous(
+                listOf(
+                    PrometheusDetection.Found(prometheus, FoundBy.PROMETHEUS_NAME),
+                    PrometheusDetection.Found(prometheus.copy(namespace = "team-a"), FoundBy.PROMETHEUS_NAME),
+                ),
+            ),
+        ),
+    )
+
     fun settings(
         confirmRemove: Boolean = false,
         redirect: RedirectStyle = RedirectStyle.LOOPBACK,
-        prometheus: PrometheusSetting = PrometheusSetting.Off,
+        charts: ChartsState? = null,
     ): ClusterSettingsState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
         val harness = ClustersHarness(oidc, root = Route.Clusters)
         harness.seed(oidcCluster.copy(loginRedirect = redirect))
         harness.seed(identity)
-        runBlocking { harness.prometheusSettings.save(oidcCluster.id, prometheus) }
         return drive { scope ->
             val viewModel = harness.settings(scope, oidcCluster.id)
             viewModel.state to { if (confirmRemove) viewModel.onIntent(ClusterSettingsIntent.AskRemove) }
-        }
+        }.let { state -> if (charts != null) state.copy(charts = charts) else state }
     }
 
     private val certificateCluster = Fixtures.cluster(

@@ -4,22 +4,37 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.guard.SecuritySettingChange
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
+import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.FoundBy
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PrometheusDetection
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpointField
+import io.github.johnnycube.pock8s.domain.model.PrometheusLimits
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
+import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.UsageTarget
+import io.github.johnnycube.pock8s.domain.testing.FakePrometheus
+import io.github.johnnycube.pock8s.domain.testing.FakePrometheusDecoder
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheus
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListIntent
+import io.github.johnnycube.pock8s.feature.clusters.settings.ChartsState
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsIntent
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsNotice
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -217,26 +232,114 @@ class ClusterSettingsViewModelTest {
         assertEquals(Route.ImportCluster, harness.navigator.stack.value.top)
     }
 
+    private fun ClusterSettingsViewModel.charts() = assertNotNull(state.value.charts)
+
     @Test
-    fun `the Prometheus charts are off by default and turn on without re-authentication and off forgets the Service`() =
+    fun `the charts are automatic by default and change without re-authentication and opening the page sends nothing`() =
         settingsTest { harness, viewModel ->
-            assertEquals(PrometheusSetting.Off, viewModel.state.value.prometheus)
+            assertEquals(ChartsState(), viewModel.charts())
+            assertNull(viewModel.charts().warns, "nothing to put away before anything was looked for")
+            assertTrue(harness.sessions.opened.isEmpty())
             harness.prompt.cancel = true
-            viewModel.onIntent(ClusterSettingsIntent.SetPrometheus(true))
-            assertEquals(PrometheusSetting(enabled = true), viewModel.state.value.prometheus)
-            assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
+            for (mode in listOf(PrometheusMode.OFF, PrometheusMode.CUSTOM, PrometheusMode.AUTOMATIC)) {
+                viewModel.onIntent(ClusterSettingsIntent.SetChartsMode(mode))
+                assertEquals(mode, viewModel.charts().setting.mode)
+                assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
+            }
+            assertTrue(harness.sessions.opened.isEmpty())
+        }
 
-            val source = PrometheusSource("monitoring", "prometheus", "web")
-            harness.prometheusSettings.save(lab.id, PrometheusSetting(true, source))
-            assertEquals(source, viewModel.state.value.prometheus?.source)
-            viewModel.onIntent(ClusterSettingsIntent.ForgetPrometheusSource)
-            assertEquals(PrometheusSetting(enabled = true), viewModel.state.value.prometheus)
+    @Test
+    fun `Look again asks the cluster and its warning can be put away and brought back`() = settingsTest { harness, viewModel ->
+        viewModel.onIntent(ClusterSettingsIntent.LookAgain)
+        assertEquals(DetectionStatus.Done(PrometheusDetection.NotInstalled), viewModel.charts().detection)
+        assertEquals(true, viewModel.charts().warns)
+        viewModel.onIntent(ClusterSettingsIntent.SetChartsWarning(false))
+        assertEquals(PrometheusWarning.NOT_INSTALLED, harness.clusterSettings.prometheus(lab.id).dismissed)
+        assertEquals(false, viewModel.charts().warns)
+        viewModel.onIntent(ClusterSettingsIntent.SetChartsWarning(true))
+        assertNull(harness.clusterSettings.prometheus(lab.id).dismissed)
 
-            harness.prometheusSettings.save(lab.id, PrometheusSetting(true, source))
-            viewModel.onIntent(ClusterSettingsIntent.SetPrometheus(false))
-            assertEquals(PrometheusSetting.Off, viewModel.state.value.prometheus)
-            viewModel.onIntent(ClusterSettingsIntent.SetPrometheus(true))
-            assertNull(viewModel.state.value.prometheus?.source)
+        harness.sessions.failures[lab.id] = KubeFailure.VaultLocked
+        viewModel.onIntent(ClusterSettingsIntent.LookAgain)
+        assertEquals(SettingsNotice.Failed(KubeFailure.VaultLocked), viewModel.state.value.notice)
+    }
+
+    /** The detail shows a warning that follows charts whatever was put away, so there is no switch that says otherwise. */
+    @Test
+    fun `a warning that follows charts in the same session cannot be put away here either`() = settingsTest { harness, viewModel ->
+        val port = harness.sessions.session(lab.id).prometheus
+        port.services[PrometheusLimits.NAME_SELECTOR] = Outcome.Success(listOf(FakePrometheus.service("m", "prometheus", "web" to 9090)))
+        val pod = UsageTarget.Pod("shop", "api-1")
+        val charts = ObservePrometheus(harness.sessions, harness.clusterSettings, harness.detections, FakePrometheusDecoder(), harness.time)
+        assertIs<PrometheusState.Ready>(charts(lab.id, pod).first { it != PrometheusState.Loading })
+        port.services.clear()
+        viewModel.onIntent(ClusterSettingsIntent.LookAgain)
+        assertEquals(PrometheusDetection.NotInstalled, viewModel.charts().detected)
+        assertNull(viewModel.charts().warns)
+        viewModel.onIntent(ClusterSettingsIntent.SetChartsWarning(false))
+        assertNull(harness.clusterSettings.prometheus(lab.id).dismissed, "nothing is stored that the detail would not follow")
+        // One put away before can be brought back, and nothing else be put in its place.
+        harness.clusterSettings.setPrometheus(lab.id, PrometheusSetting(dismissed = PrometheusWarning.SEVERAL))
+        assertEquals(false, viewModel.charts().warns)
+        val warning = assertIs<PrometheusState.Warning>(charts(lab.id, pod).first { it is PrometheusState.Warning })
+        assertFalse(warning.dismissible)
+    }
+
+    @Test
+    fun `an endpoint says what is wrong with it and is asked as soon as it is saved`() = settingsTest { harness, viewModel ->
+        viewModel.onIntent(ClusterSettingsIntent.SetChartsMode(PrometheusMode.CUSTOM))
+        viewModel.type("Monitoring ", "prometheus", "70000", "select")
+        assertEquals("monitoring", viewModel.charts().endpointDraft.namespace)
+        viewModel.onIntent(ClusterSettingsIntent.SaveEndpoint)
+        assertEquals(setOf(PrometheusEndpointField.PORT, PrometheusEndpointField.PATH_PREFIX), viewModel.charts().endpointErrors)
+        assertNull(harness.clusterSettings.prometheus(lab.id).endpoint)
+
+        viewModel.type("monitoring", "prometheus", "web", "")
+        assertTrue(viewModel.charts().endpointErrors.isEmpty())
+        assertTrue(harness.sessions.opened.isEmpty())
+        viewModel.onIntent(ClusterSettingsIntent.SaveEndpoint)
+        assertEquals(PrometheusSetting(PrometheusMode.CUSTOM, endpoint), harness.clusterSettings.prometheus(lab.id))
+        assertEquals(listOf("probe monitoring/prometheus:web"), harness.sessions.session(lab.id).prometheus.calls)
+        assertEquals(DetectionStatus.Done(PrometheusDetection.Found(endpoint, FoundBy.CUSTOM)), viewModel.charts().detection)
+        assertFalse(viewModel.charts().endpointChanged)
+    }
+
+    @Test
+    fun `one of several is used only when it is chosen`() = settingsTest { harness, viewModel ->
+        val port = harness.sessions.session(lab.id).prometheus
+        port.services[PrometheusLimits.NAME_SELECTOR] = Outcome.Success(
+            listOf("monitoring", "team").map { FakePrometheus.service(it, "prometheus", "web" to 9090) },
+        )
+        viewModel.onIntent(ClusterSettingsIntent.LookAgain)
+        assertIs<PrometheusDetection.Ambiguous>(viewModel.charts().detected)
+        assertTrue(port.calls.none { it.startsWith("probe") })
+        viewModel.onIntent(ClusterSettingsIntent.UseCandidate(endpoint))
+        assertEquals(PrometheusSetting(PrometheusMode.CUSTOM, endpoint), viewModel.charts().setting)
+        assertEquals("probe monitoring/prometheus:web", port.calls.last())
+    }
+
+    @Test
+    fun `a typed endpoint survives the process and damaged settings refuse every change`() {
+        val saved = SavedStateHandle()
+        settingsTest(saved) { _, viewModel ->
+            viewModel.onIntent(ClusterSettingsIntent.SetChartsMode(PrometheusMode.CUSTOM))
+            viewModel.type("monitoring", "prometheus", "web", "")
+        }
+        settingsTest(saved) { harness, viewModel ->
+            assertEquals(endpoint, viewModel.charts().endpointDraft)
+            harness.clusterSettings.damage(lab.id)
+            assertTrue(viewModel.charts().damaged)
+            viewModel.onIntent(ClusterSettingsIntent.SetChartsMode(PrometheusMode.OFF))
+            assertIs<SettingsNotice.Failed>(viewModel.state.value.notice)
+        }
+    }
+
+    private val endpoint = PrometheusEndpoint("monitoring", "prometheus", "web")
+
+    private fun ClusterSettingsViewModel.type(namespace: String, service: String, port: String, path: String) =
+        PrometheusEndpointField.entries.zip(listOf(namespace, service, port, path)).forEach { (field, text) ->
+            onIntent(ClusterSettingsIntent.EditEndpoint(field, text))
         }
 
     @Test

@@ -3,8 +3,10 @@ package io.github.johnnycube.pock8s.data.db
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterSettingsRead
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -19,8 +21,8 @@ import kotlin.test.assertTrue
 
 /**
  * Data written by 0.2 survives the migration to 0.3 (schema version 3 to 4), the action log of 0.4 the migration 5 of
- * 0.5 (schema version 5 to 6), the clusters of 0.5 the migration 6 of 0.6 (schema version 6 to 7); `verifyMigrations`
- * checks the schema.
+ * 0.5 (schema version 5 to 6), a chosen Prometheus Service the change to the settings document (schema version 7 to 8);
+ * `verifyMigrations` checks the schema.
  */
 class MigrationTest {
     @Test
@@ -94,27 +96,35 @@ class MigrationTest {
     }
 
     /**
-     * Migration 6: every cluster of 0.5 has the Prometheus charts off, the opt-in is stored from then on, and it goes
-     * with its cluster.
+     * Every cluster looks for its Prometheus itself from now on; only a Service the user chose stays, as the custom endpoint.
+     * It is still there after the first change, which goes through the document the migration wrote.
      */
     @Test
-    fun `the clusters of 0_5 start with the Prometheus charts off`() = runTest {
-        val dir = Files.createTempDirectory("pock8s-migration6").toFile()
-        val file = File(dir, "v6.db")
-        File("src/commonMain/sqldelight/databases/6.db").copyTo(file)
-        // As the app opens it: foreign keys on for every connection, so the setting goes with its cluster.
+    fun `a chosen Service becomes the custom endpoint and every other cluster starts automatic`() = runTest {
+        val dir = Files.createTempDirectory("pock8s-migration7").toFile()
+        val file = File(dir, "v7.db")
+        File("src/commonMain/sqldelight/databases/7.db").copyTo(file)
+        // As the app opens it: foreign keys on for every connection, so the settings go with their cluster.
         val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}", Properties().apply { setProperty("foreign_keys", "true") })
         try {
-            TestDatabase.insertReleasedCluster(driver, id = "prod")
-            Pock8sDatabase.Schema.migrate(driver, 6, Pock8sDatabase.Schema.version)
+            for (id in listOf("chosen", "undecided", "off", "edited")) TestDatabase.insertReleasedCluster(driver, id = id)
+            driver.execute(null, "INSERT INTO prometheus_source VALUES ('chosen', 'monitoring', 'prometheus', 'web')", 0)
+            driver.execute(null, "INSERT INTO prometheus_source VALUES ('undecided', NULL, NULL, NULL)", 0)
+            driver.execute(null, "INSERT INTO prometheus_source VALUES ('edited', 'a\",\"b', 'prometheus', 'web')", 0)
+            Pock8sDatabase.Schema.migrate(driver, 7, Pock8sDatabase.Schema.version)
             val database = Pock8sDatabase(driver)
-            val store = SqlPrometheusSettingsStore(database, EmptyCoroutineContext)
-            assertEquals(PrometheusSetting.Off, store.observe(ClusterId("prod")).first())
-            val source = PrometheusSource("monitoring", "prometheus", "web")
-            store.save(ClusterId("prod"), PrometheusSetting(true, source))
-            assertEquals(PrometheusSetting(true, source), store.observe(ClusterId("prod")).first())
-            SqlClusterRepository(database, EmptyCoroutineContext).remove(ClusterId("prod"))
-            assertEquals(PrometheusSetting.Off, store.observe(ClusterId("prod")).first())
+            val store = SqlClusterSettingsStore(database, EmptyCoroutineContext)
+            suspend fun of(id: String) = store.observe(ClusterId(id)).first()
+            val endpoint = PrometheusEndpoint("monitoring", "prometheus", "web")
+            assertEquals(PrometheusSetting(PrometheusMode.CUSTOM, endpoint), of("chosen").settings.prometheus)
+            for (id in listOf("undecided", "off", "edited")) assertEquals(ClusterSettingsRead(), of(id), id)
+
+            val chosen = ClusterId("chosen")
+            store.update(chosen) { it.copy(prometheus = it.prometheus.copy(mode = PrometheusMode.OFF)) }
+            assertEquals(PrometheusSetting(PrometheusMode.OFF, endpoint), of("chosen").settings.prometheus)
+            SqlClusterRepository(database, EmptyCoroutineContext).remove(chosen)
+            assertEquals(null, database.clusterSettingsQueries.selectClusterSettings("chosen").executeAsOneOrNull())
+            assertFailsWith<Exception> { driver.execute(null, "SELECT * FROM prometheus_source", 0) }
         } finally {
             driver.close()
             dir.deleteRecursively()

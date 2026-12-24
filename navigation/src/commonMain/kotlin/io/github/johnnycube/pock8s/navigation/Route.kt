@@ -175,10 +175,10 @@ sealed interface Route {
         val revision: Int? = null,
     ) : ClusterRoute
 
-    /** Name, environment, server and TLS of one cluster, and its removal. */
+    /** Name, environment, server and TLS of one cluster, and its removal. [section] is the part to open at, null for the top. */
     @Serializable
     @SerialName("cluster-settings")
-    data class ClusterSettings(override val cluster: ClusterId) : ClusterRoute
+    data class ClusterSettings(override val cluster: ClusterId, val section: ClusterSettingsSection? = null) : ClusterRoute
 
     /**
      * The CA the cluster's server presents: confirm it on first use, or see why a changed CA blocks the cluster. Cluster
@@ -259,4 +259,11 @@ sealed interface Route {
 @Serializable
 sealed interface ClusterRoute : Route {
     val cluster: ClusterId
+}
+
+/** A part of the cluster's settings another screen can open it at. */
+@Serializable
+enum class ClusterSettingsSection {
+    @SerialName("metrics")
+    METRICS,
 }

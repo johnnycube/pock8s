@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -29,7 +30,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeKubeconfigReader
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
-import io.github.johnnycube.pock8s.domain.testing.FakePrometheusSettingsStore
+import io.github.johnnycube.pock8s.domain.testing.FakePrometheusDecoder
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityAuditLog
@@ -60,9 +61,13 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RestoreCredential
-import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusEnabled
-import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChoosePrometheusSource
-import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusSetting
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusMode
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.DetectPrometheus
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.DismissPrometheusWarning
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObserveClusterSettings
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusDetection
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.PrometheusDetections
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.SavePrometheusEndpoint
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialViewModel
 import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityViewModel
@@ -75,6 +80,8 @@ import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -123,8 +130,17 @@ class ClustersHarness(
     private val import = ImportKubeconfig(readClusters, identities, vault, store, SequentialIds("c"), time, log)
     private val authorize = AuthorizeSecuritySettings(verifier, audit)
 
-    /** The Prometheus charts' opt-in: off for every cluster until a test or the screen turns it on. */
-    val prometheusSettings = FakePrometheusSettingsStore()
+    /** The settings beside the connection: every default until a test or the screen changes one. */
+    val clusterSettings = FakeClusterSettingsStore()
+
+    val detections = PrometheusDetections(
+        sessions,
+        clusterSettings,
+        clusters,
+        FakePrometheusDecoder(),
+        time,
+        CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    )
 
     val useCases = ClustersUseCases(
         observeClusters = ObserveClusters(readClusters),
@@ -147,9 +163,12 @@ class ClustersHarness(
         confirmIdentity = ConfirmIdentity(prompt, sessions),
         restoreCredential = RestoreCredential(clusters, reader, store, sessions, time, log),
         prometheus = PrometheusSettingUseCases(
-            ObservePrometheusSetting(prometheusSettings),
-            ChangePrometheusEnabled(prometheusSettings),
-            ChoosePrometheusSource(prometheusSettings),
+            ObserveClusterSettings(clusterSettings),
+            ObservePrometheusDetection(detections),
+            ChangePrometheusMode(clusterSettings, detections),
+            SavePrometheusEndpoint(clusterSettings, detections),
+            DismissPrometheusWarning(clusterSettings, detections),
+            DetectPrometheus(sessions, clusterSettings, detections),
         ),
     )
 

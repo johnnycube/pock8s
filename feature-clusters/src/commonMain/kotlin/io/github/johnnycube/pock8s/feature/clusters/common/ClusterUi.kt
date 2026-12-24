@@ -133,6 +133,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
@@ -167,7 +168,8 @@ fun ClusterPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val maxWidth = if (wideLayout()) PageMaxWidth else Dimensions.ProseMaxWidth
-    Column(modifier.fillMaxSize()) {
+    // The last fields of a page stay reachable while the keyboard is open.
+    Column(modifier.fillMaxSize().aboveKeyboard()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(Dimensions.MinTouchTarget).testTag(ClusterTags.BACK)) {
                 Icon(Pock8sIcons.Back, contentDescription = stringResource(Res.string.back))
@@ -218,9 +220,14 @@ fun Columns(first: @Composable ColumnScope.() -> Unit, second: @Composable Colum
     }
 }
 
-/** A titled group with a hairline border. */
+/** A titled group with a hairline border. [heading] is the title's own modifier, for a page that opens at this group. */
 @Composable
-fun Section(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Section(
+    title: String?,
+    modifier: Modifier = Modifier,
+    heading: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = Pock8sTheme.colors
     Column(
         modifier
@@ -229,7 +236,7 @@ fun Section(title: String?, modifier: Modifier = Modifier, content: @Composable 
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+        if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, modifier = heading.semantics { heading() })
         content()
     }
 }

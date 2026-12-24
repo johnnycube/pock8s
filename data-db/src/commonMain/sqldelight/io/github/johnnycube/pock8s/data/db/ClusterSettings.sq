@@ -1,0 +1,15 @@
+-- What the user set for a cluster beyond its connection: one JSON document per cluster, read and written by
+-- ClusterSettingsCodec only (docs/spec.md, "Cluster settings document"). No row is every default. A new setting is a member
+-- of the document, not a column. Nothing secret and nothing a cluster answered. Removing the cluster removes the row.
+CREATE TABLE cluster_settings (
+    cluster_id TEXT NOT NULL PRIMARY KEY REFERENCES cluster (id) ON DELETE CASCADE,
+    document TEXT NOT NULL CHECK (length(document) BETWEEN 2 AND 65536)
+);
+
+selectClusterSettings:
+SELECT document FROM cluster_settings WHERE cluster_id = ?;
+
+upsertClusterSettings:
+INSERT INTO cluster_settings (cluster_id, document)
+VALUES (?, ?)
+ON CONFLICT (cluster_id) DO UPDATE SET document = excluded.document;

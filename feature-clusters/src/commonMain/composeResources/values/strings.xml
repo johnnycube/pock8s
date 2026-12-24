@@ -311,12 +311,41 @@
     <string name="settings_identity">Login</string>
     <string name="settings_open_login">Login and server consent</string>
     <string name="settings_app_link">Sign in through the pock8s link</string>
-    <string name="settings_prometheus">Prometheus charts</string>
-    <string name="settings_prometheus_enabled">Show Prometheus charts</string>
-    <string name="settings_prometheus_hint">Off by default. When on, the details of nodes, pods and workloads show CPU, memory and restarts from a Prometheus in this cluster, read through the API server's service proxy with built-in queries only. Your account needs get on services/proxy for that Service and port, and list on services to find it.</string>
-    <string name="settings_prometheus_source">Service</string>
-    <string name="settings_prometheus_source_none">Not chosen: a node, pod or workload detail offers the Services it finds by their labels.</string>
-    <string name="settings_prometheus_forget">Choose again</string>
+    <string name="settings_charts">Prometheus charts</string>
+    <string name="settings_charts_automatic">Automatic</string>
+    <string name="settings_charts_automatic_meaning">Look for Prometheus or VictoriaMetrics in this cluster.</string>
+    <string name="settings_charts_custom">Custom</string>
+    <string name="settings_charts_custom_meaning">Read the Service you enter.</string>
+    <string name="settings_charts_off">Off</string>
+    <string name="settings_charts_off_meaning">No charts. pock8s sends nothing for them.</string>
+    <string name="settings_charts_damaged">The saved settings of this cluster cannot be read, so pock8s sends nothing for the charts and cannot change this. Remove the cluster and add it again to start over.</string>
+    <string name="settings_charts_unreadable">This version of pock8s cannot read the saved choice, so it sends nothing for the charts. Choose again.</string>
+    <string name="settings_charts_not_looked">Not looked yet. pock8s looks when you open a node, a pod or a workload.</string>
+    <string name="settings_charts_not_checked">Not checked yet. pock8s asks the Service when you open a node, a pod or a workload.</string>
+    <string name="settings_charts_looking">Looking for Prometheus</string>
+    <string name="settings_charts_found">Found:</string>
+    <string name="settings_charts_by_stack">By the label app=kube-prometheus-stack-prometheus.</string>
+    <string name="settings_charts_by_operator">The operator’s shared Service. Choose Custom if this namespace has several Prometheus.</string>
+    <string name="settings_charts_by_name">By the label app.kubernetes.io/name=prometheus.</string>
+    <string name="settings_charts_by_vmsingle">By the label app.kubernetes.io/name=vmsingle.</string>
+    <string name="settings_charts_by_user">It answers as Prometheus does.</string>
+    <string name="settings_charts_unknown">The cluster could not be asked. %1$s</string>
+    <string name="settings_charts_use">Use this</string>
+    <string name="settings_charts_look_again">Look again</string>
+    <string name="settings_charts_check_again">Check again</string>
+    <string name="settings_charts_namespace">Namespace</string>
+    <string name="settings_charts_service">Service</string>
+    <string name="settings_charts_port">Port</string>
+    <string name="settings_charts_port_hint">A name or a number, for example web or 9090</string>
+    <string name="settings_charts_path">Path prefix (optional)</string>
+    <string name="settings_charts_path_hint">For example /select/0/prometheus for VictoriaMetrics’ vmselect</string>
+    <string name="settings_charts_error_namespace">A namespace is lowercase letters, digits and -.</string>
+    <string name="settings_charts_error_service">A Service’s name is lowercase letters, digits and -, and starts with a letter.</string>
+    <string name="settings_charts_error_port">A port is a number from 1 to 65535 or a port name.</string>
+    <string name="settings_charts_error_path">A path prefix starts with / and has no .., ? or #.</string>
+    <string name="settings_charts_save">Save and check</string>
+    <string name="settings_charts_warn">Warn me when there are no charts</string>
+    <string name="settings_charts_hint">On unless you turn it off. The details of nodes, pods and workloads show CPU, memory and restarts from a Prometheus in this cluster, read through the API server’s service proxy with built-in queries only. Your account needs get on services/proxy for that Service and port, and list on services to find it.</string>
     <string name="settings_app_link_body">The identity provider sends the browser back to the pock8s link, which opens pock8s directly. The provider must allow the link as a redirect URI of this cluster’s client; add it there before you turn this on. Off, the login returns to http://localhost:8000, as kubelogin does.</string>
     <string name="settings_app_link_uri">Redirect URI to allow at the provider</string>
     <string name="settings_credential">Credential</string>

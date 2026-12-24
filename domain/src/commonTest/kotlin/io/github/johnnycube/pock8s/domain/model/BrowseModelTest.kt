@@ -79,6 +79,26 @@ class BrowseModelTest {
     }
 
     @Test
+    fun aSortByUsageKeepsPodsWithoutAValueLastAndEqualOnesByName() {
+        val table = Fixtures.podTable(
+            Fixtures.podRow("none-2"),
+            Fixtures.podRow("same-b"),
+            Fixtures.podRow("big"),
+            Fixtures.podRow("same-a"),
+            Fixtures.podRow("none-1"),
+        )
+        fun key(name: String) = UsageKey(GroupKind.POD, table.rows.first { it.ref.name == name }.ref.namespace, name)
+        val usage = mapOf(key("big") to Usage(900, 1), key("same-a") to Usage(5, 70), key("same-b") to Usage(5, 70))
+        fun names(key: SortKey, descending: Boolean, values: Map<UsageKey, Usage>? = usage) =
+            RowView.sort(table, table.rows, SortOrder(key, descending), values).map { it.ref.name }
+
+        assertEquals(listOf("big", "same-a", "same-b", "none-1", "none-2"), names(SortKey.Cpu, descending = true))
+        assertEquals(listOf("same-a", "same-b", "big", "none-1", "none-2"), names(SortKey.Cpu, descending = false))
+        assertEquals(listOf("same-a", "same-b", "big", "none-1", "none-2"), names(SortKey.Memory, descending = true))
+        assertEquals(listOf("big", "none-1", "none-2", "same-a", "same-b"), names(SortKey.Memory, descending = true, values = null))
+    }
+
+    @Test
     fun labelSelectorsFromWorkloadsAndServices() {
         assertEquals("app=api,tier in (web)", LabelSelectors.fromLabelSelector(Fixtures.deploymentDetail().content.at("spec", "selector")))
         assertEquals("app=api", LabelSelectors.fromMap(Fixtures.serviceDetail().content.at("spec", "selector")))

@@ -92,6 +92,13 @@ sealed interface SortKey {
          * a column's, and none of the server's or a descriptor's, so it is stored like every other column sort.
          */
         val Namespace: Column = Column("pock8s:namespace")
+
+        /** The usage metrics-server reports for a node or a pod, which no table holds either. */
+        val Cpu: Column = Column("pock8s:cpu")
+        val Memory: Column = Column("pock8s:memory")
+
+        /** Whether [key] sorts by usage. Such a sort starts with the largest: it asks what uses most. */
+        fun isUsage(key: SortKey): Boolean = key == Cpu || key == Memory
     }
 }
 
@@ -111,9 +118,16 @@ data class ListPrefs(
 
 /** Client-side filtering and sorting of a live table, shared by every list so they behave the same. */
 object RowView {
-    /** [namespaces]: the list shows each row's namespace, so the text filter matches it too. */
-    fun apply(table: ResourceTable, prefs: ListPrefs, namespaces: Boolean = false): List<ResourceRow> =
-        sort(table, filter(table.rows, prefs.text, prefs.quickFilters, namespaces), prefs.sort)
+    /**
+     * [namespaces]: the list shows each row's namespace, so the text filter matches it too. [usage] is read for a sort by
+     * [SortKey.Cpu] or [SortKey.Memory] only.
+     */
+    fun apply(
+        table: ResourceTable,
+        prefs: ListPrefs,
+        namespaces: Boolean = false,
+        usage: Map<UsageKey, Usage>? = null,
+    ): List<ResourceRow> = sort(table, filter(table.rows, prefs.text, prefs.quickFilters, namespaces), prefs.sort, usage)
 
     fun filter(
         rows: List<ResourceRow>,
@@ -133,7 +147,8 @@ object RowView {
         }
     }
 
-    fun sort(table: ResourceTable, rows: List<ResourceRow>, order: SortOrder): List<ResourceRow> {
+    fun sort(table: ResourceTable, rows: List<ResourceRow>, order: SortOrder, usage: Map<UsageKey, Usage>? = null): List<ResourceRow> {
+        if (SortKey.isUsage(order.key)) return sortByUsage(rows, order, usage.orEmpty())
         val comparator: Comparator<ResourceRow> = when (val key = order.key) {
             SortKey.Name -> compareBy({ it.ref.name }, { it.ref.namespace.orEmpty() })
             SortKey.Namespace -> compareBy({ it.ref.namespace.orEmpty() }, { it.ref.name })
@@ -143,6 +158,23 @@ object RowView {
             is SortKey.Column -> Comparator { a, b -> cellOrder.compare(table.cell(a, key.name), table.cell(b, key.name)) }
         }
         return rows.sortedWith(if (order.descending) comparator.reversed() else comparator)
+    }
+
+    /**
+     * Rows without a value come last in both directions, never as zero, and equal ones go by name in both, so they do not
+     * change places with each read.
+     */
+    private fun sortByUsage(rows: List<ResourceRow>, order: SortOrder, usage: Map<UsageKey, Usage>): List<ResourceRow> {
+        val values = rows.associate { row ->
+            val value = usage[UsageKey(row.ref.kind, row.ref.namespace, row.ref.name)]
+            row.key to if (order.key == SortKey.Cpu) value?.cpuNanocores else value?.memoryBytes
+        }
+        val byValue: Comparator<Long> = if (order.descending) reverseOrder() else naturalOrder()
+        return rows.sortedWith(
+            compareBy<ResourceRow, Long?>(nullsLast(byValue)) {
+                values[it.key]
+            }.thenBy { it.ref.name }.thenBy { it.ref.namespace.orEmpty() },
+        )
     }
 
     /**

@@ -13,7 +13,7 @@ pock8s can change and delete things in real clusters. You are responsible for wh
 * A shell in a container, and port-forward to the phone itself.
 * Packs for Flux, Argo CD, cert-manager, CloudNativePG and Cilium: their own columns, health and relations, and actions for all but Cilium.
 * Helm releases, read-only: history, manifest, values and the diff of two revisions.
-* CPU and memory from metrics-server and, if you turn it on, charts of the last hour from a Prometheus in the cluster.
+* CPU and memory from metrics-server, and charts of the last hour from a Prometheus in the cluster, unless you turn them off.
 
 <b>How it keeps your clusters safe</b>
 

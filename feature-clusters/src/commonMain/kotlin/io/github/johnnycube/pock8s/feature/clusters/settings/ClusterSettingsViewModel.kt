@@ -4,10 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterSettingsRead
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
+import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpointField
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.usecase.cluster.SafetyChange
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
@@ -20,6 +25,7 @@ import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,11 +41,14 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings of one cluster: name and dock code, environment, server and TLS with the pin, the OIDC identity with the
- * redirect of its logins, the Prometheus charts' opt-in, and removal.
+ * redirect of its logins, where the Prometheus charts come from, and removal.
  *
  * The environment changes through `ChangeClusterSafety` with the two-step re-authentication; server and trust are shown
  * here and changed on the trust screen. Removal always asks first, with the cluster's name and environment on the
- * button, and is never a swipe. The typed name and code and the open confirmation live in the [SavedStateHandle].
+ * button, and is never a swipe. What is typed and the open confirmation live in the [SavedStateHandle].
+ *
+ * Opening the page sends nothing to the cluster: what is known of its Prometheus comes from memory, and only "Look again"
+ * and an endpoint just saved ask.
  */
 class ClusterSettingsViewModel(
     private val cluster: ClusterId,
@@ -52,13 +61,32 @@ class ClusterSettingsViewModel(
         val busy: Boolean = false,
         val notice: SettingsNotice? = null,
         val nameErrors: Set<ClusterViolation> = emptySet(),
+        val endpointErrors: Set<PrometheusEndpointField> = emptySet(),
+        /** The Prometheus is being asked for this page, the time to open the session included. */
+        val asking: Boolean = false,
     )
 
-    /** What is typed and not saved; null shows the stored one. [typed] is the last change of the two fields it knows of. */
-    private data class Drafts(val name: String?, val code: String?, val typed: Int = 0)
+    /** What is typed and not saved; null shows the stored one. [typed] is the last change of any field it knows of. */
+    private data class Drafts(
+        val name: String?,
+        val code: String?,
+        val endpoint: Map<PrometheusEndpointField, String> = emptyMap(),
+        val typed: Int = 0,
+    )
+
+    private data class Charts(val read: ClusterSettingsRead, val detection: DetectionStatus)
 
     private val local = MutableStateFlow(Local())
-    private val drafts = MutableStateFlow(Drafts(savedState.get<String>(KEY_NAME), savedState.get<String>(KEY_CODE)))
+    private val drafts = MutableStateFlow(
+        Drafts(
+            savedState.get<String>(KEY_NAME),
+            savedState.get<String>(KEY_CODE),
+            PrometheusEndpointField.entries.mapNotNull { field -> savedState.get<String>(key(field))?.let { field to it } }.toMap(),
+        ),
+    )
+
+    /** The running question to the Prometheus; a newer one and a change of the setting end it. */
+    private var question: Job? = null
     private val confirmRemove = savedState.getMutableStateFlow(KEY_CONFIRM, false)
 
     val state: StateFlow<ClusterSettingsState> = combine(
@@ -68,9 +96,9 @@ class ClusterSettingsViewModel(
             .onStart { emit(null to false) },
         combine(
             useCases.observeClusterIdentity(cluster).onStart { emit(null) },
-            useCases.prometheus?.observe?.invoke(cluster) ?: flowOf(null),
-        ) { identity, prometheus -> identity to prometheus },
-    ) { local, (drafts, confirm), (summary, loaded), (identity, prometheus) ->
+            useCases.prometheus?.let { combine(it.observeSettings(cluster), it.observeDetection(cluster), ::Charts) } ?: flowOf(null),
+        ) { identity, charts -> identity to charts },
+    ) { local, (drafts, confirm), (summary, loaded), (identity, charts) ->
         ClusterSettingsState(
             cluster = summary,
             loaded = loaded,
@@ -85,7 +113,16 @@ class ClusterSettingsViewModel(
                 }
             },
             loginRedirect = identity?.redirect,
-            prometheus = prometheus,
+            charts = charts?.let { (read, detection) ->
+                val setting = read.settings.prometheus
+                ChartsState(
+                    setting = setting,
+                    damaged = read.damaged,
+                    detection = if (local.asking) DetectionStatus.Looking else detection,
+                    endpointDraft = drafts.endpoint(setting.endpoint),
+                    endpointErrors = local.endpointErrors,
+                )
+            },
             busy = local.busy,
             notice = local.notice,
             confirmRemove = confirm && summary != null,
@@ -109,8 +146,15 @@ class ClusterSettingsViewModel(
             ClusterSettingsIntent.OpenTrust -> navigator.drill(Route.ServerTrust(cluster))
             ClusterSettingsIntent.OpenLogin -> navigator.drill(Route.ClusterLogin(cluster))
             is ClusterSettingsIntent.SetAppLink -> changeRedirect(if (intent.enabled) RedirectStyle.APP_LINK else RedirectStyle.LOOPBACK)
-            is ClusterSettingsIntent.SetPrometheus -> changePrometheus { it.changeEnabled(cluster, intent.enabled) }
-            ClusterSettingsIntent.ForgetPrometheusSource -> changePrometheus { it.choose(cluster, null) }
+            is ClusterSettingsIntent.SetChartsMode -> changeMode(intent.mode)
+            is ClusterSettingsIntent.EditEndpoint -> {
+                edit(intent.edit) { it.copy(endpoint = it.endpoint + (intent.field to intent.field.clean(intent.text))) }
+                typedAgain()
+            }
+            ClusterSettingsIntent.SaveEndpoint -> saveEndpoint()
+            is ClusterSettingsIntent.UseCandidate -> useEndpoint(intent.endpoint)
+            ClusterSettingsIntent.LookAgain -> useCases.prometheus?.takeIf { !local.value.busy }?.let(::ask)
+            is ClusterSettingsIntent.SetChartsWarning -> changeWarning(intent.shown)
             ClusterSettingsIntent.AskRemove -> confirmRemove.value = true
             ClusterSettingsIntent.CancelRemove -> confirmRemove.value = false
             ClusterSettingsIntent.ConfirmRemove -> remove()
@@ -123,11 +167,27 @@ class ClusterSettingsViewModel(
         val next = drafts.updateAndGet { change(it).copy(typed = maxOf(it.typed, edit)) }
         savedState[KEY_NAME] = next.name
         savedState[KEY_CODE] = next.code
+        for (field in PrometheusEndpointField.entries) savedState[key(field)] = next.endpoint[field]
+    }
+
+    /** What the four fields show: what is typed, and the saved value where nothing is. */
+    private fun Drafts.endpoint(saved: PrometheusEndpoint?): PrometheusEndpoint {
+        fun of(field: PrometheusEndpointField) = endpoint[field] ?: saved?.of(field).orEmpty()
+        return PrometheusEndpoint(
+            namespace = of(PrometheusEndpointField.NAMESPACE),
+            service = of(PrometheusEndpointField.SERVICE),
+            port = of(PrometheusEndpointField.PORT),
+            pathPrefix = of(PrometheusEndpointField.PATH_PREFIX),
+        )
     }
 
     /** The errors and "Saved" were about the text before. */
     private fun typedAgain() = local.update {
-        it.copy(nameErrors = emptySet(), notice = if (it.notice == SettingsNotice.Saved) null else it.notice)
+        it.copy(
+            nameErrors = emptySet(),
+            endpointErrors = emptySet(),
+            notice = if (it.notice == SettingsNotice.Saved) null else it.notice,
+        )
     }
 
     private fun saveName() {
@@ -202,16 +262,59 @@ class ClusterSettingsViewModel(
         }
     }
 
-    private fun changePrometheus(change: suspend (PrometheusSettingUseCases) -> Outcome<Unit>) {
+    private fun changeMode(mode: PrometheusMode) {
+        if (state.value.charts?.setting?.mode == mode) return
+        changeCharts({ it.changeMode(cluster, mode) }) {}
+    }
+
+    private fun saveEndpoint() {
+        val charts = state.value.charts ?: return
+        if (local.value.busy || !charts.endpointChanged) return
+        val errors = PrometheusEndpointField.entries.filterNot { it.accepts(charts.endpointDraft.of(it)) }.toSet()
+        if (errors.isNotEmpty()) {
+            local.update { it.copy(endpointErrors = errors, notice = null) }
+            return
+        }
+        useEndpoint(charts.endpointDraft)
+    }
+
+    private fun useEndpoint(endpoint: PrometheusEndpoint) {
+        val before = drafts.value.endpoint
+        changeCharts({ it.saveEndpoint(cluster, endpoint) }) { prometheus ->
+            // What was typed while it was saved stays, as with the name.
+            edit { drafts -> drafts.copy(endpoint = drafts.endpoint.filter { (field, text) -> before[field] != text }) }
+            ask(prometheus)
+        }
+    }
+
+    private fun changeWarning(shown: Boolean) {
+        val cause = state.value.charts?.dismissible
+        if (!shown && cause == null) return
+        changeCharts({ it.dismissWarning(cluster, if (shown) null else cause) }) {}
+    }
+
+    private fun changeCharts(change: suspend (PrometheusSettingUseCases) -> Outcome<Unit>, saved: (PrometheusSettingUseCases) -> Unit) {
         val prometheus = useCases.prometheus ?: return
         if (local.value.busy) return
-        local.update { it.copy(busy = true, notice = null) }
+        local.update { it.copy(busy = true, notice = null, endpointErrors = emptySet()) }
         viewModelScope.launch {
-            val notice = when (val outcome = change(prometheus)) {
+            val outcome = change(prometheus)
+            val notice = when (outcome) {
                 is Outcome.Success -> SettingsNotice.Saved
                 is Outcome.Failure -> SettingsNotice.Failed(outcome.failure)
             }
             local.update { it.copy(busy = false, notice = notice) }
+            if (outcome is Outcome.Success) saved(prometheus)
+        }
+    }
+
+    private fun ask(prometheus: PrometheusSettingUseCases) {
+        question?.cancel()
+        local.update { it.copy(asking = true) }
+        question = viewModelScope.launch {
+            val outcome = prometheus.detect(cluster)
+            val failed = (outcome as? Outcome.Failure)?.let { SettingsNotice.Failed(it.failure) }
+            local.update { it.copy(asking = false, notice = failed ?: it.notice) }
         }
     }
 
@@ -223,6 +326,7 @@ class ClusterSettingsViewModel(
                 is Outcome.Success -> {
                     savedState.remove<Any>(KEY_NAME)
                     savedState.remove<Any>(KEY_CODE)
+                    PrometheusEndpointField.entries.forEach { savedState.remove<Any>(key(it)) }
                     confirmRemove.value = false
                     local.update { it.copy(busy = false) }
                     navigator.navigate(Route.Clusters)
@@ -240,5 +344,7 @@ class ClusterSettingsViewModel(
         const val KEY_NAME = "settings.name"
         const val KEY_CODE = "settings.code"
         const val KEY_CONFIRM = "settings.confirmRemove"
+
+        fun key(field: PrometheusEndpointField) = "settings.prometheus.${field.name.lowercase()}"
     }
 }

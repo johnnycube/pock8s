@@ -40,6 +40,15 @@ class ResourceListScreenshotTest {
         ListFixtures.Screen(ListFixtures.podsWithUsage(), withPane = false)
     }
 
+    /** Sorted by CPU, the largest first: the header's chevron, or the menu's button on a phone, says so. */
+    @Test
+    fun podsSortedByCpu() = ScreenshotMatrix.capture(
+        "list-pods-usage-sorted",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+    ) {
+        ListFixtures.Screen(ListFixtures.podsByCpu(), withPane = false)
+    }
+
     @Test
     fun podsWithStaleUsage() = ScreenshotMatrix.capture("list-pods-usage-stale", sizes = listOf(ScreenshotSize.COMPACT)) {
         ListFixtures.Screen(ListFixtures.podsWithUsage(stale = true), withPane = false)

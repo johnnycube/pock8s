@@ -2,46 +2,66 @@ package io.github.johnnycube.pock8s.ui.metrics
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ChartState
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.FoundBy
+import io.github.johnnycube.pock8s.domain.model.NoAnswerReason
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PrometheusChart
-import io.github.johnnycube.pock8s.domain.model.PrometheusLimits
+import io.github.johnnycube.pock8s.domain.model.PrometheusDenial
+import io.github.johnnycube.pock8s.domain.model.PrometheusDetection
 import io.github.johnnycube.pock8s.domain.model.PrometheusMeasure
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
 import io.github.johnnycube.pock8s.domain.model.ProxyProblem
 import io.github.johnnycube.pock8s.domain.model.UsageTarget
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.prometheus_chart
-import io.github.johnnycube.pock8s.ui.resources.prometheus_choose
-import io.github.johnnycube.pock8s.ui.resources.prometheus_choose_one
+import io.github.johnnycube.pock8s.ui.resources.prometheus_do_not_show_again
 import io.github.johnnycube.pock8s.ui.resources.prometheus_empty
 import io.github.johnnycube.pock8s.ui.resources.prometheus_empty_restarts
 import io.github.johnnycube.pock8s.ui.resources.prometheus_failed
-import io.github.johnnycube.pock8s.ui.resources.prometheus_forbidden
 import io.github.johnnycube.pock8s.ui.resources.prometheus_loading
+import io.github.johnnycube.pock8s.ui.resources.prometheus_may_not_look
+import io.github.johnnycube.pock8s.ui.resources.prometheus_may_not_look_title
+import io.github.johnnycube.pock8s.ui.resources.prometheus_may_not_read
+import io.github.johnnycube.pock8s.ui.resources.prometheus_may_not_read_title
+import io.github.johnnycube.pock8s.ui.resources.prometheus_no_answer_title
 import io.github.johnnycube.pock8s.ui.resources.prometheus_not_found
-import io.github.johnnycube.pock8s.ui.resources.prometheus_off
+import io.github.johnnycube.pock8s.ui.resources.prometheus_not_found_title
+import io.github.johnnycube.pock8s.ui.resources.prometheus_not_set_up
+import io.github.johnnycube.pock8s.ui.resources.prometheus_not_set_up_title
 import io.github.johnnycube.pock8s.ui.resources.prometheus_open_settings
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_no_endpoints
+import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_not_prometheus
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_port_not_found
+import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_rejected
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_service_not_found
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_timeout
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_unreachable
@@ -50,107 +70,184 @@ import io.github.johnnycube.pock8s.ui.resources.prometheus_query_error_code
 import io.github.johnnycube.pock8s.ui.resources.prometheus_query_error_type
 import io.github.johnnycube.pock8s.ui.resources.prometheus_range
 import io.github.johnnycube.pock8s.ui.resources.prometheus_restarts
+import io.github.johnnycube.pock8s.ui.resources.prometheus_set_up
+import io.github.johnnycube.pock8s.ui.resources.prometheus_several
+import io.github.johnnycube.pock8s.ui.resources.prometheus_several_more
+import io.github.johnnycube.pock8s.ui.resources.prometheus_several_title
 import io.github.johnnycube.pock8s.ui.resources.prometheus_skipped
 import io.github.johnnycube.pock8s.ui.resources.prometheus_source
-import io.github.johnnycube.pock8s.ui.resources.prometheus_unreachable_title
+import io.github.johnnycube.pock8s.ui.resources.prometheus_source_found
 import io.github.johnnycube.pock8s.ui.resources.prometheus_unreadable
 import io.github.johnnycube.pock8s.ui.resources.usage_cpu
 import io.github.johnnycube.pock8s.ui.resources.usage_memory
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.flow.Flow
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Where a screen gets the Prometheus charts from: `ObservePrometheus` and `ChoosePrometheusSource` in the app, scripted
+ * Where a screen gets the Prometheus charts from: `ObservePrometheus` and `DismissPrometheusWarning` in the app, scripted
  * in tests. The screen collects [observe] only while it is on display.
  */
 interface PrometheusFeed {
     fun observe(cluster: ClusterId, target: UsageTarget): Flow<PrometheusState>
 
-    /** Stores the Service the user picked among the detection's candidates. */
-    suspend fun choose(cluster: ClusterId, source: PrometheusSource): Outcome<Unit>
+    /** Hides the warning of this cause for the cluster; its settings bring it back. */
+    suspend fun dismiss(cluster: ClusterId, warning: PrometheusWarning): Outcome<Unit>
 }
 
 /**
- * The Prometheus charts of one object, or why there are none: off (with the way to the cluster's settings), no
- * Prometheus found (with the labels looked for), the Services found to choose from (one too: none is read before the user
- * chose it), the permission it needs, a Prometheus the proxy
- * cannot reach, or a failure. Each chart says its own state: values with the latest, lowest and highest as text, no data,
- * or a query Prometheus refused. Every value is text; the line has a content description and nothing depends on colour.
- * The Service's name is the cluster's text, shown whole.
+ * The Prometheus charts of one object, or why there are none, with the way to the cluster's settings. Each chart says its
+ * own state: values with the latest, lowest and highest as text, no data, or a query Prometheus refused. Every value is
+ * text; the line has a content description and nothing depends on colour. The Service's name is the cluster's text, shown
+ * whole, and always there: the charts are only as good as the Service they come from.
  */
 @Composable
 fun PrometheusSection(
     state: PrometheusState,
-    onChoose: (PrometheusSource) -> Unit,
     onOpenSettings: () -> Unit,
+    onDismiss: (PrometheusWarning) -> Unit,
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (state == PrometheusState.Hidden) return
     Column(modifier.fillMaxWidth().testTag(PROMETHEUS_TAG), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (state) {
             PrometheusState.Loading -> Muted(stringResource(Res.string.prometheus_loading))
-            PrometheusState.Off -> {
-                Muted(stringResource(Res.string.prometheus_off))
-                TextAction(onClick = onOpenSettings, modifier = Modifier.testTag(PROMETHEUS_SETTINGS_TAG)) {
-                    Text(stringResource(Res.string.prometheus_open_settings))
-                }
-            }
-            PrometheusState.NotFound -> {
-                Text(stringResource(Res.string.prometheus_not_found), style = MaterialTheme.typography.bodyMedium)
-                PrometheusLimits.SELECTORS.forEach { Text(it, style = Pock8sTheme.type.monoSmall) }
-            }
-            is PrometheusState.Choose -> {
-                val ask = if (state.candidates.size == 1) Res.string.prometheus_choose_one else Res.string.prometheus_choose
-                Text(stringResource(ask), style = MaterialTheme.typography.bodyMedium)
-                state.candidates.forEach { candidate ->
-                    OutlinedButton(
-                        onClick = { onChoose(candidate) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget).testTag(chooseTag(candidate)),
-                        // A name over several lines in a pill loses its first and last letters to the rounding.
-                        shape = MaterialTheme.shapes.small,
-                    ) { WholeUntrustedText(candidate.label, style = Pock8sTheme.type.mono) }
-                }
-            }
-            is PrometheusState.Forbidden -> {
-                WholeUntrustedText(stringResource(Res.string.prometheus_forbidden, state.failure.missingPermission()))
-                state.failure.kubectl()?.let { command ->
-                    CommandText(command)
-                    TextAction(onClick = { onCopy(command) }) { CopyCheckLabel() }
-                }
-            }
-            is PrometheusState.Unreachable -> {
-                Text(
-                    stringResource(Res.string.prometheus_unreachable_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Pock8sTheme.colors.text,
-                )
-                WholeUntrustedText(state.source.label, style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
-                Text(stringResource(problemText(state.problem)), style = MaterialTheme.typography.bodyMedium)
-                if (state.problem == ProxyProblem.SERVICE_NOT_FOUND || state.problem == ProxyProblem.PORT_NOT_FOUND) {
-                    TextAction(onClick = onOpenSettings) { Text(stringResource(Res.string.prometheus_open_settings)) }
-                }
-            }
+            PrometheusState.Hidden -> Unit
+            is PrometheusState.Warning -> Warning(state, onOpenSettings, onDismiss, onCopy)
             is PrometheusState.Failed -> UntrustedText(
                 stringResource(Res.string.prometheus_failed, failureText(state.failure)),
                 allowLineBreaks = true,
                 maxLines = Int.MAX_VALUE,
             )
             is PrometheusState.Ready -> {
+                val source = if (state.how == FoundBy.CUSTOM) Res.string.prometheus_source else Res.string.prometheus_source_found
                 WholeUntrustedText(
-                    stringResource(Res.string.prometheus_source, state.source.label),
+                    stringResource(source, state.endpoint.label),
                     style = MaterialTheme.typography.bodySmall,
                     color = Pock8sTheme.colors.textMuted,
                 )
+                SettingsAction(Res.string.prometheus_open_settings, onOpenSettings)
                 state.charts.forEach { Chart(it) }
             }
         }
     }
 }
+
+@Composable
+private fun Warning(
+    state: PrometheusState.Warning,
+    onOpenSettings: () -> Unit,
+    onDismiss: (PrometheusWarning) -> Unit,
+    onCopy: (String) -> Unit,
+) {
+    Surface(
+        color = Pock8sTheme.colors.raised,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().testTag(PROMETHEUS_WARNING_TAG),
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
+            Icon(
+                Pock8sIcons.Insecure,
+                contentDescription = null,
+                tint = Pock8sTheme.colors.status(HealthState.WARNING),
+                modifier = Modifier.size(20.dp.scaledLikeText()),
+            )
+            Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PrometheusWarningText(state.detection, onCopy)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsAction(Res.string.prometheus_set_up, onOpenSettings)
+                    state.detection.warning?.takeIf { state.dismissible }?.let { warning ->
+                        TextAction(
+                            onClick = { onDismiss(warning) },
+                            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(PROMETHEUS_DISMISS_TAG),
+                        ) { Text(stringResource(Res.string.prometheus_do_not_show_again)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsAction(label: StringResource, onClick: () -> Unit) {
+    TextAction(onClick, Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(PROMETHEUS_SETTINGS_TAG)) {
+        Text(stringResource(label))
+    }
+}
+
+/**
+ * Why there are no charts, for the detail and the cluster's settings alike: a title that is a heading, a sentence, and for
+ * a missing permission the line an admin checks it with. Nothing for a detection that is no warning.
+ */
+@Composable
+fun PrometheusWarningText(detection: PrometheusDetection, onCopy: (String) -> Unit) {
+    when (detection) {
+        is PrometheusDetection.Found, is PrometheusDetection.Unknown -> Unit
+        PrometheusDetection.NotInstalled -> {
+            Title(Res.string.prometheus_not_found_title)
+            Sentence(stringResource(Res.string.prometheus_not_found))
+        }
+        PrometheusDetection.NotSetUp -> {
+            Title(Res.string.prometheus_not_set_up_title)
+            Sentence(stringResource(Res.string.prometheus_not_set_up))
+        }
+        is PrometheusDetection.Ambiguous -> {
+            Title(Res.string.prometheus_several_title)
+            val text = if (detection.more) Res.string.prometheus_several_more else Res.string.prometheus_several
+            Sentence(stringResource(text, detection.candidates.size.toString()))
+        }
+        is PrometheusDetection.NotAllowed -> {
+            val denial = detection.what
+            val permission = denial.failure.missingPermission()
+            when (denial) {
+                is PrometheusDenial.ListServices -> {
+                    Title(Res.string.prometheus_may_not_look_title)
+                    Sentence(stringResource(Res.string.prometheus_may_not_look, permission))
+                }
+                is PrometheusDenial.Proxy -> {
+                    Title(Res.string.prometheus_may_not_read_title)
+                    Sentence(stringResource(Res.string.prometheus_may_not_read, denial.endpoint.label, permission))
+                }
+            }
+            denial.failure.kubectl()?.let { command ->
+                CommandText(command)
+                TextAction(onClick = { onCopy(command) }, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
+                    CopyCheckLabel()
+                }
+            }
+        }
+        is PrometheusDetection.NoAnswer -> {
+            Title(Res.string.prometheus_no_answer_title)
+            WholeUntrustedText(detection.endpoint.label, style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
+            Sentence(
+                when (val why = detection.why) {
+                    is NoAnswerReason.Proxy -> stringResource(problemText(why.problem))
+                    is NoAnswerReason.Rejected -> stringResource(Res.string.prometheus_problem_rejected, why.code.toString())
+                    NoAnswerReason.NotPrometheus -> stringResource(Res.string.prometheus_problem_not_prometheus)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Title(title: StringResource) = Text(
+    stringResource(title),
+    style = MaterialTheme.typography.titleSmall,
+    color = Pock8sTheme.colors.text,
+    modifier = Modifier.semantics { heading() },
+)
+
+/** May hold a name of the cluster, so it is escaped and shown whole. */
+@Composable
+private fun Sentence(text: String) = WholeUntrustedText(text, style = MaterialTheme.typography.bodyMedium)
 
 private fun problemText(problem: ProxyProblem) = when (problem) {
     ProxyProblem.SERVICE_NOT_FOUND -> Res.string.prometheus_problem_service_not_found
@@ -241,8 +338,8 @@ private fun Muted(text: String) {
 private val CHART_HEIGHT = 48.dp
 
 const val PROMETHEUS_TAG: String = "prometheus"
+const val PROMETHEUS_WARNING_TAG: String = "prometheus-warning"
 const val PROMETHEUS_SETTINGS_TAG: String = "prometheus-settings"
+const val PROMETHEUS_DISMISS_TAG: String = "prometheus-dismiss"
 
 fun chartTag(measure: PrometheusMeasure): String = "prometheus-chart-${measure.name.lowercase()}"
-
-fun chooseTag(source: PrometheusSource): String = "prometheus-choose-${source.label}"

@@ -4,25 +4,25 @@ import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.model.ChartPoint
 import io.github.johnnycube.pock8s.domain.model.ChartState
 import io.github.johnnycube.pock8s.domain.model.ClusterId
-import io.github.johnnycube.pock8s.domain.model.DetectedService
+import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.NoAnswerReason
 import io.github.johnnycube.pock8s.domain.model.PrometheusAnswer
 import io.github.johnnycube.pock8s.domain.model.PrometheusChart
 import io.github.johnnycube.pock8s.domain.model.PrometheusDecoding
+import io.github.johnnycube.pock8s.domain.model.PrometheusDenial
+import io.github.johnnycube.pock8s.domain.model.PrometheusDetection
 import io.github.johnnycube.pock8s.domain.model.PrometheusLimits
 import io.github.johnnycube.pock8s.domain.model.PrometheusMeasure
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusResultType
-import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
 import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.ClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.port.PrometheusDecoder
-import io.github.johnnycube.pock8s.domain.port.PrometheusSettingsStore
-import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
-import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.usecase.flowIn
 import io.github.johnnycube.pock8s.domain.usecase.identified
 import io.github.johnnycube.pock8s.domain.usecase.metrics.ObserveUsage
@@ -30,10 +30,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlin.math.roundToLong
 import kotlin.time.Clock
@@ -41,30 +44,28 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * The Prometheus charts of one node, pod or workload, read every [PrometheusLimits.REFRESH_INTERVAL] for as long as the
- * flow is collected, and only while the cluster's opt-in is on: off, nothing is read, not even the list of Services.
+ * The Prometheus charts of one node, pod or workload, read every [PrometheusLimits.REFRESH_INTERVAL] for as long as the flow
+ * is collected. With the cluster's charts off, or a setting that cannot be read, nothing is read and no session is opened.
  *
  * Every read goes through the cluster's session ([flowIn]), so the session's credentials, trust and consent apply as to
  * every other read, a lock ends the reads, and nothing here can trust a server (that is the trust screen's alone).
  *
- * The Service is the one the user chose in the cluster's settings or the detail; without a choice the detection lists the
- * Services of all namespaces by the labels of [PrometheusLimits.SELECTORS] and nothing else: none is [PrometheusState.NotFound],
- * one or several are offered ([PrometheusState.Choose]) and nothing is queried until the user chose one, which is stored. A
- * label is anyone's who may create a Service, and every query names the object shown, so a Service found by its labels alone
- * is never sent a query. kube-prometheus-stack's two Services in front of one Prometheus are offered as one: its own, not
- * the operator's governing Service of the same namespace. The permissions are asked of the session's cache
- * first, `list services` for the detection and `get services/proxy` on the Service for the queries; a known denial shows
- * [PrometheusState.Forbidden] without a request, and a 403 makes the cache forget the namespace and ends the reads.
+ * [PrometheusDetections] says which endpoint is read; every query names the object shown, so none is sent before the
+ * endpoint answered the probe. Without one the state is a warning with its cause, or nothing when the user put the warning
+ * of this cause away. Never hidden is a failure of an endpoint the user entered, and any that follows charts in the same
+ * session. A Prometheus that does not answer is asked again at the interval, so one that comes back shows charts again, but
+ * behind a proxy that refuses the sign-in only after [PrometheusLimits.WARNING_KEPT_FOR]; the other warnings stay
+ * until the detection knows something else (a look from the settings, a changed setting) or the screen is opened again after
+ * that time.
  *
  * The queries are [PrometheusQueries]'s only, over a fixed [PrometheusLimits.RANGE] and [PrometheusLimits.STEP]. Each chart
- * has its own state: values, empty, a query error, an answer the decoder or the gateway refused. A proxy that cannot reach Prometheus makes
- * the whole state [PrometheusState.Unreachable]; the reads go on at the interval, so a Prometheus that comes back shows charts
- * again.
+ * has its own state: values, empty, a query error, an answer the decoder or the gateway refused.
  */
 @Inject
 class ObservePrometheus(
     private val sessions: ClusterSessions,
-    private val settings: PrometheusSettingsStore,
+    private val settings: ClusterSettingsStore,
+    private val detections: PrometheusDetections,
     private val decoder: PrometheusDecoder,
     private val clock: Clock,
 ) {
@@ -76,113 +77,106 @@ class ObservePrometheus(
     ): Flow<PrometheusState> {
         val queries =
             PrometheusQueries.of(target) ?: return flowOf(PrometheusState.Failed(KubeFailure.InvalidName(ObserveUsage.nameOf(target))))
-        return settings.observe(cluster).distinctUntilChanged().transformLatest { setting ->
-            if (!setting.enabled) {
-                emit(PrometheusState.Off)
+        val setting = settings.observe(cluster).map { it.settings.prometheus }
+        val states = setting.map(PrometheusChoice::of).distinctUntilChanged().transformLatest { choice ->
+            if (!choice.mode.reads) {
+                emit(PrometheusState.Hidden)
             } else {
                 emit(PrometheusState.Loading)
-                emitAll(sessions.flowIn(cluster, { PrometheusState.Failed(it) }) { session -> read(session, setting, queries, interval) })
+                emitAll(sessions.flowIn(cluster, { PrometheusState.Failed(it) }) { session -> read(session, choice, queries, interval) })
+            }
+        }
+        return combine(states, setting.map { it.dismissed }.distinctUntilChanged(), ::shown).distinctUntilChanged()
+    }
+
+    /** With a warning put away nothing is announced before there are charts, so no empty section comes and goes. */
+    private fun shown(state: PrometheusState, dismissed: PrometheusWarning?): PrometheusState = when {
+        dismissed == null -> state
+        state == PrometheusState.Loading -> PrometheusState.Hidden
+        state is PrometheusState.Warning && state.dismissible && state.detection.warning == dismissed -> PrometheusState.Hidden
+        else -> state
+    }
+
+    private fun read(session: ClusterSession, choice: PrometheusChoice, queries: List<BuiltInQuery>, interval: Duration) = flow {
+        val cluster = session.clusterId
+        while (true) {
+            when (val detection = detections.look(session, choice) ?: return@flow) {
+                is PrometheusDetection.Found -> {
+                    val lost = charts(session, detection, queries, interval)
+                    detections.record(cluster, choice, lost)
+                }
+                is PrometheusDetection.NoAnswer -> {
+                    emit(warning(cluster, choice, detection))
+                    delay(interval)
+                }
+                is PrometheusDetection.Unknown -> {
+                    emit(PrometheusState.Failed(detection.failure))
+                    delay(interval)
+                }
+                else -> {
+                    emit(warning(cluster, choice, detection))
+                    detections.status(cluster).first { it is DetectionStatus.Done && it.result != detection }
+                }
             }
         }
     }
 
-    private fun read(session: ClusterSession, setting: PrometheusSetting, queries: List<BuiltInQuery>, interval: Duration) =
-        flow {
-            val source = setting.source ?: run {
-                detect(session)
-                return@flow
-            }
-            if (!source.isValid) {
-                emit(PrometheusState.Failed(KubeFailure.InvalidName(source.label)))
-                return@flow
-            }
-            val proxy = proxyQuery(source)
-            val answer = session.accessCache.answer(source.namespace, proxy)
-            if (answer is AccessAnswer.Denied) {
-                emit(PrometheusState.Forbidden(session.identified(KubeFailure.Forbidden(proxy, source.namespace, answer.missing.subject))))
-                return@flow
-            }
-            while (true) {
-                val readAt = clock.now()
-                val next = round(session, source, queries, readAt) ?: return@flow
-                emit(next)
-                delay(interval)
-            }
-        }
+    /** The user can put a warning away in Automatic, and not one that follows charts in the same session. */
+    private fun warning(cluster: ClusterId, choice: PrometheusChoice, detection: PrometheusDetection) = PrometheusState.Warning(
+        detection,
+        dismissible = detection.warning != null && choice.mode == PrometheusMode.AUTOMATIC && !detections.hadCharts(cluster),
+    )
 
-    /** One read of every chart, or null after a 403, which ends the reads (the state for it is emitted). */
-    private suspend fun FlowCollector<PrometheusState>.round(
+    /** Reads the charts of [found] at the interval until it cannot be read any more; returns why. */
+    private suspend fun FlowCollector<PrometheusState>.charts(
         session: ClusterSession,
-        source: PrometheusSource,
+        found: PrometheusDetection.Found,
+        queries: List<BuiltInQuery>,
+        interval: Duration,
+    ): PrometheusDetection {
+        while (true) {
+            when (val round = round(session, found, queries, clock.now())) {
+                is Round.Lost -> return round.why
+                is Round.Read -> {
+                    if (round.state is PrometheusState.Ready) detections.showedCharts(session.clusterId)
+                    emit(round.state)
+                }
+            }
+            delay(interval)
+        }
+    }
+
+    private sealed interface Round {
+        data class Read(val state: PrometheusState) : Round
+
+        data class Lost(val why: PrometheusDetection) : Round
+    }
+
+    private suspend fun round(
+        session: ClusterSession,
+        found: PrometheusDetection.Found,
         queries: List<BuiltInQuery>,
         readAt: Instant,
-    ): PrometheusState? {
+    ): Round {
+        val endpoint = found.endpoint
         val charts = mutableListOf<PrometheusChart>()
         for (query in queries) {
             val path = if (query.type == PrometheusResultType.MATRIX) PrometheusLimits.RANGE_PATH else PrometheusLimits.QUERY_PATH
-            val state = when (val answer = session.prometheus.query(source, path, parameters(query, readAt))) {
+            val state = when (val answer = session.prometheus.query(endpoint, path, parameters(query, readAt))) {
                 is PrometheusAnswer.Body -> chartOf(decoder.decode(answer.payload, query.type), query.measure)
                 is PrometheusAnswer.Rejected -> ChartState.QueryError(code = answer.code)
                 is PrometheusAnswer.Refused -> ChartState.Unreadable(answer.refusal)
-                is PrometheusAnswer.NotReached -> return PrometheusState.Unreachable(source, answer.problem)
+                is PrometheusAnswer.NotReached ->
+                    return Round.Lost(PrometheusDetection.NoAnswer(endpoint, found.how, NoAnswerReason.Proxy(answer.problem)))
                 is PrometheusAnswer.Failed -> {
-                    val failure = answer.failure
-                    if (failure is KubeFailure.Forbidden) {
-                        session.accessCache.invalidate(failure.namespace)
-                        emit(PrometheusState.Forbidden(session.identified(failure)))
-                        return null
-                    }
-                    return PrometheusState.Failed(failure)
+                    val failure = answer.failure as? KubeFailure.Forbidden ?: return Round.Read(PrometheusState.Failed(answer.failure))
+                    session.accessCache.invalidate(failure.namespace)
+                    return Round.Lost(PrometheusDetection.NotAllowed(PrometheusDenial.Proxy(endpoint, session.identified(failure))))
                 }
             }
             charts += PrometheusChart(query.measure, state)
         }
-        return PrometheusState.Ready(source, charts, readAt)
-    }
-
-    /** The Services found, offered to choose from, or why there are none: the state is emitted, nothing is queried. */
-    private suspend fun FlowCollector<PrometheusState>.detect(session: ClusterSession) {
-        val list = AccessQuery("list", "", SERVICES)
-        val answer = session.accessCache.answer(null, list)
-        if (answer is AccessAnswer.Denied) {
-            emit(PrometheusState.Forbidden(session.identified(KubeFailure.Forbidden(list, null, answer.missing.subject))))
-            return
-        }
-        val found = linkedMapOf<Pair<String, String>, PrometheusSource>()
-        val governing = mutableSetOf<Pair<String, String>>()
-        val stack = mutableSetOf<Pair<String, String>>()
-        for (selector in PrometheusLimits.SELECTORS) {
-            when (val listed = session.prometheus.services(selector)) {
-                is Outcome.Success -> listed.value.forEach { service ->
-                    val key = service.namespace to service.name
-                    sourceOf(service)?.let { found.getOrPut(key) { it } } ?: return@forEach
-                    if (selector == PrometheusLimits.GOVERNING_SELECTOR) governing += key
-                    if (selector == PrometheusLimits.STACK_SELECTOR) stack += key
-                }
-                is Outcome.Failure -> {
-                    val failure = listed.failure
-                    if (failure is KubeFailure.Forbidden) {
-                        session.accessCache.invalidate(failure.namespace)
-                        emit(PrometheusState.Forbidden(session.identified(failure)))
-                    } else {
-                        emit(PrometheusState.Failed(failure))
-                    }
-                    return
-                }
-            }
-        }
-        // kube-prometheus-stack puts two Services in front of one Prometheus: offer its own, not the operator's governing one.
-        val stackNamespaces = stack.map { it.first }.toSet()
-        val candidates = found.filterKeys { key -> key !in governing || key in stack || key.first !in stackNamespaces }.values
-        emit(
-            if (candidates.isEmpty()) {
-                PrometheusState.NotFound
-            } else {
-                PrometheusState.Choose(
-                    candidates.sortedWith(compareBy({ it.namespace }, { it.service })).take(PrometheusLimits.MAX_CANDIDATES),
-                )
-            },
-        )
+        return Round.Read(PrometheusState.Ready(endpoint, found.how, charts, readAt))
     }
 
     private fun chartOf(decoding: PrometheusDecoding, measure: PrometheusMeasure): ChartState = when (decoding) {
@@ -201,25 +195,8 @@ class ObservePrometheus(
     }
 
     companion object {
-        private const val SERVICES = "services"
         private const val NANOS_PER_CORE = 1e9
         private const val LARGEST = 9.0e18
-
-        /** The permission a query needs: `get` on `services/proxy` of the Service and port, as the path names them. */
-        fun proxyQuery(source: PrometheusSource): AccessQuery = AccessQuery("get", "", SERVICES, "proxy", name = source.proxyName)
-
-        /**
-         * The Service and port the detection would read: the first port named as in [PrometheusLimits.PORT_NAMES], else
-         * port 9090, else the Service's only port; null for a Service with none of these or a name the proxy refuses.
-         */
-        fun sourceOf(service: DetectedService): PrometheusSource? {
-            val named = PrometheusLimits.PORT_NAMES.firstNotNullOfOrNull { name -> service.ports.firstOrNull { it.name == name }?.name }
-            val port = named
-                ?: service.ports.firstOrNull { it.port == PrometheusLimits.PORT_NUMBER }?.port?.toString()
-                ?: service.ports.singleOrNull()?.let { it.name ?: it.port.toString() }
-                ?: return null
-            return PrometheusSource(service.namespace, service.name, port).takeIf { it.isValid }
-        }
 
         /** The query's parameters: a range query over the last [PrometheusLimits.RANGE] ending at the step before [at]. */
         fun parameters(query: BuiltInQuery, at: Instant): List<Pair<String, String>> {

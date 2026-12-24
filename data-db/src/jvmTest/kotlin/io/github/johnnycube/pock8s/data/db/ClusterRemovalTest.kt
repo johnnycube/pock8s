@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterNavState
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.ClusterSettings
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.IdentityId
@@ -14,6 +15,8 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NodeCount
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
+import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
@@ -66,6 +69,7 @@ class ClusterRemovalTest {
         cache.put(cluster, "/apis/apps/v1", "\"1\"", byteArrayOf(1, 2, 3))
         cache.put(cluster, "/openapi/v3/api/v1", null, byteArrayOf(4))
         summaries.save(cluster, LastKnownSummary(time.now(), "v1.34.2", NodeCount(3, 3), failed = 1, warnings = 2))
+        SqlClusterSettingsStore(db.database, db.context).update(cluster) { ClusterSettings(PrometheusSetting(PrometheusMode.OFF)) }
         val queries = db.database.navigationQueries
         queries.upsertClusterRecent(cluster.value, queries.nextClusterRecentSeq().executeAsOne())
     }
@@ -91,6 +95,7 @@ class ClusterRemovalTest {
         assertEquals(0, db.rows("identity") + db.rows("identity_server_binding"))
         assertEquals(listOf("value"), navigation.recents(keep.id, HistoryType.NAMESPACE).first())
         assertEquals(2, db.rows("http_cache"))
+        assertEquals(1, db.rows("cluster_settings"))
         assertEquals(setOf(keep.id), summaries.observeAll().first().keys)
         assertTrue(log.newest(10).first().any { it.kind == SecurityEventKind.CLUSTER_REMOVED.name && it.cluster == lab.id })
     }

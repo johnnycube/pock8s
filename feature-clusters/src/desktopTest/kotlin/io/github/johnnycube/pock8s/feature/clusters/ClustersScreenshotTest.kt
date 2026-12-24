@@ -2,8 +2,6 @@ package io.github.johnnycube.pock8s.feature.clusters
 
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
-import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TlsPreview
@@ -276,22 +274,32 @@ class ClustersScreenshotTest {
         ScreenshotMatrix.captureLargeFont("cluster-settings-app-link", height = 3500) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
-    /** The Prometheus charts on, with the Service the user chose and the way to choose again. */
+    /** The charts' section with a Prometheus found by itself, and the three choices. */
     @Test
     fun settingsPrometheus() {
-        val state = ClustersSamples.settings(
-            prometheus = PrometheusSetting(true, PrometheusSource("monitoring", "prometheus-operated", "web")),
-        )
+        val state = ClustersSamples.settings(charts = ClustersSamples.chartsFound)
         ScreenshotMatrix.capture("cluster-settings-prometheus", height = 2300) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
-    /** At twice the font size the Prometheus section at the end of the page, its hint and the Service wrap and nothing is cut. */
+    /** At twice the font size the choices, the status and the hint wrap and nothing is cut. */
     @Test
     fun settingsPrometheusLargeFont() {
-        val state = ClustersSamples.settings(
-            prometheus = PrometheusSetting(true, PrometheusSource("monitoring", "prometheus-operated", "web")),
-        )
+        val state = ClustersSamples.settings(charts = ClustersSamples.chartsFound)
         ScreenshotMatrix.captureLargeFont("cluster-settings-prometheus", height = 5600) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** The user's own endpoint, which does not answer, and a port that is none. */
+    @Test
+    fun settingsPrometheusCustom() {
+        val state = ClustersSamples.settings(charts = ClustersSamples.chartsCustom)
+        ScreenshotMatrix.capture("cluster-settings-prometheus-custom", height = 2900) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** Several Services found: each with its own button, and none read. */
+    @Test
+    fun settingsPrometheusSeveral() {
+        val state = ClustersSamples.settings(charts = ClustersSamples.chartsSeveral)
+        ScreenshotMatrix.capture("cluster-settings-prometheus-several", height = 2700) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     @Test

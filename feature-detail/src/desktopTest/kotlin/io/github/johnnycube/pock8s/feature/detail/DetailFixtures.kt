@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FieldDescription
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.FieldPosition
+import io.github.johnnycube.pock8s.domain.model.FoundBy
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -23,8 +24,9 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PrometheusChart
+import io.github.johnnycube.pock8s.domain.model.PrometheusDetection
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
 import io.github.johnnycube.pock8s.domain.model.PrometheusMeasure
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.PrometheusState
 import io.github.johnnycube.pock8s.domain.model.Usage
 import io.github.johnnycube.pock8s.domain.model.UsageCapacity
@@ -256,7 +258,8 @@ object DetailFixtures {
         fun points(scale: Long, base: (Int) -> Int) = (0..60).map { ChartPoint(state.now - (60 - it).minutes, base(it) * scale) }
         state.copy(
             prometheus = PrometheusState.Ready(
-                PrometheusSource("monitoring", "prometheus-operated", "web"),
+                PrometheusEndpoint("monitoring", "kube-prometheus-stack-prometheus", "http-web"),
+                FoundBy.KUBE_PROMETHEUS_STACK,
                 listOf(
                     PrometheusChart(PrometheusMeasure.CPU, ChartState.Values(points(1_000_000L) { 150 + it * 37 % 110 })),
                     PrometheusChart(PrometheusMeasure.MEMORY, ChartState.Values(points(1024L * 1024) { 300 + it })),
@@ -266,8 +269,9 @@ object DetailFixtures {
         )
     }
 
-    /** A pod's overview on a cluster with the Prometheus charts off, the default. */
-    fun podPrometheusOff(): DetailState = podUsage().copy(prometheus = PrometheusState.Off)
+    /** A pod's overview on a cluster where no Prometheus was found. */
+    fun podPrometheusWarning(): DetailState =
+        podUsage().copy(prometheus = PrometheusState.Warning(PrometheusDetection.NotInstalled, dismissible = true))
 
     /** A pod's overview where metrics-server's APIService is registered but not available. */
     fun podUsageUnavailable(): DetailState = podOverview().copy(

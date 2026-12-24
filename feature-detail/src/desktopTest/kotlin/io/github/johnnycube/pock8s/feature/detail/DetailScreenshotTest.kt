@@ -90,8 +90,12 @@ class DetailScreenshotTest {
     }
 
     @Test
-    fun podPrometheusOff() = ScreenshotMatrix.capture("detail-pod-prometheus-off", height = 1500, sizes = listOf(ScreenshotSize.COMPACT)) {
-        DetailFixtures.Screen(DetailFixtures.podPrometheusOff(), it.size)
+    fun podPrometheusWarning() = ScreenshotMatrix.capture(
+        "detail-pod-prometheus-warning",
+        height = 1600,
+        sizes = listOf(ScreenshotSize.COMPACT),
+    ) {
+        DetailFixtures.Screen(DetailFixtures.podPrometheusWarning(), it.size)
     }
 
     @Test

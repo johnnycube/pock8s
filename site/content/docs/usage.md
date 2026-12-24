@@ -11,8 +11,12 @@ which k3s and most managed clusters install. It reads only; it sends nothing to 
 
 The **Nodes** and **Pods** lists show each row's usage after its other details, for example `120m CPU · 384Mi`. On a
 wide screen the table has a **CPU** and a **Memory** column. A pod without a value yet, for example one that just
-started, shows none. The lists do not sort by usage: the values change with every read and the rows would move under
-your finger.
+started, shows none.
+
+To see what uses most, tap **CPU** or **Memory** in the table's header, or choose it in the sort menu above the list on a
+narrower screen. The largest comes first; a second tap turns the order round. Rows without a value stay at the end. The rows
+follow each new read, about every 20 seconds, but not while your finger rests on the list. pock8s keeps the order for this
+kind and cluster, as with every other sort.
 
 {{< screenshot src="feature-resources/list-pods-usage/expanded-dark.png" alt="The pod list on a tablet with the columns Health, Name, Ready, Restarts, Age, Node, CPU and Memory; one pod shows 37m CPU and 122Mi memory, and a pod that is being created shows neither" caption="CPU and memory in the pod list on a tablet" >}}
 

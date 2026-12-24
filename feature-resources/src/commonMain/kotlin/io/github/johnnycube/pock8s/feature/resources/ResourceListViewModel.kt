@@ -30,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.domain.model.Usage
 import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
@@ -69,14 +70,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -202,6 +207,16 @@ class ResourceListViewModel(
         }
     }
 
+    /**
+     * Each new collection starts with Loading, also when the list only comes back on screen. After values that says nothing
+     * new: they stay until the read answers, so neither the order nor the headers change in between. What says that there
+     * are no values takes them away.
+     */
+    private fun keepingLastUsage(states: Flow<UsageState>): Flow<UsageState> {
+        var last: UsageState? = null
+        return states.filterNot { it is UsageState.Loading && last is UsageState.Ready }.onEach { last = it }
+    }
+
     private val routeSelector: String? = (args.filter as? ListFilter.Label)?.selector
 
     /** The list with its descriptor's comfort, read on [computation] like everything else per watch event. */
@@ -242,20 +257,41 @@ class ResourceListViewModel(
         }
     }
 
-    private val core: Flow<ResourceListState> = combine(listStates, prefs.filterNotNull(), routeText, hold) { list, prefs, text, held ->
-        build(list, prefs, text, held)
+    /**
+     * Usage of the nodes or of the pods in the list's namespace, or null where there is none. It is part of [state],
+     * so it is read only while the list is on screen and stops five seconds after it is no longer collected. Shared, as a
+     * list sorted by usage reads it twice.
+     */
+    private val sharedUsage: Flow<UsageState>? = usageTargetOf(args)?.let { target -> usageFeed?.invoke(args.cluster, target) }
+        ?.let(::keepingLastUsage)
+        ?.shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
+
+    /** The usage the rows are sorted by; null while they are sorted by something else, so a read then builds no rows. */
+    private val sortUsage: Flow<UsageState?> = prefs.filterNotNull().map { SortKey.isUsage(it.sort.key) }.distinctUntilChanged()
+        .flatMapLatest { byUsage -> sharedUsage?.takeIf { byUsage } ?: flowOf(null) }
+        .distinctUntilChanged()
+
+    private val core: Flow<ResourceListState> = combine(
+        listStates,
+        prefs.filterNotNull(),
+        routeText,
+        hold,
+        sortUsage,
+    ) { list, prefs, text, held, usage ->
+        build(list, prefs, text, held, usage)
     }.flowOn(computation).onEach { follow(it.phase) }
 
-    /**
-     * Usage of the nodes or of the pods in the list's namespace. It is part of [state], so it is read only while the
-     * list is on screen and stops five seconds after it is no longer collected.
-     */
-    private val usage: Flow<UsageState?> = usageTargetOf(args)?.let { target -> usageFeed?.invoke(args.cluster, target) } ?: flowOf(null)
-
-    val state: StateFlow<ResourceListState> = combine(core, ui, ages, actionFlow.state, usage) { core, ui, now, action, usage ->
+    val state: StateFlow<ResourceListState> = combine(
+        core,
+        ui,
+        ages,
+        actionFlow.state,
+        sharedUsage ?: flowOf(null),
+    ) { core, ui, now, action, usage ->
         core.copy(
             now = now,
-            usage = usage,
+            // Of a list sorted by usage the very read its rows and its header are of, never one ahead of them.
+            usage = core.usage ?: usage,
             sheet = ui.sheet,
             action = action,
             message = ui.message ?: notice(core, ui),
@@ -294,8 +330,15 @@ class ResourceListViewModel(
                 dropLabelFilter()
             }
             is ListIntent.SortBy -> savePrefs { prefs ->
-                val current = prefs.sort
-                prefs.copy(sort = if (current.key == intent.key) current.copy(descending = !current.descending) else SortOrder(intent.key))
+                // The order on screen: by name while a sort by usage waits for values.
+                val waits = SortKey.isUsage(prefs.sort.key) && state.value.usage !is UsageState.Ready
+                val current = if (waits) SortOrder() else prefs.sort
+                val next = if (current.key == intent.key) {
+                    current.copy(descending = !current.descending)
+                } else {
+                    SortOrder(intent.key, descending = SortKey.isUsage(intent.key))
+                }
+                prefs.copy(sort = next)
             }
             is ListIntent.Drill -> drill(intent.key)
             is ListIntent.OpenDetail -> openDetail(intent.key, DetailTab.OVERVIEW)
@@ -388,7 +431,14 @@ class ResourceListViewModel(
         cluster = args.clusterLabel,
     )
 
-    private fun build(described: DescribedList, prefs: ListPrefs, routeText: ListFilter.Text?, held: Boolean): ResourceListState {
+    private fun build(
+        described: DescribedList,
+        prefs: ListPrefs,
+        routeText: ListFilter.Text?,
+        held: Boolean,
+        usage: UsageState?,
+    ): ResourceListState {
+        val values = (usage as? UsageState.Ready)?.usage
         val list = described.state
         val (phase, listed, refreshing) = when (list) {
             is ListState.Syncing -> Triple(ListPhase.Syncing, list.previous, list.previous != null)
@@ -414,15 +464,18 @@ class ResourceListViewModel(
         // Across all namespaces each row names its own; in a list of one the header does.
         val namespaces = args.scope == NamespaceScope.All && shown?.type?.namespaced == true
         val lost = (sortKey as? SortKey.Column)?.takeIf {
-            it != SortKey.Namespace && described.catalogLoaded && shown != null && shown.columnIndex(it.name) < 0
+            it != SortKey.Namespace && !SortKey.isUsage(it) && described.catalogLoaded && shown != null && shown.columnIndex(it.name) < 0
         }
         val sort = when {
             lost != null -> SortOrder()
+            // Without values the rows are by name, and the header says so; the choice stays for when there are some. No
+            // column was lost, so nothing more is said.
+            SortKey.isUsage(sortKey) && values == null -> SortOrder()
             // A saved sort by namespace waits for the next list across all of them; within one namespace it is by name.
             sortKey == SortKey.Namespace && shown != null && !namespaces -> prefs.sort.copy(key = SortKey.Name)
             else -> prefs.sort
         }
-        val visible = shown?.let { RowView.apply(it, prefs.copy(text = text, sort = sort), namespaces) }.orEmpty()
+        val visible = shown?.let { RowView.apply(it, prefs.copy(text = text, sort = sort), namespaces, values) }.orEmpty()
         var rows = shown?.let { RowModels.build(it, visible, namespaces) }.orEmpty()
         if (held) rows = RowOrder.hold(heldKeys, rows)
         heldKeys = rows.map { it.key }
@@ -456,6 +509,7 @@ class ResourceListViewModel(
             unread = described.unread,
             lostSort = lost?.name?.let(TableColumn::nameOf),
             descriptorsFailed = described.catalogFailed,
+            usage = usage,
         )
     }
 

@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsScre
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustScreen
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
+import io.github.johnnycube.pock8s.navigation.ClusterSettingsSection
 
 /*
  * The live screens: a ViewModel's state collected with the lifecycle and handed to the stateless screen. The composition
@@ -55,9 +56,9 @@ fun ClusterCredentialRoute(viewModel: ClusterCredentialViewModel, modifier: Modi
 }
 
 @Composable
-fun ClusterSettingsRoute(viewModel: ClusterSettingsViewModel, modifier: Modifier = Modifier) {
+fun ClusterSettingsRoute(viewModel: ClusterSettingsViewModel, section: ClusterSettingsSection? = null, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ClusterSettingsScreen(state, viewModel::onIntent, modifier)
+    ClusterSettingsScreen(state, viewModel::onIntent, modifier, section)
 }
 
 @Composable

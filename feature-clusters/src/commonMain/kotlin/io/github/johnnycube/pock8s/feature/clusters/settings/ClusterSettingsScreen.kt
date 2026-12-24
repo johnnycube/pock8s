@@ -23,7 +23,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
-import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpointField
+import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.clusters.add.LabelledCheckbox
@@ -67,12 +69,6 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_open_logi
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_open_trust
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_pin
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_pin_none
-import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus
-import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_enabled
-import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_forget
-import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_hint
-import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_source
-import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_source_none
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_confirm
@@ -83,6 +79,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_server_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_tls
+import io.github.johnnycube.pock8s.navigation.ClusterSettingsSection
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
@@ -103,25 +100,42 @@ object SettingsTags {
     const val OPEN_TRUST = "settings-open-trust"
     const val OPEN_LOGIN = "settings-open-login"
     const val APP_LINK = "settings-app-link"
-    const val PROMETHEUS = "settings-prometheus"
-    const val PROMETHEUS_FORGET = "settings-prometheus-forget"
+    const val CHARTS = "settings-prometheus"
+    const val CHARTS_STATUS = "settings-prometheus-status"
+    const val CHARTS_LOOK = "settings-prometheus-look"
+    const val CHARTS_SAVE = "settings-prometheus-save"
+    const val CHARTS_WARN = "settings-prometheus-warn"
     const val REMOVE = "settings-remove"
     const val CONFIRM_REMOVE = "settings-confirm-remove"
     const val KEEP = "settings-keep"
+
+    fun charts(mode: PrometheusMode) = "settings-prometheus-${mode.name.lowercase()}"
+
+    fun endpoint(field: PrometheusEndpointField) = "settings-prometheus-${field.name.lowercase()}"
+
+    fun useCandidate(endpoint: PrometheusEndpoint) = "settings-prometheus-use-${endpoint.label}"
 }
 
-/** Settings of one cluster. Removal is a button with a confirmation naming the cluster, never a swipe. */
+/**
+ * Settings of one cluster. Removal is a button with a confirmation naming the cluster, never a swipe. The page opens at
+ * [section] when it was opened for one.
+ */
 @Composable
-fun ClusterSettingsScreen(state: ClusterSettingsState, onIntent: (ClusterSettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+fun ClusterSettingsScreen(
+    state: ClusterSettingsState,
+    onIntent: (ClusterSettingsIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    section: ClusterSettingsSection? = null,
+) {
     Box(modifier.fillMaxSize()) {
-        SettingsPage(state, onIntent)
+        SettingsPage(state, section, onIntent)
         val cluster = state.cluster
         if (state.confirmRemove && cluster != null) RemoveConfirmation(cluster, state.busy, onIntent)
     }
 }
 
 @Composable
-private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettingsIntent) -> Unit) {
+private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSection?, onIntent: (ClusterSettingsIntent) -> Unit) {
     val notice: (@Composable () -> Unit)? = state.notice?.takeIf { state.cluster != null }?.let { notice ->
         {
             NoticeCard(
@@ -196,7 +210,7 @@ private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettings
             second = {
                 ServerSection(cluster, onIntent)
                 if (cluster.auth == AuthKind.OIDC) IdentitySection(state, onIntent)
-                state.prometheus?.let { PrometheusSection(it, state.busy, onIntent) }
+                state.charts?.let { ChartsSection(it, state.typed, state.busy, section, onIntent) }
             },
         )
     }
@@ -258,42 +272,6 @@ private fun IdentitySection(state: ClusterSettingsState, onIntent: (ClusterSetti
                     color = Pock8sTheme.colors.textMuted,
                 )
                 Text(RedirectStyle.APP_LINK_URI, style = Pock8sTheme.type.mono)
-            }
-        }
-    }
-}
-
-/** The Prometheus charts' opt-in: off by default, and the Service chosen with the way to choose again. */
-@Composable
-private fun PrometheusSection(setting: PrometheusSetting, busy: Boolean, onIntent: (ClusterSettingsIntent) -> Unit) {
-    Section(stringResource(Res.string.settings_prometheus)) {
-        LabelledCheckbox(
-            checked = setting.enabled,
-            onChange = { onIntent(ClusterSettingsIntent.SetPrometheus(it)) },
-            text = stringResource(Res.string.settings_prometheus_enabled),
-            tag = SettingsTags.PROMETHEUS,
-            enabled = !busy,
-        )
-        Text(
-            stringResource(Res.string.settings_prometheus_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = Pock8sTheme.colors.textMuted,
-        )
-        if (setting.enabled) {
-            val source = setting.source
-            if (source != null) {
-                // The cluster's names, as the user chose them: shown whole.
-                LabelledValue(stringResource(Res.string.settings_prometheus_source), source.label, mono = true)
-                OutlinedButton(
-                    onClick = { onIntent(ClusterSettingsIntent.ForgetPrometheusSource) },
-                    enabled = !busy,
-                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.PROMETHEUS_FORGET),
-                ) { Text(stringResource(Res.string.settings_prometheus_forget)) }
-            } else {
-                LabelledValue(
-                    stringResource(Res.string.settings_prometheus_source),
-                    stringResource(Res.string.settings_prometheus_source_none),
-                )
             }
         }
     }

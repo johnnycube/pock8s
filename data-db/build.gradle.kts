@@ -42,6 +42,8 @@ kotlin {
             implementation(project(":domain"))
             api(libs.sqldelight.runtime)
             implementation(libs.sqldelight.coroutines)
+            // The settings document of a cluster is JSON text; only ClusterSettingsCodec reads and writes it.
+            implementation(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {
             implementation(project(":domain-testing"))
@@ -85,4 +87,11 @@ sqldelight {
             verifyMigrations.set(true)
         }
     }
+}
+
+// ClusterSettingsArchitectureTest reads the main sources of the app as text: a change in them alone must run it again.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree(rootDir) { include("*/src/*Main/kotlin/**/*.kt", "*/src/main/kotlin/**/*.kt") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("mainSources")
 }

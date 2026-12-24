@@ -111,19 +111,25 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   answer pock8s cannot read, the last values stay with their age and fresh ones follow by themselves. A value pock8s cannot
   read is named, never shown as zero, and a workload with such a pod shows no sum. Checked against `kubectl top` on a k3d
   cluster. Not yet tried on an emulator or a device.
-- **Prometheus charts.** A cluster's settings have **Show Prometheus charts**, off by default. When it is on, the overview
-  of a node, a pod or a workload shows CPU and memory over the last hour, and a workload's restarts in that hour, from a
-  Prometheus in the cluster. pock8s finds Prometheus by the labels the common installs set (the prometheus-community chart,
-  the Prometheus Operator, kube-prometheus-stack) and reads nothing until you chose one of the Services it found, even
-  when there is only one, since anyone who may create a Service can set those labels and the queries name what you open.
-  **Choose again** in the settings forgets the choice. It reaches Prometheus only through the API server's service proxy, with your sign-in, sends
-  only its built-in queries, once a minute while the overview is open, and keeps no answers. It needs `get` on
-  `services/proxy` for that Service, and `list` on `services` to find it; without them, and when Prometheus is not found,
-  not reachable, refuses a query or has no data, it says so and why; a 401 or 403 of a proxy in front of Prometheus is
-  shown as Prometheus refusing, not as a sign-in or permission problem. Nodes fall back to node-exporter where cAdvisor's
-  node series are missing, as kube-prometheus-stack drops them, found through kube-state-metrics also where a node's
-  name is not its hostname. You cannot type a query. Checked against a small
-  Prometheus and against kube-prometheus-stack on a k3d cluster. Not yet tried on an emulator or a device.
+- **Sort by CPU and memory.** The node and pod lists sort by usage: tap **CPU** or **Memory** in the table's header, or
+  choose it in the sort menu on a phone. The largest comes first, a second tap turns it round, and rows without a value stay
+  last. Not yet tried on an emulator or a device.
+- **Prometheus charts.** The overview of a node, a pod or a workload shows CPU and memory over the last hour, and a
+  workload's restarts in that hour, from a Prometheus in the cluster. This is on for every cluster, also those you already
+  have: when you first open such an overview, pock8s lists the cluster's Services by the labels of the common installs
+  (kube-prometheus-stack, the Prometheus Operator, the prometheus chart, VictoriaMetrics' single server from its operator),
+  and when there is exactly one it asks it a query that names nothing, then reads it. Anyone who may create a Service can set
+  those labels, and the queries name what you open, so choose **Custom** on a cluster where others may create Services; the
+  line above the charts always names the Service. When there are no charts, a warning says why: nothing found, not allowed
+  (with the permission), no answer, or several found, of which pock8s reads none until you choose. **Set up** opens the
+  cluster's settings, where you choose **Automatic**, **Custom** with a namespace, Service, port and path prefix of your own,
+  or **Off**, which sends nothing. **Don't show again** hides that warning for the cluster. pock8s reaches Prometheus only
+  through the API server's service proxy, with your sign-in, sends only its built-in queries, once a minute while the
+  overview is open, and keeps no answers. It needs `get` on `services/proxy` for that Service, and `list` on `services` to
+  find it. A 401 or 403 of a proxy in front of Prometheus is shown as Prometheus refusing, not as a sign-in or permission
+  problem. Nodes fall back to node-exporter where cAdvisor's node series are missing, as kube-prometheus-stack drops them,
+  found through kube-state-metrics also where a node's name is not its hostname. You cannot type a query. Checked against a
+  small Prometheus on a k3d cluster. Not yet tried on an emulator or a device.
 
 - **Add a credential again.** After a reset of the vault a cluster says **This phone no longer holds this cluster's
   credential**. **Add credential** takes it from a kubeconfig with the same server, or lets you type a token. The

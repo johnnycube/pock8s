@@ -9,7 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,12 +19,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ChartPoint
 import io.github.johnnycube.pock8s.domain.model.ChartState
+import io.github.johnnycube.pock8s.domain.model.FoundBy
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NoAnswerReason
 import io.github.johnnycube.pock8s.domain.model.PrometheusChart
+import io.github.johnnycube.pock8s.domain.model.PrometheusDenial
+import io.github.johnnycube.pock8s.domain.model.PrometheusDetection
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
 import io.github.johnnycube.pock8s.domain.model.PrometheusMeasure
 import io.github.johnnycube.pock8s.domain.model.PrometheusRefusal
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
 import io.github.johnnycube.pock8s.domain.model.ProxyProblem
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
@@ -38,7 +45,7 @@ import kotlin.time.Instant
 
 private const val MI = 1024L * 1024
 private val now = Instant.parse("2026-12-23T10:10:00Z")
-private val source = PrometheusSource("monitoring", "prometheus-operated", "web")
+private val endpoint = PrometheusEndpoint("monitoring", "prometheus-operated", "web")
 
 /** An hour of CPU (millicores) and memory (MiB), a point a minute, made to look like a busy pod. */
 private fun points(scale: Long, base: (Int) -> Int) = (0..60).map { ChartPoint(now - (60 - it).minutes, base(it) * scale) }
@@ -48,7 +55,8 @@ private val memory = points(MI) { 300 + it / 2 }
 
 /** The charts of a workload: CPU and memory over the hour, restarts as one number. */
 val workloadCharts = PrometheusState.Ready(
-    source,
+    endpoint,
+    FoundBy.PROMETHEUS_OPERATOR,
     listOf(
         PrometheusChart(PrometheusMeasure.CPU, ChartState.Values(cpu)),
         PrometheusChart(PrometheusMeasure.MEMORY, ChartState.Values(memory, skipped = 2)),
@@ -73,7 +81,8 @@ class PrometheusSectionTest {
             HorizontalDivider(color = Pock8sTheme.colors.line)
             PrometheusSection(
                 PrometheusState.Ready(
-                    source,
+                    endpoint,
+                    FoundBy.CUSTOM,
                     listOf(
                         PrometheusChart(PrometheusMeasure.CPU, ChartState.QueryError(errorType = "bad_data")),
                         PrometheusChart(PrometheusMeasure.MEMORY, ChartState.Unreadable(PrometheusRefusal.TOO_MANY)),
@@ -88,39 +97,11 @@ class PrometheusSectionTest {
         }
     }
 
-    @Composable
-    private fun Problems() {
-        Column(Modifier.padding(16.dp).widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PrometheusSection(PrometheusState.Off, {}, {}, {})
-            HorizontalDivider(color = Pock8sTheme.colors.line)
-            PrometheusSection(PrometheusState.NotFound, {}, {}, {})
-            HorizontalDivider(color = Pock8sTheme.colors.line)
-            PrometheusSection(
-                PrometheusState.Choose(listOf(PrometheusSource("monitoring", "kube-prometheus-stack-prometheus", "http-web"))),
-                {},
-                {},
-                {},
-            )
-            HorizontalDivider(color = Pock8sTheme.colors.line)
-            PrometheusSection(PrometheusState.Forbidden(denied), {}, {}, {})
-            HorizontalDivider(color = Pock8sTheme.colors.line)
-            PrometheusSection(PrometheusState.Unreachable(source, ProxyProblem.NO_ENDPOINTS), {}, {}, {})
-            HorizontalDivider(color = Pock8sTheme.colors.line)
-            PrometheusSection(PrometheusState.Failed(KubeFailure.Unreachable()), {}, {}, {})
-        }
-    }
-
     @Test
     fun charts() = ScreenshotMatrix.capture("prometheus-charts", height = 900) { Charts() }
 
     @Test
-    fun problems() = ScreenshotMatrix.capture("prometheus-problems", height = 1300) { Problems() }
-
-    @Test
     fun chartsLargeFont() = ScreenshotMatrix.captureLargeFont("prometheus-charts", height = 2300) { Charts() }
-
-    @Test
-    fun problemsLargeFont() = ScreenshotMatrix.captureLargeFont("prometheus-problems", height = 3200) { Problems() }
 
     @Test
     fun everyChartSaysInWordsWhatItDraws() {
@@ -138,45 +119,81 @@ class PrometheusSectionTest {
             )
             onNodeWithText("Restarts in the last hour 3").assertExists()
             onNodeWithText("2 values Prometheus sent are not numbers and are left out.").assertExists()
-            onNodeWithText("From monitoring/prometheus-operated:web, the last hour, a point a minute").assertExists()
+            onNodeWithText("From monitoring/prometheus-operated:web, found automatically, the last hour, a point a minute").assertExists()
+        }
+    }
+
+    private fun warning(
+        detection: PrometheusDetection,
+        dismissible: Boolean = true,
+        onOpenSettings: () -> Unit = {},
+        onDismiss: (PrometheusWarning) -> Unit = {},
+        onCopy: (String) -> Unit = {},
+        check: ComposeUiTest.() -> Unit,
+    ) = ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+        PrometheusSection(PrometheusState.Warning(detection, dismissible), onOpenSettings, onDismiss, onCopy)
+    }) { check() }
+
+    @Test
+    fun everyCauseHasItsOwnWords() {
+        val silent = { why: NoAnswerReason -> PrometheusDetection.NoAnswer(endpoint, FoundBy.CUSTOM, why) }
+        val proxy = "services/proxy"
+        val several = listOf("a", "b").map { PrometheusDetection.Found(endpoint.copy(namespace = it), FoundBy.PROMETHEUS_NAME) }
+        val unlisted = PrometheusDenial.ListServices(KubeFailure.Forbidden(AccessQuery("list", "", "services"), null))
+        val texts = listOf(
+            PrometheusDetection.NotInstalled to listOf("No charts: no Prometheus found", "If yours has another name, enter it."),
+            PrometheusDetection.NotSetUp to listOf("No charts: no Service entered", "no Service is saved"),
+            PrometheusDetection.Ambiguous(several) to
+                listOf("No charts: several Prometheus Services found", "pock8s found 2 and reads none of them until you choose one."),
+            PrometheusDetection.Ambiguous(several, more = true) to listOf("pock8s found more than 2 and reads none of them"),
+            PrometheusDetection.NotAllowed(unlisted) to
+                listOf("No charts: pock8s may not look for Prometheus", "Finding it needs"),
+            PrometheusDetection.NotAllowed(PrometheusDenial.Proxy(endpoint, denied)) to
+                listOf("No charts: reading Prometheus is not allowed", "Reading monitoring/prometheus-operated:web needs", proxy),
+            silent(NoAnswerReason.Proxy(ProxyProblem.NO_ENDPOINTS)) to
+                listOf(
+                    "No charts: Prometheus does not answer",
+                    "monitoring/prometheus-operated:web",
+                    "No ready Prometheus stands behind the Service.",
+                ),
+            silent(NoAnswerReason.Rejected(404)) to listOf("HTTP 404", "another path prefix"),
+            silent(NoAnswerReason.NotPrometheus) to listOf("not as Prometheus's query API does"),
+        )
+        for ((detection, words) in texts) {
+            warning(detection) { for (text in words) onNodeWithText(text, substring = true).assertExists(text) }
         }
     }
 
     @Test
-    fun aServiceIsChosenOnlyByItsButtonAndOffLeadsToTheSettings() {
-        val chosen = mutableListOf<PrometheusSource>()
+    fun aWarningLeadsToTheSettingsAndCanBePutAwayWhereItMay() {
         var settings = 0
-        val other = PrometheusSource("monitoring", "kube-prometheus-stack-prometheus", "http-web")
-        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
-            PrometheusSection(PrometheusState.Choose(listOf(source, other)), { chosen += it }, { settings++ }, {})
-        }) {
-            onNodeWithTag(chooseTag(other)).performClick()
-        }
-        assertEquals(listOf(other), chosen)
-        // The only Service found is not read either until it is tapped.
-        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
-            PrometheusSection(PrometheusState.Choose(listOf(source)), { chosen += it }, { settings++ }, {})
-        }) {
-            onNodeWithText("One Service carries a Prometheus label", substring = true).assertExists()
-            onNodeWithText("so choose only a Prometheus you trust", substring = true).assertExists()
-            onNodeWithTag(chooseTag(source)).performClick()
-        }
-        assertEquals(listOf(other, source), chosen)
-        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
-            PrometheusSection(PrometheusState.Off, {}, { settings++ }, {})
-        }) {
-            onNodeWithTag(PROMETHEUS_SETTINGS_TAG).performClick()
+        val dismissed = mutableListOf<PrometheusWarning>()
+        warning(PrometheusDetection.NotInstalled, onOpenSettings = { settings++ }, onDismiss = { dismissed += it }) {
+            onNodeWithText("Set up").assertHeightIsAtLeast(48.dp).performClick()
+            onNodeWithText("Don't show again").assertHeightIsAtLeast(48.dp).performClick()
         }
         assertEquals(1, settings)
+        assertEquals(listOf(PrometheusWarning.NOT_INSTALLED), dismissed)
+        warning(PrometheusDetection.NotInstalled, dismissible = false) { onNodeWithTag(PROMETHEUS_DISMISS_TAG).assertDoesNotExist() }
+    }
+
+    @Test
+    fun theChartsLeadToTheSettingsAndHiddenDrawsNothing() {
+        var settings = 0
+        val variant = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)
+        ScreenshotMatrix.render(variant, content = { PrometheusSection(workloadCharts, { settings++ }, {}, {}) }) {
+            onNodeWithTag(PROMETHEUS_SETTINGS_TAG).assertHeightIsAtLeast(48.dp).performClick()
+        }
+        assertEquals(1, settings)
+        ScreenshotMatrix.render(variant, content = { PrometheusSection(PrometheusState.Hidden, {}, {}, {}) }) {
+            onNodeWithTag(PROMETHEUS_TAG).assertDoesNotExist()
+        }
     }
 
     @Test
     fun aDenialNamesTheProxyPermissionAndOffersTheCheck() {
         var copied: String? = null
-        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
-            PrometheusSection(PrometheusState.Forbidden(denied), {}, {}, { copied = it })
-        }) {
-            onNodeWithText("services/proxy", substring = true).assertExists()
+        warning(PrometheusDetection.NotAllowed(PrometheusDenial.Proxy(endpoint, denied)), onCopy = { copied = it }) {
             onNodeWithText("Copy check for", substring = true).performClick()
         }
         assertEquals(

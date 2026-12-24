@@ -349,6 +349,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
             viewModel(key = "settings:$route") {
                 ClusterSettingsViewModel(route.cluster, createSavedStateHandle(), graph.clustersUseCases, shell.navigator)
             },
+            route.section,
         )
         Route.Home -> HomeRoute(
             viewModel { graph.homeUseCases.viewModel(createSavedStateHandle()) },

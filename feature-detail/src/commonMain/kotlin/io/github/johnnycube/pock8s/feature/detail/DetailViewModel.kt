@@ -30,8 +30,8 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
 import io.github.johnnycube.pock8s.domain.model.RelationState
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceType
@@ -64,6 +64,7 @@ import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
 import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
+import io.github.johnnycube.pock8s.navigation.ClusterSettingsSection
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
@@ -577,8 +578,9 @@ class DetailViewModel(
                     it
                 }
             }
-            is DetailIntent.ChoosePrometheus -> choosePrometheus(intent.source)
-            DetailIntent.OpenClusterSettings -> navigator.drill(Route.ClusterSettings(args.cluster))
+            is DetailIntent.DismissPrometheusWarning -> dismissPrometheusWarning(intent.warning)
+            DetailIntent.OpenPrometheusSettings ->
+                navigator.drill(Route.ClusterSettings(args.cluster, ClusterSettingsSection.METRICS))
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
                 // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked
@@ -784,17 +786,16 @@ class DetailViewModel(
     private fun portForwardAction(): PortForwardActionModel? =
         if ((ref.kind == GroupKind.POD || ref.kind == GroupKind.SERVICE) && ref.namespace != null) PortForwardActionModel() else null
 
-    /**
-     * Only a Service the detection offers now: a stale tap cannot store another. The flow follows the stored choice; a
-     * refused one (the charts turned off meanwhile) says so in the message bar.
-     */
-    private fun choosePrometheus(source: PrometheusSource) {
+    /** Only the warning on screen: a stale tap cannot hide one the user has not read. */
+    private fun dismissPrometheusWarning(warning: PrometheusWarning) {
         val feed = prometheusFeed ?: return
-        val offered = state.value.prometheus as? PrometheusState.Choose ?: return
-        if (source !in offered.candidates) return
+        val shown = state.value.prometheus as? PrometheusState.Warning ?: return
+        if (!shown.dismissible || shown.detection.warning != warning) return
         viewModelScope.launch {
-            val outcome = feed.choose(args.cluster, source)
-            if (outcome is Outcome.Failure) message.value = DetailMessage.PrometheusNotChosen(outcome.failure)
+            message.value = when (val outcome = feed.dismiss(args.cluster, warning)) {
+                is Outcome.Success -> DetailMessage.PrometheusWarningHidden
+                is Outcome.Failure -> DetailMessage.PrometheusWarningNotHidden(outcome.failure)
+            }
         }
     }
 

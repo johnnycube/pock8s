@@ -66,7 +66,7 @@ interface ClusterSession {
 
     /**
      * Prometheus through the API server's proxy of a Service, read only while a chart is on display and only when
-     * the cluster's opt-in is on. A session without it answers that reading Prometheus is not available.
+     * the cluster's setting is not Off. A session without it answers that reading Prometheus is not available.
      */
     val prometheus: PrometheusPort get() = PrometheusPort.Unavailable
 

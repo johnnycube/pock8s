@@ -7,6 +7,7 @@ import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeStatus
+import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
@@ -15,9 +16,9 @@ import io.github.johnnycube.pock8s.domain.model.DetectedService
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PrometheusAnswer
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
 import io.github.johnnycube.pock8s.domain.model.PrometheusLimits
 import io.github.johnnycube.pock8s.domain.model.PrometheusRefusal
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.ProxyProblem
 import io.github.johnnycube.pock8s.domain.model.ServicePortInfo
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -39,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class PrometheusPortTest {
     private val client = FakeKubeClient()
-    private val source = PrometheusSource("monitoring", "prometheus", "web")
+    private val endpoint = PrometheusEndpoint("monitoring", "prometheus", "web")
 
     private fun TestScope.prometheus() = KubeClusterSession(
         ClusterId("lab"),
@@ -52,10 +53,16 @@ class PrometheusPortTest {
         masking = KubeFixtures.editMasking(),
     ).prometheus
 
-    private fun service(namespace: String, name: String, labels: String, ports: String) = KubeObject(
+    private fun service(
+        namespace: String,
+        name: String,
+        labels: String,
+        ports: String,
+        rest: String = ""","selector":{"app":"prometheus"},"type":"ClusterIP"""",
+    ) = KubeObject(
         Json.parseToJsonElement(
             """{"apiVersion":"v1","kind":"Service","metadata":{"name":"$name","namespace":"$namespace","labels":{$labels}},""" +
-                """"spec":{"ports":[$ports]}}""",
+                """"spec":{"ports":[$ports]$rest}}""",
         ).jsonObject,
     )
 
@@ -78,13 +85,93 @@ class PrometheusPortTest {
         )
         val found = assertIs<Outcome.Success<List<DetectedService>>>(prometheus().services("operated-prometheus=true")).value
         assertEquals(
-            listOf(DetectedService("monitoring", "prometheus-operated", listOf(ServicePortInfo("web", 9090), ServicePortInfo(null, 8080)))),
+            listOf(
+                DetectedService(
+                    "monitoring",
+                    "prometheus-operated",
+                    listOf(ServicePortInfo("web", 9090), ServicePortInfo(null, 8080)),
+                    selector = mapOf("app" to "prometheus"),
+                ),
+            ),
             found,
         )
         val options = client.calls.single { it.verb == Verb.LIST }.options as ListOptions
         assertEquals("operated-prometheus=true", options.labelSelector)
         assertEquals(PrometheusLimits.MAX_SERVICES, options.limit)
         assertEquals(PrometheusLimits.MAX_SERVICE_BYTES, options.maxBodyBytes)
+    }
+
+    /** Both point where their author says, not at pods of the cluster: Automatic must know and leave them. */
+    @Test
+    fun aServiceThatSelectsNoPodsIsToldApart() = runTest {
+        val port = """{"name":"web","port":9090}"""
+        val label = "\"operated-prometheus\":\"true\""
+        client.put(
+            SERVICES,
+            service("a", "external", label, port, ""","type":"ExternalName","externalName":"prometheus.example""""),
+            service("a", "external-selecting", label, port, ""","type":"ExternalName","selector":{"app":"x"}"""),
+            service("a", "by-hand", label, port, rest = ""),
+            service("a", "empty", label, port, ""","selector":{}"""),
+            service("a", "pods", label, port),
+        )
+        val found = assertIs<Outcome.Success<List<DetectedService>>>(prometheus().services("operated-prometheus=true")).value
+        assertEquals(listOf("pods"), found.filter { it.selectsPods }.map { it.name })
+        assertEquals(5, found.size)
+    }
+
+    @Test
+    fun aVictoriaMetricsIsToldByItsLabelNotByItsName() = runTest {
+        val port = """{"name":"http","port":8429}"""
+        client.put(
+            SERVICES,
+            service("a", "metrics", "\"app.kubernetes.io/name\":\"vmsingle\"", port),
+            service("a", "vmsingle-like", "\"app.kubernetes.io/name\":\"prometheus\"", port),
+        )
+        val found = assertIs<Outcome.Success<List<DetectedService>>>(prometheus().services(PrometheusLimits.NAME_SELECTOR)).value
+        assertEquals(mapOf("metrics" to true, "vmsingle-like" to false), found.associate { it.name to it.vmSingle })
+    }
+
+    @Test
+    fun oneNamespaceIsListedWhenItIsNamed() = runTest {
+        val label = "\"operated-prometheus\":\"true\""
+        client.put(SERVICES, service("team", "p", label, """{"port":9090}"""), service("other", "p", label, """{"port":9090}"""))
+        val port = prometheus()
+        val found = assertIs<Outcome.Success<List<DetectedService>>>(port.services("operated-prometheus=true", "team")).value
+        assertEquals(listOf("team"), found.map { it.namespace })
+        client.failNext(Verb.LIST, apiError(403, "no"))
+        val denied = assertIs<Outcome.Failure>(port.services("operated-prometheus=true", "team")).failure
+        assertEquals("team", assertIs<KubeFailure.Forbidden>(denied).namespace)
+        assertIs<Outcome.Failure>(port.services("operated-prometheus=true", "../team"))
+        assertEquals(2, client.calls.count { it.verb == Verb.LIST })
+    }
+
+    @Test
+    fun theProbeIsOneSmallQueryThatNamesNothingAndThePrefixStandsBeforeThePath() = runTest {
+        val port = prometheus()
+        val prefixed = PrometheusEndpoint("vm", "vmselect-main", "8481", "/select/0/prometheus")
+        port.probe(prefixed, 7)
+        port.query(prefixed, PrometheusLimits.RANGE_PATH, listOf("query" to "up"))
+        port.probe(endpoint, 7)
+        val (probe, query, plain) = client.calls.map { it.options as ServiceProxyGet }
+        val root = "/api/v1/namespaces/vm/services/vmselect-main%3A8481/proxy/select/0/prometheus"
+        assertEquals("$root/api/v1/query", probe.path)
+        assertEquals(listOf("query" to "vector(1)", "time" to "7"), probe.query)
+        assertEquals(64L * 1024, probe.maxBodyBytes)
+        assertEquals(10.seconds, probe.timeout)
+        assertEquals("$root/api/v1/query_range", query.path)
+        assertEquals("/api/v1/namespaces/monitoring/services/prometheus%3Aweb/proxy/api/v1/query", plain.path)
+    }
+
+    /** A login page in front of the Service answers with a redirect: it is not followed, and it is no failure of the cluster. */
+    @Test
+    fun aRedirectIsNoPrometheus() = runTest {
+        val port = prometheus()
+        val redirect = KubeException.Transport(TransportFailure.RedirectRefused, "The server sent a redirect")
+        client.failNext(Verb.SERVICE_PROXY_GET, redirect)
+        assertEquals(PrometheusAnswer.Refused(PrometheusRefusal.NOT_PROMETHEUS), port.probe(endpoint, 7))
+        client.failNext(Verb.SERVICE_PROXY_GET, redirect)
+        val chart = port.query(endpoint, PrometheusLimits.RANGE_PATH, emptyList())
+        assertEquals(PrometheusAnswer.Refused(PrometheusRefusal.NOT_PROMETHEUS), chart)
     }
 
     @Test
@@ -111,7 +198,7 @@ class PrometheusPortTest {
     @Test
     fun aQueryIsOneBoundedProxyGetWithItsParameters() = runTest {
         client.setServiceProxy(request, RawResponse(200, "application/json", """{"status":"success"}""".encodeToByteArray()))
-        val answer = prometheus().query(source, PrometheusLimits.QUERY_PATH, listOf("query" to "sum(up)", "time" to "1"))
+        val answer = prometheus().query(endpoint, PrometheusLimits.QUERY_PATH, listOf("query" to "sum(up)", "time" to "1"))
         assertContentEquals("""{"status":"success"}""".encodeToByteArray(), assertIs<PrometheusAnswer.Body>(answer).payload.bytes)
         val call = client.calls.single { it.verb == Verb.SERVICE_PROXY_GET }
         val sent = call.options as ServiceProxyGet
@@ -125,10 +212,12 @@ class PrometheusPortTest {
     @Test
     fun noOtherPathAndNoInvalidServiceIsAsked() = runTest {
         val port = prometheus()
-        assertIs<PrometheusAnswer.Failed>(port.query(source, "/api/v1/admin/tsdb/snapshot", emptyList()))
-        assertIs<PrometheusAnswer.Failed>(port.query(source, "/federate", emptyList()))
-        assertIs<PrometheusAnswer.Failed>(port.query(source.copy(service = "a:b"), PrometheusLimits.QUERY_PATH, emptyList()))
-        assertIs<PrometheusAnswer.Failed>(port.query(source.copy(namespace = "../x"), PrometheusLimits.QUERY_PATH, emptyList()))
+        assertIs<PrometheusAnswer.Failed>(port.query(endpoint, "/api/v1/admin/tsdb/snapshot", emptyList()))
+        assertIs<PrometheusAnswer.Failed>(port.query(endpoint, "/federate", emptyList()))
+        assertIs<PrometheusAnswer.Failed>(port.query(endpoint.copy(service = "a:b"), PrometheusLimits.QUERY_PATH, emptyList()))
+        assertIs<PrometheusAnswer.Failed>(port.query(endpoint.copy(namespace = "../x"), PrometheusLimits.QUERY_PATH, emptyList()))
+        assertIs<PrometheusAnswer.Failed>(port.query(endpoint.copy(pathPrefix = "/a/../b"), PrometheusLimits.QUERY_PATH, emptyList()))
+        assertIs<PrometheusAnswer.Failed>(port.probe(endpoint.copy(pathPrefix = "/x?query=up"), 7))
         assertEquals(emptyList(), client.calls)
     }
 
@@ -138,7 +227,7 @@ class PrometheusPortTest {
         client.setServiceProxy(request, RawResponse(200, "application/json", body))
         assertEquals(
             PrometheusAnswer.Refused(PrometheusRefusal.TOO_LARGE),
-            prometheus().query(source, PrometheusLimits.QUERY_PATH, emptyList()),
+            prometheus().query(endpoint, PrometheusLimits.QUERY_PATH, emptyList()),
         )
     }
 
@@ -147,7 +236,7 @@ class PrometheusPortTest {
         val port = prometheus()
         suspend fun after(error: Throwable): PrometheusAnswer {
             client.failNext(Verb.SERVICE_PROXY_GET, error)
-            return port.query(source, PrometheusLimits.RANGE_PATH, emptyList())
+            return port.query(endpoint, PrometheusLimits.RANGE_PATH, emptyList())
         }
         assertEquals(
             PrometheusAnswer.NotReached(ProxyProblem.NO_ENDPOINTS),
@@ -178,7 +267,7 @@ class PrometheusPortTest {
         val port = prometheus()
         suspend fun after(code: Int, reason: String?, message: String?): PrometheusAnswer {
             client.failNext(Verb.SERVICE_PROXY_GET, KubeException.Api(KubeStatus(code, "Failure", reason, message)))
-            return port.query(source, PrometheusLimits.RANGE_PATH, emptyList())
+            return port.query(endpoint, PrometheusLimits.RANGE_PATH, emptyList())
         }
         // A body that is no Status: kube-kmp keeps no message and names the reason by the code alone.
         assertEquals(PrometheusAnswer.Rejected(401), after(401, "Unauthorized", null))

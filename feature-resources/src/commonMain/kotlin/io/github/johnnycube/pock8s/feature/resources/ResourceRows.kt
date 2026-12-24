@@ -251,7 +251,10 @@ internal fun sortKeyOf(column: ColumnModel): SortKey = when {
 }
 
 private val StatusWeight = 1.6f
-private val UsageWeight = 0.9f
+private val CpuWeight = 0.9f
+
+/** Room for the word and the arrow of the sort on the narrowest table. */
+private val MemoryWeight = 1.3f
 
 internal const val USAGE_CELL_TAG = "usage-cell"
 
@@ -265,6 +268,8 @@ internal fun TableHeader(
     onSort: (SortKey) -> Unit,
     modifier: Modifier = Modifier,
     usageColumn: Boolean = false,
+    /** False while there are no values to sort by: the usage headers are then plain words. */
+    usageSorts: Boolean = true,
     health: Boolean = true,
 ) {
     Row(
@@ -297,17 +302,16 @@ internal fun TableHeader(
             }
         }
         if (usageColumn) {
-            // Not sortable: metrics-server's values come and go with each read, and a sort on them would reorder the rows
-            // every 20 seconds under the finger.
-            listOf(Res.string.header_cpu, Res.string.header_memory).forEach { name ->
-                Text(
-                    stringResource(name),
-                    modifier = Modifier.weight(UsageWeight).padding(horizontal = 6.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Pock8sTheme.colors.textMuted,
-                    textAlign = TextAlign.End,
-                )
-            }
+            val onUsageSort = onSort.takeIf { usageSorts }
+            HeaderCell(stringResource(Res.string.header_cpu), SortKey.Cpu, sort, onUsageSort, Modifier.weight(CpuWeight), numeric = true)
+            HeaderCell(
+                stringResource(Res.string.header_memory),
+                SortKey.Memory,
+                sort,
+                onUsageSort,
+                Modifier.weight(MemoryWeight),
+                numeric = true,
+            )
         }
     }
 }
@@ -327,7 +331,8 @@ private fun RowScope.HeaderCell(
     name: String,
     key: SortKey,
     sort: SortOrder,
-    onSort: (SortKey) -> Unit,
+    /** Null for a header that does not sort. */
+    onSort: ((SortKey) -> Unit)?,
     modifier: Modifier,
     numeric: Boolean = false,
     /** Where a column comes from when it is not simply the server's: said in words, and marked with the descriptor's icon. */
@@ -345,8 +350,15 @@ private fun RowScope.HeaderCell(
     Box(
         modifier
             .heightIn(min = TableHeaderHeight)
-            .clickable(role = Role.Button) { onSort(key) }
-            .semantics { stateDescription = if (marker == null) state else "$state, $marker" }
+            .then(
+                if (onSort == null) {
+                    Modifier
+                } else {
+                    Modifier
+                        .clickable(role = Role.Button) { onSort(key) }
+                        .semantics { stateDescription = if (marker == null) state else "$state, $marker" }
+                },
+            )
             .padding(horizontal = 6.dp),
         contentAlignment = if (numeric) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
@@ -459,8 +471,12 @@ internal fun TableRow(
             }
         }
         if (usageColumn) {
-            listOf(usage?.let { UsageFormat.cpu(it.cpuNanocores) }, usage?.let { UsageFormat.memory(it.memoryBytes) }).forEach { value ->
-                Box(Modifier.weight(UsageWeight).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterEnd) {
+            val cells = listOf(
+                CpuWeight to usage?.let { UsageFormat.cpu(it.cpuNanocores) },
+                MemoryWeight to usage?.let { UsageFormat.memory(it.memoryBytes) },
+            )
+            cells.forEach { (weight, value) ->
+                Box(Modifier.weight(weight).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterEnd) {
                     // No value is an empty cell, never a zero.
                     Text(
                         value.orEmpty(),

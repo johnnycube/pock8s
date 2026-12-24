@@ -1,48 +1,73 @@
 package io.github.johnnycube.pock8s.domain.testing
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterSettings
+import io.github.johnnycube.pock8s.domain.model.ClusterSettingsRead
 import io.github.johnnycube.pock8s.domain.model.DetectedService
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PrometheusAnswer
 import io.github.johnnycube.pock8s.domain.model.PrometheusDecoding
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
 import io.github.johnnycube.pock8s.domain.model.PrometheusPayload
 import io.github.johnnycube.pock8s.domain.model.PrometheusRefusal
 import io.github.johnnycube.pock8s.domain.model.PrometheusResultType
 import io.github.johnnycube.pock8s.domain.model.PrometheusSample
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
-import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.ServicePortInfo
+import io.github.johnnycube.pock8s.domain.model.SettingsWrite
+import io.github.johnnycube.pock8s.domain.port.ClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.port.PrometheusDecoder
 import io.github.johnnycube.pock8s.domain.port.PrometheusPort
-import io.github.johnnycube.pock8s.domain.port.PrometheusSettingsStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * Stands in for Prometheus behind a Service. [services] answers the detection per selector (none by default);
+ * Stands in for Prometheus behind a Service. [services] answers the detection per selector in all namespaces and
+ * [namespaced] per namespace and selector (none by default); [probe] answers the probe, as a Prometheus unless scripted;
  * [answer] answers every query by its PromQL, [FakePrometheus.empty] when unscripted. Records every call.
  */
 class FakePrometheusPort : PrometheusPort {
     val services: MutableMap<String, Outcome<List<DetectedService>>> = mutableMapOf()
+    val namespaced: MutableMap<Pair<String, String>, Outcome<List<DetectedService>>> = mutableMapOf()
+    var probe: (PrometheusEndpoint) -> PrometheusAnswer = { PrometheusAnswer.Body(FakePrometheus.one) }
     var answer: (promql: String) -> PrometheusAnswer = { PrometheusAnswer.Body(FakePrometheus.empty) }
 
-    /** `services <selector>` and `query <path> <namespace>/<service>:<port> <promql>`. */
+    /** How long each answer takes. With none at all, what a screen shows while it waits is over before anyone sees it. */
+    var latency: Duration = Duration.ZERO
+
+    /** While set, a list of Services waits for it: a slow server, to change something meanwhile. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    /** `services <selector>` with ` in <namespace>` behind one, `probe <endpoint>` and `query <path> <endpoint> <promql>`. */
     val calls: MutableList<String> = mutableListOf()
 
     /** The parameters of every query, in order. */
     val parameters: MutableList<List<Pair<String, String>>> = mutableListOf()
 
-    override suspend fun services(selector: String): Outcome<List<DetectedService>> {
-        calls += "services $selector"
-        return services[selector] ?: Outcome.Success(emptyList())
+    override suspend fun services(selector: String, namespace: String?): Outcome<List<DetectedService>> {
+        calls += "services $selector" + namespace?.let { " in $it" }.orEmpty()
+        gate?.await()
+        delay(latency)
+        return (if (namespace == null) services[selector] else namespaced[namespace to selector]) ?: Outcome.Success(emptyList())
     }
 
-    override suspend fun query(source: PrometheusSource, path: String, parameters: List<Pair<String, String>>): PrometheusAnswer {
+    override suspend fun probe(endpoint: PrometheusEndpoint, atSeconds: Long): PrometheusAnswer {
+        calls += "probe ${endpoint.label}"
+        delay(latency)
+        return probe(endpoint)
+    }
+
+    override suspend fun query(endpoint: PrometheusEndpoint, path: String, parameters: List<Pair<String, String>>): PrometheusAnswer {
         val promql = parameters.firstOrNull { it.first == "query" }?.second.orEmpty()
-        calls += "query $path ${source.label} $promql"
+        calls += "query $path ${endpoint.label} $promql"
         this.parameters += parameters
+        delay(latency)
         return answer(promql)
     }
 }
@@ -53,6 +78,9 @@ class FakePrometheusPort : PrometheusPort {
  */
 object FakePrometheus {
     val empty: PrometheusPayload get() = PrometheusPayload(ByteArray(0))
+
+    /** How a Prometheus answers the probe. */
+    val one: PrometheusPayload get() = series(1L to 1.0)
 
     fun series(vararg samples: Pair<Long, Double>): PrometheusPayload =
         PrometheusPayload(samples.joinToString("\n") { "${it.first} ${it.second}" }.encodeToByteArray())
@@ -84,13 +112,28 @@ class FakePrometheusDecoder : PrometheusDecoder {
     }
 }
 
-/** The opt-in in memory: off for every cluster until saved. */
-class FakePrometheusSettingsStore : PrometheusSettingsStore {
-    val settings: MutableStateFlow<Map<ClusterId, PrometheusSetting>> = MutableStateFlow(emptyMap())
+/** The settings documents in memory: every default until changed, as nothing is stored. */
+class FakeClusterSettingsStore : ClusterSettingsStore {
+    val reads: MutableStateFlow<Map<ClusterId, ClusterSettingsRead>> = MutableStateFlow(emptyMap())
 
-    override fun observe(cluster: ClusterId): Flow<PrometheusSetting> = settings.map { it[cluster] ?: PrometheusSetting.Off }
+    /** What [update] answers without changing anything, or an exception it throws as a database does. */
+    var refuse: SettingsWrite? = null
+    var failure: Exception? = null
 
-    override suspend fun save(cluster: ClusterId, setting: PrometheusSetting) {
-        settings.value = if (setting.enabled) settings.value + (cluster to setting) else settings.value - cluster
+    override fun observe(cluster: ClusterId): Flow<ClusterSettingsRead> = reads.map { it[cluster] ?: ClusterSettingsRead() }
+
+    override suspend fun update(cluster: ClusterId, change: (ClusterSettings) -> ClusterSettings): SettingsWrite {
+        failure?.let { throw it }
+        refuse?.let { return it }
+        if (reads.value[cluster]?.damaged == true) return SettingsWrite.DAMAGED
+        reads.update { it + (cluster to ClusterSettingsRead(change((it[cluster] ?: ClusterSettingsRead()).settings))) }
+        return SettingsWrite.SAVED
     }
+
+    fun prometheus(cluster: ClusterId): PrometheusSetting = reads.value[cluster]?.settings?.prometheus ?: PrometheusSetting()
+
+    fun setPrometheus(cluster: ClusterId, setting: PrometheusSetting) =
+        reads.update { it + (cluster to ClusterSettingsRead(ClusterSettings(setting))) }
+
+    fun damage(cluster: ClusterId) = reads.update { it + (cluster to ClusterSettingsRead.Damaged) }
 }

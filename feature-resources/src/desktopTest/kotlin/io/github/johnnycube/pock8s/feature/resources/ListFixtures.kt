@@ -30,6 +30,8 @@ import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.RowView
+import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.model.Usage
 import io.github.johnnycube.pock8s.domain.model.UsageKey
@@ -118,6 +120,13 @@ object ListFixtures {
             drills = drills,
             now = now,
         )
+    }
+
+    /** [podsWithUsage] with the pods that use most CPU on top. */
+    fun podsByCpu(): ResourceListState = podsWithUsage().let { state ->
+        val order = SortOrder(SortKey.Cpu, descending = true)
+        val sorted = RowView.sort(pods, pods.rows, order, (state.usage as UsageState.Ready).usage)
+        state.copy(sort = order, rows = RowModels.build(pods, sorted, false))
     }
 
     /** The pods with metrics-server's usage: one pod has no value yet, and the last read failed a minute ago. */
@@ -281,10 +290,15 @@ object ListFixtures {
     }
 
     @Composable
-    fun Screen(state: ResourceListState, withPane: Boolean = true, previous: ResourceListState? = null) {
+    fun Screen(
+        state: ResourceListState,
+        withPane: Boolean = true,
+        previous: ResourceListState? = null,
+        onIntent: (ListIntent) -> Unit = {},
+    ) {
         ResourceListScreen(
             state = state,
-            onIntent = {},
+            onIntent = onIntent,
             selection = if (withPane) state.rows.firstOrNull()?.ref else null,
             detailPane = if (withPane) stubDetail else null,
             previous = previous,

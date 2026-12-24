@@ -737,7 +737,7 @@ One type per concept, shared by every package of the domain:
 | `terminal-core` | Terminal emulator core: UTF-8 decoder, parser, screen and scrollback, key encoder. Standard library only (decision 0004) |
 | `data-kube` | Gateway adapter over the client library, watch-backed stores |
 | `data-kube-writes` | The write channel: the only code that sends a write, opens an exec or forwards a port, for every session of `data-kube`. Depends on `domain` alone among the app's modules; only `data-kube` and the app depend on it |
-| `data-db` | SQLDelight schema, queries, migrations |
+| `data-db` | SQLDelight schema, queries, migrations, and the clusters' settings documents (JSON) |
 | `data-vault` | Credential vault per platform, backup crypto |
 | `data-observability` | Decoders of metrics-server's answers (`MetricsDecoder`): `NodeMetricsList`, `PodMetricsList` and the APIService's `Available` condition, within `MetricsLimits`, and of Prometheus's query API (`PrometheusDecoder`): matrix and vector results within `PrometheusLimits`. Depends on `domain` alone, and of the libraries on JSON only (no client, no network); the gateway reads the bytes. JVM target |
 | `data-helm` | Helm release decoding: base64, gzip and JSON within `HelmLimits`. Depends on `domain` alone, and of the libraries on coroutines and JSON only (no client, no network). JVM target, which Android uses |
@@ -843,7 +843,7 @@ Every credential type implements the library's `CredentialSource` SPI in `kube-k
 - A cluster is imported whole or not at all (`ClusterStore`, as in poctos). The vault and the database share no transaction, so the order is: the secrets, a new identity with its consent, the cluster's row. When one of them fails, the rows go first, the cluster's before its identity's, and a secret only once no row names it; a login that other clusters share loses only the consent this cluster added. A later context of the same file shares a login only with a cluster that was stored, and a stored login whose client secret is missing is not shared. The store looks for a shared login again under its lock, and leaves a consent the login has for that server as it is, with its CA.
 - What could not be taken back, or was left by a process that ended in between, goes after the next unlock: every identity that no cluster names is removed, and then every entry of the vault whose cluster or identity has no row. Its tokens are not revoked at the provider. The import, the removal of a cluster and this sweep hold one lock; the removal's logout at the provider runs before it, outside the lock, and the removal then looks again whether another cluster uses the login. Both count the clusters that name the login in their row's `identity_id` column, as the sweep does. A login and a refresh hold none: tokens that come for an identity that is gone go at once or with the next sweep. If one of the two tables cannot be read, nothing is deleted. The identities a cluster names are read from the row's `identity_id` column as it is, not from what the row decodes to, so a damaged row that reads as an unsupported login keeps its identity and its secrets. The sweep is not cancelled half way: a lock or Back during it lets it finish.
 - A cluster typed in by hand goes through the same store with its typed CA pin already in the row, and a new login's consent is bound to that pin in the same step, so a failing save leaves neither a cluster without its pin nor a pinned consent without its cluster.
-- A local database that cannot be read or written never ends the app. The use cases a screen starts on the import, trust, login, consent and cluster settings screens and the cluster's star in the shell (`PreviewKubeconfig`, `AddCluster`, `ProbeServer`, `PinServerCa`, `AcceptCaChange`, `GrantServerConsent`, `LoginIdentity`, `RenameCluster`, `ChangeClusterSafety` with the audit entry of `AuthorizeSecuritySettings`, `ChangeLoginRedirect`, `ChangePrometheusEnabled`, `ChoosePrometheusSource` (also from a detail), `RemoveCluster`, `PinCluster`) answer with a failure that the screen shows, `KubeFailure.LocalData`: "pock8s could not save this on the phone. Nothing was changed on the cluster.", or "pock8s could not read what it keeps on the phone. Try again." for the reads of `PreviewKubeconfig`, `ProbeServer` and `RequestLocalNetworkAccess`. A step of those use cases that is not the database runs inside `beyondStorage` and answers with a fixed sentence that names it (`KubeFailure.Unexpected`), so an exception its adapter did not expect does not send the user to the phone's storage: the login (`LoginIdentity`), the probe (`ProbeServer`), closing a cluster's connections and the logout at the provider (`RemoveCluster`, which then removes nothing), and the renewal of sessions after a change was saved ("The change is kept, but the cluster could not connect again with it") or after a login ("You are signed in, but the cluster could not connect again"; `DatabaseFailuresTest`). It keeps neither the exception's message, which may quote a row, nor its class, whose name R8 changes in the release; no main code takes a class name at run time (`ClassNameTextArchitectureTest`), and the action log's and security log's words for a failure or a TLS mode are written out by a `when` over the known types. Every failure has a sentence of its own: an unexpected one shows its fixed message as a sentence, never the fields `toString` prints (`FailureSentencesTest`); `RequestLocalNetworkAccess` then renews no cluster, and the trust screen's next read shows the failure. What was written before the failure stays: a log line written before a save that then fails stays in the log. `PinServerCa` binds the consent before it saves the pin, so neither failure leaves a pin beside a consent that names no CA, which would cover another CA on the same origin: a failed consent write leaves the cluster unpinned, the session gate refuses it and the trust screen offers Pin again; a failed pin write leaves the consent bound to the confirmed CA, which covers no other one, and the next pin finishes the step. A pin already saved beside a consent that names no CA (an older version's half step) is finished by a pin of the same fingerprint.
+- A local database that cannot be read or written never ends the app. The use cases a screen starts on the import, trust, login, consent and cluster settings screens and the cluster's star in the shell (`PreviewKubeconfig`, `AddCluster`, `ProbeServer`, `PinServerCa`, `AcceptCaChange`, `GrantServerConsent`, `LoginIdentity`, `RenameCluster`, `ChangeClusterSafety` with the audit entry of `AuthorizeSecuritySettings`, `ChangeLoginRedirect`, `ChangePrometheusMode`, `SavePrometheusEndpoint`, `DismissPrometheusWarning` (also from a detail), `DetectPrometheus`, `RemoveCluster`, `PinCluster`) answer with a failure that the screen shows, `KubeFailure.LocalData`: "pock8s could not save this on the phone. Nothing was changed on the cluster.", or "pock8s could not read what it keeps on the phone. Try again." for the reads of `PreviewKubeconfig`, `ProbeServer` and `RequestLocalNetworkAccess`. A step of those use cases that is not the database runs inside `beyondStorage` and answers with a fixed sentence that names it (`KubeFailure.Unexpected`), so an exception its adapter did not expect does not send the user to the phone's storage: the login (`LoginIdentity`), the probe (`ProbeServer`), closing a cluster's connections and the logout at the provider (`RemoveCluster`, which then removes nothing), and the renewal of sessions after a change was saved ("The change is kept, but the cluster could not connect again with it") or after a login ("You are signed in, but the cluster could not connect again"; `DatabaseFailuresTest`). It keeps neither the exception's message, which may quote a row, nor its class, whose name R8 changes in the release; no main code takes a class name at run time (`ClassNameTextArchitectureTest`), and the action log's and security log's words for a failure or a TLS mode are written out by a `when` over the known types. Every failure has a sentence of its own: an unexpected one shows its fixed message as a sentence, never the fields `toString` prints (`FailureSentencesTest`); `RequestLocalNetworkAccess` then renews no cluster, and the trust screen's next read shows the failure. What was written before the failure stays: a log line written before a save that then fails stays in the log. `PinServerCa` binds the consent before it saves the pin, so neither failure leaves a pin beside a consent that names no CA, which would cover another CA on the same origin: a failed consent write leaves the cluster unpinned, the session gate refuses it and the trust screen offers Pin again; a failed pin write leaves the consent bound to the confirmed CA, which covers no other one, and the next pin finishes the step. A pin already saved beside a consent that names no CA (an older version's half step) is finished by a pin of the same fingerprint.
 
 ### Transport
 
@@ -1032,7 +1032,7 @@ Each feature below is a vertical slice with its own use cases, and all of them w
 | Exec terminal | TTY with resize, shell detection, extra key row with Esc, Ctrl, Tab, arrows and common symbols, hardware keyboard support. Terminal emulator core in common Kotlin, rendered on a Compose canvas |
 | Port-forward | Pod or service target, chosen or random local port, open in browser, presets per cluster (presets come after 1.0). Runs in an Android foreground service with a notification that lists and stops forwards |
 | Metrics and top | CPU and memory for nodes, pods and workloads from metrics-server ("metrics-server usage" below). Usage against requests, limits and allocatable. Short in-memory history as sparkline. Per container later: the detail shows the pod's sum |
-| Prometheus charts | Data source per cluster through the API server service proxy, so no extra exposure. Auto-detection of common installs. Built-in queries for nodes, workloads and pods ("Prometheus charts" below; opt-in per cluster, no typed queries in 1.0). Descriptors can declare charts later |
+| Prometheus charts | Data source per cluster through the API server service proxy, so no extra exposure. Detection of the common installs. Built-in queries for nodes, workloads and pods ("Prometheus charts" below; on by default, automatic, custom or off per cluster, no typed queries in 1.0). Descriptors can declare charts later |
 | YAML | Highlighting, folding, search. Edit, server-side dry run, diff against live object, then apply. Conflict view on `409`. Create or apply from paste or file; from a template later |
 | Standard actions | Scale, rollout restart, undo, pause and resume, cordon and uncordon, delete with propagation policy, trigger CronJob, edit labels and annotations |
 | Helm | Releases decoded from Helm storage Secrets ("Helm releases" below). Manifest with its Secrets sealed, notes, history, diff between revisions; values behind a Secret's reveal. The app sends no rollback: it offers the matching helm rollback command to copy, and names Flux or Argo CD when they apply the release |
@@ -1187,8 +1187,14 @@ Read-only, nothing written: one GET of the metrics per read, and one of the APIS
 - **Against what.** The detail shows the share of the pod's summed requests and limits (limits only when every container
   has one), of a workload's template times its pods, and of a node's allocatable. Formats follow `kubectl top`: CPU in
   millicores rounded up, memory in MiB rounded down. The lists show absolute values only, as a two-line row's tail or as
-  CPU and memory columns of the table, and do not sort by them: a sort on values that change every 20 seconds would
-  reorder the rows under the finger.
+  CPU and memory columns of the table.
+- **Sort.** The node and pod lists sort by CPU or memory (`SortKey.Cpu`, `SortKey.Memory`): the two headers of the table, and
+  "CPU" and "Memory" in the sort menu of narrower windows. The first tap puts the largest first. Rows without a value come
+  last in both directions, never as zero, and equal ones go by name. The order follows each read, about every 20 seconds; it
+  stays while a finger rests on the list, as with every live list, and while a list that comes back on screen waits for its
+  first read, with the last values. Only a read that says there are none ends it: the list is then by name. The sort is kept
+  per kind and cluster like the others and
+  adds no read. Where the app reads no usage at all the list is sorted by name.
 - **Live check.** `LiveMetricsTest` (app-android) reads nodes, the pods of `kube-system` and CoreDNS's Deployment through
   the gateway, decoder and `ObserveUsage` on a throwaway k3d cluster and compares them with `kubectl top` (25m or a tenth,
   16 MiB or a twentieth, read again when two reads fall on two scrapes); with metrics-server scaled to zero it must read
@@ -1198,34 +1204,57 @@ Read-only, nothing written: one GET of the metrics per read, and one of the APIS
 
 ### Prometheus charts
 
-Read-only and opt-in per cluster: off until the user ticks "Show Prometheus charts" in the cluster's
-settings. Turning it on asks for no re-authentication, because nothing is written; turning it off deletes the cluster's
-row, the chosen Service with it. No direct URL to Prometheus and no typed PromQL in 1.0: the app reaches Prometheus only
-through the API server's Service proxy, with the session's sign-in and trust, and sends only the queries it builds.
+Read-only and on by default, also for clusters that exist when the app is updated. Each cluster's settings choose where the
+charts come from: Automatic, Custom or Off. A change asks for no re-authentication, because nothing is written to the
+cluster and its RBAC still decides what is read. No direct URL to Prometheus and no typed PromQL in 1.0: the app reaches
+Prometheus only through the API server's Service proxy, with the session's sign-in and trust, and sends only the queries it
+builds.
 
-- **Setting.** Table `prometheus_source` (schema 7, migration 6): a row means on, with the chosen Service (namespace,
-  name, port; all three or none, each within the API server's limits). Clusters of 0.5 have no row, so they start off. A
-  stored Service that is no longer a valid name reads as no choice.
-- **Detection.** No probing. With `list services` allowed in all namespaces (asked through the access cache), the gateway
-  lists Services with each of the fixed label selectors `app.kubernetes.io/name=prometheus`, `operated-prometheus=true`
-  and `app=kube-prometheus-stack-prometheus` (at most 50 per selector, 1 MiB per answer), deduplicated. A Service's port is
-  the one named `web`, `http-web` or `http`, else port 9090, else its only port; a Service without one is left out. Where
-  a namespace has a Service with `app=kube-prometheus-stack-prometheus`, its Service with `operated-prometheus=true` (the
-  operator's governing Service in front of the same Prometheus) is left out, so kube-prometheus-stack is one candidate.
-  None found is "not found" with the selectors. One or several (at most 20 shown) ask the user to choose, on the detail,
-  and the choice is stored; nothing is queried before. Labels are anyone's who may create a Service in any namespace, and
-  every query names the namespace and the pod, workload or node shown, so a Service found by its labels alone is never
-  sent one: the screen asks to choose only a Prometheus the user trusts. "Choose again" in the cluster's settings forgets
-  the choice. A chosen Service is read without listing again.
+- **Setting.** `PrometheusSetting`, the section `metrics` of the cluster's settings document (below). An endpoint is a
+  namespace, a Service, a port (a name or a number) and an optional path prefix (at most 200 characters and 8 plain
+  segments; no `?`, `#`, `%`, `..` or empty segment), each checked by the API server's rules before it is stored and before
+  it is sent (`PrometheusEndpointField`). There is no scheme: the API server asks the Service over http. Off sends nothing at
+  all, no detection either. A stored mode this version cannot read (`PrometheusMode.UNREADABLE`) is treated as Off until the
+  user chooses again, since it may have been a newer version's Off. The setting is read again before each request of a
+  detection, and a change of it ends the detection that runs.
+- **Detection, Automatic.** `PrometheusDetections`, one for the app, in memory only. It starts when the overview of a node, a
+  pod or a workload is opened, or with "Look again" in the cluster's settings; nothing runs by a timer and opening the
+  settings sends nothing. With `list services` allowed in all namespaces (asked through the access cache), the gateway lists
+  Services with each of the fixed label selectors `app=kube-prometheus-stack-prometheus`, `operated-prometheus=true` and
+  `app.kubernetes.io/name in (prometheus,vmsingle)` (at most 50 per selector, 1 MiB per answer), deduplicated. Where that is
+  denied it looks in the cluster's own default namespace, if one is set and the access cache allows it, and in no other. A
+  Service's port is the one named `web`, `http-web` or `http`, else 9090 (8429 or 8428 for VictoriaMetrics), else its only
+  port. A Service that does not select pods (`ExternalName`, or without a selector) is no candidate, as its author decides
+  where it points. The operator's shared Service (`operated-prometheus=true`) is left out where kube-prometheus-stack's own
+  Service or kube-prometheus's `prometheus-k8s` is in its namespace, and a `-headless` Service beside its namesake, so that
+  each of these installs is one; for the shared Service only where the other's `spec.selector` contains its own, so that both
+  stand in front of the same pods. Beside any other candidate the shared Service is another Prometheus, and the two are
+  several. A VictoriaMetrics is told by its label's value, not by its name.
+  Exactly one candidate is asked one probe, `vector(1)`, which names nothing of the cluster and which only a server with
+  Prometheus's query API answers with one sample of 1 (10 seconds, 64 KiB); then it is read. Several are never asked: the
+  user picks one, which is stored as Custom. Labels are anyone's who may create a Service, so with exactly one such Service
+  that is not the user's Prometheus it learns what the user opens and can answer made-up values; the line above the charts
+  therefore always names the Service and that it was found automatically.
+- **Detection, Custom.** Lists nothing and probes the endpoint entered, whatever that Service points at.
+- **What is remembered.** One detection at a time per cluster; the answer is kept until the session's credentials change, a
+  lock, a change of the setting or "Look again" (which also asks for a denied permission again). A Prometheus that does not
+  answer is probed again after 30 seconds and, when its Service or port is gone, looked for again at most every 5 minutes;
+  an API server that could not be asked is asked again after 30 seconds. Nothing found, several and a denial are looked at
+  again when a chart screen opens 10 minutes later or more, so what was installed or granted meanwhile shows its charts,
+  also behind a warning put away. A 401 or 403 of a proxy in front of Prometheus is kept for the same 10 minutes, also while
+  the screen stays open. These times are the wall clock's, which goes on in deep sleep: a clock set forward or far back
+  asks early, one set back by less than the time since the answer keeps it longer by as much. A detection ends after 30
+  seconds.
 - **Reads.** `KubePrometheusPort` in `data-kube` sends `ServiceProxyGet` of kube-kmp to `/api/v1/query_range` and
-  `/api/v1/query` only, with `Accept: application/json`, a 1 MiB body limit and a 20-second timeout. A larger answer is
-  not read; it is that chart's "unreadable", the other charts stay. A 403 is the API server's refusal of
+  `/api/v1/query` only, behind the path prefix, with `Accept: application/json`, a 1 MiB body limit and a 20-second timeout.
+  A larger answer is not read; it is that chart's "unreadable", the other charts stay. A redirect is not followed and is no
+  answer of Prometheus. A 403 is the API server's refusal of
   `get services/proxy` only when it is its `Status` with reason `Forbidden` and the message its authorizer writes for the
   path (`services "<service>:<port>" is forbidden: `), and a 401 its refusal of the credentials only when it is its
   `Status` with reason and message `Unauthorized` (kube-kmp's `isCredentialRejection`). Any other 401 or 403, such as the
   plain answer of kube-rbac-proxy or oauth-proxy in front of Prometheus, is Prometheus refusing the query, shown with its
   code. The domain checks
-  `get` on `services/proxy` in its namespace before the first query, by the name the API server authorizes the proxy path by, `<service>:<port>` (`PrometheusSource.proxyName`; on k3s v1.35.5 a rule limited to the Service's name alone was refused for that path, one for `prometheus:web` allowed). Every query is built in
+  `get` on `services/proxy` in its namespace before the first query, by the name the API server authorizes the proxy path by, `<service>:<port>` (`PrometheusEndpoint.proxyName`; on k3s v1.35.5 a rule limited to the Service's name alone was refused for that path, one for `prometheus:web` allowed). Every query is built in
   `domain` (`PrometheusQueries`) from names that passed the API server's name rules; a name that does not is refused
   before any read. Range queries cover the last hour, the end floored to the minute, at a 60-second step (61 points);
   restarts are one instant query. The charts are read again every 60 seconds while the overview of a node, a pod or a
@@ -1250,24 +1279,78 @@ through the API server's Service proxy, with the session's sign-in and trust, an
   (`status` success or error), the result type the one asked for (matrix or vector), at most 16 series and 1,000 points.
   A sample whose time or value is not a finite number in range is skipped and counted under its chart, never drawn as
   zero. An error is shown by its `errorType` only (`[a-z_]{1,32}`) or the HTTP code; Prometheus's message is not shown. Prometheus sends its errors with 400, 422 or 503, which the proxy passes on and kube-kmp raises as an API error, so in practice the code is what the screen shows; the `errorType` of a 200 with `status: error` is read for completeness.
-- **States.** Off (with a way to the cluster's settings), not found, choose (one or several), forbidden (the permission
-  and its `kubectl auth can-i` to copy; the API server's own 403 on a query clears the access cache for the namespace and
-  ends the reads), unreachable (the proxy's own answers as kube-kmp reads them: Service or port not found, with the way to
-  "Choose again" in the settings, no endpoints, not reachable, or the timeout; the reads go on), failed, and ready. Ready
-  has a chart per measure, each with values, empty (no series), a query error (Prometheus's code, a 401 or 403 of a proxy
-  in front of it included) or an unreadable answer (not Prometheus's shape, too many series or points, or over 1 MiB). A
-  choice the store refuses (the charts turned off meanwhile) shows in the detail's message bar. The charts reuse the usage sparkline, with lowest, highest and current value
-  as text and as its content description.
+- **States.** Off shows nothing, no heading either. Found shows the charts under "From `<namespace>/<service>:<port>`", with
+  "found automatically" in Automatic, and a way to the cluster's settings. Everything else is one warning in the place of the
+  charts, a title and a sentence that say which it is: no Prometheus found; the app may not list Services or not read the
+  proxy (the permission and its `kubectl auth can-i` to copy); it does not answer (Service or port not found, no endpoints,
+  not reachable, the timeout, an HTTP code of the workload, or an answer that is not Prometheus's); several found (the
+  settings list 20 at most, and the warning says when there are more); Custom
+  without an endpoint. **Set up** opens the cluster's settings at the charts. **Don't show again** stores the cause
+  (`PrometheusWarning`) and hides warnings of that cause for the cluster; it is offered in Automatic for the causes not
+  installed, not allowed, several and no answer, and the box in the settings under the same conditions. Another cause, any
+  failure in Custom, and one that
+  follows charts in the same session are always shown. The detection goes on behind a hidden warning, so a Prometheus
+  installed later shows its charts. "Warn me when there are no charts" in the settings brings the warning back, and so does
+  any change of the mode or the endpoint. The API server's own 403 on a query clears the access cache for the namespace and
+  becomes the warning. An API server that could not be reached is no word about Prometheus: it is told as that failure.
+  A chart has values, is empty (no series), a query error (Prometheus's code, a 401 or 403 of a proxy in front of it
+  included) or an unreadable answer (not Prometheus's shape, too many series or points, or over 1 MiB). The charts reuse the
+  usage sparkline, with lowest, highest and current value as text and as its content description.
 - **Live check.** `LivePrometheusTest` (app-android, `POCK8S_IT_KUBECONFIG`, `POCK8S_IT_PROMETHEUS_CONTEXT`) installs a
   single-pod Prometheus scraping the kubelets' cAdvisor on a throwaway k3d cluster, reads a pod, a node and a workload
-  through the gateway, decoder and `ObservePrometheus` (the one Service found is offered, not read, until chosen), compares each chart's last point with what Prometheus answers for
+  through the gateway, decoder and `ObservePrometheus` (the one Service that selects pods is found and read without a choice), compares each chart's last point with what Prometheus answers for
   the same query and time through the proxy, expects no restarts without kube-state-metrics, checks by impersonation that
   a `services/proxy` rule for `prometheus:web` allows the path and one for `prometheus` does not (with the message the
-  gateway tells the API server's refusal by), and expects "no
-  endpoints" with Prometheus scaled to zero. With `POCK8S_IT_PROMETHEUS_STACK` naming the namespace of a
+  gateway tells the API server's refusal by), and expects each warning: a wrong port, Service and path
+  prefix, a user without rights and one who may only list Services, "no endpoints" with Prometheus scaled to zero, a second
+  Service with the label, and none. With `POCK8S_IT_PROMETHEUS_STACK` naming the namespace of a
   kube-prometheus-stack installed on that cluster (the test installs nothing of it), `theChartsRenderAgainstKubePrometheusStack`
-  checks: one Service offered, the stack's own; a node, a pod and a Deployment with every chart, each
+  checks: one Service found, the stack's own; a node, a pod and a Deployment with every chart, each
   last point equal to Prometheus's answer. The decoder's `recorded-*` fixtures are answers recorded from such a cluster. It removes what it installed at the end.
+
+### Cluster settings document
+
+What a user sets for one cluster beyond its connection is one JSON document per cluster (table `cluster_settings`, schema
+8), so that settings can come and go without a change of the database, and a later export can take it as it is, warnings put
+away included. The app knows it as `ClusterSettings`; `ClusterSettingsCodec` in `data-db` reads and writes it.
+
+```json
+{"metrics":{"endpoint":{"namespace":"monitoring","pathPrefix":"/select/0/prometheus","port":"8481","service":"vmselect-main"},"mode":"custom"},"version":1}
+```
+
+| Member | Values | When missing |
+| --- | --- | --- |
+| `version` | 1 | 1 |
+| `metrics` | object: where the Prometheus charts come from | every default below |
+| `metrics.mode` | `automatic`, `custom`, `off` | `automatic` |
+| `metrics.endpoint` | object of `namespace`, `service`, `port` and, where there is one, `pathPrefix` | none |
+| `metrics.dismissedWarning` | `notInstalled`, `notAllowed`, `several`, `noAnswer` | none is put away |
+
+1. Every member is optional and has a default. A missing document, section or member is the default.
+2. A member the app does not know, at any depth, is kept on every write. An endpoint is one value and is replaced whole: what
+   a newer version wrote beside its names belongs to those names.
+3. A new feature takes a new section. A removed feature's section is no longer read and stays where it is.
+4. A member never changes its meaning. A change that older versions would misread gets a new name.
+5. Values are plain JSON types and the words above, never the name or the number of a Kotlin enum.
+   `dismissedWarning` is one word, so one cause at a time is put away; a set of causes would need a member with a new name.
+6. `version` describes the envelope. A document with a higher number is read by the same rules and keeps its number.
+7. A member is written only when the user set it, so a default can change later for those who never chose. A cluster never
+   touched has no document.
+8. No secret, no credential, no URL, and nothing a cluster answered.
+9. Only a setting that may change without re-authentication belongs here. One that needs a proof stays outside, or is written
+   only by a use case that takes the proof; an import never applies such a setting without it.
+10. `metrics.endpoint.port` is a string, or a number written in digits only. A change of `metrics.mode` or
+    `metrics.endpoint` removes `metrics.dismissedWarning`, also when it holds a word the app does not know.
+
+What cannot be read fails closed: an unknown word for `mode`, or a document that is no JSON object, too large (64 KiB), too
+deep (16 levels), with more than 4,096 names and values, or without a valid version, sends nothing for the charts and is
+never overwritten by a guess. The cluster's settings say so; a damaged document takes no change, and removing the cluster removes it. The limit is 65,536 UTF-16 units, as Kotlin
+counts; SQLite's own check counts characters and is only the outer bound. A change that would leave a document the app
+cannot read back is refused (`SettingsWrite.TOO_LARGE`) and nothing is written. The app itself writes no damaged document;
+an import could, so when it is built it must refuse every document that `ClusterSettingsCodec.parse` refuses, or come with a
+reset. `ClusterSettingsArchitectureTest` holds the
+members, that none names a secret, that the text is measured before it is parsed, and which use cases write. Migration 7
+takes a Service chosen under schema 7 over as the custom endpoint; every other cluster starts without a document.
 
 ## RBAC-aware UI
 
@@ -1311,7 +1394,7 @@ The app settings (theme and lock timeout) are the exception: a small properties 
 | Action log | Every confirmed write and dry run: time, attempt, cluster, identity, verb, object, tier and result, without bodies; a sent write has a `STARTED` row and an outcome row (`action_log`, schema v4, append-only by trigger, newest 5,000 kept and protected from deletion by a second trigger). Whether exec counts as a write is a column of the cluster |
 | Descriptors | Imported user descriptor files (`user_descriptor`, schema 5): the text as read, its SHA-256, what it describes, its trust (pending or trusted) and when it was imported and trusted |
 | Caches | Discovery and OpenAPI documents by ETag or hash, safe to delete at any time |
-| Prometheus | Per cluster whether the Prometheus charts are on and the Service the user chose (`prometheus_source`, schema 7). No answers of Prometheus |
+| Cluster settings | One document per cluster (`cluster_settings`, schema 8; "Cluster settings document"): where the Prometheus charts come from and the warning put away. Not what a detection found, and no answers of Prometheus |
 | Presets | Port-forward presets, alert settings |
 | Snapshots, opt-in, after 1.0 | Last seen lists per cluster as sealed rows with timestamp. Secrets are stored as metadata only |
 

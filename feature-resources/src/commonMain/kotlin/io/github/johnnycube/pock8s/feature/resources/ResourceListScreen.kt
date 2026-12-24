@@ -72,6 +72,8 @@ import io.github.johnnycube.pock8s.feature.resources.generated.filtered_empty
 import io.github.johnnycube.pock8s.feature.resources.generated.filtered_empty_body
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_title
+import io.github.johnnycube.pock8s.feature.resources.generated.header_cpu
+import io.github.johnnycube.pock8s.feature.resources.generated.header_memory
 import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
 import io.github.johnnycube.pock8s.feature.resources.generated.list_apply_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.name_copied
@@ -415,7 +417,8 @@ private fun ListTitle(state: ResourceListState, countPending: Boolean, shown: Bo
 private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val builtIn = if (state.health) BuiltInSortKeys else BuiltInSortKeys - SortKey.Health
-    val keys = builtIn + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
+    val usage = if (state.usage is UsageState.Ready) listOf(SortKey.Cpu, SortKey.Memory) else emptyList()
+    val keys = builtIn + usage + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
     Box {
         TextAction(onClick = { open = true }) {
             SortText(state.sort.key, stringResource(Res.string.sort_label, sortName(state.sort.key, state.columns)))
@@ -449,6 +452,8 @@ private fun sortName(key: SortKey, columns: List<ColumnModel>): String = when (k
     SortKey.Name -> stringResource(Res.string.sort_name)
     SortKey.Age -> stringResource(Res.string.sort_age)
     SortKey.Health -> stringResource(Res.string.sort_health)
+    SortKey.Cpu -> stringResource(Res.string.header_cpu)
+    SortKey.Memory -> stringResource(Res.string.header_memory)
     is SortKey.Column -> columns.firstOrNull { it.key == key.name }?.name ?: TableColumn.nameOf(key.name)
 }
 
@@ -478,6 +483,7 @@ internal fun Rows(
                 state.drills,
                 onSort = { onIntent(ListIntent.SortBy(it)) },
                 usageColumn = state.usage != null,
+                usageSorts = state.usage is UsageState.Ready,
                 health = state.health,
             )
             HorizontalDivider(color = Pock8sTheme.colors.line)

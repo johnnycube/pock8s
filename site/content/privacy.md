@@ -12,8 +12,12 @@ pock8s collects nothing about you and sends nothing to the project.
   through the pock8s link](#logins-through-the-pock8s-link).
 - The app connects only to the Kubernetes API servers and the OIDC identity providers that you configure.
 - An OIDC login opens your browser in a Custom Tab. Your browser handles that page under its own privacy policy.
-- When you turn on [Prometheus charts](/docs/prometheus/) for a cluster, the queries go through that cluster's API
-  server to the Prometheus inside it. They name the node, or the namespace and the pod or workload, that you look at.
+- Unless you turn [Prometheus charts](/docs/prometheus/) off for a cluster, opening the overview of a node, a pod or a
+  workload asks that cluster's API server for Services that are labelled as a Prometheus. When there is exactly one, or you
+  entered one, pock8s sends it a test query that names nothing, and then the queries of the charts, all through the API
+  server. Those name the node, or the namespace and the pod or workload, that you look at. Before it lists or reads, it asks
+  the API server whether your account may list Services in all namespaces, and what it may do in the namespace it reads.
+  Off sends none of this.
 - Another app can ask pock8s to open a cluster by its server's address ([Open from another
   app](/docs/open-from-another-app/)). pock8s answers nothing, so that app does not learn which clusters you have. The
   request stays in memory for at most a minute.
@@ -25,8 +29,8 @@ pock8s collects nothing about you and sends nothing to the project.
   receives.
 - **Settings** live in an encrypted database on the device: your clusters with their server, CA and pin, the issuer,
   client ID and scopes of OIDC logins, the servers you allowed, favourites, recent values, palette history, sort and
-  filters, the descriptor files you imported, the Prometheus Service you chose for a cluster, and the last answer Home
-  got from each cluster: the time, the Kubernetes version and the counts, no object names. Plain files of the app hold
+  filters, the descriptor files you imported, for each cluster where its Prometheus charts come from (automatic, the Service
+  you entered, or off) and which warning about them you hid, and the last answer Home got from each cluster: the time, the Kubernetes version and the counts, no object names. Plain files of the app hold
   the theme, the lock time and whether you once refused a permission (camera, local network, notifications).
 - **Two logs** are in the same database. The [action log](/docs/write-safety/#the-action-log) says which change you
   sent to which object of which cluster, when, as whom, and what came of it; it keeps the newest 5,000 lines, and a
