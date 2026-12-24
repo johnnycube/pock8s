@@ -1,16 +1,20 @@
-# 0001: Decisions after the architecture and security reviews
+# 0001: The first release's scope, security rules and architecture
 
 Date: 5 December 2026. Status: accepted.
-Inputs: the architecture and security reviews of 5 December 2026, of this repository and of `kube-kmp`.
-"Owner" marks decisions the owner took; the others were taken by the implementer and can be revisited.
+
+## Context
+
+Before the first release the architecture and the security of the plan were reviewed. The question was what 0.1.0 holds, and which
+rules the code follows from the start because changing them later would be expensive: how credentials, trust and local data are
+protected, and where the borders between the library, the domain and the app run. This record holds the answers, by subject.
 
 ## Release scope
 
-- **v0.1.0 is the read-only browser of milestone M3 plus OIDC login.** Kubeconfig import (token, client
+- **v0.1.0 is the read-only browser plus OIDC login.** Kubeconfig import (token, client
   certificate, OIDC), vault, app lock, adaptive shell (dock, rail, breadcrumb), command palette, generic list
-  and detail for every kind, events, YAML viewer. No writes. Owner.
-- Cloud logins (EKS, GKE, AKS) stay in M8. A kubeconfig user that maps to a cloud plugin is imported as
-  "unsupported until cloud login" and never receives a token. M8 must implement: audience allow-list
+  and detail for every kind, events, YAML viewer. No writes.
+- Cloud logins (EKS, GKE, AKS) come later. A kubeconfig user that maps to a cloud plugin is imported as
+  "unsupported until cloud login" and never receives a token. The cloud logins must then implement: audience allow-list
   (AKS server app id only), cloud credentials only for clusters found by cloud discovery or confirmed per
   server host, validated region, tenant and environment values.
 
@@ -20,23 +24,23 @@ Inputs: the architecture and security reviews of 5 December 2026, of this reposi
   (scheme, host, port, CA fingerprint). Attaching it to a server not on the list shows a blocking consent
   screen that names the server host and the number of other clusters using the identity. Tokens from an
   imported file never overwrite an existing identity's session; they form a separate, unverified identity.
-  No token is sent before TLS verification and pinning succeed. Owner.
+  No token is sent before TLS verification and pinning succeed.
 - **Database at rest: SQLCipher.** Random 256-bit database key, wrapped by an AES-256-GCM AndroidKeyStore key
   (StrongBox when available, else TEE, never software), `setUnlockedDeviceRequired(true)`, no per-use user
-  authentication. Owner.
+  authentication.
 - **Homelab TLS: per-cluster opt-in with a badge.** `insecure-skip-tls-verify` and `http://` servers only
   after an explicit opt-in per cluster on the import review screen, shown with a permanent warning badge;
   never on production clusters; credentials are never sent over `http://`; user-installed CAs are never
-  trusted. A kubeconfig CA replaces system roots for that cluster only. Owner.
-- **minSdk 30 (Android 11).** The vault key uses `AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL` per use.
-  Owner.
+  trusted. A kubeconfig CA replaces system roots for that cluster only.
+- **minSdk 30 (Android 11).** The vault key uses `AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL` per use,
+  and API 30 is the first level that offers it.
 - **The vault key stays bound to the screen lock, not to the biometrics** (added 7 December 2026). A key for
   `AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL` is bound to the secure user id of the screen lock alone: removing
   the screen lock invalidates it, a new fingerprint or a changed PIN does not, and
   `setInvalidatedByBiometricEnrollment` has no effect on it (API 37 source, `KeyStore2ParameterUtils.addSids`). A key
   for biometrics alone is rejected: it loses the device credential as the way back in and destroys the vault with
   every enrolment. Whoever can enrol a fingerprint knows the device credential anyway. A signal for a new
-  fingerprint (a canary key) is judged in the security review before 1.0 (BACKLOG M2-10). Owner.
+  fingerprint (a canary key) is an open question (spec, "Open questions").
 - TLS trust is a sealed type: `SystemRoots`, `CustomCa`, `Pinned`, `InsecureAcknowledged` (never built from
   an import). Trust on first use pins the CA SPKI SHA-256; a changed CA blocks the connection until the user
   confirms.
@@ -53,9 +57,9 @@ Inputs: the architecture and security reviews of 5 December 2026, of this reposi
   characters, caps length, never auto-links.
 - Secrets: `data`, `stringData` and the last-applied annotation are masked in YAML and detail views.
   Secrets are listed from Table data only.
-- Later milestones, decided now so contracts do not drift: imported descriptors are view-only until v1;
+- For later versions, decided now so contracts do not drift: imported descriptors are view-only in version 1;
   delete tiers use an allow-list (T2 only for controller-owned Pods, Jobs, Events; any object with finalizers
-  is T3); writes need a single-use permit minted only by `ActionGuard` after confirmation (M4).
+  is T3); writes need a single-use permit minted only by `ActionGuard` after confirmation.
 
 ## Architecture decisions
 
@@ -75,3 +79,12 @@ Inputs: the architecture and security reviews of 5 December 2026, of this reposi
   app-scoped and follow the active cluster with `flatMapLatest`.
 - App: a pure `navigation` module holds routes; features never depend on each other.
 - App: screenshot tests with Roborazzi on the JVM desktop target, matrix compact, medium, expanded × light, dark.
+
+## Consequences
+
+- An app that starts locked cannot show clusters before the unlock, and removing the phone's screen lock costs the vault: the
+  credentials are imported again.
+- Android 10 and older are left out.
+- A homelab cluster without verified TLS works, but only after an opt-in the user sees for as long as the cluster exists.
+- The domain can be tested without a cluster, an emulator or JSON, and a feature can be moved without another one noticing. The
+  price is adapter code that maps the library's types to the domain's.

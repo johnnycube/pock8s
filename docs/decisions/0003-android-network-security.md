@@ -1,15 +1,15 @@
 # 0003: Android platform hardening, network security and database encryption wiring
 
 Date: 5 December 2026. Status: accepted.
-Inputs: the security and architecture reviews of 5 December 2026, the v0.1.0 requirements and the decisions in `0001`.
 
-This record says what the Android shell enforces today, how a user-approved `http://` homelab cluster can work
-under a strict network security config, and how SQLCipher is to be wired. Code references are to `app-android`
+The question was what the Android shell must enforce so that the rules of [0001](0001-review-decisions.md) hold on a real device.
+This record says what it enforces, how a user-approved `http://` homelab cluster can work
+under a strict network security config, and how SQLCipher is wired. Code references are to `app-android`
 and `build-logic` unless stated otherwise.
 
 ## minSdk 30
 
-Owner decision in `0001`. `gradle/libs.versions.toml` sets `android-min-sdk = "30"` for every Android module. API 30
+Decided in `0001`. `gradle/libs.versions.toml` sets `android-min-sdk = "30"` for every Android module. API 30
 is the first level with `setUserAuthenticationParameters(timeout, AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL)`
 for per-use device credential authentication, which the vault needs. It also lets the shell use
 `onActivityPreCreated` (API 29) without a version check.
@@ -26,7 +26,7 @@ for per-use device credential authentication, which the vault needs. It also let
 
 What the trust anchors cover: only TLS connections that use the platform default `TrustManager`, which means
 clusters on `SystemRoots` and the OIDC identity providers. A kubeconfig CA replaces the system roots for its cluster
-only (owner decision) through that cluster's own `X509TrustManager` in the transport. The network security config is
+only (`0001`) through that cluster's own `X509TrustManager` in the transport. The network security config is
 not consulted for it and user CAs stay out of it because the trust manager is built from the kubeconfig bytes alone.
 Pinning (`Pinned`, TOFU) is likewise done in the transport, not with `<pin-set>`, because pins are per cluster and
 created at run time.
@@ -36,7 +36,7 @@ when the transport exists; it only applies to system roots and must not affect p
 
 ### How an opted-in `http://` homelab cluster works
 
-Owner decision: `http://` only after an explicit opt-in per cluster on the import review screen, with a permanent
+Decided in `0001`: `http://` only after an explicit opt-in per cluster on the import review screen, with a permanent
 badge, never on production, and never with credentials. Findings from the OkHttp 5.5.1 and Ktor 3.6.2 sources:
 
 1. OkHttp enforces the policy. `RealRoutePlanner.planConnectToRoute` throws
@@ -70,7 +70,7 @@ Recommendation for `kube-kmp-transport` and `data-kube`:
     read-only endpoint);
   - is created per `ClusterGraph` and closed with it.
 - The domain invariant "production never allows insecure TLS or http" stays the authority; the SQL CHECK backs it.
-- Instrumented test for M2-3: a request to `http://` through the OkHttp-based client fails with the cleartext
+- Instrumented test: a request to `http://` through the OkHttp-based client fails with the cleartext
   error, and the CIO client refuses a request to any host but its own.
 
 ## Local network permission (Android 17)
@@ -137,7 +137,7 @@ How pock8s handles it:
   `lockscreenVisibility = Notification.VISIBILITY_PRIVATE`, every notification sets `VISIBILITY_PRIVATE` and a
   public version without cluster names, namespaces or object names. Nothing secret is put into a notification, a
   `PendingIntent` extra or a shortcut.
-- Keyboard and clipboard hygiene (also finding 15) is for the UI work: secret and token fields use password
+- Keyboard and clipboard hygiene: secret and token fields use password
   keyboard options with autocorrect off; copies that may hold a secret set `ClipDescription.EXTRA_IS_SENSITIVE` (API 33+,
   the same key before) and are cleared after 60 seconds and on lock while the clipboard still holds them (spec,
   "Security model"; `SensitiveClipboard` in `app-android`). Selected text and text field copies go through the same
@@ -161,26 +161,29 @@ the same nine domains. `PlatformConfigTest` checks both files.
   manifest and fails if it is debuggable, if a component is exported that is not on the allow-list (`MainActivity`,
   `LoginLinkActivity` and `OpenClusterActivity`; components guarded by `android.permission.DUMP`, such as the androidx profile installer receiver,
   are accepted because only the system holds it), or if an exported activity lacks `android:taskAffinity=""`.
-- The OAuth redirect activity of task M2-4, `LoginLinkActivity`, is the second exported component. It is on
+- The OAuth redirect activity, `LoginLinkActivity`, is the second exported component. It is on
   `allowedExported` in `app-android/build.gradle.kts`, has `android:taskAffinity=""`,
   `android:excludeFromRecents="true"`, `android:noHistory="true"` and one `autoVerify` filter for exactly
-  `https://pock8s.johanneskueber.com/oidc/callback`, and follows the "OIDC redirect" requirements of the security
-  review: it reads only the data of a `VIEW` intent, logs nothing, and the library ends or completes only a waiting
+  `https://pock8s.johanneskueber.com/oidc/callback`, and is written for a hostile
+  sender: it reads only the data of a `VIEW` intent, logs nothing, and the library ends or completes only a waiting
   login whose one `state` matches, then checks `iss`. It brings the app to the front only when a login took the URL
   as its answer, so a forged intent cannot close the Custom Tab. `LoginLinkTest` pins the filter and that behaviour.
-- The entry that opens a cluster for another app (backlog M7-6), `OpenClusterActivity`, is the
+- The entry that opens a cluster for another app, `OpenClusterActivity`, is the
   third. It has no `android:permission`, `android:taskAffinity=""`, `noHistory`, `excludeFromRecents`, and one filter
   with the action `io.github.johnnycube.pock8s.action.OPEN_CLUSTER` and `DEFAULT`, no data and no `BROWSABLE`. It reads
   one string array, sets no result, starts `MainActivity` with the launcher's intent and finishes (spec, "Open from
   another app"). `verifyReleaseManifest` also fails when any component but `LoginLinkActivity` has a filter with
   `BROWSABLE` (`allowedBrowsable`), so no web page reaches the new entry. `OpenClusterTest` pins its shape and behaviour.
 
-## Module dependency rule (architecture review, finding 14)
+## Module dependency rule
 
 `build-logic` is an included build with the plugin `pock8s.module-dependencies`, applied once in the root build
 file. It adds `checkModuleDependencies` to every module and makes `check` depend on it, so new modules are covered
 without editing their build files. The rule reads declared dependencies from the declaration configurations
 (`*Api`, `*Implementation`, `*CompileOnly`, `*RuntimeOnly`) and ignores plugin tool configurations.
+
+The table is the rule as first decided. Modules that came later, such as `terminal-core`, `data-helm` and `data-kube-writes`, have
+rows of their own in `ModuleDependencyRules.kt`, which is what the build checks.
 
 | Module | May depend on (production) |
 | --- | --- |
@@ -202,9 +205,9 @@ a new kind needs a `ModuleKind` entry and a row in `allowedProjectKinds` in `Mod
 test. The planned `background` module of the spec is such a case and must be classified when it is created.
 `ModuleDependenciesPluginTest` builds throwaway projects with Gradle TestKit and shows that a feature depending
 on an adapter fails `check`, as do `kube-kmp` outside `data-kube` and an unclassified module. Konsist rules on
-imports (backlog M0-2) are still open; this check covers module edges only.
+imports are still open; this check covers module edges only.
 
-## Database encryption: SQLCipher wiring (owner decision, not implemented yet)
+## Database encryption: SQLCipher wiring
 
 Artifacts checked on Maven Central on 5 December 2026:
 
@@ -213,42 +216,42 @@ Artifacts checked on Maven Central on 5 December 2026:
   `sqlite-framework` 2.7.1, so both meet on `androidx.sqlite` 2.7.1, the latest stable.
 - Do not use `net.zetetic:android-database-sqlcipher`; it is the deprecated predecessor.
 
-Wiring, in the Android source set of `data-db` (which gains an Android target, architecture review 17):
+Wiring, in the Android source set of `data-db` (`SqlCipherDatabases`):
 
 ```kotlin
 // Once per process, before the first database access.
 System.loadLibrary("sqlcipher")
 
-val key: ByteArray = databaseKeyStore.unwrapDatabaseKey() // see below; the vault engineer owns this
+// `key` comes from `DatabaseKeyStore`, see below.
 val driver = AndroidSqliteDriver(
     schema = Pock8sDatabase.Schema,
     context = context,
-    name = "pock8s.db",
-    factory = SupportOpenHelperFactory(key), // net.zetetic.database.sqlcipher
+    name = context.noBackupFilesDir.resolve("pock8s.db").absolutePath,
+    factory = SupportOpenHelperFactory(rawKey(key)), // net.zetetic.database.sqlcipher
     callback = object : AndroidSqliteDriver.Callback(Pock8sDatabase.Schema) {
         override fun onConfigure(db: SupportSQLiteDatabase) {
+            super.onConfigure(db)
             db.setForeignKeyConstraintsEnabled(true)
             db.query("PRAGMA secure_delete = ON").close()
         }
     },
-    useNoBackupDirectory = true,
 )
 ```
 
 - Key: 32 random bytes from `SecureRandom`, wrapped with an AES-256-GCM AndroidKeyStore key (StrongBox when
   available, else TEE, never software), `setUnlockedDeviceRequired(true)`, no per-use authentication; the wrapped
-  blob lives in `noBackupFilesDir`. Pass the key to SQLCipher as a raw key, the UTF-8 bytes of `x'<64 hex chars>'`,
-  so SQLCipher skips its PBKDF2 step that only makes sense for passphrases.
-- `SupportOpenHelperFactory` keeps the byte array and uses it whenever the helper opens the database. Overwrite it
-  with zeros only after the driver is closed, and keep the factory and driver in `AppGraph` so the key exists once.
-- `useNoBackupDirectory` is a flag of the `SupportSQLiteOpenHelper.Configuration`; check in the first instrumented
-  test that SQLCipher's helper honours it and the file lands in `noBackupFilesDir`, else pass an absolute path in
-  that directory as `name`. Backups are off either way.
-- WAL: the three-argument constructor `SupportOpenHelperFactory(key, hook, enableWriteAheadLogging = true)` if the
-  store needs concurrent readers. `SQLiteDatabaseHook.postKey` can set `PRAGMA cipher_memory_security = ON` if the
-  cost is acceptable; measure first.
-- R8: check that the AAR's consumer rules keep the JNI-called classes of `net.zetetic.database`; add a `-keep` rule
-  in `app-android` only if a release build crashes on open.
-- `PRAGMA cipher_integrity_check` is not run on open; a corrupted or wrong-key database surfaces as an exception
-  on the first query, which the store maps to "reset local data" because the database holds no credentials.
+  blob lives in `noBackupFilesDir`. The key goes to SQLCipher as a raw key, the UTF-8 bytes of `x'<64 hex chars>'`,
+  so SQLCipher skips its PBKDF2 step, which only makes sense for passphrases.
+- `SupportOpenHelperFactory` keeps the byte array and uses it whenever the helper opens the database. So the factory and
+  the driver live in `AppGraph` once, and the key exists once; the caller wipes its own copy.
+- The file is named by an absolute path in `noBackupFilesDir`: SQLCipher's helper ignores `useNoBackupDirectory` and would put
+  a relative name into the backed-up databases directory. `SqlCipherDatabasesTest` checks on a device where the file lands and
+  that it is encrypted. Backups are off either way.
+- WAL is not turned on. The three-argument constructor `SupportOpenHelperFactory(key, hook, enableWriteAheadLogging = true)` does
+  it if the store ever needs concurrent readers. `SQLiteDatabaseHook.postKey` could set `PRAGMA cipher_memory_security = ON` if
+  the cost is acceptable; measure first.
+- R8: the AAR's consumer rules have to keep the JNI-called classes of `net.zetetic.database`; a `-keep` rule in
+  `app-android` is for the case that a release build crashes on open.
+- `PRAGMA cipher_integrity_check` is not run on open; a corrupted or wrong-key database surfaces as an exception on the first
+  query. What the app does then, and when it may give the database up, is in the spec, "Persistence".
 - Desktop and iOS keep their own drivers; key handling there is decided when those targets start.

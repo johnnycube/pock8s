@@ -1,0 +1,14 @@
+# Decisions
+
+Why some things are as they are. A record is short: what the question was, what was decided, and what follows from it. A decision
+that changes gets a new record, and the old one says which. The decisions about the product are in the [spec](../spec.md),
+"Summary and decision log", what is planned in the [roadmap](../ROADMAP.md).
+
+| | Decision |
+| --- | --- |
+| [0001](0001-review-decisions.md) | The first release's scope, security rules and architecture |
+| [0003](0003-android-network-security.md) | Android hardening: network security, local network access, windows, backups, the encrypted database |
+| [0004](0004-terminal-emulator-core.md) | The terminal emulator core is pure Kotlin of our own, bounded against hostile output |
+| [0005](0005-tools-without-plugins.md) | Checks run from pinned artifacts, not from Gradle plugins |
+
+There is no 0002. The number was not used, and the others keep theirs because the code cites them.

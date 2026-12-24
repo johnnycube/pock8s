@@ -1,11 +1,12 @@
 # 0004: The terminal emulator core
 
-Date: 8 December 2026. Status: accepted for the spike (backlog M0-6), pending the owner's review.
+Date: 8 December 2026. Status: accepted.
 Inputs: the spec, "Logs, terminal and editing" (Terminal), "Features" (Exec terminal) and the threat model row
 "Hostile content from a cluster"; Paul Williams, "A parser for DEC's ANSI-compatible video terminals"
 (vt100.net/emu/dec_ansi_parser); xterm's control sequences; vttest.
 
-The exec terminal of 0.4 (M5-3) needs an emulator that runs in common Kotlin and draws on a Compose canvas. This
+The exec terminal needs an emulator that runs in common Kotlin and draws on a Compose canvas. The question was whether
+to write one, and how to keep it safe against a hostile pod. The decision: a module of our own, `terminal-core`. This
 record says where it lives, what it supports, what it leaves out and why, and how it treats hostile input.
 
 ## Module
@@ -13,8 +14,8 @@ record says where it lives, what it supports, what it leaves out and why, and ho
 `terminal-core`, a Kotlin Multiplatform module with the JVM and iOS targets of the other pure modules. It uses the
 standard library and nothing else: no other module, no coroutines, no Compose, no Android. `build-logic` enforces
 this with its own module kind (`TERMINAL_CORE`): the module may use no other module and no library but
-`kotlin-stdlib`, and only `ui-kit`, `feature-*` and the app may use it. The terminal view of M5-3 belongs in
-`ui-kit` (the spec lists "terminal and log views" there) or a `feature-terminal`; the exec stream stays in `domain`
+`kotlin-stdlib`, and only `ui-kit`, `feature-*` and the app may use it. The terminal view is in
+`feature-terminal`; the exec stream stays in `domain`
 and `data-kube`, which hand bytes to the view. The parser of hostile bytes thus shares no code path with credentials,
 clusters or the database.
 
@@ -26,7 +27,7 @@ clusters or the database.
 - `TerminalHost` receives the reports (`reply`, to be written to the session's standard input), the bell, and the
   fact that a clipboard write was refused. All three are called synchronously, on the writing thread, from inside
   `write`: the reports of one write arrive in one `reply` call of at most 4 KiB (see "Reports are bounded"), the bell
-  at most once per write. The host must not block in them; M5-3 hands the reply to a bounded send queue that drops
+  at most once per write. The host must not block in them; `feature-terminal` hands the reply to a bounded send queue that drops
   reports when it is full, and debounces the bell across writes.
 - `TerminalLine` stores code points in an `IntArray` and styles in a `LongArray`. `CellStyle` packs both colours
   (default, 256 indexed, 24-bit) and the flags into one `Long`. Combining marks sit in one flat list of (column,
@@ -83,7 +84,7 @@ give. The cursor DECSC saved on the main screen moves with the text, in both cas
 The alternate screen is cut or padded at the bottom and right, not reflowed: its program redraws after the size
 change anyway. Margins go back to the full screen; tab stops are kept and extended.
 
-The UI debounces size changes (M5-3): a rotation or a pinch to zoom produces one resize when it settles, not one per
+The UI debounces size changes: a rotation or a pinch to zoom produces one resize when it settles, not one per
 frame, because each width change reflows the scrollback (see "Performance").
 
 ## Left out, and why
@@ -93,7 +94,7 @@ frame, because each width change reflows the scrollback (see "Performance").
 | 80/132 columns (DECCOLM) | The app sets the size from the window; a program cannot change it |
 | Double width and height lines (DECDWL, DECDHL) | Not used by shells or full-screen programs; vttest's tests of them are not in the subset |
 | Left and right margins (DECSLRM) | Rare outside vttest; can be added in the screen buffer later |
-| Mouse reporting (1000 to 1006), focus events (1004) | No touch mapping yet; a decision for M5-3 |
+| Mouse reporting (1000 to 1006), focus events (1004) | No touch mapping yet |
 | Selective erase (DECSCA, DECSED, DECSEL) | Treated as plain erase |
 | DCS (DECRQSS, XTGETTCAP, sixel), DECRQM | Parsed and skipped, never answered |
 | Every OSC | See below |
@@ -112,11 +113,11 @@ never follows links. The core does this:
 - **Work per byte.** REP repeats at most to the end of the line. Every other count (IL, DL, SU, SD, ICH, DCH, ECH,
   CUF, CHT) is clamped to the screen, and an erase touches one screen. So one sequence of a few bytes does at most one
   screen's work: about 12,000 cells at a phone's 200 by 60, and 500,000 cells at the largest size the app can set,
-  1,000 by 500. A program cannot choose the size; the app sets it from the window. Bounded is not cheap, though: the
-  review measured 1 MB of ED 2, IL, DECALN or SU at 0.4 to 1.2 s at 200 by 60, and 13 to 33 s at 1,000 by 500. Hence
-  the M5-3 acceptance rule: `write` runs off the UI thread in chunks of at most 16 to 64 KB, the lock is released
-  between chunks, and the renderer draws at frame rate from what is there, so a flood slows the session, not the
-  app.
+  1,000 by 500. A program cannot choose the size; the app sets it from the window. Bounded is not cheap, though: 1 MB of
+  ED 2, IL, DECALN or SU was measured at 0.4 to 1.2 s at 200 by 60, and 13 to 33 s at 1,000 by 500. Hence the rule for
+  the screen that uses it: `write` runs off the UI thread in chunks of at most 16 to 64 KB, the lock is released between
+  chunks, and the renderer draws at frame rate from what is there, so a flood does not block the app. It does not
+  slow the pod either: what is not parsed yet waits in kube-kmp's buffer (16 MiB), and a shell that fills it is ended.
 - **Memory.** At most about 24 MB of scrollback cells (2,000,000 cells of 12 bytes) plus 16 MB of combining marks
   (one per cell, 8 bytes each), and two screens of at most 500,000 cells each, about 12 MB with their marks. Typical:
   5,000 lines at 200 columns, about 12 MB.
@@ -137,14 +138,14 @@ never follows links. The core does this:
   (6.7 times), a cursor position report at 1,000 by 500 answers 4 with 11 (2.75 times), primary device attributes 3
   with 7 (2.3 times). One `write` sends at most 4 KiB of reports (`TerminalLimits.MAX_REPLY_BYTES_PER_WRITE`); once
   a report does not fit, the rest of that write's reports are dropped. With the chunks above, the reports a pod can
-  draw out are at most 4 KiB per 16 to 64 KB it sends, and M5-3's send queue is bounded and drops reports when full,
+  draw out are at most 4 KiB per 16 to 64 KB it sends, and the terminal's send queue is bounded and drops reports when full,
   so a pod that does not read its input cannot make the app buffer without end.
 - **Pastes are cleaned.** `KeyEncoder.encodePaste` drops ESC and every other C0 and C1 control but tab, CR and LF,
   so a paste can neither end the bracket early (`ESC [201~`) nor send Ctrl keys; newlines become CR. The bracket is
   added when the program asked for it (mode 2004).
 
 `ParserFuzzTest` feeds random bytes and half-structured sequences (200 and 300 fixed seeds, split at random bytes,
-with random resizes, height-only ones included), and the review's sequences around saved cursors, margins, the three
+with random resizes, height-only ones included), and sequences around saved cursors, margins, the three
 alternate screen modes and resizes (3,000 seeds). It checks after each write that the cursor is on the screen, every
 line is as wide as the screen, no half of a wide character is left, the scrollback and the marks stay bounded, and
 every report matches the grammar above.
@@ -161,7 +162,7 @@ Resizes, measured by the same test class at 200 columns with a full 5,000-line s
 
 - A height change keeps every line object; lines a shorter screen gives up are kept for the next taller one. 50
   changes between 40 and 60 rows took about 1 ms and allocated about 80 KB, the row arrays (asserted below 1 MB).
-  Before the review this reflowed too: 12 ms and 12.6 MB each.
+  When this still reflowed too, it was 12 ms and 12.6 MB each.
 - A width change reflows: every line of screen and scrollback is made again at the new width. From 200 to 120
   columns it took about 40 ms and allocated about 15 MB, which the garbage collector takes back at once. This is why
   the UI debounces size changes. Line objects cannot be kept across a width change, since their arrays have the
@@ -170,12 +171,12 @@ Resizes, measured by the same test class at 200 columns with a full 5,000-line s
   seconds before REP was bounded by the line (asserted below 3 s).
 - Combining marks at the largest size: with a mark on every cell of the 2,000-line scrollback at 1,000 by 500 (3 bytes
   of output a cell), a width change took about 70 ms and reading every cell's marks four times about 70 ms. While the
-  marks were kept unsorted and searched from the start, the reviewer measured 4.2 s and about 1 s per read (asserted
+  marks were kept unsorted and searched from the start, it took 4.2 s and about 1 s per read (asserted
   below 2 s each).
 
 ## Tests
 
-The acceptance test "vttest subset passes on a prototype" is a set of unit tests that send what vttest sends and
+A subset of vttest is a set of unit tests that send what vttest sends and
 compare the screen with a golden dump of what vttest asks the user to check:
 
 - menu 1, cursor movements: the box of E's inside a border of stars and pluses, autowrap mixed with controls, controls
@@ -188,12 +189,15 @@ compare the screen with a golden dump of what vttest asks the user to check:
 - menu 11, the xterm alternate screen, with vi and less (`AlternateScreenTest`), and real recordings of vim 9.2 and
   less 710 played back in random pieces (`RecordedSessionTest`, JVM).
 
-The vttest program itself was not run against the core: that needs a pseudo terminal and a UI, which come with M5-3.
+The vttest program itself was not run against the core: that needs a pseudo terminal and a UI.
 
-## Open for M5-3
+## Consequences
 
-Acceptance rules from the review: `write` off the UI thread in chunks of at most 16 to 64 KB with the lock released
-between them, the renderer at frame rate, a bounded report queue that drops when full, and size changes debounced.
+Who draws the terminal has to keep these rules: `write` off the UI thread in chunks of at most 16 to 64 KB with the lock released
+between them, the renderer at frame rate, a bounded report queue that drops when full, and size changes debounced. The spec's
+"Logs, terminal and editing" says how the terminal does.
+
+Left to the terminal's screen by this record:
 
 - Mouse reporting on touch, and whether a long press selects text or is sent to the program.
 - Whether the UI says that a clipboard write was refused, and how (a snackbar once per session is the suggestion).

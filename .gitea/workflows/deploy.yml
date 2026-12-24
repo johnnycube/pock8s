@@ -1,14 +1,18 @@
 # Gitea Actions - build the website (site/) on every branch and PR, deploy it on release tags.
 # check-offline.sh is the sanity check: it builds with Hugo from the vendored theme only, fails on any warning and
-# on any page that loads something from another host. Deployment runs when a v* tag (always tagged on main) is
-# pushed, so https://pock8s.johanneskueber.com documents the released app, or on a manual run of a chosen ref. The
-# deploy job is imported from johnny/build and receives the built site as an artifact - it never sees this repo's source.
+# on any page that loads something from another host.
+# Deployed is a tag vMAJOR.MINOR.PATCH from v1.0.0 on (always tagged on main), so https://pock8s.johanneskueber.com
+# documents the released app, or a manual run of a chosen ref. A v0.* tag and a prerelease tag with a hyphen, such as
+# v1.1.0-rc1, are checked and never deployed. Any other v* tag fails its run, so it is not deployed either. Never start a
+# run by hand on a tag before v1.0.0: it would deploy the website of that old version.
+# A tag runs the workflow file of its own commit, and old tags carry an older one that deploys them: push tags to a new
+# repository or mirror only while its Actions are off.
+# The deploy job is a shared workflow of the same server: it receives the built site as an artifact and never sees this
+# repository's source.
 #
-# Secrets: the called workflow reads real stored secrets by these exact names
-# (Gitea does not deliver values mapped in the caller's `secrets:` block):
-#   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_PRIVATE_KEY, DEPLOY_SSH_HOST_KEY and
-#   DEPLOY_REMOTE_PATH (absolute remote directory to rsync into, with a
-#   trailing slash)
+# The secrets DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_PRIVATE_KEY, DEPLOY_SSH_HOST_KEY and DEPLOY_REMOTE_PATH (the
+# remote directory, with a trailing slash) are stored on that server under these exact names: Gitea does not hand over
+# values that the caller's `secrets:` block maps.
 
 name: Check and deploy
 
@@ -19,10 +23,12 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Cancel superseded branch/PR builds; never cancel a tag deploy
+# A newer push cancels the build of an older one on the same branch or pull request. Runs that deploy (a tag, a manual
+# run) share one group of their own and are never cancelled: a push to main must not stop rsync halfway, and two
+# deploys must not write to the same directory at once.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && 'deploy' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') }}
 
 # Principle of least privilege
 permissions:
@@ -36,6 +42,18 @@ jobs:
       RUNNER_TOOL_CACHE: /toolcache
 
     steps:
+      - name: Refuse a tag that is no release version
+        # a failed build stops the deploy job; the conditions below only tell v0.* and prerelease tags apart
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          n='(0|[1-9][0-9]*)'
+          if ! printf '%s\n' "$TAG" | grep -Eqx "v$n\.$n\.$n(-[0-9A-Za-z.-]+)?"; then
+            echo "The tag is not vMAJOR.MINOR.PATCH, with or without a prerelease part: nothing is deployed" >&2
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +70,8 @@ jobs:
         run: site/check-offline.sh
 
       - name: Upload built site
+        # only for the deploy job
+        if: github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/v0.') && !contains(github.ref, '-'))
         # NOT actions/upload-artifact: the official v4 action detects Gitea
         # as GHES and aborts. This fork is the same action with that check removed.
         uses: https://github.com/christopherhx/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7 # v4
@@ -63,9 +83,9 @@ jobs:
 
   deploy:
     needs: build
-    # Deploy on v* release tags, and on a manual run (for example the first deploy, or a fix before the next
-    # release) - never from a branch push or a PR.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    # Deploy on v* release tags from 1.0.0 on, and on a manual run (for example a fix before the next release) -
+    # never on a v0.* or a prerelease tag, from a branch push or a PR.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/v0.') && !contains(github.ref, '-'))
     uses: johnny/build/.gitea/workflows/deploy-static-page.yaml@7ef1094fcc90197dfb69785bdd9940b764a90eaf # v12
     with:
       artifact-name: site

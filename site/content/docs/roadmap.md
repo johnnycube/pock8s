@@ -38,8 +38,9 @@ These come after 1.0:
 - A widget for the phone's home screen.
 - Snapshots of a cluster for reading offline.
 - Pinned objects on Home, with their live status. Today you pin clusters and kinds.
-- Google Play. See "Where to get it".
-- F-Droid, once the repository is public.
+- A demo mode with sample clusters, to try pock8s without a real cluster.
+- Google Play, once there is a demo mode. See "Where to get it".
+- F-Droid. See "Where to get it".
 
 Not planned: apps for iOS, desktop and web, SSH tunnels and proxies, drain, debug containers, `cp` and attach, a
 native Helm rollback, pack actions that need more than one call, an account, a sync service and a push relay.
@@ -47,9 +48,9 @@ native Helm rollback, pack actions that need more than one call, an account, a s
 ## Where to get it
 
 Today each release is one signed APK on GitHub Releases, which [Obtainium](../install/#obtainium) can follow.
-F-Droid follows once the repository is public, which the owner decides when the main features are stable. Both carry the same signature, the project's own.
+F-Droid is to follow later; it is not part of 1.0. Both carry the same signature, the project's own.
 
-Google Play is not part of 1.0; it can follow later. A Google Play version would be signed with a different key: the
+Google Play is not part of 1.0; it can follow later, once there is a demo mode. A Google Play version would be signed with a different key: the
 project's release key is not handed to Google. Android does not let an app signed with one key update an app signed
 with another, so an install from Play and an install from GitHub or F-Droid could not update each other. Moving from
 one to the other would mean uninstalling pock8s, which deletes its vault and your clusters. The export and import of

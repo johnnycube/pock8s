@@ -48,7 +48,8 @@ pod and the container, never cut short. **Actions** at its end holds **Copy scre
   password, since a command can hold a password or a token. It is a request, and the keyboard decides
   ([what that asks](../edit/#the-editor)). With keys only, many keyboards leave out their microphone and their
   clipboard chip; use **Actions > Paste** to paste. A keyboard that still suggests words while you type may garble a
-  line: in one check, `echo s11ok` reached the shell as `echechos11ok`. The cause is not known yet, so look at what the
+  line: in one check of an earlier build, `echo s11ok` reached the shell as `echechos11ok`. pock8s now keeps the line
+  itself, so that a word is not sent twice, but this is not yet checked with such a keyboard on a device: look at what the
   shell echoes before you press Enter, above all on a production cluster. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys.
 - **The key row** has two pages. The first has `ESC`, `TAB`, `CTRL`, `ALT` and the arrows; `…` turns to the second,
   with `|`, `/`, `-`, `~`, `HOME`, `END`, `PGUP` and `PGDN`. `CTRL` and `ALT` stay on both pages.

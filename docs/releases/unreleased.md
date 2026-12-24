@@ -3,7 +3,7 @@
   only v*.md.
 -->
 
-pock8s 0.4.1 was never released: the emulator check S11 of its build found faults in the line numbers at the largest
+pock8s 0.4.1 was never released: a check of its build on an emulator found faults in the line numbers at the largest
 font size, in the keyboard's suggestions and in the terminal, so it was not tagged. Its fixes come with this release,
 under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release until then. The build still says 0.4.1
 (`versionName`) and 10 (`versionCode`); the release sets the next version.
@@ -178,6 +178,14 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   request the server does not allow, for which kind, without a Retry, and is not tried again by itself. **Retry** after
   any other failure of a list or detail now asks the cluster again instead of showing the same failure, at once also
   for a list that could not be reached, and on every screen that shows it. Not yet tried on an emulator or a device.
+- **A log whose connection died goes on.** A connection that died without notice looked like a quiet container. pock8s
+  usually notices within about a minute and says so in the log; where the connection cannot be checked (plain http, some
+  proxies) it quietly asks again after 5 minutes without a line. It goes on from the last line.
+- **Logs of quiet and finished pods.** A quiet container's log no longer stops after its sixth lost connection, and the pods of a
+  finished Job no longer say **Reconnecting** for ever. Very long lines can no longer use up the app's memory.
+- **A login that could not be renewed or read.** When the login provider cannot be reached, a list keeps its rows and tries
+  again by itself. When the login on the phone cannot be read, the list says so in place of the rows, with **Retry**,
+  and Retry asks again.
 - **A keystore that does not answer no longer reads as a lost vault key.** pock8s said the stored credentials could no
   longer be decrypted, and offered only **Reset vault**, also when Android's keystore just failed for a moment; and some
   keystore errors closed the app at unlock. Now only Android's own report that the key is gone counts as a loss, on
@@ -361,14 +369,17 @@ These were to be 0.4.1, which was never released.
   in what pock8s tells Android about it. With it, many keyboards leave out their microphone and their clipboard chip in
   these fields, so voice input and the chip may be gone there; **Actions > Paste** in the terminal always pastes. Not
   yet tried on an emulator or a device.
-- **The terminal kept no word a keyboard held open.** pock8s turns each change of its hidden field into keys for the
-  shell and then empties the field. A keyboard that holds a word open while you type it, as Gboard does for its
-  suggestions and keyboards for Chinese or Japanese do, sends the whole word again with every key, and emptying the
-  field threw the open word away, so each update reached the shell whole. A test that drives the field through
-  Android's input connection as such a keyboard does got `eecechecho` for `echo` and now gets `echo`: the field keeps
-  an open word until the keyboard lets go of it and sends only what changed. This may be why the emulator check saw a
-  word typed twice, but it does not give that check's output (see Known problems). Asking for keys only, above, stays
-  as a second guard. Not yet tried on an emulator or a device.
+- **A word sent twice in the terminal.** pock8s typed through a hidden field and emptied it after each word. A keyboard
+  that holds a word open while you type it, as Gboard does for its suggestions and keyboards for Chinese or Japanese do,
+  could send the whole word again, and so could one that opened a word over text the field no longer held. The terminal now has an input
+  connection of its own instead: it keeps the line you are typing until Enter and sends the shell only what changed.
+  Text typed right after Enter can no longer overtake it. Asking for keys only, above, stays as a second guard. Not
+  yet tried on an emulator or a device.
+- **Scroll the terminal without dragging.** **Actions** has **Scroll up a page** and **Scroll down a page**, Shift with
+  Page up or Page down does the same on a hardware keyboard, and a screen reader has its scroll action. Not yet tried on
+  an emulator or a device.
+- **A shell that prints too fast says so.** When more than 16 MB of its output waited for the phone, the shell ended with "The
+  response is larger than the app accepts". It now says that it printed faster than pock8s could take in.
 - All of these are requests: what a keyboard does with them is its own choice, and pock8s cannot make one show no
   suggestions.
 
@@ -403,18 +414,18 @@ These were to be 0.4.1, which was never released.
 - **The YAML tab's place across a rotation.** Turning the phone switches between the detail of one pane and of two,
   and each keeps its own place and search on the YAML tab: your place is not lost, but not carried across the turn.
 - **A word typed twice in the terminal.** In the emulator check of the 0.4.1 build, after Ctrl+C from the key row,
-  `echo s11ok` reached the shell as `echechos11ok` (1 of 3 lines). The fault fixed above garbles every word, so it does
-  not give this output. A keyboard that keeps its own copy of the text and opens a word over letters the field no
-  longer holds does, and pock8s cannot tell that from a new word. The cause is not known until an emulator check with
-  Gboard. Until then, look at what the shell echoes before you press Enter, above all on a production cluster.
+  `echo s11ok` reached the shell as `echechos11ok` (1 of 3 lines). The doubled part came from a keyboard that opened a
+  word over text the old hidden field no longer held, and the terminal's own input connection, above, is made to
+  prevent that. Why the space was missing is not known, and a check with Gboard on a device is still to be made. Until
+  then, look at what the shell echoes before you press Enter, above all on a production cluster.
 - **A paste in the terminal that printed nothing.** In the emulator check of the 0.4.1 build, a line pasted with
   **Actions > Paste** printed nothing after Enter (1 run). Tests of the ViewModel and of the field, with Enter as a key
   and as a typed line break, with and without the shell's bracketed paste, all run the line, so the cause is not known.
-  It may have come from the word typed twice above, which left the keyboard and the field out of step. If a pasted
+  It may have come from the word typed twice above, which left the keyboard and the old hidden field out of step. If a pasted
   command does not run, press Enter again or retype it, and look at what the shell echoes before you run it on a
   production cluster.
 - **Not yet tried.** Everything above that says "checked on an emulator" was checked on an emulator with API level 37
-  and a debug build of the code before the last fixes of this release. The emulator check of the 0.4.1 build (S11)
+  and a debug build of the code before the last fixes of this release. The emulator check of the 0.4.1 build
   then confirmed the scanner's camera (released 1.3 to 1.4 seconds after the power key, 3 of 3) and the kept place on
   the YAML tab within one layout. The fixes made after it, the four-digit line numbers and the keyboard and terminal
   above, were not on an emulator yet. Not yet tried at all: a phone, the release build, a hardware keyboard, a tablet,

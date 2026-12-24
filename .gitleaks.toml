@@ -45,6 +45,7 @@ paths = [
     '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/ManifestFixtures\.kt$''',
     '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/SecretSealingTest\.kt$''',
     '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/SecretValuePortTest\.kt$''',
+    '''^domain/src/commonTest/kotlin/io/github/johnnycube/pock8s/domain/usecase/helm/HelmUseCasesTest\.kt$''',
     '''^domain/src/commonTest/kotlin/io/github/johnnycube/pock8s/domain/usecase/manifest/SealedManifestTest\.kt$''',
     '''^domain/src/commonTest/kotlin/io/github/johnnycube/pock8s/domain/usecase/reveal/RevealSecretValueTest\.kt$''',
     '''^feature-detail/src/commonTest/kotlin/io/github/johnnycube/pock8s/feature/detail/reveal/DetailRevealTest\.kt$''',
@@ -112,4 +113,96 @@ paths = [
 regexTarget = "match"
 regexes = [
     '''^api", "api-7d9f8-x2k4q"$''',
+]
+
+[[allowlists]]
+description = "The password of the first revision in the manifests of the Helm tests, in base64: fixture-user-value-not-real"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^data-kube/src/jvmTest/resources/helm/h3-v1\.manifest\.yaml$''',
+    '''^data-kube/src/jvmTest/resources/helm/h4-v1\.manifest\.yaml$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^password: "Zml4dHVyZS11c2VyLXZhbHVlLW5vdC1yZWFs"$''',
+]
+
+[[allowlists]]
+description = "The password of the second revision there and in the test of the decoder, in base64: fixture-user-value-two"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^data-helm/src/jvmTest/kotlin/io/github/johnnycube/pock8s/data/helm/HelmReleaseDecoderTest\.kt$''',
+    '''^data-kube/src/jvmTest/resources/helm/h3-v2\.manifest\.yaml$''',
+    '''^data-kube/src/jvmTest/resources/helm/h4-v2\.manifest\.yaml$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^SECRET_IN_MANIFEST = "Zml4dHVyZS11c2VyLXZhbHVlLXR3bw=="$''',
+    '''^password: "Zml4dHVyZS11c2VyLXZhbHVlLXR3bw=="$''',
+]
+
+[[allowlists]]
+description = "The two Secrets in the manifest of revision 1, as Helm 3 stores it, with the made-up value fixture-user-value-not-real, once in base64"
+targetRules = ["kubernetes-secret-yaml"]
+condition = "AND"
+paths = [
+    '''^data-kube/src/jvmTest/resources/helm/h3-v1\.manifest\.yaml$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^kind: Secret\nmetadata:\n  name: demo3-auth\ntype: Opaque\ndata:\n  password: "Zml4dHVyZS11c2VyLXZhbHVlLW5vdC1yZWFs"$''',
+    '''^kind: Secret\nmetadata:\n  name: demo3-auth\ntype: Opaque\ndata:\n  password: "fixture-user-value-not-real"\nstringData:\n  token: "fixture-user-value-not-real"\n---\n# Source: a10demo/templates/configmap$''',
+]
+
+[[allowlists]]
+description = "The two Secrets in the manifest of revision 1, as Helm 4 stores it, with the made-up value fixture-user-value-not-real, once in base64"
+targetRules = ["kubernetes-secret-yaml"]
+condition = "AND"
+paths = [
+    '''^data-kube/src/jvmTest/resources/helm/h4-v1\.manifest\.yaml$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^kind: Secret\nmetadata:\n  name: demo4-auth\ntype: Opaque\ndata:\n  password: "Zml4dHVyZS11c2VyLXZhbHVlLW5vdC1yZWFs"$''',
+    '''^kind: Secret\nmetadata:\n  name: demo4-auth\ntype: Opaque\ndata:\n  password: "fixture-user-value-not-real"\nstringData:\n  token: "fixture-user-value-not-real"\n\n---\n# Source: a10demo/templates/configmap$''',
+]
+
+[[allowlists]]
+description = "The two Secrets in the manifest of revision 2, as Helm 3 stores it, with the made-up value fixture-user-value-two, once in base64"
+targetRules = ["kubernetes-secret-yaml"]
+condition = "AND"
+paths = [
+    '''^data-kube/src/jvmTest/resources/helm/h3-v2\.manifest\.yaml$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^kind: Secret\nmetadata:\n  name: demo3-auth\ntype: Opaque\ndata:\n  password: "Zml4dHVyZS11c2VyLXZhbHVlLXR3bw=="$''',
+    '''^kind: Secret\nmetadata:\n  name: demo3-auth\ntype: Opaque\ndata:\n  password: "fixture-user-value-two"\nstringData:\n  token: "fixture-user-value-two"\n---\n# Source: a10demo/templates/configmap$''',
+]
+
+[[allowlists]]
+description = "The two Secrets in the manifest of revision 2, as Helm 4 stores it, with the made-up value fixture-user-value-two, once in base64"
+targetRules = ["kubernetes-secret-yaml"]
+condition = "AND"
+paths = [
+    '''^data-kube/src/jvmTest/resources/helm/h4-v2\.manifest\.yaml$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^kind: Secret\nmetadata:\n  name: demo4-auth\ntype: Opaque\ndata:\n  password: "Zml4dHVyZS11c2VyLXZhbHVlLXR3bw=="$''',
+    '''^kind: Secret\nmetadata:\n  name: demo4-auth\ntype: Opaque\ndata:\n  password: "fixture-user-value-two"\nstringData:\n  token: "fixture-user-value-two"\n\n---\n# Source: a10demo/templates/configmap$''',
+]
+
+[[allowlists]]
+description = "A made-up token in base64: FAKE-live-relations"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^data-kube/src/jvmTest/kotlin/io/github/johnnycube/pock8s/data/kube/LiveRelationsTest\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^token":"RkFLRS1saXZlLXJlbGF0aW9ucw=="$''',
 ]

@@ -8,7 +8,7 @@ kube-kmp has its own versions. Every release is built against the kube-kmp tag n
 against a branch. Up to 0.1.4 the two repositories had the same tags (pock8s 0.1.4 was built with kube-kmp `v0.1.4`);
 pock8s 0.1.5 is built with kube-kmp `v0.2.0`, pock8s 0.2.0 with kube-kmp `v0.3.1`, pock8s 0.3.0 with kube-kmp `v0.4.0`, and pock8s 0.4.0 with kube-kmp `v0.5.0` (the 0.4.1 that was never tagged used it too).
 
-F-Droid is not part of 1.0: it follows once the repositories are public, and then carries the same signature as the GitHub releases, through reproducible builds
+F-Droid is not part of 1.0: it is to follow later, and then carries the same signature as the GitHub releases, through reproducible builds
 (`docs/ROADMAP.md`, "Distribution and signing"). Google Play is not part of 1.0. If it follows later, it gets its own
 key, Play App Signing with a key that Google generates plus a separate upload key; the release key below is never
 uploaded to Google.
@@ -84,7 +84,7 @@ the GitHub secrets cannot be read back, so it is no backup. So:
 
 ## Secrets
 
-The workflows need three repository secrets (Settings, Secrets and variables, Actions). The owner sets them; no
+The workflows need three repository secrets (Settings, Secrets and variables, Actions). The maintainer sets them; no
 workflow creates or prints them.
 
 | Secret | Content | Used by |
@@ -107,7 +107,7 @@ gh secret set RELEASE_KEYSTORE_PASSWORD --repo johnnycube/pock8s < "$POCK8S_RELE
 the password into a file, and the build drops a trailing line break of a password file, so the line break that the
 password file may end with does no harm.
 
-Anyone who can push a workflow to this repository can read repository secrets. While the owner is the only one with
+Anyone who can push a workflow to this repository can read repository secrets. While the maintainer is the only one with
 write access that is acceptable. With more collaborators, move the two signing secrets into an environment `release`
 that only `v*` tags may deploy to, and add `environment: release` to the build job of `release.yml` (environments in
 private repositories need a paid GitHub plan).
@@ -116,7 +116,7 @@ private repositories need a paid GitHub plan).
 
 1. **Prepare.** Both repositories are on `main`, clean, and CI is green. On `main` of this repository:
    `versionName` and `versionCode` in `app-android/build.gradle.kts` are the new version (see "Versions"),
-   `docs/releases/v<version>.md` holds the release notes, `README.md` and the maintainer's task list say what the release
+   `docs/releases/v<version>.md` holds the release notes, `README.md` says what the release
    contains, and `.github/kube-kmp-ref` names the kube-kmp tag the app was tested against. The workflow refuses a tag
    whose notes are missing or whose `versionName` differs, and a kube-kmp tag whose `version` differs.
 
@@ -359,7 +359,7 @@ gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verif
 and equals the tag without the `v`. `versionCode` starts at 1 for 0.1.0 and grows by one with every published
 release; a code is never reused, because Android refuses to install a lower one over a higher one.
 
-0.4.1 was never tagged (the emulator check S11 found faults in its build, and the owner folded its fixes into the next
+0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes come with the next
 release). 0.4.0, with `versionCode` 9, is the last release. The build still carries 0.4.1 and 10 from that preparation;
 the next release sets its own version, and code 10 may be used for it, since no APK with it was published.
 
@@ -373,7 +373,7 @@ run's `kube-kmp-ref` input names a branch, tag or commit; the job summary record
 kube-kmp is private, and a workflow's own token cannot read another private repository, so the workflows check it
 out with the read-only deploy key `KUBE_KMP_DEPLOY_KEY`. Without the secret their first step fails and says so. Pull
 requests from forks and Dependabot do not receive Actions secrets; if Dependabot is enabled, add the deploy key as a
-Dependabot secret of the same name. The repositories stay private (owner, 8 December 2026). Should kube-kmp ever
+Dependabot secret of the same name. Should kube-kmp
 become public, delete the secret, the deploy key and the `ssh-key` lines. A fine-grained personal access token
 limited to johnnycube/kube-kmp with "Contents: read" works too (as `token:` instead of `ssh-key:`), but it is tied to
 a person and expires; the deploy key is preferred.

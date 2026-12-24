@@ -31,8 +31,8 @@ and `image-set` string, and every URL of a `.webmanifest` must be on this site; 
 also be on the allow-list at the top of the script. Such a URL with a tab or line break, a backslash, a character
 reference, `http:` or `https:` without `//`, or whitespace, a quote, `<`, `>` or `@` in its authority fails outright,
 and so do a `javascript:` or `vbscript:` URL, a scheme other than `data:` of an image or a font where a page loads, a
-meta `Link` header, a quote in an unquoted attribute value and a `url()` whose quote does not close. A fallback pass runs the script's loader patterns from
-before F1 over the raw text, so nothing they refused passes. Every `http://` and `https://` URL anywhere in the text, in
+meta `Link` header, a quote in an unquoted attribute value and a `url()` whose quote does not close. A fallback pass runs the script's older, simpler loader
+patterns over the raw text, so nothing they refuse passes. Every `http://` and `https://` URL anywhere in the text, in
 any case, must be ours or allow-listed: the authority runs up to `/`, `?`, `#`, a backslash, whitespace, a quote, `</`
 or `*/`, our host may carry a port and nothing else, an allow-list entry's host must be the authority exactly and its
 path the start of the URL's path; punctuation that ends a sentence is taken off the end, and a bare `https://` names no
@@ -69,9 +69,9 @@ It does not see text that lies over a picture, and it is no test with a screen r
 | Path | Source |
 | --- | --- |
 | `content/_index.md` | The home page, as front matter only: the sentence, the facts, the rows of what works and what not yet, the screenshots, the security lines and the install steps. `layouts/home.html` renders it and documents the fields. The fingerprint is read from `content/docs/install.md`, so it stands in one place |
-| `content/accessibility.md` | What the app and the site are built for, what is known not to work, what is not checked yet, where to report a problem. Only what the code, the backlog and the site's checks show; it names targets, not colours |
+| `content/accessibility.md` | What the app and the site are built for, what is known not to work, what is not checked yet, where to report a problem. Only what the code and the site's checks show; it names targets, not colours |
 | `content/licences.md` | The licence of the app and the licences of what the site ships, with a link to each text. The same list as `THIRD-PARTY.md` |
-| `content/docs/` | The guide. Written from `docs/spec.md`, checked against the maintainer's task list (only "Done" is described) and the code |
+| `content/docs/` | The guide. Written from `docs/spec.md`, checked against the code: only what is built is described |
 | `content/security.md` | Security model, and the reporting policy from `SECURITY.md` |
 | `content/privacy.md` | Privacy policy |
 | `content/releases/` | Generated: `_content.gotmpl` makes one page per `docs/releases/v*.md`, the same files the release workflow publishes. Nothing is copied |

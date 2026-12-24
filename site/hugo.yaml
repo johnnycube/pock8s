@@ -97,7 +97,7 @@ params:
   # follows the system's theme; leave this out to show the light goldens on the light page.
   screenshotTheme: dark
   repoURL: https://github.com/johnnycube/pock8s
-  # The source is private until the owner publishes it. true shows the footer link "Source on GitHub".
+  # The source is not public yet. true shows the footer link "Source on GitHub".
   sourcePublic: false
   # When the source goes public, set sourcePublic to true. The {{% source-public %}} blocks in the content and the
   # footer link then return by themselves. The navbar entry is a static menu item that cannot read the param, so it
