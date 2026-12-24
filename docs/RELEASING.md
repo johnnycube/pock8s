@@ -5,9 +5,10 @@ A release is a `v<version>` tag in this repository, signed by the maintainer. Pu
 and verifies the APK and publishes it as a GitHub Release. Obtainium follows those releases. Nothing is
 published to a store yet.
 
-kube-kmp has its own versions. Every release is built against the kube-kmp tag named in `.github/kube-kmp-ref`, never
-against a branch. Up to 0.1.4 the two repositories had the same tags (pock8s 0.1.4 was built with kube-kmp `v0.1.4`);
-pock8s 0.1.5 is built with kube-kmp `v0.2.0`, pock8s 0.2.0 with kube-kmp `v0.3.1`, pock8s 0.3.0 with kube-kmp `v0.4.0`, and pock8s 0.4.0 with kube-kmp `v0.5.0` (the 0.4.1 that was never tagged used it too).
+kube-kmp has its own versions. Releases after 0.4.0 take it from Maven Central, at the version in `gradle/libs.versions.toml`, and
+Gradle checks its files against the sums in `gradle/verification-metadata.xml`. So a kube-kmp release that the app needs is on Maven
+Central first. Releases up to 0.4.0 built it from `../kube-kmp`, at the tag named in `.github/kube-kmp-ref` of their commit: up to
+0.1.4 the tag of the same name, for 0.1.5 `v0.2.0`, for 0.2.0 `v0.3.1`, for 0.3.0 `v0.4.0` and for 0.4.0 `v0.5.0`.
 
 F-Droid is not part of 1.0: it is to follow later, and then carries the same signature as the GitHub releases, through reproducible builds
 (`docs/ROADMAP.md`, "Distribution and signing"). Google Play is not part of 1.0. If it follows later, it gets its own
@@ -109,7 +110,6 @@ The maintainer sets them; no workflow creates or prints them.
 | --- | --- | --- | --- |
 | `RELEASE_KEYSTORE_BASE64` | environment `release` | `release.jks`, base64 | the job `sign` of `release.yml` |
 | `RELEASE_KEYSTORE_PASSWORD` | environment `release` | the store and key password | the job `sign` of `release.yml` |
-| `KUBE_KMP_DEPLOY_KEY` | repository | private half of a read-only deploy key of johnnycube/kube-kmp | `ci.yml`, `release.yml`, `verify-release.yml`, `vulnerabilities.yml` |
 
 Every workflow on every branch can read a repository secret, so the two signing secrets are none. As secrets of the
 environment they reach only a job that names it, for a tag `v*`, after the approval. A pull request from a fork gets no
@@ -135,24 +135,11 @@ secret at all, and no workflow here uses `pull_request_target`.
 
 `ci.yml` and the job `check` of `release.yml` name no environment, and fail if they can read one of the two.
 
-`KUBE_KMP_DEPLOY_KEY` is needed only for a kube-kmp that is not public. Without it the workflows read kube-kmp with their own
-token, which can read public repositories. Once kube-kmp is public, delete the secret (`gh secret delete KUBE_KMP_DEPLOY_KEY
---repo johnnycube/pock8s`) and the deploy key in kube-kmp's settings: every workflow on every branch can read it.
-
-```
-ssh-keygen -t ed25519 -N "" -C "pock8s CI, read-only" -f kube-kmp-deploy
-gh repo deploy-key add kube-kmp-deploy.pub --repo johnnycube/kube-kmp --title "pock8s CI (read-only)"
-gh secret set KUBE_KMP_DEPLOY_KEY --repo johnnycube/pock8s < kube-kmp-deploy
-shred -u kube-kmp-deploy kube-kmp-deploy.pub
-```
-
-`gh repo deploy-key add` creates a read-only key unless `--allow-write` is given; do not give it.
-
 ### Who may sign a tag
 
 `.github/allowed_signers` holds the public SSH keys whose signature on a tag is accepted. The check reads the file from `main`,
 not from the tagged commit, so it accepts no tag by a key that was taken out of it. To change a key, change the file on
-`main` first. The tag of kube-kmp is checked against the same file.
+`main` first.
 
 The check holds for an honest tag only. GitHub runs the workflow as the tagged commit has it, and the workflow runs
 `tools/check-release.py` of that commit. Whoever may push a tag `v*` can point it at a commit of their own whose check passes
@@ -162,13 +149,23 @@ the look that step 5 of "Release steps" describes.
 
 ## Release steps
 
-1. **Prepare.** Both repositories are on `main`, clean, and CI is green. On `main` of this repository:
+1. **kube-kmp is on Maven Central first.** If the release needs a kube-kmp change, release kube-kmp (its `docs/RELEASING.md`) and wait
+   until Maven Central serves it. Then put its version into `gradle/libs.versions.toml`, write the sums of its files into
+   `gradle/verification-metadata.xml` (`CONTRIBUTING.md`, "Dependencies"), and run `tools/check-library-signatures.py` and
+   `./gradlew build`. This is a commit of its own on `main`, with a green CI before the next step.
+
+   Gradle takes the sums from what it downloaded and checks no signature. The tool does: it downloads each file of kube-kmp that has
+   a sum there, and says no unless it has that sum and a good signature by kube-kmp's key
+   `86E2D3362C4E133B43CD617B22F84D113BE538BB`, which kube-kmp's `SECURITY.md` names. The public key is `gradle/kube-kmp.asc`. A
+   key that has expired still counts, so that old releases stay checkable: revoking a key withdraws it, not its expiry. If
+   kube-kmp ever gets another key, change that file and the fingerprint in the tool, and only to what its `SECURITY.md` says.
+
+2. **Prepare.** The checkout is on `main`, clean, and CI is green. On `main`:
    `versionName` and `versionCode` in `app-android/build.gradle.kts` are the new version (see "Versions"),
    `docs/releases/v<version>.md` holds the release notes, `README.md` says what the release
-   contains, and `.github/kube-kmp-ref` names the kube-kmp tag the app was tested against.
+   contains, and `gradle/libs.versions.toml` names the kube-kmp release the app was tested against.
    `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` says in at most 500 characters what the release changes, for
-   F-Droid. `tools/check-release.py` checks most of this; the workflow refuses a tag that it refuses, and a kube-kmp tag whose
-   `version` differs.
+   F-Droid. `tools/check-release.py` checks most of this; the workflow refuses a tag that it refuses.
 
    A new minor or major version also brings its guide to the website, in the same commit. When `docs/releases/v<version>.md`
    is there and `site/content` says nothing that stops being true with the release ("not yet", the roadmap), one command
@@ -201,21 +198,8 @@ the look that step 5 of "Release steps" describes.
      To keep it under `/v0.4/` instead, the tag `v0.4.0` must exist in the repository that deploys. Without it
      `versions.py labels` stops the deployment of `v1.0.0`.
 
-2. **kube-kmp.** If the release needs a kube-kmp change, release kube-kmp first: set its `version` in
-   `build.gradle.kts`, tag the commit the app was tested against and push the tag. Its gate is a green run of its
-   `compatibility.yml` for that commit (`../kube-kmp/docs/COMPATIBILITY.md`). Then put the tag into
-   `.github/kube-kmp-ref` and build against it: `git -C ../kube-kmp tag -v v0.2.0` and a local `./gradlew build` with
-   `../kube-kmp` checked out at the tag.
-
-   ```
-   git -C ../kube-kmp tag -s v0.2.0 -m "kube-kmp 0.2.0"
-   git -C ../kube-kmp push origin v0.2.0
-   ```
-
-   Optionally run the app's CI against it first: `gh workflow run ci.yml -f kube-kmp-ref=v0.2.0`.
-
-3. **Run the minified check** on an emulator, on the commit to be tagged and with kube-kmp at the tag in
-   `.github/kube-kmp-ref` (see "The minified check").
+3. **Run the minified check** on an emulator, on the commit to be tagged and without `-Pkubekmp.local`: the walk counts for the
+   library the release is built with (see "The minified check").
 
 4. **Check the commit, then tag it,** signed, check the tag, and push it. `tools/check-release.py` reads the commit, not the
    working tree; what it checks stands at its top.
@@ -237,16 +221,17 @@ the look that step 5 of "Release steps" describes.
    git merge-base --is-ancestor "v$V^{commit}" origin/main && echo "on main"
    ```
 
-   The summary of the run must name that commit too, and the commit of the kube-kmp you tested against. Reject a run that you do
-   not approve: it holds up every other release for up to 30 days.
+   The summary of the run must name that commit too. Reject a run that you do not approve: it holds up every other release for up to
+   30 days.
 
    The jobs of `release.yml`:
    - `check` runs `tools/check-release.py --tagged`: the tag is signed by a key of `.github/allowed_signers`, names itself and a
      commit of `main`, and that commit has the notes, the version and a new `versionCode`. It also looks that there is no
-     release yet, that the kube-kmp tag in `.github/kube-kmp-ref` is signed by a key of the same file and has its version, and
-     that the signing secrets are no repository secrets. Nothing is built before.
-   - `build` checks out that commit and the commit of that kube-kmp tag, and runs
-     `./gradlew build detektCheck`, so tests, screenshots and lint gate the release. The APK it hands over is unsigned.
+     release yet and that the signing secrets are no repository secrets, and runs `tools/check-library-signatures.py`: the files
+     of kube-kmp are signed by its key. Nothing is built before.
+   - `build` checks out that commit and runs `./gradlew build detektCheck`, so tests, screenshots and lint gate the release. Gradle
+     refuses a file of kube-kmp, or of any other library, that does not have its sum in the commit's
+     `gradle/verification-metadata.xml`. The APK it hands over is unsigned.
    - `sign` waits for the approval in the environment `release`. It runs neither Gradle nor anything else of this repository. It
      checks that the APK has the checksum `build` gave and that the key in the secret has the certificate above, signs with
      `apksigner` (v2 and v3) and deletes the key.
@@ -261,9 +246,7 @@ the look that step 5 of "Release steps" describes.
 
    No job uses a cache.
 
-6. **Check the published release:** download the APK and run the commands of "Verify" below. Optionally publish a
-   release of the library too, for the kube-kmp tag in `.github/kube-kmp-ref` if step 2 made a new one. For pock8s
-   0.1.5: `gh release create v0.2.0 --repo johnnycube/kube-kmp --notes "Built into pock8s 0.1.5."`
+6. **Check the published release:** download the APK and run the commands of "Verify" below.
 
 7. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v1.0.0` ("Reproduce a release").
 
@@ -402,12 +385,11 @@ one, byte for byte, all but the signature. The build needs no key. What it needs
 | JDK | Eclipse Temurin 27.0.1.1+4 | `mise.toml`, with its checksum in `mise.lock`; CI takes the same |
 | Android SDK | platform `android-37.2`, build tools `37.0.0` | `gradle/libs.versions.toml` |
 | Gradle, plugins, libraries | as the source says | the wrapper's checksum and `gradle/verification-metadata.xml` |
-| kube-kmp | the tag in `.github/kube-kmp-ref`, checked out beside pock8s | the tagged commit of pock8s |
+| kube-kmp | the version in `gradle/libs.versions.toml`, from Maven Central | `gradle/verification-metadata.xml` |
 
 ```
 V=1.0.0
 git clone --branch "v$V" https://github.com/johnnycube/pock8s
-git clone --branch "$(cat pock8s/.github/kube-kmp-ref)" https://github.com/johnnycube/kube-kmp
 cd pock8s
 ./gradlew --no-build-cache :app-android:assembleRelease
 tools/compare-apks.py "<the downloaded>/pock8s-$V.apk" .
@@ -420,7 +402,7 @@ moves, and refuses a signing block that holds anything but signatures. It does n
 `apksigner verify` under "Verify". Compare the unsigned APK as the build wrote it: `apksigner sign` aligns every file
 anew, unless `--alignment-preserved true` is given, as the workflow does.
 
-What must be the same, beside the source of both repositories:
+What must be the same, beside the source:
 
 - **The build of the JDK that runs Gradle, not only its version.** The Android Gradle plugin compresses with the JDK's zlib.
   Temurin brings the classic one; Homebrew's and others take the system's, often zlib-ng, which packs the same bytes another
@@ -444,28 +426,37 @@ APK against one built from its tag.
 `.github/workflows/verify-release.yml` does the same on a runner, started by hand with the name of a tag: it builds the
 unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
 its checksum and that the release key alone signed it, and compares the two, and then the published SBOM with the one it
-writes. It may only read, signs nothing and publishes nothing. It has not run yet. Releases up to 0.4.0 were built with the
-Temurin 27 that `setup-java` chose that day and have no SBOM; whether they can be matched was not tried.
+writes. It may only read, signs nothing and publishes nothing. It has not run yet.
+
+The workflow refuses releases up to 0.4.0: they were built with kube-kmp from a checkout beside pock8s. By hand they also need
+that checkout, made after the first clone above and before `cd pock8s`:
+
+```
+git clone --branch "$(cat pock8s/.github/kube-kmp-ref)" https://github.com/johnnycube/kube-kmp     # 0.1.5 to 0.4.0
+git clone --branch "v$V" https://github.com/johnnycube/kube-kmp                                    # 0.1.0 to 0.1.4
+```
+
+They were built with the Temurin 27 that `setup-java` chose that day and have no SBOM; whether they can be matched was not tried.
 
 ### Fallback: build and publish locally
 
 If CI cannot release, the machine of whoever holds the key can, once `tools/check-release.py --tagged` passes for the tag, with
-both repositories checked out side by side, the app at its tag
-and kube-kmp at the tag in `.github/kube-kmp-ref`, the JDK of `mise.toml` and the Android SDK (platform 37.2, build tools 37.0.0).
+the tag checked out, the JDK of `mise.toml` and the Android SDK (platform 37.2, build tools 37.0.0).
 Such a release has no attestation, as no workflow built it; say so in its notes:
 
 ```
-git checkout --detach v0.1.0
-git -C ../kube-kmp checkout --detach "$(cat .github/kube-kmp-ref)"
+git checkout --detach v1.0.0
+tools/check-library-signatures.py       # go on only if it says OK
 ./gradlew clean build :app-android:releaseApk
 cd app-android/build/outputs/release    # then run the commands of "Verify"
-gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verify-tag \
-  --notes-file ../../../../docs/releases/v0.1.0.md pock8s-0.1.0.apk pock8s-0.1.0.apk.sha256 pock8s-0.1.0.cdx.json
+gh release create v1.0.0 --repo johnnycube/pock8s --title "pock8s 1.0.0" --verify-tag \
+  --notes-file ../../../../docs/releases/v1.0.0.md pock8s-1.0.0.apk pock8s-1.0.0.apk.sha256 pock8s-1.0.0.cdx.json
 ```
 
 `POCK8S_RELEASE_KEYSTORE` names the key, and its password file lies beside it or is named by
 `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE`; without them `releaseApk` stops before its first task. Name the task in full, as above:
-`build` alone signs nothing, and an abbreviation of `releaseApk` is refused.
+`build` alone signs nothing, and an abbreviation of `releaseApk` is refused. So is `-Pkubekmp.local`: a release takes kube-kmp from
+Maven Central.
 
 ## Versions
 
@@ -480,15 +471,13 @@ the next release sets its own version, and code 10 may be used for it, since no 
 ## CI
 
 `.github/workflows/ci.yml` runs `./gradlew build detektCheck` on Linux for every push to `main`, every pull request and on
-demand, and in a job of its own the hooks of `.pre-commit-config.yaml` and a search of the history for secrets. It never signs: the release APK it builds is unsigned. It checks out this repository and johnnycube/kube-kmp
-side by side, because the app includes the library from `../kube-kmp`. The library ref is `main` unless the manual
-run's `kube-kmp-ref` input names a branch, tag or commit; the job summary records the library commit.
+demand, and in a job of its own the hooks of `.pre-commit-config.yaml` and a search of the history for secrets. It never signs: the release APK it builds is unsigned. It takes kube-kmp from Maven Central, at the version in
+`gradle/libs.versions.toml`, as a release does, and never builds it from a checkout: `settings.gradle.kts` refuses
+`kubekmp.local` there.
 
-The checkout of kube-kmp uses the read-only deploy key `KUBE_KMP_DEPLOY_KEY` where it is set, and the workflow's own token
-where it is not ("Secrets"). Pull requests from forks and from Dependabot get no Actions secret, so their CI needs a public
-kube-kmp.
+No job of `ci.yml` needs a secret, so a pull request from a fork or from a bot is built like any other.
 
-Only a push to `main` writes CI's caches, from the commit and the kube-kmp that `main` has. Pull requests and runs by hand
+Only a push to `main` writes CI's caches, from the commit that `main` has. Pull requests and runs by hand
 read them.
 
 `vulnerabilities.yml` looks up what the app ships and what its build uses, on pull requests and each week
@@ -496,7 +485,7 @@ read them.
 
 All workflows run on Linux only. Their permissions are `contents: read`; the release's publish job alone gets
 `contents: write`, its sign job none, its attest job the two of an attestation, and CodeQL the one to write its results. Every action is pinned to a commit with its release in a comment, checkouts do not persist
-credentials, and `setup-gradle` validates both wrapper jars. Gradle checks every dependency against
+credentials, and `setup-gradle` validates the wrapper jar. Gradle checks every dependency against
 `gradle/verification-metadata.xml` (see `CONTRIBUTING.md`,
 "Dependencies"). On failure, test reports, lint reports and the screenshot
 differences are uploaded as the `reports` artifact.

@@ -29,7 +29,9 @@ class CheckReleaseTest(unittest.TestCase):
         self.commit(self.repo, {
             check.BUILD_FILE: self.build("1.0.0", 10),
             "docs/releases/v1.0.0.md": "pock8s 1.0.0\n",
-            check.LIBRARY: "v1.0.0\n",
+            check.CATALOG: '[versions]\nkube-kmp = "1.0.0"   # from Maven Central\n',
+            check.SUMS: self.sums("1.0.0"),
+            check.PROPERTIES: "org.gradle.caching=true\n",
             check.SIGNERS: self.signer(self.key),
             **{path: f"The certificate is {PRINT}.\n" for path in check.FINGERPRINT_FILES},
             "fastlane/metadata/android/en-US/changelogs/10.txt": "What 1.0.0 changes.\n",
@@ -43,6 +45,10 @@ class CheckReleaseTest(unittest.TestCase):
     @staticmethod
     def signer(key):
         return 'maintainer namespaces="git" ' + key.with_suffix(".pub").read_text(encoding="utf-8")
+
+    @staticmethod
+    def sums(version):
+        return f'<component group="io.github.johnnycube" name="kube-kmp-client-jvm" version="{version}">\n'
 
     @staticmethod
     def build(name, code):
@@ -207,9 +213,28 @@ class CheckReleaseTest(unittest.TestCase):
         self.assertIn("no release tag in this clone", found[0])
 
     def test_the_library_is_a_release(self):
-        for text in ("main\n", "v1.0\n", "v1.0.0\nv0.5.0\n", "v1.0.0-rc1\n", "1.0.0\n", "v\u0661.\u0662.\u0663\n", ""):
-            self.commit(self.repo, {check.LIBRARY: text})
-            self.assert_wrong("one kube-kmp release tag like v1.2.3")
+        for versions in (["main"], ["1.0"], ["1.0.0", "0.5.0"], ["1.1.0-SNAPSHOT"], ["v1.0.0"], ["\u0661.\u0662.\u0663"], []):
+            self.commit(self.repo, {check.CATALOG: "[versions]\n" + "".join(f'kube-kmp = "{it}"\n' for it in versions)})
+            self.assert_wrong("not one release like 1.2.3")
+
+    def test_the_library_has_sums_in_its_version(self):
+        for text in (self.sums("0.5.0"), self.sums("1x0.0"), ""):
+            self.commit(self.repo, {check.SUMS: text})
+            self.assert_wrong("has no sum of kube-kmp 1.0.0")
+
+    def test_the_library_is_not_taken_from_a_checkout(self):
+        for text in ("kubekmp.local=../kube-kmp\n", "org.gradle.caching=true\n  kubekmp.local : ../kube-kmp\n",
+                     "kubekmp.local ../kube-kmp\n", "\tkubekmp.local\t../kube-kmp\n", "kubekmp.local\n", "kubekmp.local",
+                     "kubekmp.local=x\\", "kubekmp.local\\", "a=b\nkubekmp.\\\nlocal=x\\",
+                     "kubekmp\\.local=../kube-kmp\n", "kubekmp.loc\\u0061l=../kube-kmp\n", "kubekmp.\\\n  local=../kube-kmp\n",
+                     "# a comment \\\nkubekmp.local=../kube-kmp\n", "a=b\r\nkubekmp.local=../kube-kmp\r\n",
+                     "systemProp.org.gradle.project.kubekmp.local=../kube-kmp\n"):
+            self.commit(self.repo, {check.PROPERTIES: text})
+            self.assert_wrong("gradle.properties sets kubekmp.local")
+        for text in ("# kubekmp.local=../kube-kmp\n", "! kubekmp.local ../kube-kmp\n", "kubekmp.locality=1\n",
+                     "a=kubekmp.local=../kube-kmp\n", "a=b \\\n  kubekmp.local=../kube-kmp\n"):
+            self.commit(self.repo, {check.PROPERTIES: text})
+            self.assertEqual([], self.wrong(), text)
 
     def test_the_fingerprint_is_the_same_everywhere(self):
         for path in check.FINGERPRINT_FILES:

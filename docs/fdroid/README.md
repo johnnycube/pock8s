@@ -15,8 +15,6 @@ certificate, which `site/static/.well-known/assetlinks.json` names.
 All of this must be true first:
 
 - [ ] The repository is public: F-Droid clones it and downloads the APK without an account.
-- [ ] kube-kmp 1.0.0 is on Maven Central and the build takes it from there. Today `settings.gradle.kts` includes `../kube-kmp`, which
-      F-Droid's build server does not have.
 - [ ] The signed tag `v1.0.0` exists, and its commit has `versionName` 1.0.0, `versionCode` 10 and the listing. With another code, the
       file `changelogs/10.txt` and the draft change with it.
 - [ ] The GitHub release v1.0.0 has `pock8s-1.0.0.apk`, signed with the release key. Its certificate's SHA-256 fingerprint in
@@ -31,6 +29,9 @@ All of this must be true first:
 - [ ] The listing says what the app of the tag can do. It names no TalkBack, large fonts, keyboard or mouse, because the accessibility
       pass was still open when it was written. After the pass, add a line for what the pass confirmed.
 - [ ] `fdroid lint` and `fdroid rewritemeta` accept the file. Neither has been run on it.
+
+kube-kmp needs nothing here: the build takes it from Maven Central, one of the repositories F-Droid allows, so the draft has no `srclibs`
+and names no second repository.
 
 Then drop the comments, the one behind `AllowedAPKSigningKeys` included, put the full commit hash of the tag into `commit`, and open the
 merge request.

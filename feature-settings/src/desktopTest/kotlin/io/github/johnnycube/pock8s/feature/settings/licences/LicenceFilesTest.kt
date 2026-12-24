@@ -15,13 +15,15 @@ class LicenceFilesTest {
         assertEquals(LicenceGroup.APP, LicenceFiles.entries.first().group)
     }
 
-    /** Every NOTICE opens from the screen; the app's is the root file, kube-kmp's the sibling's, and Apache-2.0.txt is LICENSE. */
+    /**
+     * Every NOTICE opens from the screen; the app's is the root file, and Apache-2.0.txt is LICENSE. kube-kmp's is the one its
+     * jars carry, which verifyLicenceIndex of app-android compares.
+     */
     @Test
     fun `every notice is named and the copies equal their originals`() {
         val named = LicenceFiles.entries.flatMap { it.texts }.filter { it.endsWith("-NOTICE.txt") }
         assertTrue(named.containsAll(listOf("pock8s-NOTICE.txt", "kube-kmp-NOTICE.txt", "JakartaInject-NOTICE.txt")), named.toString())
         assertEquals(File("../NOTICE").readBytes().toList(), LicenceFiles.bytes("pock8s-NOTICE.txt"))
-        assertEquals(File("../../kube-kmp/NOTICE").readBytes().toList(), LicenceFiles.bytes("kube-kmp-NOTICE.txt"))
         assertEquals(File("../LICENSE").readBytes().toList(), LicenceFiles.bytes("Apache-2.0.txt"))
     }
 

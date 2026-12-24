@@ -5,12 +5,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      kube-kmp-ref:
-        description: Branch, tag or commit of johnnycube/kube-kmp to build against
-        type: string
-        required: false
-        default: main
 
 # The job only reads, and it never signs: its release APK is unsigned. release.yml builds, signs and publishes tagged
 # versions (docs/RELEASING.md).
@@ -30,11 +24,11 @@ defaults:
 # Actions are pinned by commit, with the release in a comment; they match the pins of kube-kmp's CI. To update one,
 # resolve the new release tag to its commit, dereference an annotated tag, and run actionlint and zizmor on this file.
 #
-# The app includes the client library as a composite build from ../kube-kmp, so the library is checked out beside the
-# app (docs/RELEASING.md, "CI"). The signing key is in the environment `release`, which no job here names.
+# The client library, kube-kmp, comes from Maven Central at the version in gradle/libs.versions.toml, checked against its sums in
+# gradle/verification-metadata.xml. No job needs a secret, also not for a pull request from a fork. The signing key is in the
+# environment `release`, which no job here names.
 #
-# Caches: only a push to main writes them, from main's own commit. Pull requests, other branches and runs by hand, which may
-# take another kube-kmp, only read them.
+# Caches: only a push to main writes them, from main's own commit. Pull requests, other branches and runs by hand only read them.
 # Linux only: the app ships for Android, and the shared modules' iOS klibs compile on Linux.
 
 jobs:
@@ -85,34 +79,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Check out pock8s
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: pock8s
           persist-credentials: false
 
-      - name: Check out kube-kmp
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: johnnycube/kube-kmp
-          ref: ${{ inputs.kube-kmp-ref || 'main' }}
-          path: kube-kmp
-          # The key is for a kube-kmp that is not public. Empty without the secret, as in the pull request of a fork: then the
-          # workflow's own token reads the public one.
-          ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
-          persist-credentials: false
-
-      - name: Show the kube-kmp commit
-        working-directory: kube-kmp
-        run: echo "kube-kmp at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # The comparison of two APKs behind "Reproduce a release" and the check of a release tag (docs/RELEASING.md). They are no
-      # part of the Gradle build.
+      # The comparison of two APKs behind "Reproduce a release", the check of a release tag and that of kube-kmp's signatures
+      # (docs/RELEASING.md). They are no part of the Gradle build.
       - name: Test the release tools
-        working-directory: pock8s
         run: |
           python3 tools/compare_apks_test.py
           python3 tools/check_release_test.py
+          python3 tools/check_library_signatures_test.py
+
+      # Gradle checks the sums of kube-kmp's files, and not who made them.
+      - name: Check that kube-kmp is signed by its key
+        run: python3 -B tools/check-library-signatures.py
 
       # The JDK of mise.toml, checked against its sum in mise.lock: its zlib shows in the APK.
       - name: Set up the JDK
@@ -120,7 +102,6 @@ jobs:
         with:
           version: 2026.12.0
           sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
-          working_directory: pock8s
           install_args: java
           cache_save: ${{ github.event_name == 'push' }}
 
@@ -131,7 +112,7 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" | tail -n 5
 
-      # Validates every gradle-wrapper.jar of both checkouts against the checksums Gradle publishes. The basic cache
+      # Validates the gradle-wrapper.jar against the checksums Gradle publishes. The basic cache
       # provider is the open-source one.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -170,7 +151,6 @@ jobs:
       # detektCheck looks for faults. Without the release key the release APK is unsigned.
       # Every dependency is checked against gradle/verification-metadata.xml.
       - name: Build
-        working-directory: pock8s
         timeout-minutes: 50
         run: ./gradlew build detektCheck --continue --stacktrace
 
@@ -187,10 +167,8 @@ jobs:
         with:
           name: reports
           path: |
-            pock8s/**/build/reports/
-            pock8s/**/build/test-results/
-            pock8s/**/build/outputs/roborazzi/
-            kube-kmp/**/build/reports/
-            kube-kmp/**/build/test-results/
+            **/build/reports/
+            **/build/test-results/
+            **/build/outputs/roborazzi/
           if-no-files-found: ignore
           retention-days: 14

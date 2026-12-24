@@ -753,7 +753,7 @@ One type per concept, shared by every package of the domain:
 
 ## Standalone Kotlin Kubernetes client library
 
-The library is a pure Kotlin Multiplatform Kubernetes client on Ktor under Apache 2.0, with its own repository, documentation and version numbers. It is published to Maven Central with its 1.0, not earlier; until then consumers use a composite (included) build. The app is its first consumer, not its owner.
+The library is a pure Kotlin Multiplatform Kubernetes client on Ktor under Apache 2.0, with its own repository, documentation and version numbers. It is on Maven Central since its 1.0.0, and the app takes it from there, at the version in `gradle/libs.versions.toml`; up to 0.4.0 the app built it from a checkout (an included build), which `-Pkubekmp.local` still does for work on both at once. The app is its first consumer, not its owner.
 
 ### Design
 

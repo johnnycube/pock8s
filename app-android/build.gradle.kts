@@ -252,9 +252,19 @@ androidComponents {
             licences.from(licenceSource)
             // The root NOTICE, which the index copies unchanged.
             appNotice.set(rootProject.layout.projectDirectory.file("NOTICE"))
-            // The NOTICE of the library of this project, which the index copies unchanged.
-            libraryNotice.from(rootProject.layout.projectDirectory.file("../kube-kmp/NOTICE"))
-            // The module's group and name: an included build such as the sibling library appears as it does from Maven. The
+            // The NOTICE that kube-kmp's jars carry, which the index copies unchanged.
+            libraryJars.from(
+                variant.runtimeConfiguration.incoming.artifactView {
+                    componentFilter {
+                        it is ModuleComponentIdentifier && it.group == "io.github.johnnycube" && it.module == "kube-kmp-client-jvm"
+                    }
+                }.files,
+            )
+            // The index names the modules of kube-kmp as Maven Central has them. A checkout (kubekmp.local) gives other modules
+            // and no jar from a repository, so the index is held against a release of the library only.
+            val fromCheckout = providers.gradleProperty("kubekmp.local").isPresent
+            onlyIf("kube-kmp comes from Maven Central, not from -Pkubekmp.local") { !fromCheckout }
+            // The module's group and name: an included build such as a checkout of the library appears as it does from Maven. The
             // root build's own projects are not libraries.
             val resolution = variant.runtimeConfiguration.incoming.resolutionResult
             modules.set(
@@ -278,7 +288,7 @@ androidComponents {
         }
         // What the release APK is built from, for its GitHub release and the vulnerability scan (docs/RELEASING.md, "The SBOM").
         val classpath = variant.runtimeConfiguration.incoming
-        // Only what comes from a repository has a file to take the sum of; the modules of kube-kmp are not built for this.
+        // Only what comes from a repository has a file to take the sum of; a checkout of kube-kmp (kubekmp.local) has none.
         val files = classpath.artifactView { componentFilter { it is ModuleComponentIdentifier } }.artifacts.resolvedArtifacts
         val shipped = classpath.resolutionResult.rootComponent.zip(files) { root, artifacts -> Sbom.libraries(root, artifacts) }
         tasks.register<WriteSbom>("writeSbom") {

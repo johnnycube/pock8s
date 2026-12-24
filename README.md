@@ -135,15 +135,16 @@ each release has exactly one APK. While the repository is private, Obtainium nee
 
 ## Build
 
-For people with access to the repositories, which stay private until the source is published: check out this repository and [kube-kmp](https://github.com/johnnycube/kube-kmp), the Kubernetes client library,
-side by side; the app builds the library from `../kube-kmp`. With JDK 27 and the Android SDK:
+For people with access to this repository, which stays private until the source is published. The app takes
+[kube-kmp](https://github.com/johnnycube/kube-kmp), the Kubernetes client library, from Maven Central. On Linux, with JDK 27 and the
+Android SDK:
 
 ```
 ./gradlew build                          tests, screenshot comparison, lint, debug and unsigned release APKs
 ./gradlew :app-android:assembleDebug     debug APK with demo clusters
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change and describes the modules and the rules of the code base,
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change, how to build against a checkout of the library, and describes the modules and the rules of the code base,
 [docs/RELEASING.md](docs/RELEASING.md) how a release is built, signed and checked.
 
 ## Security

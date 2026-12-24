@@ -37,11 +37,10 @@ secrets, ktlint, the workflows, fleetlint) run on each commit, in a few seconds.
 
 ### The first build
 
-pock8s builds the Kubernetes client library, kube-kmp, from the folder beside it, so check both out side by side (pock8s from your
-fork, once you have one). CI builds against the library's `main`; a release builds against the tag in `.github/kube-kmp-ref`.
+pock8s takes the Kubernetes client library, kube-kmp, from Maven Central, at the version in `gradle/libs.versions.toml`. Gradle checks
+its files against their sums like those of any other library (see "Dependencies"). Clone pock8s from your fork, once you have one.
 
 ```
-git clone https://github.com/johnnycube/kube-kmp
 git clone https://github.com/johnnycube/pock8s
 cd pock8s
 export JAVA_HOME=<JDK 27>
@@ -54,6 +53,23 @@ The numbers of the two packages are those in `gradle/libs.versions.toml`. `sdkma
 asks you to accept their licences once. The debug APK in `app-android/build/outputs/apk/debug` adds three demo clusters to an empty
 database (`src/debug`, `DemoClusters.kt` and `DemoObjects.kt`), so you need no cluster to try it. They stand in front of the gateway
 and behind the real lock, vault and database. A release build has no demo cluster and no fake.
+
+### Working on kube-kmp at the same time
+
+If a change needs a change of the library too, build the app against a checkout of it. The Gradle property `kubekmp.local` names the
+folder, and Gradle then builds the library from there instead of taking it from Maven Central:
+
+```
+git clone https://github.com/johnnycube/kube-kmp ../kube-kmp
+./gradlew build -Pkubekmp.local=../kube-kmp --dependency-verification lenient
+```
+
+It is off by default, and a build with it says so in one line. CI and releases never use it: `settings.gradle.kts` refuses it where
+the environment variable `CI` is set and for `releaseApk`, and `tools/check-release.py` refuses a `gradle.properties` that sets it.
+With it the build does not compare the licences screen with the library, because a checkout has other modules than Maven Central. The
+library's own build needs files that pock8s does not, and `gradle/verification-metadata.xml` has no sums of them: hence `lenient`,
+which reports them and goes on. Give it for such a build only, and do not add their sums. A change of the app that needs a library
+change waits for a release of the library, and then names the new version in `gradle/libs.versions.toml`.
 
 ### Every day
 
@@ -79,6 +95,7 @@ export JAVA_HOME=<JDK 27>
 ./gradlew -p build-logic test                the tests of the build's own checks
 ./gradlew :ui-kit:recordRoborazziDesktop     new golden screenshots of that module, see "Screenshots"
 ./gradlew :data-kube-writes:updateKotlinAbi  after a deliberate change of the write channel's public API
+tools/check-library-signatures.py            kube-kmp's files on Maven Central: their sums, and signed by its key
 tools/compare-apks.py A B                    two APKs or built checkouts, byte for byte but the signature
 site/check-offline.sh                        builds the website without network and checks it, see "The website"
 ```
@@ -180,11 +197,11 @@ POCK8S_IT_KUBECONFIG=... POCK8S_IT_CILIUM_CONTEXT=... ./gradlew :app-android:tes
 
 ### Dependencies
 
-Everything that Gradle resolves, for the app, for build-logic and for kube-kmp, is checked against the SHA-256 sums in
+Everything that Gradle resolves, for the app, kube-kmp among it, and for build-logic, is checked against the SHA-256 sums in
 `gradle/verification-metadata.xml`. No key and no group is trusted; only `-sources.jar` and `-javadoc.jar` files, which an IDE
 downloads, are exempt. Not covered are the Android SDK packages, the JDK and the actions, which are pinned by commit. After a change
-of a version, of a plugin, of Kotlin or of what kube-kmp depends on, write the sums again on Linux with empty caches, with
-`../kube-kmp` at the commit CI builds against, and review the diff before you commit it:
+of a version, of a plugin or of Kotlin, write the sums again on Linux with empty caches, without `kubekmp.local`, and review the diff
+before you commit it:
 
 ```
 tmp=$(mktemp -d -p ~/.cache)   # on disk: the fresh Gradle home holds several GB
@@ -199,12 +216,16 @@ the old ones. To drop what is no longer used, empty `<components>` first and kee
 vulnerability scan red for a library that is not there. `aapt2` and the Kotlin/Native distribution differ per operating system. Never
 add a sum without knowing why the file changed; a failed check writes what it missed to `build/reports/dependency-verification`.
 
+The sums say that a file is the one that was downloaded when they were written, not who made it. For kube-kmp
+`tools/check-library-signatures.py` says that: it downloads the files these sums belong to and checks their signatures with the key in
+`gradle/kube-kmp.asc`. CI and the release workflow run it.
+
 Robolectric's Android jars come through Gradle too, so no test downloads anything. A Robolectric test on a new SDK level needs the
 version of `android-all-instrumented` in the catalog and in the list `robolectricAndroidAll` of `app-android/build.gradle.kts`.
 
 Renovate proposes updates (`renovate.json`): a version that is a week old, a security fix at once, and nothing is merged by itself.
 It may not write the sums; then its pull request fails until you have written them as above. Ktor and OkHttp, which the tests use,
-stay at the versions of kube-kmp.
+stay at the versions of kube-kmp, and are raised by hand together with it.
 
 The build reads what the release APK is built from. A library under a licence that `Licences` in build-logic does not allow, or
 another one than the licences screen says, fails it, and so does a jar that is added as a file, or a library that the code does not

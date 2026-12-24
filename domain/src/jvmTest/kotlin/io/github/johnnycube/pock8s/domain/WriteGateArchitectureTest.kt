@@ -1954,12 +1954,14 @@ class WriteGateArchitectureTest {
             "build-logic/settings.gradle.kts: rootProject.name = \"build-logic\"",
             // The minified build compiles the release code itself, src/release, which the scans read as any other set.
             "app-android/build.gradle.kts: sourceSets.getByName(\"minified\").kotlin.directories += \"src/release/kotlin\"",
-            // The licence texts and notices of the repository and of kube-kmp, read from the root folder, become assets of
+            // The licence texts and notice of the repository, read from the root folder, become assets of
             // every variant: the one generated folder, and not a source one.
             "app-android/build.gradle.kts: val licenceSource = files(ApkLicences.SOURCES.map { rootProject.layout.projectDirectory.dir(it) })",
             "app-android/build.gradle.kts: variant.sources.assets?.addGeneratedSourceDirectory(copy, LicenceAssets::outputDir)",
             "app-android/build.gradle.kts: appNotice.set(rootProject.layout.projectDirectory.file(\"NOTICE\"))",
-            "app-android/build.gradle.kts: libraryNotice.from(rootProject.layout.projectDirectory.file(\"../kube-kmp/NOTICE\"))",
+            // The licence index is held against kube-kmp from Maven Central. With -Pkubekmp.local, which CI and releaseApk refuse,
+            // the library comes from a checkout, and the index check is skipped.
+            "app-android/build.gradle.kts: onlyIf(\"kube-kmp comes from Maven Central, not from -Pkubekmp.local\") { !fromCheckout }",
             // The packs' fixtures and goldens, read by the app's contract tests: an input of its test tasks, no source.
             "app-android/build.gradle.kts: val packFiles = rootProject.layout.projectDirectory.dir(\"descriptors/packs\")",
             // The app's verification tasks (manifest, licences, minified build, signing) run with check, assemble and the

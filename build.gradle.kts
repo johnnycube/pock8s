@@ -809,14 +809,14 @@ project(":domain") {
 // inputs did not change comes from the cache, so a change only in what it reads would otherwise pass on an old result.
 // The write-safety scans, and the guard of the live tests, read the repository as ShippedSources does: every file
 // outside each build's output, the caches, the tooling folders and the notes. The licence tests read the licence
-// folders, the NOTICE and LICENSE and the library's NOTICE.
+// folders, the NOTICE and the LICENSE.
 val buildOutputs = (allprojects.map { it.projectDir } + rootDir.resolve("build-logic"))
     .map { dir -> (dir.relativeTo(rootDir).invariantSeparatorsPath + "/build/**").removePrefix("/") }
 val repositoryFiles = fileTree(rootDir) {
     exclude(buildOutputs)
     exclude("**/.gradle/**", "**/.git/**", "**/.kotlin/**", "**/.idea/**", "**/node_modules/**", ".notes/**")
 }
-val licenceFiles = files("NOTICE", "LICENSE", "../kube-kmp/NOTICE", "ui-kit/licenses", "app-android/licenses")
+val licenceFiles = files("NOTICE", "LICENSE", "ui-kit/licenses", "app-android/licenses")
 val repositoryReaders = mapOf(
     ":domain" to setOf("jvmTest", "checkWriteFenceReports"),
     ":data-kube-writes" to setOf("jvmTest"),

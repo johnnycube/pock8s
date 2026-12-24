@@ -3,8 +3,7 @@ name: Release
 # Builds, signs, verifies and publishes the APK of a signed version tag as a GitHub Release, the source Obtainium follows.
 # docs/RELEASING.md has the steps, the settings on GitHub and the secrets. Six jobs, each with no more than it needs:
 #
-#   check    the tags of pock8s and kube-kmp are signed by the maintainer, and the commit is fit for a release; nothing is built
-#            before
+#   check    the tag is signed by the maintainer, and the commit is fit for a release; nothing is built before
 #   build    all tests, and the APK without a signature
 #   sign     waits for the approval of the environment `release`, and is the only job that sees the release key
 #   verify   the signed APK is the built one, signed by the release key alone
@@ -52,7 +51,6 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
       # The later jobs check out this commit, not the tag's name.
       commit: ${{ steps.tag.outputs.commit }}
-      kube-kmp-commit: ${{ steps.library.outputs.commit }}
     steps:
       # This job names no environment. If it can read the signing secrets, so can every workflow on every branch, without an
       # approval.
@@ -66,7 +64,7 @@ jobs:
           fi
 
       # The whole history and the tags: the commit must be on main, and the versionCode above that of every other release.
-      - name: Check out pock8s at the tag
+      - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -94,40 +92,12 @@ jobs:
             echo "tag=$TAG"
             echo "version=${TAG#v}"
             echo "commit=$(git rev-parse HEAD)"
-            echo "kube-kmp-ref=$(cat .github/kube-kmp-ref)"
           } >> "$GITHUB_OUTPUT"
           echo "pock8s $TAG at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # The release builds against the kube-kmp tag named in .github/kube-kmp-ref of the tagged commit, never against a branch or a
-      # commit, so the same app tag always builds the same library (docs/RELEASING.md). refs/tags/ makes the checkout fail if the
-      # name is not a tag of kube-kmp, and fetches the tag with its signature. The key is for a kube-kmp that is not public; without
-      # the secret the workflow's own token reads the public one.
-      - name: Check out kube-kmp at its tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: johnnycube/kube-kmp
-          ref: refs/tags/${{ steps.tag.outputs.kube-kmp-ref }}
-          path: kube-kmp
-          ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
-          persist-credentials: false
-
-      # The library goes into the APK, so its tag needs the signature of a key on pock8s's main too.
-      - name: Check the tag of kube-kmp
-        id: library
-        env:
-          KUBE_KMP_REF: ${{ steps.tag.outputs.kube-kmp-ref }}
-        run: |
-          fail() { echo "::error::$1"; exit 1; }
-          git show origin/main:.github/allowed_signers > "$RUNNER_TEMP/allowed_signers"
-          git -C kube-kmp -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed_signers" tag -v "$KUBE_KMP_REF" ||
-            fail "kube-kmp's tag $KUBE_KMP_REF has no good signature by a key of .github/allowed_signers on main."
-          commit="$(git -C kube-kmp rev-parse HEAD)"
-          [[ "$(git -C kube-kmp rev-parse "refs/tags/$KUBE_KMP_REF^{commit}")" == "$commit" ]] ||
-            fail "kube-kmp's tag $KUBE_KMP_REF is not the commit checked out."
-          grep -qF "version = \"${KUBE_KMP_REF#v}\"" kube-kmp/build.gradle.kts ||
-            fail "kube-kmp's build.gradle.kts at $KUBE_KMP_REF does not say version ${KUBE_KMP_REF#v}."
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "kube-kmp $KUBE_KMP_REF at $commit" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The build takes only the files of kube-kmp whose sums are in the tagged commit. This says that they are its maintainer's.
+      - name: Check that kube-kmp is signed by its key
+        run: python3 -B tools/check-library-signatures.py
 
   # No signing key and no token that writes: this job runs the build with all its plugins and tests.
   build:
@@ -143,21 +113,13 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - name: Check out pock8s at the tagged commit
+      # The library that goes into the APK, kube-kmp, comes from Maven Central as every other one does. Gradle takes only the files
+      # whose sums are in gradle/verification-metadata.xml of the tagged commit, which the signature of the tag covers, and the job
+      # check held the same sums against the signatures of kube-kmp's key. A checkout in its place (kubekmp.local) is refused by settings.gradle.kts wherever CI is set, as it is here.
+      - name: Check out the tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.check.outputs.commit }}
-          path: pock8s
-          persist-credentials: false
-
-      # The commit whose tag the first job checked. The key as there.
-      - name: Check out kube-kmp at that commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: johnnycube/kube-kmp
-          ref: ${{ needs.check.outputs.kube-kmp-commit }}
-          path: kube-kmp
-          ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
           persist-credentials: false
 
       # The JDK of the tag's mise.toml, checked against its sum in mise.lock: its zlib shows in the APK, so whoever builds the tag
@@ -167,7 +129,6 @@ jobs:
         with:
           version: 2026.12.0
           sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
-          working_directory: pock8s
           install_args: java
           cache: false
 
@@ -199,7 +160,6 @@ jobs:
       # Tests, screenshots and lint gate the release. The release APK is unsigned: the build signs only for releaseApk, which no
       # workflow runs.
       - name: Build and test
-        working-directory: pock8s
         timeout-minutes: 70
         run: ./gradlew build detektCheck :app-android:writeSbom --continue --stacktrace
 
@@ -214,8 +174,8 @@ jobs:
         id: unsigned
         run: |
           mkdir unsigned
-          cp pock8s/app-android/build/outputs/apk/release/app-android-release-unsigned.apk "unsigned/pock8s-$VERSION-unsigned.apk"
-          cp "pock8s/app-android/build/outputs/sbom/pock8s-$VERSION.cdx.json" unsigned/
+          cp app-android/build/outputs/apk/release/app-android-release-unsigned.apk "unsigned/pock8s-$VERSION-unsigned.apk"
+          cp "app-android/build/outputs/sbom/pock8s-$VERSION.cdx.json" unsigned/
           sums="$(cd unsigned && sha256sum -- *)"
           echo "$sums" | tee -a "$GITHUB_STEP_SUMMARY"
           { echo 'sums<<END'; echo "$sums"; echo 'END'; } >> "$GITHUB_OUTPUT"
@@ -235,9 +195,9 @@ jobs:
         with:
           name: reports
           path: |
-            pock8s/**/build/reports/
-            pock8s/**/build/test-results/
-            pock8s/**/build/outputs/roborazzi/
+            **/build/reports/
+            **/build/test-results/
+            **/build/outputs/roborazzi/
           if-no-files-found: ignore
           retention-days: 14
 

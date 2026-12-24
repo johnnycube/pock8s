@@ -44,15 +44,25 @@
       ],
       "modules": [
         "io.github.johnnycube:kube-kmp-core",
+        "io.github.johnnycube:kube-kmp-core-jvm",
         "io.github.johnnycube:kube-kmp-client",
+        "io.github.johnnycube:kube-kmp-client-jvm",
         "io.github.johnnycube:kube-kmp-stream",
+        "io.github.johnnycube:kube-kmp-stream-jvm",
         "io.github.johnnycube:kube-kmp-writes",
+        "io.github.johnnycube:kube-kmp-writes-jvm",
         "io.github.johnnycube:kube-kmp-auth",
+        "io.github.johnnycube:kube-kmp-auth-jvm",
         "io.github.johnnycube:kube-kmp-auth-ktor",
+        "io.github.johnnycube:kube-kmp-auth-ktor-jvm",
         "io.github.johnnycube:kube-kmp-config",
+        "io.github.johnnycube:kube-kmp-config-jvm",
         "io.github.johnnycube:kube-kmp-transport",
+        "io.github.johnnycube:kube-kmp-transport-jvm",
         "io.github.johnnycube:kube-kmp-yaml",
-        "io.github.johnnycube:kube-kmp-crypto"
+        "io.github.johnnycube:kube-kmp-yaml-jvm",
+        "io.github.johnnycube:kube-kmp-crypto",
+        "io.github.johnnycube:kube-kmp-crypto-jvm"
       ]
     },
     {

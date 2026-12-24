@@ -47,12 +47,11 @@ jobs:
             exit 1
           fi
 
-      # The comparison itself comes from the commit the run started on: an old tag may have none.
+      # The comparison itself comes from the commit the run started on, not from the tag it judges.
       - name: Check out the comparison
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: tool
-          # With the files of the top folder, mise.toml and mise.lock among them.
           sparse-checkout: tools
           persist-credentials: false
 
@@ -63,48 +62,23 @@ jobs:
           path: pock8s
           persist-credentials: false
 
-      # A release that builds the library from ../kube-kmp names its tag in .github/kube-kmp-ref of the tagged commit: for it
-      # kube-kmp is checked out beside pock8s. A tag without that file takes kube-kmp from Maven Central.
-      - name: Read the kube-kmp tag
-        id: kubekmp
+      # kube-kmp comes from Maven Central, checked against the sums in gradle/verification-metadata.xml of the tag. Releases up to
+      # 0.4.0 built it from a checkout beside pock8s: this workflow does not build them. Up to 0.1.4 only the settings show it.
+      - name: Check that the tag takes kube-kmp from Maven Central
         run: |
-          file=pock8s/.github/kube-kmp-ref
-          if [[ ! -e "$file" ]]; then
-            echo "The tag takes kube-kmp from Maven Central."
-            exit 0
-          fi
-          mapfile -t lines < "$file"
-          if [[ "${#lines[@]}" != 1 || ! "${lines[0]}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::$file must hold one kube-kmp release tag like v1.2.3 and nothing else."
+          if [[ -e pock8s/.github/kube-kmp-ref ]] || grep -qF 'includeBuild("../kube-kmp")' pock8s/settings.gradle.kts; then
+            echo "::error::This release was built with kube-kmp from a checkout. docs/RELEASING.md, \"Reproduce a release\", says how to build it by hand."
             exit 1
           fi
-          echo "ref=${lines[0]}" >> "$GITHUB_OUTPUT"
 
-      # refs/tags/ makes the checkout fail if the name is not a tag of kube-kmp.
-      - name: Check out kube-kmp at its tag
-        if: ${{ steps.kubekmp.outputs.ref != '' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: johnnycube/kube-kmp
-          ref: refs/tags/${{ steps.kubekmp.outputs.ref }}
-          path: kube-kmp
-          # The key is for a kube-kmp that is not public. Empty without the secret: then the workflow's own token reads the public one.
-          ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
-          persist-credentials: false
-
-      # The JDK is the one the release was built with, as its mise.toml names it: its zlib shows in the APK. Releases up to
-      # 0.4.0 have no such file and get the JDK of the commit the run started on.
-      - name: Choose the JDK
-        id: jdk
-        run: if [[ -f pock8s/mise.lock ]]; then echo 'of=pock8s'; else echo 'of=tool'; fi >> "$GITHUB_OUTPUT"
-
-      # Checked against its sum in mise.lock. No cache, as for Gradle.
+      # The JDK is the one the release was built with, as its mise.toml names it: its zlib shows in the APK. It is checked against
+      # its sum in mise.lock. No cache, as for Gradle.
       - name: Set up the JDK
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.0
           sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
-          working_directory: ${{ steps.jdk.outputs.of }}
+          working_directory: pock8s
           install_args: java
           cache: false
 
@@ -141,16 +115,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
-          KUBE_KMP_REF: ${{ steps.kubekmp.outputs.ref }}
         run: |
           {
             echo "## $TAG"
             echo
-            if [[ -n "$KUBE_KMP_REF" ]]; then
-              echo "pock8s at $(git -C pock8s rev-parse HEAD), kube-kmp $KUBE_KMP_REF at $(git -C kube-kmp rev-parse HEAD)"
-            else
-              echo "pock8s at $(git -C pock8s rev-parse HEAD), kube-kmp from Maven Central"
-            fi
+            echo "pock8s at $(git -C pock8s rev-parse HEAD)"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -197,10 +166,10 @@ jobs:
           exit "$failed"
 
       # The list of what the app is built from (SBOM). The release holds no signature of it: that it is the one of this source is
-      # shown here. Releases up to 0.4.0 have none.
+      # shown here.
       - name: Write the list of what the app is built from
         id: sbom
-        if: ${{ !cancelled() && hashFiles('pock8s/build-logic/src/main/kotlin/**/Sbom.kt') != '' }}
+        if: ${{ !cancelled() }}
         working-directory: pock8s
         run: ./gradlew --no-build-cache :app-android:writeSbom
 

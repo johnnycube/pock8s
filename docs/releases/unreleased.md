@@ -189,6 +189,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 
 ## Building and releasing
 
+- The Kubernetes client library, kube-kmp, comes from Maven Central, in version 1.0.0, checked against checksums in this repository. The
+  app builds from this repository alone. Releases up to 0.4.0 built the library from a checkout beside it.
 - `releaseApk` signs only with the keystore that `POCK8S_RELEASE_KEYSTORE` names. The build no longer looks for one in a folder
   of its own; without the setting `releaseApk` stops and says why (`docs/RELEASING.md`).
 - A build type `minified` runs the release code on an emulator, under its own application id and with the debug signature.

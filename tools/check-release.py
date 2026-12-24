@@ -18,7 +18,10 @@ It reads the commit HEAD, not the working tree, since that is what the tag will 
   written, at most 500 characters, and no longer the placeholder,
 - F-Droid's build server deletes no line of a tracked build.gradle(.kts) outside a signingConfigs block. It deletes the lines
   that look like signing before it builds (remove_signing_keys of fdroidserver), whatever else they do,
-- .github/kube-kmp-ref names one release tag of kube-kmp, as v1.2.3, which the workflows check out beside the app,
+- gradle/libs.versions.toml names one release of kube-kmp, as 1.2.3, which the build takes from Maven Central, and
+  gradle/verification-metadata.xml has sums of its files in that version,
+- gradle.properties does not set kubekmp.local, which takes kube-kmp from a checkout. The build itself refuses it in CI and for
+  releaseApk, from wherever it comes,
 - the workflows, SECURITY.md, docs/RELEASING.md and the website give one and the same fingerprint of the release certificate.
 
 Exit code: 0 everything fits, 1 something does not. Python 3 and git are enough.
@@ -31,7 +34,10 @@ from pathlib import Path
 
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 BUILD_FILE = "app-android/build.gradle.kts"
-LIBRARY = ".github/kube-kmp-ref"
+CATALOG = "gradle/libs.versions.toml"
+SUMS = "gradle/verification-metadata.xml"
+PROPERTIES = "gradle.properties"
+LOCAL = "kubekmp.local"
 MAIN = "refs/remotes/origin/main"
 SIGNERS = ".github/allowed_signers"
 # Every place that tells a person or a machine which certificate a release has.
@@ -61,6 +67,25 @@ def git(repo, *arguments):
     """What git prints, or None when it fails."""
     done = subprocess.run(["git", "-C", str(repo), *arguments], capture_output=True, text=True, check=False)
     return done.stdout if done.returncode == 0 else None
+
+
+def property_names(text):
+    """The names a .properties file sets, read as Java reads them: after a name comes =, : or a blank, and \\ escapes."""
+    names, line = [], ""
+    parts = re.split(r"\r\n|\n|\r", text)
+    for number, part in enumerate(parts, 1):
+        part = part.lstrip(" \t\f")
+        if not line and part[:1] in ("#", "!"):
+            continue
+        line += part
+        if len(line) - len(line.rstrip("\\")) & 1:
+            line = line[:-1]  # goes on in the next one, if there is one
+            if number < len(parts):
+                continue
+        name = re.match(r"(?:\\.|[^\\=: \t\f])*", line).group()
+        names.append(re.sub(r"\\(?:u([0-9a-fA-F]{4})|(.))", lambda it: chr(int(it[1], 16)) if it[1] else it[2], name))
+        line = ""
+    return names
 
 
 def version_code(build_file):
@@ -185,11 +210,17 @@ def problems(repo, tag, tagged=False):
             wrong.append(f"F-Droid's build server deletes line {lines} of {path}, as it looks like signing; write it so "
                          "that it stays.")
 
-    library = (git(repo, "show", f"HEAD:{LIBRARY}") or "").removesuffix("\n")
-    if TAG.fullmatch(library):
-        found.append(f"kube-kmp {library}, checked out at its tag.")
+    library = re.findall(r'^kube-kmp = "([^"]*)"', git(repo, "show", f"HEAD:{CATALOG}") or "", re.MULTILINE)
+    if len(library) != 1 or not TAG.fullmatch(f"v{library[0]}"):
+        wrong.append(f"kube-kmp in {CATALOG} is {', '.join(library) or 'not there'}, not one release like 1.2.3.")
+    elif not re.search(rf'group="io\.github\.johnnycube" name="kube-kmp-[a-z-]+" version="{re.escape(library[0])}"',
+                       git(repo, "show", f"HEAD:{SUMS}") or ""):
+        wrong.append(f"{SUMS} has no sum of kube-kmp {library[0]}.")
     else:
-        wrong.append(f"{LIBRARY} must hold one kube-kmp release tag like v1.2.3 and nothing else.")
+        found.append(f"kube-kmp {library[0]}, from Maven Central.")
+    # systemProp.org.gradle.project.<name> sets a property too.
+    if any(name.endswith(LOCAL) for name in property_names(git(repo, "show", f"HEAD:{PROPERTIES}") or "")):
+        wrong.append(f"{PROPERTIES} sets kubekmp.local; a release takes kube-kmp from Maven Central.")
     wrong += fingerprint_problems(repo)
     return wrong, found
 
