@@ -1,7 +1,7 @@
 package io.github.johnnycube.pock8s.app.helm
 
 import androidx.lifecycle.SavedStateHandle
-import io.github.johnnycube.pock8s.app.descriptor.LiveClusterGuard
+import io.github.johnnycube.pock8s.app.descriptor.takeLiveContext
 import io.github.johnnycube.pock8s.data.helm.HelmDecoders
 import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
 import io.github.johnnycube.pock8s.data.kube.EditMasking
@@ -21,11 +21,9 @@ import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.HelmManifest
 import io.github.johnnycube.pock8s.domain.model.HelmOwner
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
-import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
@@ -44,6 +42,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
@@ -132,11 +131,6 @@ class LiveHelmScreensTest {
         val helm = System.getenv(variable).orEmpty()
         assumeTrue("POCK8S_IT_KUBECONFIG and POCK8S_IT_HELM_CONTEXT are not set", path.isNotBlank() && context.isNotBlank())
         assumeTrue("$variable is not set", helm.isNotBlank() && File(helm).canExecute())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
-        // By name before anything is read or run: neither kubectl nor helm is ever pointed at one of the owner's clusters.
-        LiveClusterGuard.refusal(context, "")?.let { error("refused: $it") }
         val time = TestTime()
         val verifier = FakeReauthProofVerifier(time)
         val config = Fixtures.cluster(
@@ -167,9 +161,8 @@ class LiveHelmScreensTest {
         val chart = chart()
         try {
             withTimeout(6.minutes) {
-                val preview = preview(gateway, file.readText())
-                // And by the server the context names, whatever its name says.
-                LiveClusterGuard.refusal(context, requireNotNull(preview.serverAddress).origin.host)?.let { error("refused: $it") }
+                // Before kubectl or helm runs: both follow the kubeconfig, whatever the context is called.
+                val preview = takeLiveContext(path, context, gateway.kubeconfigReader)
                 keyManager = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(preview.credential))
                 val cluster = config.copy(endpoint = pinnedEndpoint(gateway, preview))
                 clusters.save(cluster)
@@ -389,11 +382,6 @@ class LiveHelmScreensTest {
         check(process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "${command[1]} did not end" }
         check(process.exitValue() == 0) { "${command.first()} ${command.drop(5).joinToString(" ")} failed: $errors" }
         return output
-    }
-
-    private suspend fun preview(gateway: KubeGateway, text: String): ContextPreview {
-        val read = (gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
-        return read.contexts.single { it.contextName == context }
     }
 
     private suspend fun pinnedEndpoint(gateway: KubeGateway, context: ContextPreview): Endpoint {

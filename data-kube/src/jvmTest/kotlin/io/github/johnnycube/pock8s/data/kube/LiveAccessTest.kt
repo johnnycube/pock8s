@@ -45,7 +45,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.security.KeyStore
 import java.util.Base64
 import java.util.concurrent.TimeUnit
@@ -230,12 +229,12 @@ class LiveAccessTest {
 
     private class Ran(val exit: Int, val output: String, val error: String)
 
-    /** The admin's guard, once, before the first kubectl call: the context must name a cluster on this computer. */
-    private val onThisComputer: Unit by lazy { KubectlAdmin.requireLoopback(File(path).readText(), CONTEXT) }
+    /** The admin's guard, once, before the first kubectl call: the context must be a throwaway cluster on this computer. */
+    private val throwaway: String by lazy { KubectlAdmin.taken(path, CONTEXT) }
 
     /** Always with the test's kubeconfig and context, so no other cluster can be asked by mistake. */
     private fun kubectl(vararg arguments: String): Ran = try {
-        onThisComputer
+        throwaway
         val process = ProcessBuilder(listOf("kubectl", "--kubeconfig", path, "--context", CONTEXT) + arguments).start()
         val output = process.inputStream.bufferedReader().readText()
         val error = process.errorStream.bufferedReader().readText()
@@ -313,13 +312,10 @@ class LiveAccessTest {
 
     private fun kubeconfig(): String {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
-        return file.readText()
+        return KubectlAdmin.taken(path, CONTEXT)
     }
 
-    /** k3d publishes the API on 0.0.0.0; the computer running the test reaches it on 127.0.0.1, which is in its SANs. */
+    /** The guard takes a loopback server only; 127.0.0.1 is the one in the certificate k3d makes. */
     private suspend fun pinnedEndpoint(context: ContextPreview): Endpoint {
         val address = requireNotNull(context.serverAddress)
         val local = (ServerAddress.parse("https://127.0.0.1:${address.origin.port}") as ServerAddress.Parsed.Valid).address

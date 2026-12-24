@@ -55,7 +55,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -419,14 +418,10 @@ class LiveHomeTest {
 
     private fun kubeconfig(): String {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        val default = File(System.getProperty("user.home"), ".kube/config")
-        check(file.canonicalPath != default.canonicalPath) { "never the default kubeconfig" }
-        return file.readText()
+        return KubectlAdmin.taken(path, CONTEXT)
     }
 
-    /** k3d publishes the API on 0.0.0.0; the computer running the test reaches it on 127.0.0.1, which is in its SANs. */
+    /** The guard takes a loopback server only; 127.0.0.1 is the one in the certificate k3d makes. */
     private suspend fun pinnedEndpoint(context: ContextPreview): Endpoint {
         val address = requireNotNull(context.serverAddress)
         val local = (ServerAddress.parse("https://127.0.0.1:${address.origin.port}") as ServerAddress.Parsed.Valid).address

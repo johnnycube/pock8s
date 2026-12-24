@@ -15,8 +15,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * The Cilium pack's fixtures against Cilium's own CRDs (M6-3, step A6c). The owner chose to check the Cilium pack by
- * fixtures only: no Cilium agent or operator runs, so the fixtures are written from the CRDs' schemas and Cilium's code,
+ * The Cilium pack's fixtures against Cilium's own CRDs (M6-3). The pack is checked by fixtures only: no Cilium agent or operator runs, so the fixtures are written from the CRDs' schemas and Cilium's code,
  * not recorded (`descriptors/packs/fixtures/cilium/README.md`). This test has the API server say that each of them is an
  * object Cilium's CRDs admit, unchanged: on a k3d cluster with the CRDs and nothing else of Cilium
  * (`POCK8S_RIG_PACKS=cilium tools/pack-rig.sh up <dir>`), each fixture is created with strict field validation (an
@@ -28,7 +27,7 @@ import kotlin.test.fail
  * and the owner references, which name a Pod or Node that is not there, so the garbage collector would delete the object.
  * A namespaced fixture is made in `pock8s-it-cilium-<its namespace>`, a cluster-wide one carries the label
  * `pock8s-it=cilium`; both are deleted first and last. `POCK8S_IT_KUBECONFIG` and `POCK8S_IT_CILIUM_CONTEXT` name the
- * cluster; the test is skipped without them, and [LiveClusterGuard] refuses any cluster that is not a throwaway k3d one.
+ * cluster; the test is skipped without them, and `LiveClusterGuard` refuses any cluster that is not a throwaway one.
  */
 class LiveCiliumFixturesTest {
     private val cluster = LiveFluxCluster(context = System.getenv("POCK8S_IT_CILIUM_CONTEXT").orEmpty())

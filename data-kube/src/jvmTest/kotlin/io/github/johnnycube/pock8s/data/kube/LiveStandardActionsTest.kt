@@ -69,7 +69,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.net.ssl.KeyManagerFactory
@@ -372,11 +371,7 @@ class LiveStandardActionsTest {
 
     private fun kubeconfig(): String {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        val home = System.getProperty("user.home")
-        check(file.canonicalPath != File(home, ".kube/config").canonicalPath) { "never the default kubeconfig" }
-        return file.readText()
+        return KubectlAdmin.taken(path, CONTEXT)
     }
 
     private suspend fun context(text: String): ContextPreview {

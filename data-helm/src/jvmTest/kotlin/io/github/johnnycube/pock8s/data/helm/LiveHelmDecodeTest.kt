@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.HelmFixtures
+import io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.helm.DiffHelmRevisions
 import io.github.johnnycube.pock8s.domain.usecase.helm.HelmRevisionDiff
@@ -35,7 +36,7 @@ import kotlin.test.assertTrue
 /**
  * Backlog M7-5, step A11: what the Helm screens show, on releases real helm 3 and helm 4 binaries (`POCK8S_IT_HELM3`,
  * `POCK8S_IT_HELM4`) install and upgrade on a throwaway k3d cluster (`POCK8S_IT_KUBECONFIG`, context
- * `POCK8S_IT_HELM_CONTEXT` or else `k3d-pock8s-test`; only a `k3d-` context, never one of the owner's clusters). The
+ * `POCK8S_IT_HELM_CONTEXT` or else `k3d-pock8s-test`; only one that [LiveClusterGuard] takes). The
  * storage Secrets are read with kubectl, as the gateway's own live test reads them by
  * the API (`data-kube`, `LiveHelmTest`); this test decodes them with the app's decoder: the release, the values and the
  * chart's defaults as the bounded YAML, the notes, the Flux owner from the manifest's labels, and the diff of the two
@@ -56,11 +57,10 @@ class LiveHelmDecodeTest {
 
     private fun live(variable: String, major: String) = runBlocking {
         val helm = System.getenv(variable).orEmpty()
-        assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank() && File(path).isFile)
+        assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
         assumeTrue("$variable is not set", helm.isNotBlank() && File(helm).canExecute())
-        val default = File(System.getProperty("user.home"), ".kube/config").canonicalPath
-        check(File(path).canonicalPath != default) { "never the default kubeconfig" }
-        check(context.startsWith("k3d-pock8s-") && context !in REFUSED) { "never a cluster but a throwaway k3d one: $context" }
+        // `config view` prints the file as kubectl reads it, without its credentials, and asks no server.
+        LiveClusterGuard.take(path, context) { KubectlView.target(KubectlView.json(path), context) }
         val namespace = "pock8s-it-helm-screens-$major"
         val chart = chart()
         try {
@@ -177,8 +177,6 @@ class LiveHelmDecodeTest {
     }
 
     private companion object {
-        /** The owner's own k3d cluster: never touched, whatever the variable says. */
-        val REFUSED = setOf("k3d-other")
         const val RELEASE = "itdemo"
         const val TIMEOUT_SECONDS = 180L
     }

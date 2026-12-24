@@ -42,7 +42,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -62,8 +61,8 @@ import kotlin.time.TimeSource
 
 /**
  * The follow of a log against a real cluster: a connection that dies without a word (review finding K1), the pod of a
- * finished Job, and a finished pod whose container never started. `POCK8S_IT_KUBECONFIG` and `POCK8S_IT_CONTEXT` name the
- * throwaway cluster; skipped without the first.
+ * finished Job, and a finished pod whose container never started. `POCK8S_IT_KUBECONFIG` names the throwaway cluster,
+ * `POCK8S_IT_CONTEXT` its context (default `k3d-pock8s-test`); skipped without the first.
  *
  * The dead connection is made by [Relay], a TCP relay in front of the API server: it drops every byte of the connections
  * it has, and takes new ones, as a NAT that forgot its mappings. Nothing is closed or reset: only the HTTP/2 ping of
@@ -71,7 +70,7 @@ import kotlin.time.TimeSource
  */
 class LiveFollowLogsTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
-    private val context = System.getenv("POCK8S_IT_CONTEXT").orEmpty()
+    private val context = System.getenv("POCK8S_IT_CONTEXT").orEmpty().ifBlank { "k3d-pock8s-test" }
     private val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "follow"
     private val admin = KubectlAdmin(path, context)
     private val vault = FakeCredentialVault()
@@ -174,7 +173,8 @@ class LiveFollowLogsTest {
 
     /** A session of its own over a relay of its own, and the follow on it. */
     private suspend fun follow(id: String, target: LogTarget): Pair<Screen, Relay> {
-        val preview = (gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(File(path).readText()))) as Outcome.Success).value
+        val text = KubectlAdmin.taken(path, context)
+        val preview = (gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
         val entry = preview.contexts.single { it.contextName == context }
         val relay = Relay(requireNotNull(entry.serverAddress).origin.port).also { closing += { it.close() } }
         val address = (ServerAddress.parse("https://127.0.0.1:${relay.port}") as ServerAddress.Parsed.Valid).address
@@ -199,8 +199,7 @@ class LiveFollowLogsTest {
 
     private suspend fun setUp() {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        KubectlAdmin.requireThrowaway(context)
-        check(context.startsWith("k3d-pock8s-")) { "only a k3d cluster: $context" }
+        KubectlAdmin.taken(path, context)
         val suite = KubectlAdmin.suiteOf("$namespace-")
         admin.sweep(suite)
         // A namespace that is still going away takes nothing new.

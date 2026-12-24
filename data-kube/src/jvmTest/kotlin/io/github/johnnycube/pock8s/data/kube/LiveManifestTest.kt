@@ -84,7 +84,6 @@ import okhttp3.Protocol
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.util.Collections
@@ -119,8 +118,8 @@ import kotlin.time.Duration.Companion.minutes
  *
  * The refusals each test meets are printed as `A5 evidence:` lines with the server's text as the proxy saw it, and each
  * refusal has a control next to it that passes. The webhook test needs `POCK8S_IT_WEBHOOK_HOST`, an address of this
- * computer that the cluster's API server reaches (for k3d, the gateway of its docker network, `172.26.0.1` on one
- * laptop); it serves the webhook from this test there and is skipped without it.
+ * computer that the cluster's API server reaches (for k3d, the gateway of its docker network); it serves the webhook from
+ * this test there and is skipped without it.
  */
 class LiveManifestTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
@@ -151,13 +150,11 @@ class LiveManifestTest {
     /** The cluster's address on this computer and its CA, read from the test's kubeconfig. */
     private suspend fun cluster(): Pair<String, String> {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
+        val text = KubectlAdmin.taken(path, CONTEXT)
         val reader = gatewayFor(TestWriteAuthority(sha256 = SHA256)).kubeconfigReader
-        val preview = (reader.read(KubeconfigSource(SecretValue(file.readText()))) as Outcome.Success).value
+        val preview = (reader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
         val context = preview.contexts.single { it.contextName == CONTEXT }
-        // k3d publishes the API on 0.0.0.0; this computer reaches it on 127.0.0.1, which is in its SANs.
+        // The guard takes a loopback server only; 127.0.0.1 is the one in the certificate k3d makes.
         return "https://127.0.0.1:${requireNotNull(context.serverAddress).origin.port}" to requireNotNull(context.tls.caPem)
     }
 

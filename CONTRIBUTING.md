@@ -111,21 +111,34 @@ are not part of `build`: `:data-db:connectedAndroidDeviceTest`, `:data-vault:con
 ### Live tests
 
 The tests `Live*Test` of `data-kube` run against a real cluster. `build` and CI skip them, because `POCK8S_IT_KUBECONFIG` is not set.
-**Use a throwaway cluster on your own computer**, for example from k3d, and a kubeconfig that holds nothing else. They need `kubectl`,
-which writes their setup through `KubectlAdmin`, and that refuses a context whose server is not on this computer before its first
-call. Never loosen that check.
+**They run on a throwaway k3d cluster on your own computer and on nothing else**, with a kubeconfig that holds nothing else. Before
+anything is sent, `LiveClusterGuard` (`domain-testing`) judges the kubeconfig and takes the context only when its name is
+`k3d-pock8s-test` or another that starts with `k3d-pock8s-`, and its server is a loopback address over `https`. It refuses
+everything else, and whatever it cannot read: another name, `localhost` and `0.0.0.0` (which k3d writes unless you name the
+address), a `proxy-url`, a user with an exec plugin or an auth provider, the default kubeconfig, a file that is not there. It is a
+list of what is allowed: never loosen it, and never add a cluster to it by name. `LiveTestGuardArchitectureTest` (`domain`) fails
+for a live test that does not ask it. Most suites of `data-kube` run on `k3d-pock8s-test` only. They need `kubectl`, which writes
+their setup. Every cluster a live test takes is made with `--api-port 127.0.0.1:<port>`, each with a port of its own:
 
 ```
+k3d cluster create pock8s-test --api-port 127.0.0.1:6550 --kubeconfig-update-default=false
+k3d kubeconfig get pock8s-test > <kubeconfig of the throwaway cluster>
 POCK8S_IT_KUBECONFIG=<kubeconfig of the throwaway cluster> ./gradlew :data-kube:jvmTest --tests '*LiveAccessTest*'
 ```
 
-They make namespaces (`POCK8S_IT_NAMESPACE_PREFIX`, by default `pock8s-it-`), policies, a webhook configuration, cluster role bindings
-and CRDs of their own and delete them after; `LiveWriteChannelTest`, `LiveEditTest`, `LiveManifestTest` and `LiveRevealTest` label
+`LiveFollowLogsTest` and `LiveUnwatchableKindsTest` also run on another throwaway cluster, whose context `POCK8S_IT_CONTEXT`
+names. `LiveWatchRecoveryTest` pauses and stops its server, so it takes a cluster of its own: `POCK8S_IT_CONTEXT`, and in
+`POCK8S_IT_PAUSE_SERVER` the server's container (`k3d-<name>-server-0`). `LiveSearchTest` takes three clusters:
+`POCK8S_IT_SEARCH_KUBECONFIGS` lists their three kubeconfigs, separated by commas and with one context each; set it beside
+`POCK8S_IT_KUBECONFIG`. Each is skipped without its variables.
+
+The tests make namespaces (`POCK8S_IT_NAMESPACE_PREFIX`, by default `pock8s-it-`), policies, a webhook configuration, cluster role
+bindings and CRDs of their own and delete them after; `LiveWriteChannelTest`, `LiveEditTest`, `LiveManifestTest` and `LiveRevealTest` label
 all they make and first sweep what a killed run left. The webhook case of `LiveManifestTest` also needs `POCK8S_IT_WEBHOOK_HOST`, an
-address of this computer that the cluster reaches. `LiveHelmTest` also needs `POCK8S_IT_HELM3` and `POCK8S_IT_HELM4`, the paths of a
+address of this computer that the cluster reaches (with k3d the gateway of its docker network). `LiveHelmTest` also needs `POCK8S_IT_HELM3` and `POCK8S_IT_HELM4`, the paths of a
 helm 3 and a helm 4 binary; it runs them with folders of its own, so your helm setup is neither read nor changed. `data-helm`'s
 `LiveHelmDecodeTest` takes the same three variables (`./gradlew :data-helm:jvmTest`): it installs, upgrades and uninstalls a
-release with each helm and decodes it as the Helm screens show it, in a namespace `pock8s-it-helm-screens-<major>` it deletes after. `app-android`'s `LiveMetricsTest` takes `POCK8S_IT_METRICS_CONTEXT`, a k3d cluster with k3s's metrics-server
+release with each helm and decodes it as the Helm screens show it, in a namespace `pock8s-it-helm-screens-<major>` it deletes after. `app-android`'s `LiveMetricsTest` takes `POCK8S_IT_METRICS_CONTEXT`, a throwaway cluster with k3s's metrics-server
 (`./gradlew :app-android:testDebugUnitTest --tests '*LiveMetricsTest*'`): it compares the app's usage with `kubectl top`, scales
 metrics-server to zero to see "unavailable", and scales it back. `LivePrometheusTest` takes `POCK8S_IT_PROMETHEUS_CONTEXT`, any throwaway
 k3d cluster (`--tests '*LivePrometheusTest*'`): it installs a single-pod Prometheus in `pock8s-it-prometheus`, compares the app's
@@ -155,8 +168,7 @@ labelled `pock8s-it=packs` and delete them first and last; the cert-manager test
 CustomResourceDefinition of the foreign issuer kind it denies a request for, and the Argo CD test its Applications, ApplicationSets and
 AppProject in `argocd`. `LiveCiliumFixturesTest` runs no operator: on a rig of `cilium`, Cilium's CRDs and nothing else of it,
 it has the API server admit each Cilium fixture unchanged (`POCK8S_IT_CILIUM_CONTEXT`; its namespaces are `pock8s-it-cilium-*`
-and its cluster-wide objects labelled `pock8s-it=cilium`). Before it runs anything, `LiveClusterGuard` refuses a context that is
-not `k3d-...` and a server it lists, read from the kubeconfig.
+and its cluster-wide objects labelled `pock8s-it=cilium`). The same `LiveClusterGuard` judges their contexts.
 
 ```
 POCK8S_IT_KUBECONFIG=... POCK8S_IT_FLUX_CONTEXT=... POCK8S_IT_FLUX_REGISTRY=... POCK8S_IT_FLUX_GIT=... ./gradlew :app-android:testDebugUnitTest --tests '*LivePacksTest*'

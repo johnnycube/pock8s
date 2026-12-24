@@ -45,7 +45,6 @@ import mockwebserver3.MockWebServer
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.util.Collections
@@ -100,11 +99,9 @@ class LiveRevealTest {
 
     private suspend fun cluster(): Pair<String, String> {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
+        val text = KubectlAdmin.taken(path, CONTEXT)
         val reader = gatewayFor(TestWriteAuthority(sha256 = SHA256)).kubeconfigReader
-        val preview = (reader.read(KubeconfigSource(SecretValue(file.readText()))) as Outcome.Success).value
+        val preview = (reader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
         val context = preview.contexts.single { it.contextName == CONTEXT }
         return "https://127.0.0.1:${requireNotNull(context.serverAddress).origin.port}" to requireNotNull(context.tls.caPem)
     }

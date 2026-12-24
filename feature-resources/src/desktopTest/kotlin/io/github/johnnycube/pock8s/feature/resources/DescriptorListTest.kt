@@ -166,7 +166,7 @@ class DescriptorListTest {
         viewModel.viewModelScope.cancel()
     }
 
-    /** Rotation keeps a descriptor column's sort and the scroll position (CONTRIBUTING.md, testing rules). */
+    /** Rotation keeps a descriptor column's sort and the scroll position (CONTRIBUTING.md, "Tests"). */
     @Test
     fun aDescriptorSortAndTheScrollSurviveRecreation() = uiTest(expandedLight) {
         useWidgetDescriptor()

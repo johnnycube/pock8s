@@ -119,7 +119,6 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import okhttp3.tls.decodeCertificatePem
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -207,16 +206,14 @@ class LiveWriteChannelTest {
     /** Reads the kubeconfig, pins the cluster's CA as the app does on import, and makes [namespace]. */
     private suspend fun cluster(namespace: String): Cluster {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
+        val text = KubectlAdmin.taken(path, CONTEXT)
         val probe = gatewayFor(TestWriteAuthority(sha256 = SHA256))
-        val preview = (probe.kubeconfigReader.read(KubeconfigSource(SecretValue(file.readText()))) as Outcome.Success).value
+        val preview = (probe.kubeconfigReader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
         val context = preview.contexts.single { it.contextName == CONTEXT }
         val identity = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(context.credential))
         keyManager = identity
         val caPem = requireNotNull(context.tls.caPem)
-        // k3d publishes the API on 0.0.0.0; the computer running the test reaches it on 127.0.0.1, which is in its SANs.
+        // The guard takes a loopback server only; 127.0.0.1 is the one in the certificate k3d makes.
         val local = address("https://127.0.0.1:${requireNotNull(context.serverAddress).origin.port}")
         val bare = Endpoint(local, TlsMode.Verified(TrustRoots.CustomCa(caPem)))
         val probed = when (val result = probe.connectionProbe.probe(bare)) {

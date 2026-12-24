@@ -16,9 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
@@ -32,10 +30,10 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.delay
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -48,9 +46,9 @@ import kotlin.test.fail
  * gateway with its write channel, a [TestWriteAuthority] over it, and `kubectl` on the same kubeconfig and context only.
  *
  * `POCK8S_IT_KUBECONFIG` names the kubeconfig (never the default one), `POCK8S_IT_FLUX_CONTEXT` its context; a test is
- * skipped when either is unset. [assumeCluster] has [LiveClusterGuard] refuse the context by its name and by the server
- * the kubeconfig names for it, before kubectl or the gateway ever contacts it: [kubectl] and [withSession] refuse to run
- * until [assumeCluster] took the cluster.
+ * skipped when either is unset. [assumeCluster] takes only what [LiveClusterGuard] allows, a throwaway `k3d-pock8s-...`
+ * cluster on this computer, before kubectl or the gateway ever contacts it: [kubectl] and [withSession] refuse to run until
+ * [assumeCluster] took the cluster.
  */
 internal class LiveFluxCluster(
     val path: String = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty(),
@@ -61,24 +59,17 @@ internal class LiveFluxCluster(
     private var taken = false
 
     /**
-     * Skips the test without a cluster, and refuses one a live test may not touch: by the context's name, then by the
-     * server the kubeconfig names for it, read from the file only. A `k3d-` name on a copied or edited kubeconfig proves
-     * nothing, so nothing is sent to any server before both checks passed.
+     * Skips the test without a cluster, and refuses one a live test may not touch, read from the file only: a matching name
+     * on a copied or edited kubeconfig proves nothing, so nothing is sent to any server before the guard took it.
      */
     suspend fun assumeCluster() {
         assumeTrue("POCK8S_IT_KUBECONFIG or the context of the pack's live test is not set", path.isNotBlank() && context.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
-        // By name before the file is even read.
-        LiveClusterGuard.refusal(context, "")?.let { error("refused: $it") }
         val gateway = gateway(TestWriteAuthority(sha256 = sha256))
-        val host = try {
-            requireNotNull(preview(gateway, file.readText()).serverAddress) { "$context names no server" }.origin.host
+        try {
+            takeLiveContext(path, context, gateway.kubeconfigReader)
         } finally {
             gateway.close()
         }
-        LiveClusterGuard.refusal(context, host)?.let { error("refused: $it") }
         taken = true
     }
 
@@ -91,9 +82,8 @@ internal class LiveFluxCluster(
         val authority = TestWriteAuthority(sha256 = sha256)
         val gateway = gateway(authority)
         try {
-            val preview = preview(gateway, File(path).readText())
-            // Again, by the server the context names now, whatever its name says.
-            LiveClusterGuard.refusal(context, requireNotNull(preview.serverAddress).origin.host)?.let { error("refused: $it") }
+            // Again, by what the file says now.
+            val preview = takeLiveContext(path, context, gateway.kubeconfigReader)
             val credential = preview.credential as? ImportedCredential.ClientCertificate ?: fail("no client certificate in $context")
             keyManager = keyManagerOf(credential)
             val cluster = Fixtures.cluster(
@@ -146,11 +136,6 @@ internal class LiveFluxCluster(
             masking = EditMasking(MaskFingerprints(sha256, random), random),
             reveals = authority.secretReveals,
         )
-    }
-
-    private suspend fun preview(gateway: KubeGateway, text: String): ContextPreview {
-        val read = (gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
-        return read.contexts.single { it.contextName == context }
     }
 
     private suspend fun pinnedEndpoint(gateway: KubeGateway, context: ContextPreview): Endpoint {

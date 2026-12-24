@@ -6,21 +6,19 @@ import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ObjectRef
+import io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.io.IOException
-import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
- * The cluster admin's writes in the live tests' setup and cleanup, through `kubectl`. Since M4-5 step A3 only the write
- * channel compiles against kube-kmp's writes artifact, data-kube's tests included (`checkCompileClasspaths`), so the
- * tests' admin writes as `LiveAccessTest` already reads: with kubectl, always with the test's kubeconfig and the k3d
- * context, so no other cluster is written to by mistake. A test without kubectl on the path is skipped, as one without
+ * The cluster admin's writes in the live tests' setup and cleanup, through `kubectl`. Only the write channel compiles against
+ * kube-kmp's writes artifact, data-kube's tests included (`checkCompileClasspaths`), so the tests' admin writes as
+ * `LiveAccessTest` already reads: with kubectl, always with the test's kubeconfig and the k3d context, so no other cluster is written to by mistake. A test without kubectl on the path is skipped, as one without
  * `POCK8S_IT_KUBECONFIG` is.
  */
 internal class KubectlAdmin(private val kubeconfig: String, private val context: String) {
@@ -139,17 +137,11 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
 
     class Ran(val exit: Int, val error: String, val output: String = "")
 
-    /**
-     * Checked once, before the first kubectl call: the context must not be one of the owner's clusters ([requireThrowaway])
-     * and must name a cluster on this computer ([requireLoopback]).
-     */
-    private val onThisComputer: Unit by lazy {
-        requireThrowaway(context)
-        requireLoopback(File(kubeconfig).readText(), context)
-    }
+    /** Checked once, before the first kubectl call: the context must be a throwaway cluster on this computer ([taken]). */
+    private val throwaway: String by lazy { taken(kubeconfig, context) }
 
     private suspend fun kubectl(arguments: List<String>, input: String? = null): Ran = withContext(Dispatchers.IO) {
-        onThisComputer
+        throwaway
         try {
             val process = ProcessBuilder(listOf("kubectl", "--kubeconfig", kubeconfig, "--context", context) + arguments).start()
             process.outputStream.use { out -> input?.let { out.write(it.encodeToByteArray()) } }
@@ -172,35 +164,19 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
         /** [IT_LABEL] as a JSON member, `"pock8s-it":"<suite>"`, for the tests' JSON objects. */
         fun itLabel(suite: String): String = "\"$IT_LABEL\":\"$suite\""
 
-        /** The owner's own clusters, never a test's: `k3d-other` runs on this computer too, so only its name tells it. */
-        private val OWNERS = setOf("admin@prod", "branch", "oidc@prod", "oidc@branch", "k3d-other", "other")
-
-        /** Fails for a [context] of the owner's own clusters, whatever its server. */
-        fun requireThrowaway(context: String) {
-            check(context !in OWNERS && context.startsWith("k3d-pock8s-")) {
-                "the context $context is one of the owner's clusters, never a test's"
-            }
-        }
-
-        /** The hosts k3d writes for a cluster on this computer: k3d publishes the API on 0.0.0.0 by default. */
-        private val LOOPBACK = setOf("127.0.0.1", "::1", "localhost", "0.0.0.0")
-
         /**
-         * Fails unless [context] of the kubeconfig [text] names a cluster whose server is on this computer (a loopback
-         * address, or 0.0.0.0 as k3d writes it): the live tests write cluster-wide objects and sweep by label, which must
-         * never reach another cluster, even through a kubeconfig that was edited or swapped. A cluster entry with a
-         * `proxy-url` fails, since kubectl would send through that proxy whatever the server; a missing context, cluster
-         * or server fails too. (An `HTTPS_PROXY` of the environment does not apply: kubectl never proxies a loopback
-         * address.)
+         * The text of the kubeconfig [path] when [LiveClusterGuard] takes [context] in it; fails otherwise, before anything
+         * is sent. A live test reads its cluster from this text, so that what was checked is what is used. (An
+         * `HTTPS_PROXY` of the environment does not apply: kubectl never proxies a loopback address.)
          */
-        fun requireLoopback(text: String, context: String) {
+        fun taken(path: String, context: String): String = LiveClusterGuard.take(path, context) { text -> target(text, context) }
+
+        private fun target(text: String, context: String): LiveClusterGuard.Target? {
             val config = Kubeconfig.fromYaml(text)
-            val entry = checkNotNull(config.contexts.singleOrNull { it.name == context }) { "the kubeconfig has no context $context" }
-            val cluster = checkNotNull(config.cluster(entry.cluster)) { "the context $context names no cluster" }
-            check(!cluster.hasProxyUrl) { "the context $context names a cluster reached through a proxy-url" }
-            val server = cluster.server
-            val host = URI(server).host?.removePrefix("[")?.removeSuffix("]")
-            check(host in LOOPBACK) { "the context $context names a server that is not on this computer: $host" }
+            val entry = config.contexts.singleOrNull { it.name == context } ?: return null
+            val cluster = config.cluster(entry.cluster) ?: return null
+            val user = config.user(entry.user) ?: return null
+            return LiveClusterGuard.Target(cluster.server, cluster.hasProxyUrl, user.exec != null || user.authProvider != null)
         }
 
         /** The suite's label value for a namespace prefix such as `pock8s-it-mf-`: the prefix without its last hyphen. */

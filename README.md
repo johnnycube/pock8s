@@ -119,8 +119,8 @@ What it does not do yet:
 - No Play Store or F-Droid listing. The APK is attached to each GitHub Release. F-Droid follows once the repository is public.
 
 The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md).
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says on one page how the app is put together, `docs/spec.md` and
-the maintainer's task list hold the design and the tasks.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says on one page how the app is put together, and [docs/spec.md](docs/spec.md)
+holds the design in full.
 
 ## Requirements
 

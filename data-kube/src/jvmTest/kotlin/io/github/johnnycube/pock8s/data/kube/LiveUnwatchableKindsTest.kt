@@ -43,7 +43,6 @@ import mockwebserver3.MockWebServer
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.net.InetAddress
 import java.util.Collections
 import kotlin.test.AfterTest
@@ -56,18 +55,18 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The kinds that a real cluster lists but does not watch (owner's report, 23 December 2026: PodMetrics in pock8s 0.4.0
- * said "Reconnecting" for ever, because metrics-server answers every watch with 405), against a throwaway k3d cluster,
- * whose k3s ships metrics-server. `POCK8S_IT_KUBECONFIG` names it, `POCK8S_IT_CONTEXT` its context (default
- * `k3d-pock8s-test`, only `k3d-` contexts and never the owner's `k3d-other`); skipped when the kubeconfig is unset, never the default kubeconfig, kubectl
- * for the setup ([KubectlAdmin], which refuses a server that is not on this computer).
+ * The kinds that a real cluster lists but does not watch (PodMetrics in pock8s 0.4.0 said "Reconnecting" for
+ * ever, because metrics-server answers every watch with 405), against a throwaway k3d cluster, whose k3s ships
+ * metrics-server. `POCK8S_IT_KUBECONFIG` names it, `POCK8S_IT_CONTEXT` its context (default
+ * `k3d-pock8s-test`); skipped when the kubeconfig is unset, kubectl for the setup ([KubectlAdmin], which refuses anything
+ * but a throwaway cluster on this computer).
  *
  * A service account that may get and list PodMetrics, NodeMetrics and ComponentStatuses, and nothing else, opens each
  * through the gateway's real session, behind a [CapturingProxy] that records every request: rows arrive, discovery says
  * the kind cannot be watched, no watch is ever sent, and the list is listed again at the interval and on a refresh. The
  * detail of a PodMetrics is read the same way. It makes a namespace, a ClusterRole and its binding (NodeMetrics,
- * ComponentStatuses and PodMetrics of every namespace are read cluster-wide; the test cluster is the tests' to change,
- * RULES "Test cluster: free hand"), labelled, deleted at the end and swept by label after a run that was killed.
+ * ComponentStatuses and PodMetrics of every namespace are read cluster-wide), labelled, deleted at the end and swept by
+ * label after a run that was killed.
  */
 class LiveUnwatchableKindsTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
@@ -208,11 +207,7 @@ class LiveUnwatchableKindsTest {
 
     private suspend fun cluster(): Pair<String, String> {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
-        check(context.startsWith("k3d-pock8s-")) { "only a throwaway k3d cluster: $context" }
-        KubectlAdmin.requireThrowaway(context)
+        val text = KubectlAdmin.taken(path, context)
         val reader = KubeGateway.create(
             GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser()),
             clientKeys = { _ -> Outcome.Failure(KubeFailure.Unexpected("no client key")) },
@@ -220,7 +215,7 @@ class LiveUnwatchableKindsTest {
             masking = KubeFixtures.editMasking(),
             reveals = TestWriteAuthority().secretReveals,
         ).also { closing += { it.close() } }.kubeconfigReader
-        val preview = (reader.read(KubeconfigSource(SecretValue(file.readText()))) as Outcome.Success).value
+        val preview = (reader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
         val entry = preview.contexts.single { it.contextName == context }
         return "https://127.0.0.1:${requireNotNull(entry.serverAddress).origin.port}" to requireNotNull(entry.tls.caPem)
     }

@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.config.Kubeconfig
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -33,13 +34,13 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.search.SearchAcrossClusters
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.test.AfterTest
@@ -53,7 +54,8 @@ import kotlin.time.TimeSource
 
 /**
  * Backlog M7-2, the acceptance test for real: "Object found across three clusters". Three throwaway k3d clusters, named
- * by `POCK8S_IT_SEARCH_KUBECONFIGS` (three kubeconfig files, comma separated, each with one context on this computer;
+ * by `POCK8S_IT_SEARCH_KUBECONFIGS` (three kubeconfig files, comma separated, each with one context that
+ * [LiveClusterGuard] takes;
  * skipped when unset), each holding a ConfigMap `needle-<n>`, are searched through the real session gate and gateway, as
  * a service account bound to the `view` ClusterRole. Beside them:
  *
@@ -202,16 +204,15 @@ class LiveSearchTest {
     }
 
     private suspend fun contextOf(path: String): Pair<String, ContextPreview> {
-        val file = File(path)
-        assumeTrue("$path names no file", file.isFile)
-        val default = File(System.getProperty("user.home"), ".kube/config")
-        check(file.canonicalPath != default.canonicalPath) { "never the default kubeconfig" }
-        val read = gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(file.readText())))
+        // The file's one context, whose name the guard then judges with the rest of the file before anything is sent.
+        val named =
+            checkNotNull(Kubeconfig.fromYaml(LiveClusterGuard.text(path)).contexts.singleOrNull()) { "each kubeconfig has one context" }
+        val read = gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(KubectlAdmin.taken(path, named.name))))
         val context = (read as Outcome.Success).value.contexts.single()
         return path to context
     }
 
-    /** k3d publishes the API on 0.0.0.0; the computer running the test reaches it on 127.0.0.1, which is in its SANs. */
+    /** The guard takes a loopback server only; 127.0.0.1 is the one in the certificate k3d makes. */
     private suspend fun pinnedEndpoint(context: ContextPreview): Endpoint {
         val address = requireNotNull(context.serverAddress)
         val local = (ServerAddress.parse("https://127.0.0.1:${address.origin.port}") as ServerAddress.Parsed.Valid).address

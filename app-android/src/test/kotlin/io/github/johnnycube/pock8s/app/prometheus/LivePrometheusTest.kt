@@ -47,7 +47,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Backlog M7-4 against a throwaway k3d cluster (`POCK8S_IT_KUBECONFIG` and `POCK8S_IT_PROMETHEUS_CONTEXT`, checked by
- * [io.github.johnnycube.pock8s.app.descriptor.LiveClusterGuard]). The test installs a single-pod Prometheus that scrapes the
+ * [io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard]). The test installs a single-pod Prometheus that scrapes the
  * kubelets' cAdvisor in its own namespace, with the label the detection looks for, and removes it at the end, also when the
  * test fails.
  *

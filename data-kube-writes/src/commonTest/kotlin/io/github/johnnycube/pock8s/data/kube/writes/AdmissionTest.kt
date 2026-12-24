@@ -177,7 +177,7 @@ class AdmissionTest {
         assertEquals(KubeFailure.AdmissionDenied(400, silent, byWebhookOrPolicy = true), Admission.denial(api(400, silent)))
         assertNull(Admission.denial(api(500, "$webhook: pock8s-it webhook says no with code500")), "a 5xx stays unknown")
         val unreachable = "Internal error occurred: failed calling webhook \"down.pock8s-it-mf.example\": failed to call webhook: Post " +
-            "\"https://172.26.0.1:1/validate?timeout=5s\": dial tcp 172.26.0.1:1: connect: connection refused"
+            "\"https://192.0.2.1:1/validate?timeout=5s\": dial tcp 192.0.2.1:1: connect: connection refused"
         assertNull(Admission.denial(api(500, unreachable)))
 
         fun policy(label: String) =

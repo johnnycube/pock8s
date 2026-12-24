@@ -90,11 +90,10 @@ class LiveHelmTest {
     private fun live(variable: String, major: String) = runBlocking<Unit> {
         withTimeout(6.minutes) {
             val helm = System.getenv(variable).orEmpty()
-            assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank() && File(path).isFile)
+            assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
             assumeTrue("$variable is not set", helm.isNotBlank() && File(helm).canExecute())
-            check(File(path).canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) {
-                "never the default kubeconfig"
-            }
+            // Helm and the gateway follow the kubeconfig too, not only the admin.
+            KubectlAdmin.taken(path, CONTEXT)
             val namespace = "$SUITE-$major"
             val release = "demo$major"
             if (swept.compareAndSet(false, true)) admin.sweep(SUITE)
@@ -182,7 +181,7 @@ class LiveHelmTest {
 
     private suspend fun cluster(): Pair<String, String> {
         val reader = gateway().kubeconfigReader
-        val preview = (reader.read(KubeconfigSource(SecretValue(File(path).readText()))) as Outcome.Success).value
+        val preview = (reader.read(KubeconfigSource(SecretValue(KubectlAdmin.taken(path, CONTEXT)))) as Outcome.Success).value
         val context = preview.contexts.single { it.contextName == CONTEXT }
         return "https://127.0.0.1:${requireNotNull(context.serverAddress).origin.port}" to requireNotNull(context.tls.caPem)
     }

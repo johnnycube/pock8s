@@ -77,7 +77,6 @@ import mockwebserver3.MockWebServer
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.net.InetAddress
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -149,15 +148,13 @@ class LiveEditTest {
     /** Reads the kubeconfig and makes [namespace] with a service account `editor` bound to `edit` in it. */
     private suspend fun cluster(namespace: String): Pair<Cluster, String> {
         assumeTrue("POCK8S_IT_KUBECONFIG is not set", path.isNotBlank())
-        val file = File(path)
-        assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
-        check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }
+        val text = KubectlAdmin.taken(path, CONTEXT)
         val reader = gatewayFor(TestWriteAuthority(sha256 = SHA256)).kubeconfigReader
-        val preview = (reader.read(KubeconfigSource(SecretValue(file.readText()))) as Outcome.Success).value
+        val preview = (reader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
         val context = preview.contexts.single { it.contextName == CONTEXT }
         val identity = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(context.credential))
         val caPem = requireNotNull(context.tls.caPem)
-        // k3d publishes the API on 0.0.0.0; the computer running the test reaches it on 127.0.0.1, which is in its SANs.
+        // The guard takes a loopback server only; 127.0.0.1 is the one in the certificate k3d makes.
         val origin = "https://127.0.0.1:${requireNotNull(context.serverAddress).origin.port}"
         val engines = KubeEngines.platformDefault()
         val admin = Connections(engines).client(

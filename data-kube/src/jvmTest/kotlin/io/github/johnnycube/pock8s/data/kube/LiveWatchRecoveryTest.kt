@@ -40,7 +40,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
-import java.io.File
 import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -116,12 +115,9 @@ class LiveWatchRecoveryTest {
     @Test
     fun listsAndDiscoveryComeBackWithTheServer() = runBlocking<Unit> {
         assumeTrue("POCK8S_IT_KUBECONFIG and POCK8S_IT_PAUSE_SERVER are not set", path.isNotBlank() && container.isNotBlank())
-        KubectlAdmin.requireThrowaway(context)
-        check(context.startsWith("k3d-pock8s-") && context != "k3d-pock8s-test") { "only a k3d cluster of the test's own: $context" }
+        KubectlAdmin.taken(path, context)
+        check(context != "k3d-pock8s-test") { "only a cluster of the test's own, never the shared one" }
         check(container == "$context-server-0") { "$container is not the server of $context" }
-        check(File(path).canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) {
-            "never the default kubeconfig"
-        }
         withTimeout(12.minutes) {
             val endpoint = setUp()
             val session = session(endpoint, "it-recovery")
@@ -201,7 +197,8 @@ class LiveWatchRecoveryTest {
                 """"subjects":[{"kind":"ServiceAccount","name":"$ACCOUNT","namespace":"$namespace"}]}""",
         )
         admin.apply(namespace, """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"before"}}""")
-        val preview = (gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(File(path).readText()))) as Outcome.Success).value
+        val text = KubectlAdmin.taken(path, context)
+        val preview = (gateway.kubeconfigReader.read(KubeconfigSource(SecretValue(text))) as Outcome.Success).value
         val entry = preview.contexts.single { it.contextName == context }
         val port = requireNotNull(entry.serverAddress).origin.port
         val address = (ServerAddress.parse("https://127.0.0.1:$port") as ServerAddress.Parsed.Valid).address

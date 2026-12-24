@@ -28,7 +28,8 @@
 #   tools/pack-rig.sh down <dir>   deletes the cluster and its registry
 #
 # Needs k3d, docker and kubectl. <dir> holds the cluster's kubeconfig and nothing else of yours: the script never reads or
-# changes your default kubeconfig or context. POCK8S_RIG_CLUSTER names the cluster (default pock8s-packs),
+# changes your default kubeconfig or context. POCK8S_RIG_CLUSTER names the cluster (default pock8s-packs; it must start with
+# pock8s-, as the live tests take no other, and `down` deletes it),
 # POCK8S_RIG_REGISTRY_PORT the registry's port on 127.0.0.1 (default 5050), POCK8S_RIG_PACKS the operators, separated by
 # spaces or commas (default flux); they are installed in the order flux, cert-manager, cloudnative-pg, argo-cd, cilium.
 set -euo pipefail
@@ -36,6 +37,10 @@ set -euo pipefail
 cmd=${1:?usage: tools/pack-rig.sh up|down <dir>}
 dir=${2:?usage: tools/pack-rig.sh up|down <dir>}
 name=${POCK8S_RIG_CLUSTER:-pock8s-packs}
+if ! [[ $name =~ ^pock8s-[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]]; then
+  echo "refused: POCK8S_RIG_CLUSTER must start with pock8s-, the name of a throwaway cluster" >&2
+  exit 2
+fi
 port=${POCK8S_RIG_REGISTRY_PORT:-5050}
 packs=${POCK8S_RIG_PACKS:-flux}
 packs=${packs//,/ }
@@ -399,7 +404,9 @@ up)
     --registry-create "$name-registry:127.0.0.1:$port" \
     --k3s-arg '--disable=traefik@server:0' --k3s-arg '--disable=metrics-server@server:0' \
     --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait
-  k3d kubeconfig get "$name" >"$kubeconfig"
+  # k3d writes 0.0.0.0, every address of this computer; the live tests take a loopback address only, which the
+  # certificate names as well.
+  k3d kubeconfig get "$name" | sed 's#https://0\.0\.0\.0:#https://127.0.0.1:#' >"$kubeconfig"
   env="POCK8S_IT_KUBECONFIG=$kubeconfig"
   for pack in $packs; do
     case $pack in

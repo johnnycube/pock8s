@@ -33,7 +33,7 @@ androidx-test-uiautomator = "2.4.1"
 androidx-biometric = "1.4.0"
 androidx-fragment = "1.9.1"
 androidx-lifecycle = "2.11.1"
-# Add-cluster flow (backlog M2-6): Custom Tabs for the OIDC login, CameraX with ZXing for kubeconfig QR codes. ZXing
+# Add-cluster flow: Custom Tabs for the OIDC login, CameraX with ZXing for kubeconfig QR codes. ZXing
 # decodes on the device and needs no Play services and no downloaded model.
 androidx-browser = "1.10.0"
 androidx-camera = "1.7.0"
