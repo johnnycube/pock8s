@@ -110,7 +110,8 @@ sealed interface DetailPhase {
 
 @Immutable
 data class OverviewModel(
-    val health: HealthState,
+    /** Null for an object without health, which shows no badge. */
+    val health: HealthState?,
     val reason: String?,
     val uid: String,
     val resourceVersion: String?,
@@ -150,7 +151,10 @@ data class ContainerModel(
 /** One line of the generic field tree: a key with a scalar, or a key that opens a map or list. */
 @Immutable
 data class TreeLine(
-    /** Path from the section root, for example `template.spec.containers.0.image`. Stable across updates. */
+    /**
+     * Path from the section root, for example `template.spec.containers.[0].image`; a dot, a bracket or a backslash of a
+     * name stands behind a backslash, so no two lines share one. Stable across updates.
+     */
     val id: String,
     val depth: Int,
     val key: String,
@@ -375,6 +379,9 @@ sealed interface DetailIntent {
 
     /** A step of the standard action on screen. */
     data class Action(val event: ActionEvent) : DetailIntent
+
+    /** The screen came on the display or left it: while it is away the shell shows its confirmed writes. */
+    data class OnScreen(val shown: Boolean) : DetailIntent
 
     data object RetryField : DetailIntent
 

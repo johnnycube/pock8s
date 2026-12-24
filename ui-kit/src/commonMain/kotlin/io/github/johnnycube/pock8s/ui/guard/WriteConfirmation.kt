@@ -97,11 +97,11 @@ sealed interface DryRunState {
 
 /**
  * The confirmation of a write whose friction asks for no sheet (T0, and T1 outside production): the tap that started it
- * is the user's answer, as the Implicit button of [WriteConfirmation] would be. Null for every other friction, which
- * needs the sheet. It lives here because only this file makes [Confirmation] values: the compiler keeps them in
- * `ui-kit`, whose build file alone opts in to their constructors, and `WriteGateArchitectureTest` keeps them in this
- * file (backlog M4-7). `WriteGate` decides again on the stored profile, so an implicit answer for a plan that went
- * stale is refused there.
+ * is the user's answer, as the Implicit button of [WriteConfirmation] would be, so the control it was on stands inside
+ * [ObscuredTouchGuard] like that button. Null for every other friction, which needs the sheet. It lives here because
+ * only this file makes [Confirmation] values: the compiler keeps them in `ui-kit`, whose build file alone opts in to
+ * their constructors, and `WriteGateArchitectureTest` keeps them in this file (backlog M4-7). `WriteGate` decides again
+ * on the stored profile, so an implicit answer for a plan that went stale is refused there.
  */
 fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction) {
     Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit()
@@ -355,8 +355,11 @@ private fun TypedConfirmation(
     }
 }
 
+/** The confirming button; it refuses a touch while another app's window covers the screen, and says why. */
 @Composable
-private fun ActionButton(label: String, destructive: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun ActionButton(label: String, destructive: Boolean, enabled: Boolean = true, onClick: () -> Unit) = ObscuredTouchGuard(
+    horizontalAlignment = Alignment.End,
+) {
     Button(
         onClick = onClick,
         enabled = enabled,

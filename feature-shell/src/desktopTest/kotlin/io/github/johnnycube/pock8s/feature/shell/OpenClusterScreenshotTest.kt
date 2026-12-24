@@ -116,10 +116,15 @@ class OpenClusterScreenshotTest {
                 onNodeWithTag(OpenClusterTags.STAY).assertIsDisplayed().performClick()
                 // A shell key: it would select all namespaces behind the question, so it does nothing.
                 onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Zero) }
+                // Esc is the open sheet's own and dismisses it, as the shell's Back would.
                 onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }
             }
             assertEquals(
-                listOf(ShellIntent.OpenRequestedCluster(ShellHarness.STAGING.id), ShellIntent.DismissOpenCluster, ShellIntent.Back),
+                listOf(
+                    ShellIntent.OpenRequestedCluster(ShellHarness.STAGING.id),
+                    ShellIntent.DismissOpenCluster,
+                    ShellIntent.DismissOpenCluster,
+                ),
                 sent.withoutLifecycle(),
                 "$size",
             )

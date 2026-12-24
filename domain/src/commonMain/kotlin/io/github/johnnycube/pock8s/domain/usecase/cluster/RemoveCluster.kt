@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
@@ -14,7 +15,9 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 /**
@@ -52,7 +55,14 @@ class RemoveCluster(
         if (auth is AuthRef.Oidc && (clusters.clustersNaming(auth.identity) - id).isEmpty()) {
             beyondStorage(StepSentences.LOGOUT) { oidc.logout(auth.identity) }
         }
-        navigation.saveSelection(navigation.selection().first().forget(id))
+        // From the first row on, the removal and its log lines are one step: the caller may leave the screen, and the log
+        // must still say what went (review M12).
+        return withContext(NonCancellable) { caught(saving = true) { removeStored(config) } }
+    }
+
+    private suspend fun removeStored(config: ClusterConfig): Outcome<Unit> {
+        val auth = config.auth
+        navigation.saveSelection(navigation.selection().first().forget(config.id))
         val loginWentToo = when (val removed = store.remove(config)) {
             is Outcome.Failure -> return removed
             is Outcome.Success -> removed.value
@@ -60,7 +70,7 @@ class RemoveCluster(
         if (loginWentToo && auth is AuthRef.Oidc) {
             log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.IDENTITY_REMOVED, detail = auth.identity.value))
         }
-        log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CLUSTER_REMOVED, id, config.name))
+        log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CLUSTER_REMOVED, config.id, config.name))
         return Outcome.Success(Unit)
     }
 }

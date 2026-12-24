@@ -62,7 +62,7 @@ import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
-import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -402,7 +402,7 @@ private fun Failure(failure: KubeFailure, retry: () -> Unit, resolve: () -> Unit
     Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Headline(HealthState.FAILED, stringResource(Res.string.failed_title))
         UntrustedText(
-            failureText(failure),
+            failureAdvice(failure),
             allowLineBreaks = true,
             maxLength = MESSAGE_LENGTH,
             maxLines = Int.MAX_VALUE,

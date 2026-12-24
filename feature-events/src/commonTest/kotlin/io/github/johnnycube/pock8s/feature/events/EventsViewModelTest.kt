@@ -4,9 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
@@ -68,6 +71,43 @@ class EventsViewModelTest {
         assertEquals(3, viewModel.state.value.warnings)
     }
 
+    /** Anyone who may create Events chooses these words: two groups never share the key of a list row, which crashes the list. */
+    @Test
+    fun craftedEventsNeverShareARowsKey() = runTest(dispatcher) {
+        fun event(key: String, name: String, reason: String, namespace: String? = "shop", group: String = "") =
+            KubeEvent(key, ObjectRef(GroupKind(group, "Pod"), namespace, name), EventType.NORMAL, reason, "")
+        val viewModel = events()
+        harness.stream().value = EventsState.Ready(
+            listOf(
+                event("e1", "x", "a/b"),
+                event("e2", "x/a", "b"),
+                event("e3", "x", "1:b"),
+                event("e4", "x1:", "b"),
+                event("e5", "x", "a", namespace = null),
+                event("e6", "x", "a", namespace = "null"),
+                event("e7", "x", "a", namespace = "-"),
+                event("e8", "x", "a", namespace = "-", group = "-"),
+            ),
+        )
+
+        val keys = viewModel.state.value.rows.map { it.key }
+        assertEquals(8, keys.size)
+        assertEquals(keys.size, keys.toSet().size, "$keys")
+    }
+
+    /** Without a uid an Event is known by its name only, and a faulty or hostile server may give one name twice. */
+    @Test
+    fun ungroupedEventsNeverShareARowsKey() = runTest(dispatcher) {
+        val event = KubeEvent("shop/web.1", ObjectRef(GroupKind("", "Pod"), "shop", "web"), EventType.NORMAL, "Pulled", "")
+        val viewModel = events()
+        viewModel.onIntent(EventsIntent.ToggleGrouped)
+        harness.stream().value = EventsState.Ready(listOf(event, event.copy(reason = "Started"), event.copy(key = "uid-1")))
+
+        val keys = viewModel.state.value.rows.map { it.key }
+        assertEquals(3, keys.size)
+        assertEquals(3, keys.toSet().size, "$keys")
+    }
+
     @Test
     fun ungroupedShowsEveryEvent() = runTest(dispatcher) {
         val viewModel = events()
@@ -75,7 +115,7 @@ class EventsViewModelTest {
 
         viewModel.onIntent(EventsIntent.ToggleGrouped)
 
-        assertEquals(listOf("e1", "e3", "e2", "e4", "e5"), viewModel.state.value.rows.map { it.key })
+        assertEquals(listOf("e1", "e3", "e2", "e4", "e5"), viewModel.state.value.rows.map { it.key.substringAfterLast(':') })
         assertEquals("kubelet", viewModel.state.value.rows.first().source)
     }
 

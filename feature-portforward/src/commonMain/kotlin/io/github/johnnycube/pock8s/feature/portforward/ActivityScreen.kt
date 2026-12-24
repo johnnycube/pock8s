@@ -69,6 +69,7 @@ fun ActivityScreen(
     modifier: Modifier = Modifier,
     onCopy: (String) -> Unit = {},
     onOpen: (String) -> Unit = {},
+    unopened: String? = null,
 ) {
     val horizontal = if (LocalLayoutClass.current == LayoutClass.COMPACT) 16.dp else 24.dp
     Column(modifier.fillMaxSize()) {
@@ -98,7 +99,7 @@ fun ActivityScreen(
                     }
                 }
             }
-            items(state.rows, key = { it.id }) { row -> ForwardCard(row, onIntent, onCopy, onOpen) }
+            items(state.rows, key = { it.id }) { row -> ForwardCard(row, unopened, onIntent, onCopy, onOpen) }
         }
     }
 }
@@ -116,7 +117,13 @@ private fun NotificationNotice(state: ActivityScreenState, onIntent: (ActivityIn
 }
 
 @Composable
-private fun ForwardCard(row: ForwardRow, onIntent: (ActivityIntent) -> Unit, onCopy: (String) -> Unit, onOpen: (String) -> Unit) {
+private fun ForwardCard(
+    row: ForwardRow,
+    unopened: String?,
+    onIntent: (ActivityIntent) -> Unit,
+    onCopy: (String) -> Unit,
+    onOpen: (String) -> Unit,
+) {
     val word = stateWord(row.state)
     OutlinedCard(Modifier.widthIn(max = 720.dp).fillMaxWidth(), border = BorderStroke(1.dp, Pock8sTheme.colors.line)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -172,6 +179,7 @@ private fun ForwardCard(row: ForwardRow, onIntent: (ActivityIntent) -> Unit, onC
                 }
             }
             endText(row.state)?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall) }
+            if (row.url != null && row.url == unopened) Unopened()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.url?.let { url ->
                     OutlinedButton(onClick = { onCopy(url) }) { Text(stringResource(Res.string.tray_copy)) }

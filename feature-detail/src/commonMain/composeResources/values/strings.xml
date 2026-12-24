@@ -10,7 +10,7 @@
     <string name="deleted_banner">Deleted from the cluster. Showing the last known state.</string>
     <string name="deleted_gone">This object does not exist.</string>
     <string name="unreachable_banner">Unreachable for %1$s. Showing the last known state.</string>
-    <string name="unreachable_title">The cluster cannot be reached</string>
+    <string name="unreachable_nothing_loaded">Unreachable for %1$s. Nothing was loaded yet.</string>
     <string name="forbidden_title">No permission to read this object</string>
     <string name="forbidden_counter">Nothing is shown because the server denied the read. Ask for: %1$s</string>
     <string name="failed_title">Could not load the object</string>
@@ -40,7 +40,7 @@
     <string name="hint_not_checked">%1$s is not available</string>
     <string name="hint_not_checked_body">The cluster could not say whether you may. pock8s does not run it on the chance; ask again later, or ask your cluster admin.</string>
     <string name="hint_pack_action">%1$s from the %2$s</string>
-    <string name="writes_note">A reversible action off production runs at once and offers Undo; every other action asks first, and Edit YAML shows the server's diff before it saves.</string>
+    <string name="writes_note">Every action asks first. A delete then counts down so that you can cancel it, also after you left this screen. Edit YAML shows the server's diff before it saves.</string>
     <string name="section_health">Health</string>
     <string name="section_metadata">Metadata</string>
     <string name="section_owners">Owned by</string>
@@ -80,6 +80,7 @@
     <string name="meta_generation">Generation</string>
     <string name="meta_deletion">Deletion requested</string>
     <string name="hidden_value">hidden</string>
+    <string name="shown_value">shown</string>
     <string name="hidden_value_length">hidden, %1$d characters</string>
     <plurals name="reveal_values_shown">
         <item quantity="one">%1$d value shown</item>
@@ -482,6 +483,7 @@
     <string name="reveal_as_text_label">Show the value of %1$s decoded</string>
     <string name="reveal_hidden_spoken">Value hidden, %1$d characters</string>
     <string name="reveal_hidden_spoken_unknown">Value hidden</string>
+    <string name="reveal_shown_spoken">Value shown</string>
     <string name="reveal_verifying">Waiting for the verification of %1$s</string>
     <string name="reveal_open">Values of %1$s can be shown for two minutes. Each Show shows one.</string>
     <string name="reveal_countdown">Hidden in %1$s</string>

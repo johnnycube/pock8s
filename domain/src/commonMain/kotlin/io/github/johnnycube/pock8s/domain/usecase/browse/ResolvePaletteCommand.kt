@@ -57,11 +57,11 @@ enum class Unavailable {
     /** A shell or a port-forward with its arguments: they start from a pod's detail (and a forward from a service's). */
     SESSION_NOT_IN_PALETTE,
 
-    /** Reconcile: no screen offers it yet (descriptor actions, M6-2), so the palette points nowhere and names no version. */
-    NOT_BUILT_YET,
+    /** Reconcile: an action of the Flux pack's kinds, on their detail alone. */
+    FLUX_ONLY,
 
-    /** Suspend or resume: only a CronJob's row and detail offer them; other kinds that suspend have no action yet (M6-2). */
-    CRON_JOBS_ONLY,
+    /** Suspend or resume: a CronJob's row and detail offer them, and the detail of the Flux pack's kinds. */
+    CRON_JOBS_AND_FLUX,
 
     /** The verb reads logs and the object has none: not a pod and not a workload that runs pods. */
     NO_LOGS,
@@ -214,8 +214,8 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
     private fun outsidePalette(verb: PaletteVerb): Unavailable? = when (verb) {
         PaletteVerb.YAML, PaletteVerb.DESCRIBE, PaletteVerb.LOGS -> null
         PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD -> Unavailable.SESSION_NOT_IN_PALETTE
-        PaletteVerb.RECONCILE -> Unavailable.NOT_BUILT_YET
-        PaletteVerb.SUSPEND, PaletteVerb.RESUME -> Unavailable.CRON_JOBS_ONLY
+        PaletteVerb.RECONCILE -> Unavailable.FLUX_ONLY
+        PaletteVerb.SUSPEND, PaletteVerb.RESUME -> Unavailable.CRON_JOBS_AND_FLUX
         PaletteVerb.RESTART, PaletteVerb.SCALE, PaletteVerb.CORDON, PaletteVerb.UNCORDON, PaletteVerb.DELETE,
         -> Unavailable.WRITE_NOT_IN_PALETTE
     }

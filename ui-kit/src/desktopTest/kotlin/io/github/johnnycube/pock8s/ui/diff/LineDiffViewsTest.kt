@@ -1,5 +1,10 @@
 package io.github.johnnycube.pock8s.ui.diff
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -7,6 +12,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -60,6 +67,48 @@ class LineDiffViewsTest {
         onNodeWithTag(DiffTags.SIDE).assertIsDisplayed()
         assertEquals(1, rows.count { it.left is DiffLine.Removed && it.right is DiffLine.Added }, "a change sits beside its new version")
         assertTrue(rows.any { it.left == null && it.right is DiffLine.Added }, "an added line has nothing on its left")
+    }
+
+    /** A diff at the cap of 3,000 lines draws its first lines at once and the others as the user asks, never all in one frame. */
+    @Test
+    fun aLongDiffIsDrawnInParts() = runDesktopComposeUiTest(variant.size.width, variant.size.height) {
+        val long = (0 until 3_000).map { DiffLine.Added(it, "key$it: $it") }
+        var drawn = 0
+        setContent {
+            Themed(variant) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UnifiedLineDiff(long, truncated = 5) {
+                        SideEffect { drawn++ }
+                        AnnotatedString(it)
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        assertTrue(drawn in 1..300, "$drawn lines drawn in the first frame")
+        onNodeWithText("2750 left", substring = true).assertExists()
+        onNodeWithText("… 5 more lines").assertDoesNotExist()
+
+        onNodeWithTag(DiffTags.MORE).performScrollTo().performClick()
+        waitForIdle()
+        assertTrue(drawn <= 600, "$drawn lines drawn after one tap")
+        onNodeWithText("2500 left", substring = true).assertExists()
+    }
+
+    @Test
+    fun aLongSideBySideDiffIsDrawnInParts() = runDesktopComposeUiTest(variant.size.width, variant.size.height) {
+        val long = LineDiff.sideBySide((0 until 600).map { DiffLine.Added(it, "key$it: $it") })
+        setContent {
+            Themed(variant) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SideBySideLineDiff(long, truncated = 5) { AnnotatedString(it) }
+                }
+            }
+        }
+        repeat(2) { onNodeWithTag(DiffTags.MORE).performScrollTo().performClick() }
+        waitForIdle()
+        onNodeWithTag(DiffTags.MORE).assertDoesNotExist()
+        onNodeWithText("… 5 more lines").assertExists()
     }
 
     @Test

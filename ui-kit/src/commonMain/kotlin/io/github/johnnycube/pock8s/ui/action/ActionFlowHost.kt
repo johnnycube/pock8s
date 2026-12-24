@@ -5,16 +5,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -22,10 +22,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -40,25 +41,37 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.MetadataEdit
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.Propagation
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
+import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.saysNothingChanged
 import io.github.johnnycube.pock8s.ui.guard.DelayedWriteSnackbar
 import io.github.johnnycube.pock8s.ui.guard.DryRunState
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
+import io.github.johnnycube.pock8s.ui.guard.SendingSnackbar
 import io.github.johnnycube.pock8s.ui.guard.UndoSnackbar
 import io.github.johnnycube.pock8s.ui.guard.UnknownOutcomeSnackbar
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
+import io.github.johnnycube.pock8s.ui.guard.WritePlace
+import io.github.johnnycube.pock8s.ui.guard.WriteResultSnackbar
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_cancel
+import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_failed
+import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_lapsed
+import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_server_changed
+import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_stopped
 import io.github.johnnycube.pock8s.ui.resources.std_button_annotations
 import io.github.johnnycube.pock8s.ui.resources.std_button_cordon
 import io.github.johnnycube.pock8s.ui.resources.std_button_delete
@@ -72,6 +85,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_button_scale
 import io.github.johnnycube.pock8s.ui.resources.std_button_suspend
 import io.github.johnnycube.pock8s.ui.resources.std_button_uncordon
 import io.github.johnnycube.pock8s.ui.resources.std_button_undo
+import io.github.johnnycube.pock8s.ui.resources.std_connecting
 import io.github.johnnycube.pock8s.ui.resources.std_counting
 import io.github.johnnycube.pock8s.ui.resources.std_counting_delete
 import io.github.johnnycube.pock8s.ui.resources.std_delete_background
@@ -80,12 +94,16 @@ import io.github.johnnycube.pock8s.ui.resources.std_delete_foreground
 import io.github.johnnycube.pock8s.ui.resources.std_delete_foreground_says
 import io.github.johnnycube.pock8s.ui.resources.std_delete_orphan
 import io.github.johnnycube.pock8s.ui.resources.std_delete_orphan_says
-import io.github.johnnycube.pock8s.ui.resources.std_dismiss
 import io.github.johnnycube.pock8s.ui.resources.std_does_cordon
 import io.github.johnnycube.pock8s.ui.resources.std_does_delete_background
+import io.github.johnnycube.pock8s.ui.resources.std_does_delete_crd
 import io.github.johnnycube.pock8s.ui.resources.std_does_delete_finalizers
 import io.github.johnnycube.pock8s.ui.resources.std_does_delete_foreground
+import io.github.johnnycube.pock8s.ui.resources.std_does_delete_namespace
+import io.github.johnnycube.pock8s.ui.resources.std_does_delete_node
 import io.github.johnnycube.pock8s.ui.resources.std_does_delete_orphan
+import io.github.johnnycube.pock8s.ui.resources.std_does_delete_pv
+import io.github.johnnycube.pock8s.ui.resources.std_does_delete_pvc
 import io.github.johnnycube.pock8s.ui.resources.std_does_delete_replaced
 import io.github.johnnycube.pock8s.ui.resources.std_does_metadata
 import io.github.johnnycube.pock8s.ui.resources.std_does_pause
@@ -112,7 +130,6 @@ import io.github.johnnycube.pock8s.ui.resources.std_done_scale
 import io.github.johnnycube.pock8s.ui.resources.std_done_suspend
 import io.github.johnnycube.pock8s.ui.resources.std_done_uncordon
 import io.github.johnnycube.pock8s.ui.resources.std_done_undo
-import io.github.johnnycube.pock8s.ui.resources.std_dry_run_stopped
 import io.github.johnnycube.pock8s.ui.resources.std_failed
 import io.github.johnnycube.pock8s.ui.resources.std_failed_said
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_current
@@ -134,12 +151,17 @@ import io.github.johnnycube.pock8s.ui.resources.std_not_sent_lapsed
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_lapsed_after_attempt
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_paused
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_refused
+import io.github.johnnycube.pock8s.ui.resources.std_not_sent_replaced
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_revision
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_server_changed
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_window
 import io.github.johnnycube.pock8s.ui.resources.std_scale_invalid
 import io.github.johnnycube.pock8s.ui.resources.std_scale_label
 import io.github.johnnycube.pock8s.ui.resources.std_scale_now
+import io.github.johnnycube.pock8s.ui.resources.std_sending
+import io.github.johnnycube.pock8s.ui.resources.std_start_again
+import io.github.johnnycube.pock8s.ui.resources.std_still_out
+import io.github.johnnycube.pock8s.ui.resources.std_still_waits
 import io.github.johnnycube.pock8s.ui.resources.std_title_annotations
 import io.github.johnnycube.pock8s.ui.resources.std_title_cordon
 import io.github.johnnycube.pock8s.ui.resources.std_title_delete
@@ -166,10 +188,13 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 const val ACTION_STEP_TAG = "action-step"
 const val ACTION_NOTICE_TAG = "action-notice"
+const val ACTION_SENDING_TAG = "action-sending"
 const val METADATA_LINES_TAG = "action-metadata-lines"
 
 /**
@@ -201,10 +226,17 @@ fun standardActionTitle(action: StandardAction): String = stringResource(
 /**
  * The steps and the outcome of [ActionFlow] over a screen: input and confirmation in the screen's sheet placement (a
  * bottom sheet on phones, a card on wider windows), the delete's countdown and the outcome below it. Every name from
- * the cluster is drawn as untrusted text.
+ * the cluster is drawn as untrusted text. The countdown stays above the [keyboard], as the shell's does; [keyboard] is the
+ * platform's by default.
  */
 @Composable
-fun ActionFlowHost(state: ActionFlowState, layout: LayoutClass, onEvent: (ActionEvent) -> Unit, modifier: Modifier = Modifier) {
+fun ActionFlowHost(
+    state: ActionFlowState,
+    layout: LayoutClass,
+    onEvent: (ActionEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    keyboard: WindowInsets = WindowInsets.ime,
+) {
     Box(modifier.fillMaxSize()) {
         val step = state.step
         if (step != null && step !is ActionStep.Counting) {
@@ -223,7 +255,38 @@ fun ActionFlowHost(state: ActionFlowState, layout: LayoutClass, onEvent: (Action
                 Column(Modifier.verticalScroll(rememberScrollState())) { StepContent(step, onEvent) }
             }
         }
-        val bottom = Modifier.align(Alignment.BottomCenter).padding(12.dp).testTag(ACTION_NOTICE_TAG)
+        // Under an open sheet they stay where they are: the sheet's fields are what stands above the keyboard.
+        val lifted = if (state.step == null || state.step is ActionStep.Counting) Modifier.aboveKeyboard(keyboard) else Modifier
+        ActionOutcomes(state, onEvent, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
+    }
+}
+
+/**
+ * What the actions of one screen say below it: those on their way, and the countdown or how the last one ended. The shell
+ * shows the same for the writes of screens that are not on the display ([LeftWritesHost]), where a countdown does not take
+ * the keyboard's focus ([takesFocus]) and an object may not be opened ([canCheck]).
+ */
+@Composable
+internal fun ActionOutcomes(
+    state: ActionFlowState,
+    onEvent: (ActionEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    takesFocus: Boolean = true,
+    canCheck: Boolean = true,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (rememberActivityShown(state.sending.isNotEmpty()) && state.sending.isNotEmpty()) {
+            SendingSnackbar(
+                state.sending.map { sent ->
+                    val words = if (sent.sent) Res.string.std_sending else Res.string.std_connecting
+                    stringResource(words, standardActionTitle(sent.action), sent.ref.name) to WritePlace(sent.ref, state.cluster)
+                },
+                sent = state.sending.any { it.sent },
+                Modifier.testTag(ACTION_SENDING_TAG),
+            )
+        }
+        val step = state.step
+        val bottom = Modifier.testTag(ACTION_NOTICE_TAG)
         if (step is ActionStep.Counting) {
             DelayedWriteSnackbar(
                 message = if (step.action == StandardAction.DELETE) {
@@ -237,11 +300,27 @@ fun ActionFlowHost(state: ActionFlowState, layout: LayoutClass, onEvent: (Action
                 total = step.total,
                 onCancel = { onEvent(ActionEvent.Cancel) },
                 modifier = bottom,
+                takesFocus = takesFocus,
             )
         } else {
-            state.notice?.let { NoticeContent(it, onEvent, bottom) }
+            state.notice?.let { notice ->
+                LaunchedEffect(notice) { onEvent(ActionEvent.NoticeShown) }
+                NoticeContent(notice, WritePlace(notice.ref, state.cluster), onEvent, bottom, canCheck)
+            }
         }
     }
+}
+
+/**
+ * How long the user asked to have for an action, when the system's accessibility settings say more than the guard's five
+ * seconds; zero when they do not. The guard takes it as a wish for longer and never as one for shorter.
+ */
+@Composable
+internal fun timeToCancel(): Duration {
+    val guards = ActionGuard.DELETE_CANCEL_DELAY.inWholeMilliseconds
+    val asked = LocalAccessibilityManager.current
+        ?.calculateRecommendedTimeoutMillis(guards, containsIcons = false, containsText = true, containsControls = true) ?: guards
+    return if (asked > guards) asked.milliseconds else Duration.ZERO
 }
 
 @Composable
@@ -254,6 +333,16 @@ private fun StepContent(step: ActionStep, onEvent: (ActionEvent) -> Unit) {
         ) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             WholeUntrustedText(stringResource(Res.string.std_working, step.ref.name), style = MaterialTheme.typography.bodyMedium)
+        }
+        is ActionStep.StillOut -> InputFrame(step, onEvent, nextEnabled = true, next = Res.string.std_start_again) {
+            WholeUntrustedText(
+                stringResource(
+                    if (step.sent) Res.string.std_still_out else Res.string.std_still_waits,
+                    standardActionTitle(step.action),
+                    step.ref.name,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         is ActionStep.ScaleInput -> InputFrame(step, onEvent, nextEnabled = step.count.isNotBlank()) {
             OutlinedTextField(
@@ -340,17 +429,18 @@ private fun StepContent(step: ActionStep, onEvent: (ActionEvent) -> Unit) {
         }
         is ActionStep.Confirm -> {
             val typed = step.friction is Friction.TypedConfirmation
+            val cancelFor = timeToCancel()
             val open = !typed || step.dryRun == null || step.dryRun == DryRun.Accepted
             WriteConfirmation(
                 target = step.target,
-                consequence = consequence(step.action, step.facts),
+                consequence = consequence(step.action, step.ref.kind, step.facts),
                 action = buttonLabel(step.action, step.target.kind, step.facts),
                 friction = step.friction,
-                onConfirm = { onEvent(ActionEvent.Confirmed(it)) },
+                onConfirm = { onEvent(ActionEvent.Confirmed(it, cancelFor)) },
                 onCancel = { onEvent(ActionEvent.Cancel) },
                 destructive = step.action == StandardAction.DELETE,
                 dryRun = step.dryRun?.let { dryRunState(it) },
-                onDryRun = { onEvent(ActionEvent.RetryDryRun) }.takeIf { step.dryRun == DryRun.Unanswered },
+                onDryRun = { onEvent(ActionEvent.RetryDryRun) }.takeIf { step.dryRun?.canAskAgain == true },
                 typingOpen = open,
             )
             if (!open) {
@@ -374,13 +464,22 @@ private fun StepContent(step: ActionStep, onEvent: (ActionEvent) -> Unit) {
 
 /** An input step: the object's name, the fields, Cancel and Next. */
 @Composable
-private fun InputFrame(step: ActionStep, onEvent: (ActionEvent) -> Unit, nextEnabled: Boolean, content: @Composable () -> Unit) {
+private fun InputFrame(
+    step: ActionStep,
+    onEvent: (ActionEvent) -> Unit,
+    nextEnabled: Boolean,
+    next: StringResource = Res.string.std_next,
+    content: @Composable () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         UntrustedText(step.ref.label, style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 3)
         content()
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             TextAction(onClick = { onEvent(ActionEvent.Cancel) }) { Text(stringResource(Res.string.guard_cancel)) }
-            Button(onClick = { onEvent(ActionEvent.Next) }, enabled = nextEnabled) { Text(stringResource(Res.string.std_next)) }
+            // Off production a scale goes out with this tap, without a sheet after it.
+            ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
+                Button(onClick = { onEvent(ActionEvent.Next) }, enabled = nextEnabled) { Text(stringResource(next)) }
+            }
         }
     }
 }
@@ -407,8 +506,15 @@ private fun ChoiceRow(selected: Boolean, enabled: Boolean, onClick: () -> Unit, 
 }
 
 @Composable
-private fun NoticeContent(notice: ActionNotice, onEvent: (ActionEvent) -> Unit, modifier: Modifier) {
+private fun NoticeContent(
+    notice: ActionNotice,
+    place: WritePlace,
+    onEvent: (ActionEvent) -> Unit,
+    modifier: Modifier,
+    canCheck: Boolean = true,
+) {
     val name = notice.ref.name
+    val dismiss = { onEvent(ActionEvent.DismissNotice) }
     when (notice) {
         is ActionNotice.Done -> {
             // As long as the platform's accessibility settings ask for an action's notice (M4-2 review L9).
@@ -421,7 +527,7 @@ private fun NoticeContent(notice: ActionNotice, onEvent: (ActionEvent) -> Unit, 
                     containsControls = notice.undo != null,
                 ) ?: DONE_NOTICE_SHOWN.inWholeMilliseconds
                 delay(shown)
-                onEvent(ActionEvent.DismissNotice)
+                onEvent(ActionEvent.NoticeExpired)
             }
             val message = if (notice.pending && notice.action == StandardAction.DELETE) {
                 stringResource(Res.string.std_done_delete_pending, name)
@@ -429,78 +535,76 @@ private fun NoticeContent(notice: ActionNotice, onEvent: (ActionEvent) -> Unit, 
                 doneLike(notice.action, name, notice.facts)
             }
             if (notice.undo != null) {
-                UndoSnackbar(message, onUndo = { onEvent(ActionEvent.Undo) }, modifier = modifier)
+                UndoSnackbar(message, onUndo = { onEvent(ActionEvent.Undo(notice)) }, modifier = modifier, place = place)
             } else {
-                MessageSnackbar(message, onDismiss = { onEvent(ActionEvent.DismissNotice) }, modifier = modifier)
+                WriteResultSnackbar(message, place, dismiss, modifier)
             }
         }
-        is ActionNotice.Failed -> MessageSnackbar(
+        is ActionNotice.Failed -> WriteResultSnackbar(
             // Said once: a failure whose own words say that nothing was changed gets no prefix that says it again.
             stringResource(
                 if (notice.failure.saysNothingChanged()) Res.string.std_failed_said else Res.string.std_failed,
                 standardActionTitle(notice.action),
+                name,
                 failureText(notice.failure),
             ),
-            onDismiss = { onEvent(ActionEvent.DismissNotice) },
-            modifier = modifier,
+            place,
+            dismiss,
+            modifier,
         )
         is ActionNotice.Unknown -> UnknownOutcomeSnackbar(
             notice.target,
             detail = notice.job?.let { stringResource(Res.string.std_unknown_run_now, it.name) },
-            onCheck = { onEvent(ActionEvent.Check) },
-            onDismiss = { onEvent(ActionEvent.DismissNotice) },
+            onCheck = { onEvent(ActionEvent.Check) }.takeIf { canCheck },
+            onDismiss = dismiss,
             modifier = modifier,
+            action = standardActionTitle(notice.action),
         )
-        is ActionNotice.NotSent -> MessageSnackbar(
-            when (notice.reason) {
-                NotSentReason.GONE -> stringResource(Res.string.std_not_sent_gone, name)
-                NotSentReason.ALREADY_DONE -> stringResource(Res.string.std_not_sent_already, name)
-                NotSentReason.PAUSED -> stringResource(Res.string.std_not_sent_paused, name)
-                NotSentReason.NO_SUCH_REVISION -> stringResource(Res.string.std_not_sent_revision, name)
-                NotSentReason.REFUSED -> stringResource(Res.string.std_not_sent_refused, standardActionTitle(notice.action))
-                NotSentReason.WINDOW_NOT_OPENED -> stringResource(Res.string.std_not_sent_window)
-                NotSentReason.SERVER_CHANGED -> stringResource(Res.string.std_not_sent_server_changed)
-                NotSentReason.LAPSED -> stringResource(Res.string.std_not_sent_lapsed)
-                NotSentReason.LAPSED_AFTER_ATTEMPT -> stringResource(Res.string.std_not_sent_lapsed_after_attempt)
-            },
-            onDismiss = { onEvent(ActionEvent.DismissNotice) },
-            modifier = modifier,
+        is ActionNotice.NotSent -> WriteResultSnackbar(
+            stringResource(
+                when (notice.reason) {
+                    NotSentReason.GONE -> Res.string.std_not_sent_gone
+                    NotSentReason.ALREADY_DONE -> Res.string.std_not_sent_already
+                    NotSentReason.PAUSED -> Res.string.std_not_sent_paused
+                    NotSentReason.NO_SUCH_REVISION -> Res.string.std_not_sent_revision
+                    NotSentReason.REFUSED -> Res.string.std_not_sent_refused
+                    NotSentReason.WINDOW_NOT_OPENED -> Res.string.std_not_sent_window
+                    NotSentReason.SERVER_CHANGED -> Res.string.std_not_sent_server_changed
+                    NotSentReason.LAPSED -> Res.string.std_not_sent_lapsed
+                    NotSentReason.LAPSED_AFTER_ATTEMPT -> Res.string.std_not_sent_lapsed_after_attempt
+                    NotSentReason.REPLACED -> Res.string.std_not_sent_replaced
+                },
+                standardActionTitle(notice.action),
+                name,
+            ),
+            place,
+            dismiss,
+            modifier,
         )
     }
 }
 
-/** A notice with Dismiss; the message names the cluster's objects and is drawn as untrusted text. */
 @Composable
-private fun MessageSnackbar(message: String, onDismiss: () -> Unit, modifier: Modifier) {
-    Surface(
-        modifier.widthIn(max = 560.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = Pock8sTheme.colors.raised,
-        shadowElevation = 6.dp,
-    ) {
-        // The message above and Dismiss below it: at twice the font a row of both leaves the message a column of syllables.
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp)) {
-            Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextAction(onClick = onDismiss) { Text(stringResource(Res.string.std_dismiss)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun dryRunState(dryRun: DryRun): DryRunState = when (dryRun) {
+internal fun dryRunState(dryRun: DryRun): DryRunState = when (dryRun) {
     DryRun.Running -> DryRunState.Running
     DryRun.Accepted -> DryRunState.Accepted(emptyList())
-    is DryRun.Refused -> DryRunState.Refused(dryRun.failure?.let { failureText(it) } ?: stringResource(Res.string.std_dry_run_stopped))
+    is DryRun.Refused -> DryRunState.Refused(failureText(dryRun.failure))
+    is DryRun.Failed -> DryRunState.Stopped(stringResource(Res.string.guard_dry_run_failed, failureText(dryRun.failure)))
+    is DryRun.NotSent -> DryRunState.Stopped(
+        stringResource(
+            when (dryRun.reason) {
+                NotSentReason.LAPSED, NotSentReason.LAPSED_AFTER_ATTEMPT -> Res.string.guard_dry_run_lapsed
+                NotSentReason.SERVER_CHANGED -> Res.string.guard_dry_run_server_changed
+                else -> Res.string.guard_dry_run_stopped
+            },
+        ),
+    )
     DryRun.Unanswered -> DryRunState.Unanswered
 }
 
 /** What the action does, for the confirmation; the object is named above it by the target header. */
 @Composable
-private fun consequence(action: StandardAction, facts: ActionFacts): String = when (action) {
+private fun consequence(action: StandardAction, kind: GroupKind, facts: ActionFacts): String = when (action) {
     StandardAction.SCALE -> {
         val after = facts.replicasAfter ?: 0
         // The plural follows the count the scale goes to: "Runs 1 replica instead of 2."
@@ -528,14 +632,22 @@ private fun consequence(action: StandardAction, facts: ActionFacts): String = wh
         if (lines.isEmpty()) counts else "$counts ${lines.joinToString(", ")}"
     }
     StandardAction.DELETE -> {
-        val how = when (facts.propagation ?: Propagation.BACKGROUND) {
+        val what = when (kind) {
+            GroupKind.NAMESPACE -> stringResource(Res.string.std_does_delete_namespace)
+            CUSTOM_RESOURCE_DEFINITION -> stringResource(Res.string.std_does_delete_crd)
+            PERSISTENT_VOLUME_CLAIM -> stringResource(Res.string.std_does_delete_pvc)
+            PERSISTENT_VOLUME -> stringResource(Res.string.std_does_delete_pv)
+            else -> null
+        }
+        val how = what ?: when (facts.propagation ?: Propagation.BACKGROUND) {
             Propagation.BACKGROUND -> stringResource(Res.string.std_does_delete_background)
             Propagation.FOREGROUND -> stringResource(Res.string.std_does_delete_foreground)
             Propagation.ORPHAN -> stringResource(Res.string.std_does_delete_orphan)
         }
+        val node = if (kind == GroupKind.NODE) stringResource(Res.string.std_does_delete_node) else null
         val replaced = if (facts.replacedByController) stringResource(Res.string.std_does_delete_replaced) else null
         val waits = if (facts.hasFinalizers) stringResource(Res.string.std_does_delete_finalizers) else null
-        listOfNotNull(how, replaced, waits).joinToString(" ")
+        listOfNotNull(node, how, replaced, waits).joinToString(" ")
     }
 }
 

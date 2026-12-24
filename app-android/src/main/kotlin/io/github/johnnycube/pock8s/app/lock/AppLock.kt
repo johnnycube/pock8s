@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import kotlinx.coroutines.CoroutineScope
@@ -14,9 +15,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.ComparableTimeMark
@@ -87,10 +85,12 @@ interface LockSignals {
  *   rotation does not lock.
  * - One exception: while an interactive login waits for the browser ([pendingLogins], the identity provider's page in
  *   a Custom Tab of the app's own task), the background timeout does not run, because locking would lock the vault
- *   before the tokens arrive and lose the login. The login bounds it: it ends with the tokens stored, a cancel, a
- *   failure or its own five minutes, and the timeout counts from then if the app is still in the background. Screen
- *   off and device lock still lock at once; the login then holds its code and exchanges it only after the unlock, and
- *   one whose five minutes run out first fails with `VaultLocked`, which the login screen shows after the unlock.
+ *   before the tokens arrive and lose the login. The login ends with the tokens stored, a cancel, a failure or its own
+ *   five minutes, and the timeout counts from then if the app is still in the background. The lock keeps those five
+ *   minutes itself ([loginTimeout]) on the clock that counts deep sleep: in a frozen process the login's own timer does
+ *   not run, so it may still count as waiting hours later. Screen off and device lock still lock at once; the login then
+ *   holds its code and exchanges it only after the unlock, and one whose five minutes run out first fails with
+ *   `VaultLocked`, which the login screen shows after the unlock.
  * - Going to the background closes every write window at once, before any timeout, so a window opened for one task
  *   never waits for whoever picks the phone up next. A port-forward started in a window runs on
  *   until the lock, and stops at the lock's deadline by its own check even when the timer here runs late in deep sleep
@@ -144,6 +144,8 @@ class AppLock(
     private val onDeviceLocked: () -> Unit = {},
     /** Starts the vault over (`ResetVault`), for [resetVault]. */
     private val resetVaultUseCase: suspend () -> Outcome<Unit> = { Outcome.Failure(KubeFailure.Unexpected("no reset wired")) },
+    /** The longest a login of [pendingLogins] may hold off the background timeout: the login's own time limit. */
+    private val loginTimeout: Duration = PendingLogins.LONGEST,
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
@@ -161,6 +163,10 @@ class AppLock(
     private var autoPromptedEpoch = -1L
     private var backgroundSince: ComparableTimeMark? = null
     private var backgroundTimer: Job? = null
+
+    /** The logins that waited when last looked, and when the newest of them is over by its own time limit. */
+    private var loginsSeen = 0
+    private var loginDeadline: ComparableTimeMark? = null
 
     /**
      * When the lock that holds fell due, until the next unlock. A lock found on the app's return while it is locked
@@ -194,7 +200,7 @@ class AppLock(
             vaultState.collect { vault -> if (vault == VaultState.Locked && mutableState.value == LockState.Unlocked) lockNow() }
         }
         scope.launch {
-            pendingLogins.map { it > 0 }.distinctUntilChanged().drop(1).collect { pending -> if (!pending) loginEnded() }
+            pendingLogins.collect { if (loginsChanged() && backgroundSince != null) startTimer() }
         }
     }
 
@@ -282,6 +288,7 @@ class AppLock(
         // one that keeps the app unlocked, and also not during a login in the browser.
         writeWindow.closeAll()
         onBackgrounded()
+        loginsChanged()
         backgroundSince = timeSource.markNow()
         startTimer()
     }
@@ -290,41 +297,53 @@ class AppLock(
         backgroundTimer?.cancel()
         backgroundTimer = null
         lockApp.dueAt(null)
+        loginsChanged()
         val since = backgroundSince ?: return
         backgroundSince = null
-        if (!loginPending && since.elapsedNow() >= backgroundTimeout) {
-            lock(waitForRefreshes = true, dueAt = since + backgroundTimeout, onReturn = true)
-        }
+        if (loginPending) return
+        val due = since + backgroundTimeout
+        if (due.hasPassedNow()) lock(waitForRefreshes = true, dueAt = due, onReturn = true)
     }
 
-    private val loginPending: Boolean get() = pendingLogins.value > 0
+    /** Whether a login waits that has not run out of its own time. */
+    private val loginPending: Boolean get() = loginsSeen > 0 && loginDeadline?.hasPassedNow() == false
 
+    /**
+     * Takes in how many logins wait now; true if that changed. A login that started gets its deadline. For one that
+     * ended, or ran out of its time without a word, the time in the background counts from its end: now, or its
+     * deadline if that has passed.
+     */
+    private fun loginsChanged(): Boolean {
+        val logins = pendingLogins.value
+        val before = loginsSeen
+        val now = timeSource.markNow()
+        val deadline = loginDeadline
+        if (before > 0 && deadline != null && (logins == 0 || deadline <= now)) {
+            backgroundSince = backgroundSince?.let { maxOf(it, minOf(deadline, now)) }
+        }
+        if (logins > before) loginDeadline = now + loginTimeout
+        loginsSeen = logins
+        return logins != before
+    }
+
+    /** Locks after [backgroundTimeout], counted from [backgroundSince] or, while a login waits, from its deadline. */
     private fun startTimer() {
         backgroundTimer?.cancel()
         backgroundTimer = null
-        if (loginPending) {
-            lockApp.dueAt(null)
-            return
-        }
-        val timeout = backgroundTimeout
-        if (timeout <= Duration.ZERO) {
-            lock(waitForRefreshes = true, dueAt = timeSource.markNow(), onReturn = true)
+        val since = backgroundSince ?: return
+        val from = loginDeadline?.takeIf { loginPending }?.let { maxOf(since, it) } ?: since
+        val due = from + backgroundTimeout
+        if (due.hasPassedNow()) {
+            lock(waitForRefreshes = true, dueAt = due, onReturn = true)
             return
         }
         // The forwards check the deadline themselves on the clock that counts deep sleep; the timer below may run late.
-        val due = (backgroundSince ?: timeSource.markNow()) + timeout
         lockApp.dueAt(due)
+        val left = due - timeSource.markNow()
         backgroundTimer = scope.launch {
-            delay(timeout)
+            delay(left)
             lock(waitForRefreshes = true, dueAt = due, onReturn = true)
         }
-    }
-
-    /** A login that ends while the app is still in the background starts the background timeout anew. */
-    private fun loginEnded() {
-        if (backgroundSince == null) return
-        backgroundSince = timeSource.markNow()
-        startTimer()
     }
 
     override fun lockNow(waitForRefreshes: Boolean) = lock(waitForRefreshes, dueAt = timeSource.markNow())

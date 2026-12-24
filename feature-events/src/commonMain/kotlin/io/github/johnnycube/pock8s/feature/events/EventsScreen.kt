@@ -74,7 +74,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
-import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
@@ -260,7 +260,7 @@ private fun Failure(
     Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Headline(HealthState.FAILED, title)
         UntrustedText(
-            failureText(failure),
+            failureAdvice(failure),
             allowLineBreaks = true,
             maxLength = MESSAGE_LENGTH,
             maxLines = Int.MAX_VALUE,

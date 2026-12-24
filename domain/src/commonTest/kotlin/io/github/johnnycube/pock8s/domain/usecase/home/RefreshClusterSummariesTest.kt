@@ -163,6 +163,21 @@ class RefreshClusterSummariesTest {
         assertEquals(listOf(1, 1), listOf(summary.failed, summary.warnings))
     }
 
+    /** Only a faulty or hostile server repeats an object; it is one row and counts once. */
+    @Test
+    fun anObjectGivenTwiceCountsOnce() = runTest {
+        val crash = Observed.pod("api-crash", waiting = "CrashLoopBackOff", restarts = 12)
+        port().objects[GroupKind.POD] = listOf(crash, Observed.pod("api-ok"), crash)
+        port().objects[GroupKind.NODE] = listOf(Observed.node("n1", ready = "False"), Observed.node("n1", ready = "False"))
+
+        val summary = summaryOf()
+
+        assertEquals(setOf("FAILED pod/api-crash CrashLoopBackOff", "FAILED node/n1 NotReady"), summary.rows().toSet())
+        assertEquals(2, summary.attention.size)
+        assertEquals(2, summary.failed)
+        assertEquals(NodeCount(ready = 0, total = 1), summary.nodes)
+    }
+
     @Test
     fun aCordonedNodeIsReadyAndANodeThatStoppedReportingIsNot() = runTest {
         port().objects[GroupKind.NODE] = listOf(

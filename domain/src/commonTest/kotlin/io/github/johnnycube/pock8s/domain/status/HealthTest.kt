@@ -42,8 +42,9 @@ class ConditionHealthTest {
     @Test
     fun unknownStatusAndMissingConditions() {
         assertEquals(HealthState.PROGRESSING, ConditionHealth.evaluate(listOf(ready("Unknown"))).state)
-        assertEquals(HealthState.UNKNOWN, ConditionHealth.evaluate(emptyList()).state)
-        assertEquals(HealthState.UNKNOWN, ConditionHealth.evaluate(listOf(ConditionView("Synced", "True"))).state)
+        assertEquals(HealthVerdict.None, ConditionHealth.evaluate(emptyList()))
+        assertEquals(HealthVerdict.None, ConditionHealth.evaluate(listOf(ConditionView("Synced", "True"))))
+        assertEquals(null, HealthVerdict.None.shown)
     }
 
     @Test
@@ -252,9 +253,13 @@ class JobAndNodeHealthTest {
     fun unknownKindsFallBackToConditionsAndDescriptorsWin() {
         val crd = GroupKind("example.com", "Widget")
         assertEquals(HealthState.HEALTHY, HealthRules.evaluate(HealthInput(crd, listOf(ConditionView("Ready", "True")))).state)
-        assertEquals(HealthState.UNKNOWN, HealthRules.evaluate(HealthInput(crd)).state)
+        assertEquals(HealthVerdict.None, HealthRules.evaluate(HealthInput(crd)))
         val descriptor = HealthStrategy { HealthVerdict(HealthState.WARNING, "from descriptor") }
         assertEquals(HealthVerdict(HealthState.WARNING, "from descriptor"), HealthRules.evaluate(HealthInput(crd), descriptor))
+        // A pod has health even when none of it could be read; a ConfigMap has none.
+        assertEquals(HealthVerdict.Unknown, HealthRules.evaluate(HealthInput(GroupKind.POD)))
+        assertEquals(HealthVerdict.Unknown, HealthRules.withoutStatus(GroupKind.POD))
+        assertEquals(HealthVerdict.None, HealthRules.withoutStatus(GroupKind.SECRET))
         // Without facts a core kind still gets the generic tier instead of a guess.
         assertEquals(HealthState.HEALTHY, HealthRules.evaluate(HealthInput(GroupKind.POD, listOf(ConditionView("Ready", "True")))).state)
     }

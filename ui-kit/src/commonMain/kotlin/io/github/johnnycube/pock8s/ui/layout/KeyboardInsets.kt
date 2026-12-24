@@ -1,4 +1,4 @@
-package io.github.johnnycube.pock8s.feature.detail
+package io.github.johnnycube.pock8s.ui.layout
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,14 +18,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import kotlin.math.roundToInt
 
 /**
- * Pads the bottom by the part of the [keyboard] that covers the screen. The app is edge to edge, and on a phone the screen
+ * Pads the bottom by the part of the [keyboard] that covers the screen, or the bar, it is set on. The app is edge to edge, and on a phone the screen
  * sits above the context dock, so the keyboard covers the dock first: the distance from the screen's bottom to the
  * window's counts as consumed, and only what reaches higher pads the screen. Padded by the whole keyboard, the screen
  * ended a dock's height above it (third device walk, S9: about 400 px blank above the keyboard on the apply screen).
  * [keyboard] is the platform's by default; a test hands in its own.
  */
 @Composable
-internal fun Modifier.aboveKeyboard(keyboard: WindowInsets = WindowInsets.ime): Modifier {
+fun Modifier.aboveKeyboard(keyboard: WindowInsets = WindowInsets.ime): Modifier {
     val window = LocalWindowInfo.current.containerSize.height
     val density = LocalDensity.current
     var below by remember { mutableIntStateOf(0) }
@@ -36,4 +36,4 @@ internal fun Modifier.aboveKeyboard(keyboard: WindowInsets = WindowInsets.ime): 
 
 /** Whether the [keyboard] is open: it covers part of the window. */
 @Composable
-internal fun keyboardOpen(keyboard: WindowInsets = WindowInsets.ime): Boolean = keyboard.getBottom(LocalDensity.current) > 0
+fun keyboardOpen(keyboard: WindowInsets = WindowInsets.ime): Boolean = keyboard.getBottom(LocalDensity.current) > 0

@@ -50,6 +50,7 @@ import io.github.johnnycube.pock8s.ui.action.ActionStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -127,7 +128,7 @@ class DetailViewModelTest {
         val overview = assertNotNull(state.overview)
         assertEquals(listOf(DetailTab.OVERVIEW, DetailTab.EVENTS, DetailTab.YAML), state.tabs)
         assertEquals(listOf(TreeLine("size", 0, "size", TreeValue.Scalar("2", ScalarKind.NUMBER))), overview.spec)
-        assertEquals(HealthState.UNKNOWN, overview.health, "no health rule for an unknown kind without conditions")
+        assertEquals<HealthState?>(null, overview.health, "no health rule for an unknown kind without conditions, so no badge")
         assertEquals(DrillWord.PODS, state.actions.drill, "a scale subresource makes an unknown CRD drill to its pods")
         assertEquals(
             listOf(StandardAction.SCALE, StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, null, StandardAction.DELETE),
@@ -757,6 +758,11 @@ class DetailViewModelTest {
         viewModel.onIntent(DetailIntent.Action(ActionEvent.OpenWindow))
         viewModel.onIntent(DetailIntent.Action(ActionEvent.Confirmed(Confirmation.Sheet(held = true))))
         assertIs<ActionNotice.Unknown>(viewModel.state.value.action.notice)
+        // Fix review W1: while a log or an edit covers the detail, the shell says it.
+        viewModel.onIntent(DetailIntent.OnScreen(false))
+        assertEquals(harness.cluster, harness.writes.left.first().single().cluster)
+        viewModel.onIntent(DetailIntent.OnScreen(true))
+        assertTrue(harness.writes.left.first().isEmpty())
         val watches = harness.session.resources.observeRequests.size
 
         viewModel.onIntent(DetailIntent.Action(ActionEvent.Check))

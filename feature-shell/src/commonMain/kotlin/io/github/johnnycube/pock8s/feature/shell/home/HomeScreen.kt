@@ -39,8 +39,11 @@ import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,9 +51,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -76,6 +81,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_rememb
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_all
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_fewer
 import io.github.johnnycube.pock8s.feature.shell.resources.home_check
+import io.github.johnnycube.pock8s.feature.shell.resources.home_check_result
 import io.github.johnnycube.pock8s.feature.shell.resources.home_checked_ago
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_access
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_checked
@@ -143,12 +149,16 @@ import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
@@ -231,7 +241,8 @@ private fun LazyListScope.attention(
     } else {
         val shown = if (home.feedExpanded) feed else feed.take(FEED_COLLAPSED_ROWS)
         val codes = clusters.associate { it.badge.id to it.badge }
-        items(shown.size, key = { index -> "attention:${shown[index].item.cluster.value}:${shown[index].item.ref}" }) { index ->
+        val keys = lazyKeys("attention", shown.map { "${it.item.cluster.value}:${it.item.ref}" })
+        items(shown.size, key = { index -> keys[index] }) { index ->
             val row = shown[index]
             FeedLine(row, codes[row.item.cluster], wide, home.now, Modifier.testTag(HomeTags.attention(index))) {
                 onIntent(ShellIntent.OpenObject(row.item.cluster, row.item.ref))
@@ -357,7 +368,7 @@ private fun FeedLine(
                 listOfNotNull(since, asOf).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted,
-                maxLines = 1,
+                maxLines = 2,
                 modifier = Modifier.weight(0.7f),
             )
         } else {
@@ -365,7 +376,7 @@ private fun FeedLine(
                 UntrustedText(item.ref.label, style = Pock8sTheme.type.code)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     UntrustedText(reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
-                    val tail = listOfNotNull(item.ref.namespace, since, asOf)
+                    val tail = listOfNotNull(item.ref.namespace, since)
                     if (tail.isNotEmpty()) {
                         UntrustedText(
                             tail.joinToString(" · ", prefix = "· "),
@@ -375,6 +386,8 @@ private fun FeedLine(
                         )
                     }
                 }
+                // On a line of its own: at the end of the one above, the age of old news was what got cut.
+                if (asOf != null) Text(asOf, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
             }
             ClusterCode(badge)
         }
@@ -385,7 +398,7 @@ private fun FeedLine(
 private fun ClusterCode(badge: ClusterBadge?, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (badge != null) {
-            EnvironmentSwatch(badge.environment, size = 10.dp)
+            EnvironmentSwatch(badge.environment, size = 10.dp.scaledLikeText())
             Text(badge.code, style = Pock8sTheme.type.monoSmall)
         }
     }
@@ -416,7 +429,7 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
                 onClick = { onIntent(ShellIntent.Navigate(Route.ImportCluster)) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.ADD),
             ) {
-                Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp.scaledLikeText()))
                 Text(stringResource(Res.string.home_add_cluster), modifier = Modifier.padding(start = 6.dp))
             }
         }
@@ -500,8 +513,14 @@ private fun ClusterLine(
     val badge = row.badge
     val table = layout == LayoutClass.EXPANDED
     val compact = layout == LayoutClass.COMPACT
-    val check = { onHomeIntent(HomeIntent.Check(badge.id)) }
-    val word = healthWord(health.word)
+    val asked = rememberAskedCheck(health.checking)
+    val check = {
+        asked.ask()
+        onHomeIntent(HomeIntent.Check(badge.id))
+    }
+    val raw = healthWord(health.word)
+    // A failure's words may be the server's: a screen reader hears them as they are drawn, escaped and cut.
+    val word = remember(raw) { UntrustedString.of(raw).visibleText }
     Row(
         Modifier
             .fillMaxWidth()
@@ -538,7 +557,12 @@ private fun ClusterLine(
                 if (table || health.word == HealthWord.NotChecked) {
                     UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
                 } else {
-                    HealthLine(health, now, maxLines = if (compact) 3 else 1, modifier = Modifier.testTag(HomeTags.health(badge.code)))
+                    val lines = when {
+                        stacked -> 4
+                        compact -> 3
+                        else -> 1
+                    }
+                    HealthLine(health, now, maxLines = lines, modifier = Modifier.testTag(HomeTags.health(badge.code)))
                     Facts(health, now)?.let { facts ->
                         UntrustedText(
                             facts,
@@ -578,33 +602,51 @@ private fun ClusterLine(
                 } else {
                     CheckButton(health.checking, badge, check)
                 }
+                CheckAnnouncement(asked, health.checking, badge.name, word)
             }
         } else {
             AccessMarks(row, iconsOnly = compact)
             // A failure only the user resolves has its action under the name; asking again would fail the same way.
-            if (health.resolution == null) CheckButton(health.checking, badge, check) else Spacer(Modifier.width(Dimensions.MinTouchTarget))
+            Box {
+                if (health.resolution == null) {
+                    CheckButton(health.checking, badge, check)
+                } else {
+                    Spacer(Modifier.width(Dimensions.MinTouchTarget))
+                }
+                CheckAnnouncement(asked, health.checking, badge.name, word)
+            }
         }
     }
 }
 
 /** The swatch and the code of a cluster's row. A code is never broken over lines; with large text its column grows instead. */
 @Composable
-private fun CodeMark(badge: ClusterBadge, after: @Composable () -> Unit = {}) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        EnvironmentSwatch(badge.environment, size = 12.dp)
-        Text(badge.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
-        after()
+private fun CodeMark(badge: ClusterBadge, after: (@Composable () -> Unit)? = null) {
+    // A flow, so the marks go under the code when they do not fit beside it.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            EnvironmentSwatch(badge.environment, size = 12.dp.scaledLikeText())
+            Text(badge.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
+        }
+        if (after != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { after() }
+        }
     }
 }
 
 /** From this font scale on, a phone's row puts the code above the name ([CodeMark]). */
 private const val STACKED_FONT_SCALE = 1.5f
 
+/** A flow, so the star and Active go under a name they do not fit beside, instead of leaving it a few letters. */
 @Composable
 private fun NameLine(name: String, pinned: Boolean, active: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        UntrustedText(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
-        Marks(pinned, active)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        UntrustedText(name, style = MaterialTheme.typography.titleMedium)
+        if (pinned || active) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Marks(pinned, active)
+            }
+        }
     }
 }
 
@@ -638,7 +680,7 @@ private fun PinMark() {
         Pock8sIcons.StarFilled,
         contentDescription = pinned,
         tint = Pock8sTheme.colors.textMuted,
-        modifier = Modifier.size(14.dp),
+        modifier = Modifier.size(14.dp.scaledLikeText()),
     )
 }
 
@@ -658,7 +700,7 @@ private fun HealthLine(health: ClusterHealth, now: Instant, maxLines: Int, modif
         Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
             StatusGlyph(health.state, size = 14.dp)
         }
-        Text(
+        UntrustedText(
             listOfNotNull(word, lastAnswer).joinToString(" · "),
             style = style,
             maxLines = maxLines,
@@ -762,27 +804,82 @@ private fun Resolve(
 
 @Composable
 private fun CheckButton(checking: Boolean, badge: ClusterBadge, onClick: () -> Unit) {
-    val description = stringResource(Res.string.home_check, badge.name)
+    val description = stringResource(Res.string.home_check, UntrustedString.of(badge.name).visibleText)
     IconButton(
         onClick = { if (!checking) onClick() },
         modifier = Modifier.testTag(HomeTags.check(badge.code)).semantics { contentDescription = description },
     ) {
         ButtonProgress(busy = checking) {
-            Icon(Pock8sIcons.Refresh, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(18.dp))
+            Icon(
+                Pock8sIcons.Refresh,
+                contentDescription = null,
+                tint = Pock8sTheme.colors.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
+
+/** A check the user started with a row's own button, from the tap until its result was said. */
+private class AskedCheck {
+    var asked by mutableStateOf(false)
+
+    /** True once the check ran, so what the row said before the tap is not taken for its result. */
+    var ran by mutableStateOf(false)
+
+    fun ask() {
+        asked = true
+        ran = false
+    }
+}
+
+@Composable
+private fun rememberAskedCheck(checking: Boolean): AskedCheck {
+    val check = remember { AskedCheck() }
+    LaunchedEffect(check.asked, checking) {
+        if (!check.asked) return@LaunchedEffect
+        if (checking) {
+            check.ran = true
+        } else {
+            delay(SAID_MILLIS)
+            check.asked = false
+        }
+    }
+    return check
+}
+
+/**
+ * Says the result of a check the user asked for, once: the button has the focus and the result is in the row, where a screen
+ * reader does not look by itself. A node of its own, because a live row would also say every tick of its ages.
+ */
+@Composable
+private fun CheckAnnouncement(check: AskedCheck, checking: Boolean, name: String, word: String) {
+    if (!check.asked) return
+    val said = if (check.ran && !checking) word else stringResource(Res.string.home_health_checking)
+    val text = stringResource(Res.string.home_check_result, UntrustedString.of(name).visibleText, said)
+    Box(
+        Modifier.size(1.dp).semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = text
+        },
+    )
+}
+
+/** How long the result stays for a screen reader to take it up. */
+private const val SAID_MILLIS = 5_000L
 
 @Composable
 private fun AccessMarks(row: ClusterRow, iconsOnly: Boolean = false) {
     val colors = Pock8sTheme.colors
     val readOnly = stringResource(Res.string.home_read_only)
     val insecure = stringResource(Res.string.home_insecure)
+    // They grow with the word beside them; alone at a phone's edge they would only take the row's text its width.
+    val size = if (iconsOnly) 16.dp else 16.dp.scaledLikeText()
     Icon(
         if (row.badge.readOnly) Pock8sIcons.Lock else Pock8sIcons.LockOpen,
         contentDescription = if (iconsOnly && row.badge.readOnly) readOnly else null,
         tint = colors.textMuted,
-        modifier = Modifier.size(16.dp),
+        modifier = Modifier.size(size),
     )
     if (!iconsOnly) {
         Text(
@@ -795,7 +892,7 @@ private fun AccessMarks(row: ClusterRow, iconsOnly: Boolean = false) {
             Pock8sIcons.Insecure,
             contentDescription = insecure,
             tint = colors.status(HealthState.WARNING),
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(size),
         )
     }
 }
@@ -824,7 +921,12 @@ private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier
             Modifier.widthIn(max = Dimensions.ProseMaxWidth).align(Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Pock8sIcons.Cluster, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(32.dp))
+            Icon(
+                Pock8sIcons.Cluster,
+                contentDescription = null,
+                tint = Pock8sTheme.colors.textMuted,
+                modifier = Modifier.size(32.dp.scaledLikeText()),
+            )
             Text(
                 stringResource(Res.string.home_empty_title),
                 style = MaterialTheme.typography.headlineSmall,
@@ -844,7 +946,7 @@ private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier
                 ),
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.IMPORT),
             ) {
-                Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp.scaledLikeText()))
                 Text(stringResource(Res.string.home_import), modifier = Modifier.padding(start = 8.dp))
             }
         }

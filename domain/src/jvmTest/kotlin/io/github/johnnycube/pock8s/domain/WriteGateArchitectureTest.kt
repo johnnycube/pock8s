@@ -160,7 +160,7 @@ class WriteGateArchitectureTest {
         // The A4b review: only a pack's action names an origin, at the gate and in the dry run, and only the prepared one's.
         assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\.\s*sendFrom\s*\(""")))
         assertEquals(1, Regex("""\.\s*sendFrom\s*\(""").findAll(source).count())
-        assertTrue(Regex("""\.\s*sendFrom\s*\([^)]*\.\s*action\s*\.\s*origin\s*\)""").containsMatchIn(source))
+        assertTrue(Regex("""\.\s*sendFrom\s*\([^)]*\.\s*action\s*\.\s*origin\s*,\s*cancelFor\s*\)""").containsMatchIn(source))
         val withOrigin = Regex("""\.\s*dryRun\s*\([^()]*,[^()]*,[^()]*\)""")
         assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(withOrigin))
         assertEquals(listOf(".dryRun(cluster, request, action.origin)"), withOrigin.findAll(source).map { it.value }.toList())
@@ -399,6 +399,90 @@ class WriteGateArchitectureTest {
         // The test fixtures make one of each for the tests that walk every verb; `domain-testing` never ships.
         val fixtures = "domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/StandardFixtures.kt"
         assertEquals(setOf("$domain/guard/StandardActions.kt", "$domain/usecase/write/PrepareAction.kt", fixtures), makers)
+    }
+
+    /**
+     * A request is what the guard tiers and the permit binds, so the files that build one are few and reviewed (1.0 review,
+     * LOW 4): the descriptor engine from a pack's reviewed call, and in `domain` the use cases of the standard actions, of
+     * an edit, an apply, exec, port-forward and the palette's logs. A screen that built its own would choose what is confirmed.
+     */
+    @Test
+    fun onlyReviewedCodeBuildsRequests() {
+        val repository = module.canonicalFile.parentFile
+        val builders = mainSources(repository, except = setOf("domain-testing"))
+            .filter { REQUEST_MADE.containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .toSet()
+        assertEquals(REQUEST_BUILDERS, builders)
+    }
+
+    @Test
+    fun theRequestScanSeesEveryShape() {
+        listOf(
+            "val r = ActionRequest(verb, kind, ns, names)",
+            "val r = ActionRequest (verb, kind, ns, names)",
+            "val r = ActionRequest.invoke(verb, kind, ns, names)",
+            "val r = ActionRequest.Companion(verb, kind, ns, names)",
+            "val r = ActionRequest.Companion.invoke(verb, kind, ns, names)",
+            "val r = io.github.johnnycube.$APP.domain.guard.ActionRequest(verb, kind, ns, names)",
+            "val r = with(ActionRequest) { this(verb, kind, ns, names) }",
+            "val r = ActionRequest.run { invoke(verb, kind, ns, names) }",
+            "val r = `ActionRequest`(verb, kind, ns, names)",
+            "val make = ActionRequest::invoke",
+            "val make = ActionRequest.Companion::invoke",
+            "import io.github.johnnycube.$APP.domain.guard.ActionRequest as Ask",
+            "import io.github.johnnycube.$APP.domain.guard.ActionRequest.Companion.invoke",
+            "typealias Ask = io.github.johnnycube.$APP.domain.guard.ActionRequest",
+            "val maker = ActionRequest",
+            "val maker = ActionRequest.Companion",
+            "val s = \"\${ActionRequest(verb, kind, ns, names)}\"",
+        ).forEach { assertTrue(REQUEST_MADE.containsMatchIn(code(it)), it) }
+        listOf(
+            "import io.github.johnnycube.$APP.domain.guard.ActionRequest",
+            "fun send(request: ActionRequest, now: Boolean) = Unit",
+            "val request: ActionRequest",
+            "val request: ActionRequest?",
+            "val requests: List<ActionRequest> = emptyList()",
+            "fun of(): ActionRequest = other()",
+            "/** ActionRequest(verb) */ val a = \"ActionRequest(\"",
+        ).forEach { assertFalse(REQUEST_MADE.containsMatchIn(code(it)), it) }
+    }
+
+    /**
+     * Outside `domain`, [WriteGate][io.github.johnnycube.pock8s.domain.usecase.write.WriteGate] is held by the standard
+     * actions' steps alone; the app's graph hands it over. A screen that held the gate could send past the flow that shows
+     * the preview, owns the confirmed write and says how it ended (1.0 review, LOW 4, C1 and C2).
+     */
+    @Test
+    fun onlyTheStandardActionsStepsHoldTheGate() {
+        val repository = module.canonicalFile.parentFile
+        val holders = mainSources(repository, except = setOf("domain", "domain-testing"))
+            .filter { GATE_NAMED.containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .toSet()
+        assertEquals(GATE_HOLDERS, holders)
+    }
+
+    /**
+     * What the user confirmed is carried out by the app's one `ConfirmedWrites`, not by the screen's scope (1.0 review, C1
+     * and C2): a standard action or a pack's call is sent only inside the coroutine it launches, and only the graph makes one.
+     */
+    @Test
+    fun confirmedWritesAreTheAppsToFinish() {
+        val repository = module.canonicalFile.parentFile
+        val main = mainSources(repository, except = setOf("domain", "domain-testing"))
+        val makers = main.filter { OWNER_MADE.containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }.toSet()
+        assertEquals(setOf("app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/AppGraph.kt"), makers)
+
+        for ((flow, send) in mapOf("ActionFlow.kt" to "steps.send(", "PackActionFlow.kt" to "steps.run(")) {
+            val text = code(main.single { it.name == flow }.readText())
+            assertEquals(1, text.split(send).size - 1, "$flow sends in one place")
+            val carrier = text.substringBefore(send).lastIndexOf("private suspend fun carryOut(")
+            assertTrue(carrier >= 0 && "\n    }\n" !in text.substring(carrier, text.indexOf(send)), "$flow sends in carryOut")
+            assertEquals(1, Regex("""(?<!fun )\bcarryOut\(""").findAll(text).count(), "$flow carries out in one place")
+            assertTrue(Regex("""steps\.writes\.launch\([^{]*\) \{ carryOut\(""").containsMatchIn(text), "$flow: the app's scope sends")
+        }
     }
 
     /**
@@ -1740,6 +1824,35 @@ class WriteGateArchitectureTest {
         /** `exec` is the session's exec port; its declaration (`val exec`) does not count. */
         val EXEC = Regex("""(?<!val )\bexec\b""")
 
+        /** An `ActionRequest` built: a call, a reference, an alias, or its companion taken as a value. Its type does not count. */
+        val REQUEST_MADE = Regex(
+            """\bActionRequest\s*(\(|::|\.\s*(?!forTests\b)\w)|\bActionRequest\s+as\s""" +
+                """|(\bwith\s*\(|=)\s*(\w+\s*\.\s*)*ActionRequest\b""",
+        )
+
+        /** Who builds requests today ([onlyReviewedCodeBuildsRequests]). */
+        val REQUEST_BUILDERS = setOf(
+            "descriptors/src/commonMain/kotlin/io/github/johnnycube/pock8s/descriptors/DescriptorEngine.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/guard/Risk.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/model/Exec.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/model/PortForward.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/usecase/browse/ResolvePaletteCommand.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/usecase/edit/PreviewEdit.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/usecase/manifest/PreviewManifest.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/usecase/write/PrepareAction.kt",
+        )
+
+        /** The gate by its type's name, or through the domain's package, which could reach it without. */
+        val GATE_NAMED = Regex("""\bWriteGate\b|\busecase\s*\.\s*write\s*\.\s*\*""")
+
+        /** The owner of confirmed writes made; its declaration and its type do not count. */
+        val OWNER_MADE = Regex("""(?<!class )\bConfirmedWrites\s*\(|\bConfirmedWrites\s*::|\bConfirmedWrites\s+as\s""")
+
+        val GATE_HOLDERS = setOf(
+            "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/AppGraph.kt",
+            "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/action/ActionSteps.kt",
+        )
+
         const val EXEC_USE_CASE = "usecase/exec/OpenExecSession.kt"
         const val DESCRIPTOR_ACTIONS = "usecase/descriptor/DescriptorActions.kt"
 
@@ -2016,6 +2129,11 @@ class WriteGateArchitectureTest {
             "ui-kit/src/androidMain/kotlin/io/github/johnnycube/$APP/ui/guard/KeyStamps.android.kt: actual fun platformKeyStamps",
             "ui-kit/src/desktopMain/kotlin/io/github/johnnycube/$APP/ui/guard/KeyStamps.desktop.kt: actual fun platformKeyStamps",
             "ui-kit/src/iosMain/kotlin/io/github/johnnycube/$APP/ui/guard/KeyStamps.ios.kt: actual fun platformKeyStamps",
+            // Whether a touch came through another app's window: functions as well, for the guard around the confirmations.
+            "ui-kit/src/commonMain/kotlin/io/github/johnnycube/$APP/ui/guard/ObscuredTouch.kt: expect fun platformObscuredTouches",
+            "ui-kit/src/androidMain/kotlin/io/github/johnnycube/$APP/ui/guard/ObscuredTouch.android.kt: actual fun platformObscuredTouches",
+            "ui-kit/src/desktopMain/kotlin/io/github/johnnycube/$APP/ui/guard/ObscuredTouch.desktop.kt: actual fun platformObscuredTouches",
+            "ui-kit/src/iosMain/kotlin/io/github/johnnycube/$APP/ui/guard/ObscuredTouch.ios.kt: actual fun platformObscuredTouches",
         )
 
         /**

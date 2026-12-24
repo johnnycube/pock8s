@@ -9,6 +9,8 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.RelationState
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.detail.DescriptorDetails.applied
 import io.github.johnnycube.pock8s.feature.detail.DescriptorDetails.broken
@@ -114,6 +116,25 @@ class DetailDescriptorTest {
         // Without a descriptor the generic rule holds: a widget's scale subresource drills to its pods.
         harness.descriptors.publish(ComfortCatalog(emptyList(), revision = 3))
         assertEquals(DrillWord.PODS, viewModel.state.value.actions.drill)
+    }
+
+    /** Review M22: the detail says the health the list says, from the descriptor's rules, the reason only where both agree. */
+    @Test
+    fun theDescriptorsHealthIsTheDetailsHealth() = runTest(dispatcher) {
+        harness.applied()
+        harness.obj(widget).value = ObjectState.Ready(Fixtures.widgetDetail().copy(health = HealthVerdict(HealthState.HEALTHY, "Ready")))
+        harness.descriptors.objectReadings[widget.kind] = DescriptorDetails.reading.copy(health = HealthState.WARNING)
+        val other = detail().state.value.overview
+        assertEquals(HealthState.WARNING, other?.health)
+        assertEquals(null, other?.reason, "the generic reason is for another state")
+
+        harness.descriptors.objectReadings[widget.kind] = DescriptorDetails.reading.copy(health = HealthState.HEALTHY)
+        val same = detail().state.value.overview
+        assertEquals(HealthState.HEALTHY, same?.health)
+        assertEquals("Ready", same?.reason)
+
+        harness.descriptors.objectReadings[widget.kind] = DescriptorDetails.reading
+        assertEquals(HealthState.HEALTHY, detail().state.value.overview?.health, "no rule of the descriptor matched")
     }
 
     @Test

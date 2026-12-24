@@ -66,6 +66,8 @@ data class ReviewRow(
     val server: String,
     val namespace: String?,
     val tls: TlsPreviewMode,
+    /** `tls-server-name`: the name the certificate is checked for in place of the server's host. Null when TLS is not verified. */
+    val serverName: String?,
     val auth: AuthPreview,
     val blockers: List<ImportIssue>,
     /** Findings that do not block: notes and the opt-ins the context needs. */
@@ -120,6 +122,9 @@ object ReviewRows {
                 server = context.server,
                 namespace = context.namespace,
                 tls = context.tls.mode,
+                serverName = context.tls.serverName.takeIf {
+                    context.tls.mode == TlsPreviewMode.SYSTEM_ROOTS || context.tls.mode == TlsPreviewMode.CUSTOM_CA
+                },
                 auth = context.auth,
                 blockers = candidate.blockers,
                 notes = context.issues.filter { it.severity != IssueSeverity.BLOCKING },

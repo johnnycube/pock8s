@@ -135,6 +135,14 @@ class DesignSystemScreenshotTest {
         }
     }
 
+    /** M27: at 200 % on a narrow phone the dock still names the kind and the namespace, on a line of their own. */
+    @Test
+    fun contextDockLargeFont() = ScreenshotMatrix.captureLargeFont("context-dock", height = 1000) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            bars.forEach { ContextDock(it, ContextBarActions()) }
+        }
+    }
+
     /**
      * No right-to-left sample: the bundled fonts have no Hebrew or Arabic, so a system font would draw it and the golden
      * would differ per OS. `UntrustedTextRenderTest` covers the isolation instead.

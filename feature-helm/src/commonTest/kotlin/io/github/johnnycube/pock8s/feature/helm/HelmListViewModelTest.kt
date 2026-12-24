@@ -24,7 +24,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** The release list (M7-5): from labels only, every state a screen draws, Refresh and the failures. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -96,6 +98,24 @@ class HelmListViewModelTest {
         assertEquals(HelmListPhase.Ready, viewModel.state.value.phase)
         assertEquals(1, viewModel.state.value.releases.size)
         assertEquals(2, harness.storage.lists.size)
+    }
+
+    /** The age is that of the releases on screen: kept while a refresh runs, gone with the rows when it fails. */
+    @Test
+    fun theListKnowsWhenItWasAnswered() = runTest(dispatcher) {
+        harness.release(1)
+        val viewModel = list()
+        val first = harness.time.now()
+        assertEquals(first, viewModel.state.value.answeredAt)
+
+        harness.time.advanceBy(12.minutes)
+        assertEquals(first, viewModel.state.value.answeredAt)
+        viewModel.onIntent(HelmListIntent.Refresh)
+        assertEquals(first + 12.minutes, viewModel.state.value.answeredAt)
+
+        harness.storage.failure = KubeFailure.Timeout
+        viewModel.onIntent(HelmListIntent.Refresh)
+        assertNull(viewModel.state.value.answeredAt)
     }
 
     @Test

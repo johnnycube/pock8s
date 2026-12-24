@@ -51,7 +51,7 @@ What it does:
   and OIDC login with PKCE through a Custom Tab and a loopback redirect or, opt-in per cluster, an app link, with
   refresh.
 - **Vault and app lock:** credentials live in an AES-256-GCM vault whose Keystore key needs strong biometrics
-  or the device credential. The local database is encrypted with SQLCipher. The app starts locked and locks
+  or the screen lock. The local database is encrypted with SQLCipher. The app starts locked and locks
   again after a time in the background that you choose (immediately, 30 seconds, 60 seconds by default, or 5
   minutes), on screen off and on device lock. Copied YAML, log lines and Secret values leave the clipboard after 60
   seconds and on lock, or when you return to pock8s if it was in the background then.

@@ -39,6 +39,7 @@ import io.github.johnnycube.pock8s.feature.portforward.generated.tray_connecting
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_failed
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_stopped
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.saysTheServersWords
 import org.jetbrains.compose.resources.stringResource
 
 /** Why a forward did not start or stopped working, as a sentence. */
@@ -56,6 +57,14 @@ internal fun forwardFailureText(failure: PortForwardFailure): String = when (fai
     PortForwardFailure.ConnectionNotOpened -> stringResource(Res.string.failure_connection_not_opened)
     PortForwardFailure.ConnectionMismatch -> stringResource(Res.string.failure_connection_mismatch)
 }
+
+/** Whether the sentence of the failure carries words of the server: shown, never announced (`KubeFailure.saysTheServersWords`). */
+internal fun PortForwardFailure.saysTheServersWords(): Boolean = this is PortForwardFailure.Kube && failure.saysTheServersWords()
+
+internal fun StartFailure.saysTheServersWords(): Boolean = this is StartFailure.Forward && failure.saysTheServersWords()
+
+internal fun PortForwardChoices.Reason.saysTheServersWords(): Boolean =
+    this is PortForwardChoices.Reason.Kube && failure.saysTheServersWords()
 
 @Composable
 internal fun startFailureText(failure: StartFailure): String = when (failure) {

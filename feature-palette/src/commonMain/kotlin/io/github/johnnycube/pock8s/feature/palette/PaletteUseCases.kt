@@ -12,9 +12,9 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
-import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.domain.usecase.search.SearchAcrossClusters
 
 /**
@@ -30,7 +30,8 @@ class PaletteUseCases(
     val observeBrowseContext: ObserveBrowseContext,
     val observeClusters: ObserveClusters,
     val observeKinds: ObserveKinds,
-    val observeResourceList: ObserveResourceList,
+    /** The list in view as its screen reads it, with its kind's descriptor applied, so a hit has the health of its row. */
+    val observeDescribedList: ObserveDescribedList,
     val observeHistory: ObserveHistory,
     val recordCommand: RecordPaletteCommand,
     val setFavourite: SetFavourite,

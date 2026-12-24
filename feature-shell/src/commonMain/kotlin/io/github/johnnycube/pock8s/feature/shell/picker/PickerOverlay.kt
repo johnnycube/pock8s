@@ -88,6 +88,7 @@ import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.countdown
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -195,16 +196,11 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             val window = content.writeWindow
             if (window != null && query.isEmpty() && !content.loading) {
                 item(key = "write-window") {
-                    WriteWindowItem(window) {
-                        onIntent(
-                            if (window.left ==
-                                null
-                            ) {
-                                ShellIntent.OpenWriteWindow(window.cluster)
-                            } else {
-                                ShellIntent.CloseWriteWindow(window.cluster)
-                            },
-                        )
+                    // Opening it is the decision a covered screen must not take; closing it is always safe.
+                    if (window.left == null) {
+                        ObscuredTouchGuard { WriteWindowItem(window) { onIntent(ShellIntent.OpenWriteWindow(window.cluster)) } }
+                    } else {
+                        WriteWindowItem(window) { onIntent(ShellIntent.CloseWriteWindow(window.cluster)) }
                     }
                 }
             }

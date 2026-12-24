@@ -39,9 +39,40 @@ data class ConditionView(
     val message: String? = null,
 )
 
-data class HealthVerdict(val state: HealthState, val reason: String? = null) {
+/**
+ * The health of one object. [judged] is false for an object that has no health to judge (a ConfigMap, a CRD without
+ * status conditions): it shows no state at all, while [HealthState.UNKNOWN] says that a health exists and is not known.
+ * One object alone cannot tell a kind without health from one whose controller has not written a status yet; in a list
+ * its siblings can (`ResourceTable.withHealthOfKind`).
+ */
+data class HealthVerdict(val state: HealthState, val reason: String? = null, val judged: Boolean = true) {
+    /** The state to show, or null when there is none. */
+    val shown: HealthState? get() = state.takeIf { judged }
+
+    /**
+     * This generic verdict with the state a rule of the kind's descriptor gave ([rule], null when none matched). The rule
+     * wins (0.5 design, section 3). The generic reason stays only where both agree; a reason for another state would
+     * contradict the word beside it. The list and the detail both ask here, so an object has one health.
+     */
+    fun judgedBy(rule: HealthState?): HealthVerdict = if (rule == null) this else HealthVerdict(rule, reason.takeIf { state == rule })
+
+    /**
+     * Whether this verdict tells that the object's kind reports health. Any object can be deleted, and Suspended is what
+     * the user asked for in the spec, so neither says that a controller writes a status to judge.
+     */
+    val showsHealthOfKind: Boolean get() = judged && this != Terminating && state != HealthState.SUSPENDED
+
+    /** For sorting: objects without health come after the healthy ones. */
+    val severity: Int get() = if (judged) state.severity else -1
+
     companion object {
         val Unknown: HealthVerdict = HealthVerdict(HealthState.UNKNOWN)
+
+        /** No health to judge. */
+        val None: HealthVerdict = HealthVerdict(HealthState.UNKNOWN, judged = false)
+
+        /** Being deleted, which any object can be: it says nothing about whether the kind has health. */
+        val Terminating: HealthVerdict = HealthVerdict(HealthState.PROGRESSING, "Terminating")
     }
 }
 
@@ -127,10 +158,15 @@ object HealthRules {
     )
 
     fun evaluate(input: HealthInput, descriptor: HealthStrategy? = null): HealthVerdict {
-        if (input.deleting) return HealthVerdict(HealthState.PROGRESSING, "Terminating")
+        if (input.deleting) return HealthVerdict.Terminating
         descriptor?.let { return it.evaluate(input) }
-        return builtIn[input.kind]?.evaluate(input) ?: fromConditions(input)
+        // A kind with a built-in strategy has health: when nothing could be read of it, that health is unknown.
+        builtIn[input.kind]?.let { strategy -> return strategy.evaluate(input).takeIf { it.judged } ?: HealthVerdict.Unknown }
+        return fromConditions(input)
     }
+
+    /** An object of which only the metadata was read, so there is neither a spec nor a status to judge. */
+    fun withoutStatus(kind: GroupKind): HealthVerdict = if (kind in builtIn) HealthVerdict.Unknown else HealthVerdict.None
 
     internal fun fromConditions(input: HealthInput): HealthVerdict =
         ConditionHealth.evaluate(input.conditions, input.suspended, input.generation, input.observedGeneration)
@@ -280,7 +316,8 @@ internal object NodeHealth {
 
 /**
  * Health of any object from the conventions most controllers follow. This is the generic
- * tier. It works on unknown CRDs, and a descriptor can override it per kind.
+ * tier. It works on unknown CRDs, and a descriptor can override it per kind. An object without a `Ready` or `Available`
+ * condition has no health to show ([HealthVerdict.None]).
  */
 object ConditionHealth {
     fun evaluate(
@@ -298,7 +335,7 @@ object ConditionHealth {
 
         val reconciling = find("Reconciling")?.status == TRUE
         val ready = find("Ready") ?: find("Available")
-            ?: return if (reconciling) HealthVerdict(HealthState.PROGRESSING, "Reconciling") else HealthVerdict(HealthState.UNKNOWN)
+            ?: return if (reconciling) HealthVerdict(HealthState.PROGRESSING, "Reconciling") else HealthVerdict.None
 
         // The controller has not looked at the latest spec yet, so its conditions are stale.
         if (generation != null && observedGeneration != null && observedGeneration < generation) {

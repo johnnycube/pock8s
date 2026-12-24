@@ -85,6 +85,14 @@ sealed interface SortKey {
     data object Health : SortKey
 
     data class Column(val name: String) : SortKey
+
+    companion object {
+        /**
+         * The namespace of a list across all namespaces. The server sends no such column, so the app adds it; the key is
+         * a column's, and none of the server's or a descriptor's, so it is stored like every other column sort.
+         */
+        val Namespace: Column = Column("pock8s:namespace")
+    }
 }
 
 data class SortOrder(val key: SortKey = SortKey.Name, val descending: Boolean = false)
@@ -103,11 +111,17 @@ data class ListPrefs(
 
 /** Client-side filtering and sorting of a live table, shared by every list so they behave the same. */
 object RowView {
-    fun apply(table: ResourceTable, prefs: ListPrefs): List<ResourceRow> =
-        sort(table, filter(table.rows, prefs.text, prefs.quickFilters), prefs.sort)
+    /** [namespaces]: the list shows each row's namespace, so the text filter matches it too. */
+    fun apply(table: ResourceTable, prefs: ListPrefs, namespaces: Boolean = false): List<ResourceRow> =
+        sort(table, filter(table.rows, prefs.text, prefs.quickFilters, namespaces), prefs.sort)
 
-    fun filter(rows: List<ResourceRow>, text: ListFilter.Text?, quick: Set<QuickFilter>): List<ResourceRow> {
-        val matcher = text?.let(::matcher)
+    fun filter(
+        rows: List<ResourceRow>,
+        text: ListFilter.Text?,
+        quick: Set<QuickFilter>,
+        namespaces: Boolean = false,
+    ): List<ResourceRow> {
+        val matcher = text?.let { matcher(it, namespaces) }
         return rows.filter { row ->
             val state = row.health.state
             val quickOk = when {
@@ -121,10 +135,11 @@ object RowView {
 
     fun sort(table: ResourceTable, rows: List<ResourceRow>, order: SortOrder): List<ResourceRow> {
         val comparator: Comparator<ResourceRow> = when (val key = order.key) {
-            SortKey.Name -> compareBy({ it.ref.namespace.orEmpty() }, { it.ref.name })
+            SortKey.Name -> compareBy({ it.ref.name }, { it.ref.namespace.orEmpty() })
+            SortKey.Namespace -> compareBy({ it.ref.namespace.orEmpty() }, { it.ref.name })
             // Oldest first ascending, as kubectl sorts by creation timestamp.
             SortKey.Age -> compareBy(nullsLast()) { it.createdAt }
-            SortKey.Health -> compareByDescending<ResourceRow> { it.health.state.severity }.thenBy { it.ref.name }
+            SortKey.Health -> compareByDescending<ResourceRow> { it.health.severity }.thenBy { it.ref.name }
             is SortKey.Column -> Comparator { a, b -> cellOrder.compare(table.cell(a, key.name), table.cell(b, key.name)) }
         }
         return rows.sortedWith(if (order.descending) comparator.reversed() else comparator)
@@ -134,10 +149,11 @@ object RowView {
      * A pattern that is not a valid regex is matched literally, so typing `[` does not empty the list. Matches the
      * name and every cell, as the k9s filter does.
      */
-    private fun matcher(text: ListFilter.Text): (ResourceRow) -> Boolean {
+    private fun matcher(text: ListFilter.Text, namespaces: Boolean): (ResourceRow) -> Boolean {
         val regex = runCatching { Regex(text.pattern, RegexOption.IGNORE_CASE) }.getOrNull()
         return { row ->
-            val haystack = sequenceOf(row.ref.name) + row.cells.asSequence().map { it.display } + row.health.reason.orEmpty()
+            val namespace = if (namespaces) row.ref.namespace.orEmpty() else ""
+            val haystack = sequenceOf(row.ref.name, namespace) + row.cells.asSequence().map { it.display } + row.health.reason.orEmpty()
             haystack.any { value -> regex?.containsMatchIn(value) ?: value.contains(text.pattern, ignoreCase = true) }
         }
     }

@@ -158,18 +158,8 @@ fun AddClusterScreen(state: AddClusterState, onIntent: (AddClusterIntent) -> Uni
         onBack = { onIntent(AddClusterIntent.Back) },
         modifier = modifier.testTag(AddTags.ROOT),
         activity = activity,
+        notice = state.notice?.let { notice -> { Notice(notice, onIntent) } },
     ) {
-        state.notice?.let { notice ->
-            // After Android stopped asking for the camera, only the app's settings can allow it.
-            val settings = notice == AddNotice.CameraSettings
-            NoticeCard(
-                noticeText(notice),
-                noticeTone(notice),
-                onDismiss = { onIntent(AddClusterIntent.DismissNotice) },
-                actionLabel = if (settings) stringResource(Res.string.notice_open_settings) else null,
-                onAction = if (settings) ({ onIntent(AddClusterIntent.OpenCameraSettings) }) else null,
-            )
-        }
         when (state.step) {
             AddStep.CHOOSE -> ChooseSource(state.busy, onIntent)
             AddStep.PASTE -> PasteStep(state.paste, state.busy, onIntent)
@@ -178,6 +168,19 @@ fun AddClusterScreen(state: AddClusterState, onIntent: (AddClusterIntent) -> Uni
             AddStep.DONE -> DoneStep(state.result, state.dropped, onIntent)
         }
     }
+}
+
+@Composable
+private fun Notice(notice: AddNotice, onIntent: (AddClusterIntent) -> Unit) {
+    // After Android stopped asking for the camera, only the app's settings can allow it.
+    val settings = notice == AddNotice.CameraSettings
+    NoticeCard(
+        noticeText(notice),
+        noticeTone(notice),
+        onDismiss = { onIntent(AddClusterIntent.DismissNotice) },
+        actionLabel = if (settings) stringResource(Res.string.notice_open_settings) else null,
+        onAction = if (settings) ({ onIntent(AddClusterIntent.OpenCameraSettings) }) else null,
+    )
 }
 
 @Composable

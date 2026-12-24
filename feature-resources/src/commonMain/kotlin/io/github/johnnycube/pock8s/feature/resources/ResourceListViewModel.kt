@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
@@ -208,6 +209,31 @@ class ResourceListViewModel(
             // restart of the old one cannot drop it (review F1).
             if (retry == 0) refreshes else refreshes.onStart { emit(Unit) },
         )
+    }.let(::keepingLostRows)
+
+    /**
+     * A Retry collects the list anew, and the new collection knows nothing of the rows the old one still showed: while it
+     * runs and when it fails too, the last known rows stay, with the time the cluster stopped answering (H4).
+     */
+    private fun keepingLostRows(lists: Flow<DescribedList>): Flow<DescribedList> = flow {
+        var lost: Pair<DescribedList, ListState.Unreachable>? = null
+        lists.collect { list ->
+            val state = list.state
+            val kept = lost
+            emit(
+                when {
+                    state is ListState.Unreachable && state.stale != null -> list.also { lost = it to state }
+                    kept != null && state is ListState.Unreachable -> {
+                        val since = minOf(kept.second.since, state.since)
+                        kept.first.copy(state = state.copy(stale = kept.second.stale, since = since))
+                    }
+                    kept != null && state is ListState.Syncing && state.previous == null ->
+                        kept.first.copy(state = ListState.Syncing(kept.second.stale))
+                    state is ListState.Syncing -> list
+                    else -> list.also { lost = null }
+                },
+            )
+        }
     }
 
     private val core: Flow<ResourceListState> = combine(listStates, prefs.filterNotNull(), routeText, hold) { list, prefs, text, held ->
@@ -290,6 +316,7 @@ class ResourceListViewModel(
                 }
             }
             is ListIntent.Action -> actionFlow.onEvent(intent.event)
+            is ListIntent.OnScreen -> actionFlow.onScreen(intent.shown)
             ListIntent.NameCopied -> ui.update { it.copy(sheet = null, message = ListMessage.NameCopied) }
             is ListIntent.HoldOrder -> hold.value = intent.held
             // Collects the list again: the port lists a failed list anew, and the new collection refreshes the rest.
@@ -354,13 +381,14 @@ class ResourceListViewModel(
 
     private fun build(described: DescribedList, prefs: ListPrefs, routeText: ListFilter.Text?, held: Boolean): ResourceListState {
         val list = described.state
-        val (phase, shown, refreshing) = when (list) {
+        val (phase, listed, refreshing) = when (list) {
             is ListState.Syncing -> Triple(ListPhase.Syncing, list.previous, list.previous != null)
             is ListState.Ready -> Triple(ListPhase.Ready, list.table, false)
             is ListState.Forbidden -> Triple(ListPhase.Forbidden(list.failure), null, false)
             is ListState.Unreachable -> Triple(ListPhase.Unreachable(list.since, list.cause, list.reconnecting), list.stale, false)
             is ListState.Failed -> Triple(ListPhase.Failed(list.failure), null, false)
         }
+        val shown = listed?.withHealthOfKind()
         table.value = shown
         // The note of a list that cannot be watched stays while its refresh runs and while the cluster cannot be reached,
         // so the rows do not jump on every Refresh; a failure in place of the rows takes it away.
@@ -374,22 +402,30 @@ class ResourceListViewModel(
         // shown, a syncing or stale one too, so the order and the note do not flicker while the list reconnects (A2
         // re-review, item 4); only once the descriptors are loaded, so a column that is only late is not called lost.
         val sortKey = prefs.sort.key
+        // Across all namespaces each row names its own; in a list of one the header does.
+        val namespaces = args.scope == NamespaceScope.All && shown?.type?.namespaced == true
         val lost = (sortKey as? SortKey.Column)?.takeIf {
-            described.catalogLoaded && shown != null && shown.columnIndex(it.name) < 0
+            it != SortKey.Namespace && described.catalogLoaded && shown != null && shown.columnIndex(it.name) < 0
         }
-        val sort = if (lost != null) SortOrder() else prefs.sort
-        val visible = shown?.let { RowView.apply(it, prefs.copy(text = text, sort = sort)) }.orEmpty()
-        var rows = shown?.let { RowModels.build(it, visible) }.orEmpty()
+        val sort = when {
+            lost != null -> SortOrder()
+            // A saved sort by namespace waits for the next list across all of them; within one namespace it is by name.
+            sortKey == SortKey.Namespace && shown != null && !namespaces -> prefs.sort.copy(key = SortKey.Name)
+            else -> prefs.sort
+        }
+        val visible = shown?.let { RowView.apply(it, prefs.copy(text = text, sort = sort), namespaces) }.orEmpty()
+        var rows = shown?.let { RowModels.build(it, visible, namespaces) }.orEmpty()
         if (held) rows = RowOrder.hold(heldKeys, rows)
         heldKeys = rows.map { it.key }
         val type = shown?.type
         return ResourceListState(
-            kindLabel = type?.plural ?: args.kind.kind.lowercase(),
+            // An aggregated API names its kinds itself, and the label goes into sentences and descriptions as it is.
+            kindLabel = type?.plural?.let(::spokenName) ?: args.kind.kind.lowercase(),
             scope = args.scope,
             phase = phase,
             refreshing = refreshing,
             refreshEvery = refreshEvery,
-            columns = shown?.let(RowModels::columns).orEmpty(),
+            columns = shown?.let { RowModels.columns(it, namespaces) }.orEmpty(),
             rows = rows,
             totalRows = shown?.rows?.size ?: 0,
             sort = sort,
@@ -405,6 +441,7 @@ class ResourceListViewModel(
                 warnings = shown?.rows?.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED } ?: 0,
             ),
             drills = type?.let { DrillRules.hasInfoZone(DrillRules.resolve(it.group, it.kind, hasScaleSelector = it.hasScale)) } ?: false,
+            health = shown?.rows?.let { all -> all.isEmpty() || all.any { it.health.judged } } ?: true,
             cluster = args.clusterLabel,
             comfort = described.comfort,
             unread = described.unread,

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -37,13 +38,14 @@ object StatusVocabulary {
 
 /**
  * The glyph of a health state, drawn rather than taken from a font so it looks the same on every platform and never
- * falls back to an emoji. Decorative on its own: [StatusBadge] carries the word and the semantics.
+ * falls back to an emoji. Decorative on its own: [StatusBadge] carries the word and the semantics. [size] is the size at
+ * the normal font size; the glyph grows with the text it stands beside.
  */
 @Composable
 fun StatusGlyph(state: HealthState, modifier: Modifier = Modifier, size: Dp = 16.dp) {
     val colour = Pock8sTheme.colors.status(state)
     val cutout = Pock8sTheme.colors.surface
-    Canvas(modifier.size(size)) {
+    Canvas(modifier.size(size.scaledLikeText())) {
         when (StatusVocabulary.shapeOf(state)) {
             StatusShape.CHECK_IN_CIRCLE -> checkInCircle(colour, cutout)
             StatusShape.HALF_FILLED_CIRCLE -> halfFilledCircle(colour)

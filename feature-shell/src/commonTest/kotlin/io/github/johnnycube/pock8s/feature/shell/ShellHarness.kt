@@ -36,7 +36,10 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
+import io.github.johnnycube.pock8s.ui.action.ConfirmedWrites
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.TestTimeSource
@@ -55,6 +58,8 @@ class ShellHarness(
      * port-forward is counted in the chrome until it stops`).
      */
     forwardsContext: CoroutineContext = EmptyCoroutineContext,
+    /** The app's owner of confirmed writes; a test that uses it hands in one on its own scope. */
+    val writes: ConfirmedWrites = ConfirmedWrites(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
 ) {
     val repository = FakeClusterRepository(clusters)
     val navigation = FakeNavigationStateStore().apply { selection.value = ClusterSelection(active = active?.id) }
@@ -87,6 +92,7 @@ class ShellHarness(
         observePortForwards = ObservePortForwards(forwards),
         observeClusterOpens = ObserveClusterOpens(clusterOpens),
         openRequestedCluster = OpenRequestedCluster(clusterOpens, FindClustersByServer(repository)),
+        writes = writes,
     )
 
     init {

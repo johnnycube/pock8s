@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.ColumnSource
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.TableColumn
 import kotlin.time.Instant
 
@@ -24,11 +25,11 @@ internal object RowModels {
      * a suffix, so the two are told apart (0.5 design, section 3: a clash is never dropped); its marker says where it
      * comes from. A column that replaces its namesake keeps the name: the replaced one is marked and italic.
      */
-    fun columns(table: ResourceTable): List<ColumnModel> {
+    fun columns(table: ResourceTable, namespaces: Boolean = false): List<ColumnModel> {
         val serverNames = table.columns.filter {
             it.source == ColumnSource.SERVER && it.replacedBy == null
         }.map { it.name.lowercase() }.toSet()
-        return table.columns.map { column ->
+        val columns = table.columns.map { column ->
             val descriptor = column.source == ColumnSource.DESCRIPTOR
             ColumnModel(
                 name = if (descriptor && column.name.lowercase() in serverNames) "${column.name} $CLASH_SUFFIX" else column.name,
@@ -39,11 +40,22 @@ internal object RowModels {
                 replacedBy = column.replacedBy,
             )
         }
+        return if (namespaces) listOf(NamespaceColumn) + columns else columns
     }
 
-    fun build(table: ResourceTable, rows: List<ResourceRow>): List<RowModel> {
+    /** [namespaces]: a list across all namespaces, whose rows and [columns] name the namespace first. */
+    fun build(table: ResourceTable, rows: List<ResourceRow>, namespaces: Boolean = false): List<RowModel> {
         val layout = LineLayout.of(table.columns)
-        return rows.map { row -> toModel(row, layout) }
+        return rows.map { row -> toModel(row, layout).let { if (namespaces) it.withNamespace() else it } }
+    }
+
+    private fun RowModel.withNamespace(): RowModel {
+        val namespace = ref.namespace.orEmpty()
+        return copy(
+            secondary = if (namespace.isEmpty()) secondary else listOf(namespace) + secondary,
+            cells = listOf(namespace) + cells,
+            times = if (times.isEmpty()) times else times.mapKeys { it.key + 1 },
+        )
     }
 
     private fun toModel(row: ResourceRow, layout: LineLayout): RowModel {
@@ -69,7 +81,7 @@ internal object RowModels {
         return RowModel(
             key = row.key.value,
             ref = row.ref,
-            health = row.health.state,
+            health = row.health.shown,
             reason = row.health.reason,
             primary = primary,
             secondary = secondary,
@@ -96,6 +108,12 @@ internal object RowModels {
             }
         }
     }
+
+    /**
+     * The namespace of each row, which the server's table leaves out. Named like the server's own columns, which come in
+     * English in every language ("Name", "Age").
+     */
+    private val NamespaceColumn = ColumnModel("Namespace", priority = 0, numeric = false, key = SortKey.Namespace.name)
 
     /** A digit, not a word: column names are the cluster's and the descriptor's, in no language of ours. */
     private const val CLASH_SUFFIX = "(2)"

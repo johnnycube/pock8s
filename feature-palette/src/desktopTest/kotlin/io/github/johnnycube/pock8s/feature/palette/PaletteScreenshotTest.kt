@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
@@ -145,6 +146,10 @@ class PaletteScreenshotTest {
     @Test fun `write verb not available`() = palette("not-available", state("restart"))
 
     @Test fun `object search`() = palette("objects", state("api", objects = pods))
+
+    /** M29: objects without health show the kind's icon, not the glyph of Unknown. */
+    @Test fun `object search in a kind without health`() =
+        palette("objects-no-health", state("api", objects = pods.map { it.copy(health = HealthVerdict.None) }))
 
     /**
      * Backlog M7-2: all clusters, a result row per cluster: found, cut at a page, sign in (a tap, never by itself), not

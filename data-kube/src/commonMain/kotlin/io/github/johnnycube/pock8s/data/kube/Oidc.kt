@@ -52,6 +52,7 @@ import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -66,7 +67,6 @@ import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TimeSource
 import io.github.johnnycube.kubekmp.auth.oidc.OidcIdentity as LibraryIdentity
@@ -545,7 +545,7 @@ internal class OidcRuntime(
          * How long an interactive login may take, from the start to the code exchange: the loopback receiver waits this
          * long for the redirect, and the wait for the user's return counts against the same time.
          */
-        val LOGIN_TIMEOUT: Duration = 5.minutes
+        val LOGIN_TIMEOUT: Duration = PendingLogins.LONGEST
 
         fun providerError(error: String): KubeFailure = when (error) {
             "access_denied" -> KubeFailure.AuthenticationCancelled

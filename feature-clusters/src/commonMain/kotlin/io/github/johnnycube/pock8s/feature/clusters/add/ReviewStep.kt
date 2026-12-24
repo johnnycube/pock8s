@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.IssueSeverity
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.clusters.common.CheckedName
 import io.github.johnnycube.pock8s.feature.clusters.common.Columns
 import io.github.johnnycube.pock8s.feature.clusters.common.EnvironmentChoice
 import io.github.johnnycube.pock8s.feature.clusters.common.FormField
@@ -127,6 +128,7 @@ private fun ContextFacts(row: ReviewRow) {
         )
         Text(authPreviewText(row.auth), style = MaterialTheme.typography.bodyMedium)
         Text(tlsPreviewText(row.tls), style = MaterialTheme.typography.bodyMedium, color = muted)
+        row.serverName?.let { CheckedName(it) }
         row.namespace?.let {
             Text(
                 stringResource(Res.string.review_namespace, it),

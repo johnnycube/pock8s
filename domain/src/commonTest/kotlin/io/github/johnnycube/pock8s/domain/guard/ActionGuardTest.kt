@@ -160,6 +160,20 @@ class ActionGuardDecisionTest {
         assertIs<GuardDecision.Refused>(guard.decide(scale("""{"spec":{"replicas":2},"x":{"replicas":0}}"""), labCluster))
         val jsonPatch = scale("""[{"op":"replace","path":"/spec/replicas","value":0}]""", type = PatchType.JSON)
         assertIs<GuardDecision.Refused>(guard.decide(jsonPatch, labCluster))
+        // Review, LOW 80: the count is all a scale may carry, and only to the scale subresource. Anything else would be
+        // sent on a confirmation that names a replica count.
+        assertIs<GuardDecision.Refused>(guard.decide(scale(scaleBody).revised(subresource = null), labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(scale(scaleBody).revised(subresource = "status"), labCluster))
+        for (extra in listOf(
+            """{"spec":{"replicas":2,"paused":true}}""",
+            """{"spec":{"replicas":2},"metadata":{"finalizers":null}}""",
+            """{"spec":{"replicas":2}} """,
+            """{"spec":{"replicas":2,"\u0072eplicas":0}}""",
+        )) {
+            assertIs<GuardDecision.Refused>(guard.decide(scale(extra), labCluster), extra)
+        }
+        assertIs<GuardDecision.Refused>(guard.decide(scale(scaleBody, type = null), labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(scale("""{"spec":{"replicas":null}}""", replicas = null), labCluster))
         // The scale subresource takes a scale only, and a delete or a create takes no subresource.
         val patchScale = scale(scaleBody).revised(verb = ActionVerb.PATCH, replicas = null)
         assertIs<GuardDecision.Refused>(guard.decide(patchScale, labCluster))

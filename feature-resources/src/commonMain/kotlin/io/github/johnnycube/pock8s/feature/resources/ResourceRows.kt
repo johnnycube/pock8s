@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.SortKey
@@ -60,8 +62,11 @@ import io.github.johnnycube.pock8s.ui.metrics.usageShortText
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.StringResource
@@ -85,9 +90,21 @@ internal fun drillWords(kind: GroupKind): Pair<StringResource, StringResource> =
     else -> Res.string.drill_pods to Res.string.drill_hint_pods
 }
 
+/** Row heights at the normal font size; larger text makes a row taller. */
+internal val TwoLineRowHeight = 56.dp
+internal val TableRowHeight = 48.dp
+internal val TableHeaderHeight = 40.dp
+
+/** Between a row's edge and its text, where the text decides the height. */
+internal val RowTextPadding = 4.dp
+
 /**
  * The phone row: 56dp, two lines. Line one: status glyph, monospace name, primary value. Line two: the status word,
- * then restarts, age, node. The word is never left out, so status does not depend on colour.
+ * then restarts, age, node. The word is never left out, so status does not depend on colour. A row without health has
+ * neither; [health] false says that no row of the list has it, so none keeps room for a glyph.
+ *
+ * At a large font size a phone's line holds half as much, so the name wraps, the status has a line of its own, and the
+ * columns follow under it.
  */
 @Composable
 internal fun TwoLineRow(
@@ -97,12 +114,13 @@ internal fun TwoLineRow(
     callbacks: RowCallbacks,
     modifier: Modifier = Modifier,
     usage: Usage? = null,
+    health: Boolean = true,
 ) {
     val (_, drillHint) = drillWords(row.ref.kind)
     RowTargets(
         drills = drills,
         selected = selected,
-        height = 56.dp,
+        minHeight = TwoLineRowHeight,
         drillLabel = stringResource(drillHint),
         detailsLabel = stringResource(Res.string.details_hint),
         actionsLabel = stringResource(Res.string.actions_hint),
@@ -111,57 +129,103 @@ internal fun TwoLineRow(
         onActions = { callbacks.onActions(row) },
         modifier = modifier.testTag(rowTag(row.key)),
     ) {
-        Spacer(Modifier.width(12.dp))
-        StatusGlyph(row.health)
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                UntrustedText(
-                    row.ref.name,
-                    modifier = Modifier.weight(1f),
-                    style = Pock8sTheme.type.mono,
-                )
-                row.primary?.let {
-                    Spacer(Modifier.width(8.dp))
-                    UntrustedText(it, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                UntrustedText(
-                    row.reason ?: statusWord(row.health),
-                    style = MaterialTheme.typography.bodySmall,
-                    // On the tint of the selected row a status colour falls under 4.5:1; the glyph beside it keeps the colour.
-                    color = if (selected) Pock8sTheme.colors.text else Pock8sTheme.colors.status(row.health),
-                )
-                if (row.secondary.isNotEmpty()) {
-                    UntrustedText(
-                        row.secondary.joinToString(prefix = " · ", separator = " · "),
-                        // The cluster's words give way first, so the usage after them is never cut.
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Pock8sTheme.colors.textMuted,
-                    )
-                }
-                // metrics-server's usage (M7-3): numbers the app formats, after the cluster's words.
-                usage?.let {
-                    val spoken = usageCellText(it)
-                    Text(
-                        " · " + usageShortText(it),
-                        modifier = Modifier.testTag(USAGE_CELL_TAG).semantics { contentDescription = spoken },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Pock8sTheme.colors.textMuted,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
+        if (health) {
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.width(16.dp.scaledLikeText())) { row.health?.let { StateMark(it, spoken = row.reason != null) } }
+            Spacer(Modifier.width(8.dp))
+        } else {
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f).padding(end = if (largeFont()) 2.dp else 8.dp, top = RowTextPadding, bottom = RowTextPadding)) {
+            if (largeFont()) WrappedLines(row, selected, usage) else TwoLines(row, selected, usage)
         }
     }
+}
+
+/** The row's glyph. Beside a reason of the server it says the state's word to a screen reader, as [StatusBadge] does. */
+@Composable
+private fun StateMark(health: HealthState, spoken: Boolean) {
+    val word = statusWord(health)
+    StatusGlyph(health, if (spoken) Modifier.semantics { stateDescription = word } else Modifier)
+}
+
+@Composable
+private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        UntrustedText(
+            row.ref.name,
+            modifier = Modifier.weight(1f),
+            style = Pock8sTheme.type.mono,
+        )
+        row.primary?.let {
+            Spacer(Modifier.width(8.dp))
+            UntrustedText(it, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        row.health?.let { StatusLine(it, row.reason, selected) }
+        if (row.secondary.isNotEmpty()) {
+            UntrustedText(
+                row.secondary.joinToString(prefix = if (row.health == null) "" else " · ", separator = " · "),
+                // The cluster's words give way first, so the usage after them is never cut.
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+        }
+        usage?.let { UsageLine(it, prefix = if (row.health == null && row.secondary.isEmpty()) "" else " · ") }
+    }
+}
+
+/** metrics-server's usage (M7-3): numbers the app formats, after the cluster's words. */
+@Composable
+private fun UsageLine(usage: Usage, prefix: String) {
+    val spoken = usageCellText(usage)
+    Text(
+        prefix + usageShortText(usage),
+        modifier = Modifier.testTag(USAGE_CELL_TAG).semantics { contentDescription = spoken },
+        style = MaterialTheme.typography.bodySmall,
+        color = Pock8sTheme.colors.textMuted,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/** Lines the columns may take under a wrapped name. */
+private const val COLUMN_LINES = 3
+
+@Composable
+private fun WrappedLines(row: RowModel, selected: Boolean, usage: Usage?) {
+    UntrustedText(row.ref.name, style = Pock8sTheme.type.mono, maxLines = NAME_LINES)
+    row.health?.let { StatusLine(it, row.reason, selected, maxLines = 2) }
+    val columns = listOfNotNull(row.primary) + row.secondary
+    if (columns.isNotEmpty()) {
+        UntrustedText(
+            columns.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = Pock8sTheme.colors.textMuted,
+            maxLines = COLUMN_LINES,
+        )
+    }
+    // A line of its own, so that no column of the cluster cuts it.
+    usage?.let { UsageLine(it, prefix = "") }
+}
+
+@Composable
+private fun StatusLine(health: HealthState, reason: String?, selected: Boolean, maxLines: Int = 1) {
+    UntrustedText(
+        reason ?: statusWord(health),
+        style = MaterialTheme.typography.bodySmall,
+        // On the tint of the selected row a status colour falls under 4.5:1; the glyph beside it keeps the colour.
+        color = if (selected) Pock8sTheme.colors.text else Pock8sTheme.colors.status(health),
+        maxLines = maxLines,
+    )
 }
 
 /** Width weights of table columns: the name gets room, numbers stay narrow. */
 private fun weightOf(column: ColumnModel): Float = when {
     column.name.equals("name", ignoreCase = true) -> 2.4f
+    column.key == SortKey.Namespace.name -> 1.6f
     column.numeric -> 0.8f
     else -> 1.2f
 }
@@ -192,12 +256,15 @@ internal fun TableHeader(
     onSort: (SortKey) -> Unit,
     modifier: Modifier = Modifier,
     usageColumn: Boolean = false,
+    health: Boolean = true,
 ) {
     Row(
-        modifier.fillMaxWidth().height(40.dp).padding(start = 12.dp, end = if (drills) InfoZoneWidth + 1.dp else 0.dp),
+        modifier.fillMaxWidth().padding(start = 12.dp, end = if (drills) InfoZoneWidth + 1.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HeaderCell(stringResource(Res.string.header_status), SortKey.Health, sort, onSort, Modifier.weight(StatusWeight))
+        if (health) {
+            HeaderCell(stringResource(Res.string.header_status), SortKey.Health, sort, onSort, Modifier.weight(StatusWeight))
+        }
         visible.forEach { index ->
             val column = columns[index]
             val marker = when {
@@ -265,7 +332,7 @@ private fun RowScope.HeaderCell(
     )
     Box(
         modifier
-            .fillMaxHeight()
+            .heightIn(min = TableHeaderHeight)
             .clickable(role = Role.Button) { onSort(key) }
             .semantics { stateDescription = if (marker == null) state else "$state, $marker" }
             .padding(horizontal = 6.dp),
@@ -281,7 +348,12 @@ private fun RowScope.HeaderCell(
             if (marker !=
                 null
             ) {
-                Icon(Pock8sIcons.Kind, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(14.dp))
+                Icon(
+                    Pock8sIcons.Kind,
+                    contentDescription = null,
+                    tint = Pock8sTheme.colors.textMuted,
+                    modifier = Modifier.size(14.dp.scaledLikeText()),
+                )
             }
             UntrustedText(
                 name,
@@ -307,7 +379,12 @@ private fun RowScope.HeaderCell(
  */
 @Composable
 internal fun SortDirectionIcon(descending: Boolean, contentDescription: String?, tint: Color, modifier: Modifier = Modifier) {
-    Icon(if (descending) Pock8sIcons.ChevronDown else Pock8sIcons.ChevronUp, contentDescription, modifier.size(16.dp), tint)
+    Icon(
+        if (descending) Pock8sIcons.ChevronDown else Pock8sIcons.ChevronUp,
+        contentDescription,
+        modifier.size(16.dp.scaledLikeText()),
+        tint,
+    )
 }
 
 /** One table row on wide windows. Same two targets and the same sheet as the phone row. */
@@ -323,12 +400,13 @@ internal fun TableRow(
     now: Instant = Instant.DISTANT_PAST,
     usageColumn: Boolean = false,
     usage: Usage? = null,
+    health: Boolean = true,
 ) {
     val (_, drillHint) = drillWords(row.ref.kind)
     RowTargets(
         drills = drills,
         selected = selected,
-        height = 48.dp,
+        minHeight = TableRowHeight,
         drillLabel = stringResource(drillHint),
         detailsLabel = stringResource(Res.string.details_hint),
         actionsLabel = stringResource(Res.string.actions_hint),
@@ -338,12 +416,12 @@ internal fun TableRow(
         modifier = modifier.testTag(rowTag(row.key)),
     ) {
         Spacer(Modifier.width(12.dp))
-        StatusBadge(
-            row.health,
-            reason = row.reason,
-            modifier = Modifier.weight(StatusWeight).padding(horizontal = 6.dp),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (health) {
+            Box(Modifier.weight(StatusWeight).padding(horizontal = 6.dp)) {
+                // The state's own word as a reason, which stays on one line and is cut: a wrapped word made its row taller.
+                row.health?.let { StatusBadge(it, reason = row.reason ?: statusWord(it), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
         visible.forEach { index ->
             val column = columns[index]
             val isName = !column.descriptor && column.name.equals("name", ignoreCase = true)
@@ -389,5 +467,13 @@ internal fun StateGlyph(state: HealthState) {
 /** Centred text block for empty, syncing and failure states. */
 @Composable
 internal fun StateText(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    // It names the kind, and a kind's name is the cluster's text.
+    UntrustedText(
+        text,
+        modifier,
+        style = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
+        allowLineBreaks = true,
+        maxLines = Int.MAX_VALUE,
+        overflow = TextOverflow.Clip,
+    )
 }

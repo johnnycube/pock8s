@@ -308,9 +308,9 @@ class ObserveDescribedListTest {
     @Test
     fun theGenericReasonStaysOnlyWhereTheDescriptorAgrees() {
         val generic = HealthVerdict(HealthState.FAILED, "ReconciliationFailed")
-        assertEquals(generic, ListDescription.health(ComfortReading(health = HealthState.FAILED), generic))
-        assertEquals(HealthVerdict(HealthState.SUSPENDED), ListDescription.health(ComfortReading(health = HealthState.SUSPENDED), generic))
-        assertEquals(generic, ListDescription.health(ComfortReading(), generic))
+        assertEquals(generic, generic.judgedBy(HealthState.FAILED))
+        assertEquals(HealthVerdict(HealthState.SUSPENDED), generic.judgedBy(HealthState.SUSPENDED))
+        assertEquals(generic, generic.judgedBy(null))
     }
 
     /** A name clash without `replaces` keeps both; Name itself is never replaced. */

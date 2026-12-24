@@ -416,10 +416,16 @@ class PreviewDescriptorAction(private val preview: PreviewWrite, private val pla
  */
 @Inject
 class RunDescriptorAction(private val gate: WriteGate, private val guard: ActionGuard) {
-    operator fun invoke(cluster: ClusterId, preview: DescriptorActionPreview.Ready, confirmation: Confirmation): Flow<WriteProgress> {
+    /** [cancelFor] asks for more time to cancel than the guard gives, as at [WriteGate.invoke]; it never shortens it. */
+    operator fun invoke(
+        cluster: ClusterId,
+        preview: DescriptorActionPreview.Ready,
+        confirmation: Confirmation,
+        cancelFor: Duration = Duration.ZERO,
+    ): Flow<WriteProgress> {
         if (preview.action.cluster != cluster) return flowOf(WriteProgress.Rejected(OTHER_CLUSTER))
         if (!guard.previewHolds(preview.mark)) return flowOf(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN))
-        return gate.sendFrom(cluster, preview.action.request, confirmation, preview.action.origin)
+        return gate.sendFrom(cluster, preview.action.request, confirmation, preview.action.origin, cancelFor)
     }
 }
 

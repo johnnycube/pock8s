@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -150,6 +151,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_from
 import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_note
 import io.github.johnnycube.pock8s.feature.detail.generated.prometheus_not_chosen
 import io.github.johnnycube.pock8s.feature.detail.generated.retry
+import io.github.johnnycube.pock8s.feature.detail.generated.reveal_shown_spoken
 import io.github.johnnycube.pock8s.feature.detail.generated.section_annotations
 import io.github.johnnycube.pock8s.feature.detail.generated.section_conditions
 import io.github.johnnycube.pock8s.feature.detail.generated.section_data
@@ -161,11 +163,13 @@ import io.github.johnnycube.pock8s.feature.detail.generated.section_prometheus
 import io.github.johnnycube.pock8s.feature.detail.generated.section_spec
 import io.github.johnnycube.pock8s.feature.detail.generated.section_status
 import io.github.johnnycube.pock8s.feature.detail.generated.section_usage
+import io.github.johnnycube.pock8s.feature.detail.generated.shown_value
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_containers
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_events
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_overview
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_yaml
 import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_banner
+import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_nothing_loaded
 import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.generated.writes_note
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_failed
@@ -198,13 +202,16 @@ import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.clipboard.WhenSensitiveCopyGone
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
+import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
 import io.github.johnnycube.pock8s.ui.metrics.UsageSection
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -431,9 +438,11 @@ private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Un
         // With large text the status moves beside the namespace, under the name, which gets the width and two lines:
         // beside the badge, a Secret's or a Deployment's name showed as "secret…" at twice the font size on a narrow phone
         // (followups 398). The header keeps its two lines, so the YAML tab's first line stays in view on a small phone.
-        val stacked = LocalDensity.current.fontScale >= HEADER_STACKED_FONT_SCALE
+        val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
         val badge: @Composable () -> Unit = {
-            state.overview?.let { StatusBadge(it.health, reason = it.reason, style = MaterialTheme.typography.labelLarge) }
+            state.overview?.let { overview ->
+                overview.health?.let { StatusBadge(it, reason = overview.reason, style = MaterialTheme.typography.labelLarge) }
+            }
         }
         Column(Modifier.weight(1f)) {
             UntrustedText(
@@ -457,8 +466,8 @@ private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Un
     }
 }
 
-/** From this font scale on, the detail's status stands under the object's name. */
-private const val HEADER_STACKED_FONT_SCALE = 1.5f
+/** From this font scale on, the detail's status stands under the object's name and a field's value under its key. */
+private const val STACKED_FONT_SCALE = 1.5f
 
 @Composable
 private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Unit, retrying: Boolean) {
@@ -511,11 +520,13 @@ private fun Unavailable(
                 }
             }
             is DetailPhase.Unreachable -> FailureBlock(
-                stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)),
+                // Not the banner's words: there is no last known state on this screen.
+                stringResource(Res.string.unreachable_nothing_loaded, formatAge(phase.since, state.now)),
                 phase.cause,
                 retry,
                 resolve,
                 retrying,
+                HealthState.UNKNOWN,
             )
             is DetailPhase.Failed -> FailureBlock(stringResource(Res.string.failed_title), phase.failure, retry, resolve, retrying)
         }
@@ -523,10 +534,17 @@ private fun Unavailable(
 }
 
 @Composable
-private fun FailureBlock(title: String, failure: KubeFailure, retry: () -> Unit, resolve: () -> Unit, retrying: Boolean) {
-    Headline(HealthState.FAILED, title)
+private fun FailureBlock(
+    title: String,
+    failure: KubeFailure,
+    retry: () -> Unit,
+    resolve: () -> Unit,
+    retrying: Boolean,
+    health: HealthState = HealthState.FAILED,
+) {
+    Headline(health, title)
     UntrustedText(
-        failureText(failure),
+        failureAdvice(failure),
         allowLineBreaks = true,
         maxLength = MESSAGE_LENGTH,
         maxLines = Int.MAX_VALUE,
@@ -594,7 +612,10 @@ private fun Overview(
         if (overview.conditions.isEmpty()) {
             item(key = "conditions-none") { Muted(stringResource(Res.string.no_conditions)) }
         } else {
-            items(overview.conditions, key = { "condition:" + it.type }) { ConditionRow(it) { describe(CONDITION) } }
+            val keys = lazyKeys("condition", overview.conditions.map { it.type })
+            itemsIndexed(overview.conditions, key = { index, _ -> keys[index] }) { _, condition ->
+                ConditionRow(condition) { describe(CONDITION) }
+            }
         }
         item(key = "labels") {
             Toggle(stringResource(Res.string.section_labels, overview.labels.size), labelsOpen) { labelsOpen = !labelsOpen }
@@ -618,10 +639,11 @@ private fun Overview(
         }
         if (overview.finalizers.isNotEmpty()) {
             section("finalizers", Res.string.section_finalizers)
-            items(overview.finalizers, key = { "finalizer:$it" }) {
+            val keys = lazyKeys("finalizer", overview.finalizers)
+            itemsIndexed(overview.finalizers, key = { index, _ -> keys[index] }) { _, finalizer ->
                 UntrustedText(
-                    it,
-                    Modifier.fillMaxWidth().describes(it) { describe(FINALIZER) }.padding(vertical = DENSE_ROW_PADDING),
+                    finalizer,
+                    Modifier.fillMaxWidth().describes(finalizer) { describe(FINALIZER) }.padding(vertical = DENSE_ROW_PADDING),
                     style = Pock8sTheme.type.monoSmall,
                 )
             }
@@ -747,7 +769,7 @@ private fun LazyListScope.tree(
     section(key, title)
     val revealSaysSomething = reveals != null && (reveals.model.phase != RevealPhase.Closed || reveals.model.notice != null)
     if (reveals != null && revealSaysSomething && lines.any { (it.value as? TreeValue.Hidden)?.reveal != null }) {
-        item(key = "$key:reveal") { RevealBar(reveals.model, reveals.secretName, onHide = { reveals.onIntent(DetailIntent.HideValues) }) }
+        item(key = "$key-reveal") { RevealBar(reveals.model, reveals.secretName, onHide = { reveals.onIntent(DetailIntent.HideValues) }) }
     }
     items(FieldTree.visible(lines, collapsed), key = { "$key:" + it.id }, contentType = { "tree" }) { line ->
         TreeRow(line, line.id in collapsed, toggle, Modifier.testTag(treeLineTag("$key.${line.id}")), reveals) {
@@ -804,30 +826,37 @@ private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
 
 @Composable
 private fun KeyValue(key: String, value: String, onDescribe: () -> Unit, tap: Pair<String, () -> Unit>? = null) {
-    val hidden = value == SecretMasking.MASK
-    Row(
-        Modifier.fillMaxWidth().describes(key, tap, onDescribe).padding(vertical = DENSE_ROW_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        UntrustedText(
-            key,
-            Modifier.weight(0.45f),
-            style = MaterialTheme.typography.bodySmall,
-            color = Pock8sTheme.colors.textMuted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (hidden) {
-            HiddenValue(null, Modifier.weight(0.55f))
-        } else {
-            ExpandableUntrustedText(
-                value,
-                collapsedLines = 4,
-                modifier = Modifier.weight(0.55f),
-                style = MaterialTheme.typography.bodySmall,
-                maxLength = MESSAGE_LENGTH,
-            )
+    val row = Modifier.fillMaxWidth().describes(key, tap, onDescribe).padding(vertical = DENSE_ROW_PADDING)
+    // With large text the value goes under its key: in its column beside it, "Namespace" broke inside the word.
+    if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
+        Column(row) { KeyAndValue(key, value, Modifier, Modifier) }
+    } else {
+        Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyAndValue(key, value, Modifier.weight(0.45f), Modifier.weight(0.55f))
         }
+    }
+}
+
+@Composable
+private fun KeyAndValue(key: String, value: String, keyModifier: Modifier, valueModifier: Modifier) {
+    UntrustedText(
+        key,
+        keyModifier,
+        style = MaterialTheme.typography.bodySmall,
+        color = Pock8sTheme.colors.textMuted,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (value == SecretMasking.MASK) {
+        HiddenValue(null, valueModifier)
+    } else {
+        ExpandableUntrustedText(
+            value,
+            collapsedLines = 4,
+            modifier = valueModifier,
+            style = MaterialTheme.typography.bodySmall,
+            maxLength = MESSAGE_LENGTH,
+        )
     }
 }
 
@@ -837,6 +866,18 @@ private fun HiddenValue(length: Int?, modifier: Modifier = Modifier) {
     Text(
         "•••• " + if (length == null) stringResource(Res.string.hidden_value) else stringResource(Res.string.hidden_value_length, length),
         modifier = modifier.semantics { contentDescription = spoken },
+        style = MaterialTheme.typography.bodySmall,
+        color = Pock8sTheme.colors.textMuted,
+    )
+}
+
+/** In place of [HiddenValue] while the value stands below its line. */
+@Composable
+private fun ShownMark() {
+    val spoken = stringResource(Res.string.reveal_shown_spoken)
+    Text(
+        stringResource(Res.string.shown_value),
+        modifier = Modifier.semantics { contentDescription = spoken },
         style = MaterialTheme.typography.bodySmall,
         color = Pock8sTheme.colors.textMuted,
     )
@@ -935,7 +976,7 @@ private fun TreeRow(
         ) {
             FoldMarker(null, mono, Pock8sTheme.colors.textMuted)
             UntrustedText(line.key, style = mono.copy(fontWeight = FontWeight.SemiBold))
-            HiddenValue((line.value as TreeValue.Hidden).length)
+            if (path in model.shown) ShownMark() else HiddenValue((line.value as TreeValue.Hidden).length)
             RevealToggle(
                 path,
                 line.key,
@@ -1021,13 +1062,16 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 )
             }
             state.actions.shell?.let { shell ->
-                ActionButton(
-                    stringResource(Res.string.action_shell),
-                    blocked = shell.missing?.let { ActionBlock(it) },
-                    onClick = { onIntent(DetailIntent.OpenShell()) },
-                    onExplain = { onIntent(DetailIntent.Explain(HintedAction.Shell)) },
-                    modifier = Modifier.testTag(SHELL_ACTION_TAG),
-                )
+                // Off production the shell opens with this tap, without a sheet after it.
+                ObscuredTouchGuard {
+                    ActionButton(
+                        stringResource(Res.string.action_shell),
+                        blocked = shell.missing?.let { ActionBlock(it) },
+                        onClick = { onIntent(DetailIntent.OpenShell()) },
+                        onExplain = { onIntent(DetailIntent.Explain(HintedAction.Shell)) },
+                        modifier = Modifier.testTag(SHELL_ACTION_TAG),
+                    )
+                }
             }
             state.actions.forwarding?.let { forward ->
                 ActionButton(
@@ -1069,12 +1113,15 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
         }
         if (state.actions.writes.isNotEmpty()) {
             val (deletes, others) = state.actions.writes.partition { it.action == StandardAction.DELETE }
-            Column(Modifier.testTag(WRITE_ACTIONS_TAG)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    others.forEach { write -> WriteButton(write, onIntent) }
+            // Off production a reversible action goes out with its tap, without a sheet after it.
+            ObscuredTouchGuard {
+                Column(Modifier.testTag(WRITE_ACTIONS_TAG)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        others.forEach { write -> WriteButton(write, onIntent) }
+                    }
+                    // Delete stands apart from the others and from Edit YAML, in the colour of failure (M4-2 review L5).
+                    deletes.forEach { write -> WriteButton(write, onIntent, Modifier.padding(top = 8.dp), destructive = true) }
                 }
-                // Delete stands apart from the others and from Edit YAML, in the colour of failure (M4-2 review L5).
-                deletes.forEach { write -> WriteButton(write, onIntent, Modifier.padding(top = 8.dp), destructive = true) }
             }
             Muted(stringResource(Res.string.writes_note))
             // Every denied action names its permission (spec, "RBAC-aware UI"); actions that lack the same one share a
@@ -1307,8 +1354,9 @@ private fun ContainersTab(
         Box(Modifier.fillMaxSize().padding(24.dp)) { Muted(stringResource(Res.string.no_containers)) }
         return
     }
+    val keys = remember(containers) { lazyKeys("container", containers.map { it.kind.name + ":" + it.name }) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(containers, key = { it.kind.name + ":" + it.name }) { container ->
+        itemsIndexed(containers, key = { index, _ -> keys[index] }) { _, container ->
             val openLogs = stringResource(Res.string.container_logs, container.name)
             val opens = logs?.enabled == true
             Surface(
@@ -1343,14 +1391,16 @@ private fun ContainersTab(
                         val label = stringResource(Res.string.container_shell, container.name)
                         // The line that names the missing permission is on the Overview tab; a screen reader hears it here.
                         val denied = shell.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
-                        OutlinedButton(
-                            onClick = { onIntent(DetailIntent.OpenShell(container.name)) },
-                            enabled = shell.enabled,
-                            modifier = Modifier.testTag(containerShellTag(container.name)).semantics {
-                                contentDescription = label
-                                denied?.let { stateDescription = it }
-                            },
-                        ) { Text(stringResource(Res.string.action_shell)) }
+                        ObscuredTouchGuard {
+                            OutlinedButton(
+                                onClick = { onIntent(DetailIntent.OpenShell(container.name)) },
+                                enabled = shell.enabled,
+                                modifier = Modifier.testTag(containerShellTag(container.name)).semantics {
+                                    contentDescription = label
+                                    denied?.let { stateDescription = it }
+                                },
+                            ) { Text(stringResource(Res.string.action_shell)) }
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Muted(stringResource(if (container.ready) Res.string.container_ready else Res.string.container_not_ready))
@@ -1398,8 +1448,9 @@ private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, descr
         if (groups.isEmpty()) {
             Box(Modifier.padding(24.dp)) { Muted(stringResource(Res.string.events_empty)) }
         } else {
+            val keys = remember(groups) { lazyKeys("event", groups.map { it.type.name + ":" + it.reason }) }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                items(groups, key = { it.reason + ":" + it.type }) { group -> EventGroupRow(group, now) }
+                itemsIndexed(groups, key = { index, _ -> keys[index] }) { _, group -> EventGroupRow(group, now) }
             }
         }
     }
@@ -1531,7 +1582,16 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
     }
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f).semantics { contentDescription = text }, color = Pock8sTheme.colors.text)
+            // A failed drill holds the server's words: escaped, and three lines of them at most. The app's own stay whole.
+            UntrustedText(
+                text,
+                Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                color = Pock8sTheme.colors.text,
+                maxLength = MESSAGE_LENGTH,
+                maxLines = if (message is DetailMessage.DrillFailed) 3 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+                allowLineBreaks = true,
+            )
             TextAction(onClick = { onIntent(DetailIntent.DismissMessage) }) {
                 Text(stringResource(Res.string.dismiss))
             }

@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -137,7 +138,7 @@ class EventsViewModel(
             cluster = args.clusterLabel,
             scope = args.scope,
             phase = phase,
-            rows = if (grouped) groups(shown) else shown.map(::single),
+            rows = if (grouped) groups(shown) else singles(shown),
             grouped = grouped,
             warningsOnly = warningsOnly,
             total = events.size,
@@ -147,7 +148,7 @@ class EventsViewModel(
 
     private fun groups(events: List<KubeEvent>): List<EventRow> = EventGrouping.group(events).map { group ->
         EventRow(
-            key = with(group.involved) { "${kind.group}/${kind.kind}/$namespace/$name" } + "/${group.reason}/${group.type}",
+            key = with(group.involved) { rowKey(kind.group, kind.kind, namespace, name, group.reason, group.type.name) },
             involved = group.involved,
             type = group.type,
             reason = group.reason,
@@ -157,8 +158,12 @@ class EventsViewModel(
         )
     }
 
-    private fun single(event: KubeEvent): EventRow = EventRow(
-        key = event.key,
+    /** The Event's uid, or its name without one, is unique only as long as the server keeps to it. */
+    private fun singles(events: List<KubeEvent>): List<EventRow> =
+        lazyKeys("event", events.map { it.key }).zip(events, ::single)
+
+    private fun single(key: String, event: KubeEvent): EventRow = EventRow(
+        key = key,
         involved = event.involved,
         type = event.type,
         reason = event.reason,
@@ -167,6 +172,12 @@ class EventsViewModel(
         message = event.message,
         source = event.source,
     )
+
+    /**
+     * One key per group, whatever the cluster wrote into its Events: each part stands behind its length, so no part can end
+     * and the next begin elsewhere. Two rows with one key would crash the list.
+     */
+    private fun rowKey(vararg parts: String?): String = parts.joinToString("") { if (it == null) "-" else "${it.length}:$it" }
 
     private companion object {
         const val WARNINGS_KEY = "events.warningsOnly"

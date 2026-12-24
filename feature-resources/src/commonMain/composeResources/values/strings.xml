@@ -19,11 +19,11 @@
     <string name="sort_label">Sort: %1$s</string>
     <string name="sort_name">Name</string>
     <string name="sort_age">Age</string>
-    <string name="sort_health">Status</string>
+    <string name="sort_health">Health</string>
     <string name="sort_ascending">ascending</string>
     <string name="sort_descending">descending</string>
     <string name="sort_not_sorted">not sorted</string>
-    <string name="header_status">Status</string>
+    <string name="header_status">Health</string>
     <!-- Activity: what the list does or waits for, for screen readers and the activity bar. -->
     <string name="activity_loading">Loading %1$s in %2$s</string>
     <string name="activity_reconnecting">Reconnecting to %1$s</string>
@@ -43,6 +43,7 @@
     <string name="forbidden_counter">Nothing is shown because the server denied the list. Ask for: %1$s</string>
     <string name="unreachable_title">The cluster cannot be reached</string>
     <string name="unreachable_banner">Unreachable for %1$s. Showing the last known data.</string>
+    <string name="unreachable_retry">Retry</string>
     <string name="failed_title">Could not list %1$s</string>
     <string name="polled_note">This kind cannot be watched; pock8s refreshes it every %1$d s</string>
     <string name="polled_refresh">Refresh</string>

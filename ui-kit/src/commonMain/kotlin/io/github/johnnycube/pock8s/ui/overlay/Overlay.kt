@@ -22,10 +22,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -73,9 +90,23 @@ enum class OverlayPlacement {
 }
 
 /**
+ * Where the keyboard's focus goes when a sheet closes: the shell's root, so its shortcuts and Esc work again. Null where
+ * a sheet stands alone, as in a test.
+ */
+val LocalFocusAfterOverlay = staticCompositionLocalOf<FocusRequester?> { null }
+
+/**
+ * Runs its argument when the system's Back is pressed, while it is composed: the app hands in Android's `BackHandler`,
+ * which this module does not depend on. The handler composed last wins, so an open sheet goes before the screen and the
+ * shell below it. Nothing where the system has no Back.
+ */
+val LocalSystemBack = staticCompositionLocalOf<@Composable (() -> Unit) -> Unit> { {} }
+
+/**
  * A sheet, popover or dialog drawn in the window's own layout instead of a platform popup. That keeps one focus and
- * semantics tree (screen readers announce [title] as a pane), lets the keyboard Esc of the shell close it, and makes
- * every state screenshot-testable. The scrim closes it on tap; it is invisible to screen readers, which use the close
+ * semantics tree (screen readers announce [title] as a pane) and makes every state screenshot-testable. The system's Back
+ * and the keyboard's Esc close it before they reach the screen below, the focus moves into it when it opens (unless a
+ * field in it takes it), and Tab and the arrows stay in it. The scrim closes it on tap; it is invisible to screen readers, which use the close
  * button.
  *
  * [bottomInset] keeps an anchored sheet above the dock; [popoverOffset] places a popover under the breadcrumb.
@@ -93,6 +124,11 @@ fun Overlay(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Pock8sTheme.colors
+    val focusAfter = LocalFocusAfterOverlay.current
+    val panelFocus = remember { FocusRequester() }
+    var focusInside by remember { mutableStateOf(false) }
+    LocalSystemBack.current(onDismiss)
+    DisposableEffect(focusAfter) { onDispose { focusAfter?.requestFocus() } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -131,6 +167,16 @@ fun Overlay(
             modifier = modifier
                 .then(panel)
                 .heightIn(max = maxPanelHeight)
+                .onKeyEvent { event ->
+                    val esc = event.key == Key.Escape && event.type == KeyEventType.KeyDown
+                    if (esc) onDismiss()
+                    esc
+                }
+                .onFocusChanged { focusInside = it.hasFocus }
+                .focusRequester(panelFocus)
+                // Only the keys that walk the focus are kept in: the palette or another sheet may still take it.
+                .focusProperties { onExit = { if (requestedFocusDirection in WALKING) cancelFocusChange() } }
+                .focusTarget()
                 .semantics {
                     paneTitle = title
                     isTraversalGroup = true
@@ -150,5 +196,20 @@ fun Overlay(
                 content()
             }
         }
+        // Here and not above: the panel is composed with the box's constraints, after the effects outside it.
+        LaunchedEffect(Unit) {
+            // A field of the content that asked for the focus as it appeared keeps it.
+            withFrameNanos { }
+            if (!focusInside) panelFocus.requestFocus()
+        }
     }
 }
+
+private val WALKING = setOf(
+    FocusDirection.Next,
+    FocusDirection.Previous,
+    FocusDirection.Up,
+    FocusDirection.Down,
+    FocusDirection.Left,
+    FocusDirection.Right,
+)

@@ -45,6 +45,7 @@ import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
@@ -387,7 +388,19 @@ class DetailViewModel(
         }
     }
 
-    private class Core(val phase: DetailPhase, val overview: OverviewModel?, val containers: List<ContainerModel>)
+    /** [health] is the generic verdict; the overview's own is that one with the descriptor's rule ([overviewOf]). */
+    private class Core(
+        val phase: DetailPhase,
+        val overview: OverviewModel?,
+        val health: HealthVerdict,
+        val containers: List<ContainerModel>,
+    )
+
+    /** The overview with the owner chain and the health the kind's list shows for the same object (review M22). */
+    private fun overviewOf(core: Core, owners: List<ObjectRef>, described: DescribedObject): OverviewModel? {
+        val health = core.health.judgedBy(described.health)
+        return core.overview?.copy(owners = owners, health = health.shown, reason = health.reason)
+    }
 
     private data class Extras(
         val events: EventsTabState,
@@ -442,7 +455,7 @@ class DetailViewModel(
             cluster = args.clusterLabel,
             tab = tab,
             phase = core.phase,
-            overview = core.overview?.copy(owners = owners),
+            overview = overviewOf(core, owners, shown.described),
             containers = core.containers,
             events = extras.events,
             yaml = extras.yaml,
@@ -533,6 +546,10 @@ class DetailViewModel(
                 actionFlow.start(ref, intent.action)
             }
             is DetailIntent.Action -> actionFlow.onEvent(intent.event)
+            is DetailIntent.OnScreen -> {
+                actionFlow.onScreen(intent.shown)
+                packFlow?.onScreen(intent.shown)
+            }
             // A start only for what the detail offers now: allowed by the cluster, its `when` holding on the object.
             is DetailIntent.Pack -> when (val event = intent.event) {
                 is PackEvent.Start -> if (packOffered.value.actions.any { it.id == event.id && it.label == event.label && it.enabled }) {
@@ -649,6 +666,7 @@ class DetailViewModel(
         return Core(
             phase = phase,
             overview = shown?.let(::overview),
+            health = shown?.health ?: HealthVerdict.None,
             containers = if (ref.kind == GroupKind.POD && shown != null) Containers.of(shown.content) else emptyList(),
         )
     }
@@ -661,7 +679,7 @@ class DetailViewModel(
     }
 
     private fun overview(detail: ObjectDetail): OverviewModel = OverviewModel(
-        health = detail.health.state,
+        health = detail.health.shown,
         reason = detail.health.reason,
         uid = detail.uid,
         resourceVersion = detail.resourceVersion,

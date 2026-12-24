@@ -180,6 +180,12 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.unreachable(), it.size)
     }
 
+    @Test
+    fun unreachableWithNothingLoaded() =
+        ScreenshotMatrix.capture("detail-unreachable-empty", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+            DetailFixtures.Screen(DetailFixtures.unreachableWithoutData(), it.size)
+        }
+
     /** Spec, "Loading and waiting": placeholders in the overview's geometry under the activity bar. */
     @Test
     fun loading() = ScreenshotMatrix.capture("detail-loading") { DetailFixtures.Screen(DetailFixtures.loading(), it.size) }

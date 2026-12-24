@@ -293,6 +293,8 @@ object Fixtures {
         ref = ObjectRef(widgets.groupKind, namespace, name),
         uid = "uid-widget-$name",
         resourceVersion = "3",
+        // No conditions, so no health, as the adapter reads it.
+        health = HealthVerdict.None,
         content = fields("spec" to fields("size" to FieldNode.Numeric("2"))),
     )
 
@@ -301,6 +303,7 @@ object Fixtures {
         ref = ObjectRef(GroupKind.SECRET, namespace, name),
         uid = "uid-secret-$name",
         resourceVersion = "9",
+        health = HealthVerdict.None,
         annotations = mapOf("kubectl.kubernetes.io/last-applied-configuration" to "{\"data\":{\"password\":\"aHVudGVyMg==\"}}"),
         content = fields(
             "metadata" to fields(

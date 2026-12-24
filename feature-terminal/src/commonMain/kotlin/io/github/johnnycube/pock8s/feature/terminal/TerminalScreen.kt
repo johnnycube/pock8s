@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,6 +92,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
@@ -181,10 +183,6 @@ fun TerminalScreen(
     }
 }
 
-/** Whether the intent may put keys or text into the shell. */
-private val TerminalIntent.reachesShell: Boolean
-    get() = this is TerminalIntent.Key || this is TerminalIntent.Type || this is TerminalIntent.Paste || this == TerminalIntent.SendPaste
-
 /**
  * Who and where, always whole: the environment, the cluster's code and the session's state on the first line, then the
  * namespace, pod and container, wrapped at the slashes rather than cut. The actions are in one menu at the end, so they
@@ -260,7 +258,12 @@ private fun ActionsMenu(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val close = { open = false }
             MenuItem(stringResource(Res.string.copy_screen), COPY_TAG, close, onCopy)
-            if (running) MenuItem(stringResource(Res.string.paste), PASTE_TAG, close, onPaste)
+            if (running) {
+                // One line goes to the shell with this tap; only a paste with line breaks asks first.
+                ObscuredTouchGuard(reasonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    MenuItem(stringResource(Res.string.paste), PASTE_TAG, close, onPaste)
+                }
+            }
             if (canScrollUp) {
                 MenuItem(stringResource(Res.string.scroll_up), SCROLL_UP_TAG, close) { onIntent(TerminalIntent.ScrollPages(1)) }
             }
@@ -348,8 +351,10 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                 ) {
                     TextAction(onClick = { onIntent(TerminalIntent.Leave) }) { Text(stringResource(Res.string.leave)) }
                     phase.toResolve?.let { FailureAction(it, onRetry = {}, onResolve = { onIntent(TerminalIntent.Resolve) }) }
-                    Button(onClick = { onIntent(TerminalIntent.Reconnect) }, modifier = Modifier.testTag(RECONNECT_TAG)) {
-                        Text(stringResource(Res.string.reconnect))
+                    ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
+                        Button(onClick = { onIntent(TerminalIntent.Reconnect) }, modifier = Modifier.testTag(RECONNECT_TAG)) {
+                            Text(stringResource(Res.string.reconnect))
+                        }
                     }
                 }
             }
@@ -386,8 +391,10 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TextAction(onClick = { onIntent(TerminalIntent.CancelPaste) }) { Text(stringResource(Res.string.paste_cancel)) }
-                    OutlinedButton(onClick = { onIntent(TerminalIntent.SendPaste) }, modifier = Modifier.testTag(PASTE_SEND_TAG)) {
-                        Text(stringResource(Res.string.paste_send))
+                    ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
+                        OutlinedButton(onClick = { onIntent(TerminalIntent.SendPaste) }, modifier = Modifier.testTag(PASTE_SEND_TAG)) {
+                            Text(stringResource(Res.string.paste_send))
+                        }
                     }
                 }
             }

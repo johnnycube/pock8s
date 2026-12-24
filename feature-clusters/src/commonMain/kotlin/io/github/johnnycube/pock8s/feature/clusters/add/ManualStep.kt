@@ -1,8 +1,17 @@
 package io.github.johnnycube.pock8s.feature.clusters.add
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -63,16 +72,34 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.manual_tls_verifie
 import io.github.johnnycube.pock8s.feature.clusters.resources.manual_token
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * One cluster by hand. Errors appear after the first attempt to add. The homelab choices are offered only where the
  * rules allow them and need the explicit acknowledgement of the warning; production and credentials withdraw them.
+ *
+ * Add stands at the end of the form, and what is missing often far above it: each tap that adds nothing brings the first
+ * field with an error into view.
  */
 @Composable
 internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     val shown = @Composable { error: ManualError -> if (error in errors) errorText(error) else null }
+    val places = remember { ManualError.entries.associateWith { BringIntoViewRequester() } }
+    val place = { concerned: List<ManualError> ->
+        concerned.fold<ManualError, Modifier>(Modifier) { modifier, error -> modifier.bringIntoViewRequester(places.getValue(error)) }
+    }
+    var attempts by remember { mutableIntStateOf(0) }
+    val latest = rememberUpdatedState(errors)
+    LaunchedEffect(attempts) {
+        if (attempts == 0) return@LaunchedEffect
+        // The errors of the first tap come with the next state; a form without any is added and brings nothing.
+        val found = withTimeoutOrNull(ERRORS_WITHIN) { snapshotFlow { latest.value }.first { it.isNotEmpty() } }
+        found?.minByOrNull(ON_SCREEN::indexOf)?.let { places.getValue(it).bringIntoView() }
+    }
     val field = @Composable { field: ManualField, label: StringResource, error: String?, mono: Boolean ->
         FormField(
             value = form[field],
@@ -83,6 +110,7 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
             mono = mono,
             singleLine = field != ManualField.CA_PEM && field != ManualField.CERTIFICATE_PEM,
             keyboardType = if (field == ManualField.SERVER || field == ManualField.ISSUER) KeyboardType.Uri else KeyboardType.Text,
+            modifier = place(ERRORS_AT[field].orEmpty()),
         )
     }
     val secretField = @Composable { field: SecretField, label: StringResource, error: String? ->
@@ -93,6 +121,13 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
             tag = AddTags.secret(field),
             error = error,
             singleLine = field != SecretField.PRIVATE_KEY,
+            modifier = place(
+                when (field) {
+                    SecretField.TOKEN -> listOf(ManualError.TOKEN_MISSING)
+                    SecretField.PRIVATE_KEY -> listOf(ManualError.KEY_MISSING)
+                    else -> emptyList()
+                },
+            ),
         )
     }
     Columns(
@@ -108,6 +143,7 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
                     hint = stringResource(Res.string.manual_code_hint),
                     mono = true,
                     capitalization = KeyboardCapitalization.Characters,
+                    modifier = place(listOf(ManualError.CODE_INVALID)),
                 )
                 Text(stringResource(Res.string.manual_environment), style = MaterialTheme.typography.labelLarge)
                 EnvironmentChoice(form.environment, { onIntent(AddClusterIntent.ManualEnvironment(it)) })
@@ -115,7 +151,7 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
                 field(ManualField.SERVER, Res.string.manual_server, serverError ?: shown(ManualError.HTTP_NEEDS_OPT_IN), true)
                 field(ManualField.NAMESPACE, Res.string.manual_namespace, null, true)
             }
-            TlsSection(form, errors, shown, field, onIntent)
+            TlsSection(form, errors, shown, field, place, onIntent)
         },
         second = {
             Section(stringResource(Res.string.manual_section_auth)) {
@@ -149,7 +185,10 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
             }
             PrimaryButton(
                 stringResource(Res.string.manual_add),
-                onClick = { onIntent(AddClusterIntent.SubmitManual) },
+                onClick = {
+                    onIntent(AddClusterIntent.SubmitManual)
+                    attempts++
+                },
                 busy = busy,
                 modifier = Modifier.testTag(AddTags.MANUAL_SUBMIT),
             )
@@ -163,6 +202,7 @@ private fun TlsSection(
     errors: Set<ManualError>,
     shown: @Composable (ManualError) -> String?,
     field: @Composable (ManualField, StringResource, String?, Boolean) -> Unit,
+    place: (List<ManualError>) -> Modifier,
     onIntent: (AddClusterIntent) -> Unit,
 ) {
     Section(stringResource(Res.string.manual_section_tls)) {
@@ -190,6 +230,7 @@ private fun TlsSection(
                     error = shown(ManualError.PIN_INVALID),
                     hint = stringResource(Res.string.manual_pin_hint),
                     mono = true,
+                    modifier = place(listOf(ManualError.PIN_INVALID)),
                 )
                 field(ManualField.CA_PEM, Res.string.manual_ca, null, true)
                 field(ManualField.SERVER_NAME, Res.string.manual_server_name, null, true)
@@ -207,6 +248,7 @@ private fun TlsSection(
                 if (ManualError.HOMELAB_NOT_ACKNOWLEDGED in errors) {
                     Text(
                         errorText(ManualError.HOMELAB_NOT_ACKNOWLEDGED),
+                        place(listOf(ManualError.HOMELAB_NOT_ACKNOWLEDGED)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -252,3 +294,19 @@ private fun errorText(error: ManualError): String = stringResource(
         ManualError.HOMELAB_NOT_ACKNOWLEDGED -> Res.string.error_homelab_ack
     },
 )
+
+/** Which errors a plain field shows; the code and the pin have fields of their own, as the secrets do. */
+private val ERRORS_AT: Map<ManualField, List<ManualError>> = mapOf(
+    ManualField.NAME to listOf(ManualError.NAME_BLANK),
+    ManualField.SERVER to listOf(ManualError.SERVER_INVALID, ManualError.SERVER_NEEDS_HTTP, ManualError.HTTP_NEEDS_OPT_IN),
+    ManualField.CERTIFICATE_PEM to listOf(ManualError.CERTIFICATE_MISSING),
+    ManualField.ISSUER to listOf(ManualError.ISSUER_NOT_HTTPS),
+    ManualField.CLIENT_ID to listOf(ManualError.CLIENT_ID_MISSING),
+)
+
+/** The errors from the top of the form to its end: TLS, with its acknowledgement, stands above the credentials. */
+private val ON_SCREEN: List<ManualError> =
+    ManualError.entries.sortedBy { if (it == ManualError.HOMELAB_NOT_ACKNOWLEDGED) ManualError.PIN_INVALID.ordinal else it.ordinal }
+
+/** The next state is a frame away; a form that is being added has no errors to wait for. */
+private val ERRORS_WITHIN = 1.seconds

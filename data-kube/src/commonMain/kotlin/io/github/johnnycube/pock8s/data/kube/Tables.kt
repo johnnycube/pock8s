@@ -21,7 +21,7 @@ import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.TableColumn
-import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import io.github.johnnycube.pock8s.domain.status.HealthRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -112,7 +112,7 @@ internal object Tables {
             uid = obj.uid,
             cells = columns.mapIndexed { index, column -> cell(column.type, row.cells.getOrNull(index)) },
             // Metadata-only rows (Secrets) have no status to judge.
-            health = if (obj.status == null && obj.spec == null) HealthVerdict.Unknown else Objects.health(kind, obj),
+            health = if (obj.status == null && obj.spec == null) HealthRules.withoutStatus(kind) else Objects.health(kind, obj),
             labels = obj.labels,
             createdAt = Objects.createdAt(obj),
             owners = Objects.owners(obj),

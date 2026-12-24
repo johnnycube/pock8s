@@ -43,6 +43,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -96,6 +98,19 @@ class HelmReleaseViewModelTest {
     }
 
     @Test
+    fun theHistoryAndTheRevisionKnowWhenTheyWereAnswered() = runTest(dispatcher) {
+        val viewModel = release()
+        val opened = harness.time.now()
+        assertEquals(opened, viewModel.state.value.answeredAt)
+
+        harness.time.advanceBy(12.minutes)
+        viewModel.onIntent(HelmReleaseIntent.SelectRevision(2))
+        assertEquals(opened + 12.minutes, viewModel.state.value.answeredAt, "the revision was read now")
+        viewModel.onIntent(HelmReleaseIntent.SelectTab(HelmTab.HISTORY))
+        assertEquals(opened, viewModel.state.value.answeredAt, "the history was not")
+    }
+
+    @Test
     fun anotherRevisionIsReadAndSavedButNoValue() = runTest(dispatcher) {
         val saved = SavedStateHandle()
         val viewModel = release(savedState = saved)
@@ -139,6 +154,40 @@ class HelmReleaseViewModelTest {
         harness.storage.failure = null
         viewModel.onIntent(HelmReleaseIntent.Retry)
         assertIs<HelmReadState.Read>(viewModel.state.value.read)
+    }
+
+    /** Refresh on the page: the history and the revision shown again, which an upgrade meanwhile changed. */
+    @Test
+    fun aRefreshReadsTheHistoryAndTheShownRevisionAgain() = runTest(dispatcher) {
+        val viewModel = release()
+        viewModel.onIntent(HelmReleaseIntent.SelectTab(HelmTab.DIFF))
+        viewModel.onIntent(HelmReleaseIntent.SelectTab(HelmTab.HISTORY))
+        harness.time.advanceBy(3.hours)
+        harness.storage.entries.clear()
+        harness.release(4)
+
+        viewModel.onIntent(HelmReleaseIntent.Retry)
+
+        val state = viewModel.state.value
+        assertEquals(listOf(4, 3, 2, 1), state.entries.map { it.revision })
+        assertEquals(3, state.revision, "the page stays on the revision the user reads")
+        assertEquals(harness.time.now(), state.historyAt)
+        assertEquals(harness.time.now(), state.readAt)
+        assertEquals(HelmDiffState.None, state.diff, "a diff of before is computed again when its tab opens")
+        viewModel.onIntent(HelmReleaseIntent.SelectTab(HelmTab.DIFF))
+        assertIs<HelmDiffState.Shown>(viewModel.state.value.diff)
+    }
+
+    /** The values shown belong to the read they were verified for: a refresh closes them, as another revision does. */
+    @Test
+    fun aRefreshEndsTheReveal() = runTest(dispatcher) {
+        val viewModel = release()
+        viewModel.showValues()
+        val held = held(viewModel)
+
+        viewModel.onIntent(HelmReleaseIntent.Retry)
+
+        assertEnded(viewModel, held, RevealEnd.HIDDEN)
     }
 
     @Test

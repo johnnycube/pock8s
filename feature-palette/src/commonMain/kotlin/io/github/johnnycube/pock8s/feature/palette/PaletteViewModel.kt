@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
+import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.SearchPolicy
 import io.github.johnnycube.pock8s.domain.model.SearchScope
 import io.github.johnnycube.pock8s.domain.model.SearchStatus
@@ -38,6 +39,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SuggestionStatus
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,6 +57,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -84,6 +87,7 @@ class PaletteViewModel(
     private val savedState: SavedStateHandle,
     private val useCases: PaletteUseCases,
     private val navigator: Navigator,
+    computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private val line = MutableStateFlow(
@@ -171,13 +175,13 @@ class PaletteViewModel(
         }
     }.onStart { emit(null) }
 
-    /** Objects of the list in view, while the line is a name search. */
+    /** Objects of the list in view, while the line is a name search; its descriptor reads the rows on [computation]. */
     private val objects: Flow<List<ResourceRow>> = combine(current, browse, catalog) { current, browse, catalog ->
         val text = (current.resolution as? PaletteResolution.Search)?.text
         if (text == null || text.length < MIN_SEARCH || browse == null) null else listQuery(browse, catalog)
     }.distinctUntilChanged().flatMapLatest { target ->
-        target?.let { (cluster, query) -> useCases.observeResourceList(cluster, query).map(::rowsOf) } ?: flowOf(emptyList())
-    }.onStart { emit(emptyList()) }
+        target?.let { (cluster, query) -> useCases.observeDescribedList(cluster, query).map { rowsOf(it.state) } } ?: flowOf(emptyList())
+    }.flowOn(computation).onStart { emit(emptyList()) }
 
     /**
      * The names of every cluster while the line is a search of [SearchPolicy.MIN_QUERY] characters or more and the
@@ -469,12 +473,13 @@ class PaletteViewModel(
         return browse.cluster.id to ListQuery(browse.kind, scope)
     }
 
+    /** With the health the list shows for them ([ResourceTable.withHealthOfKind]). */
     private fun rowsOf(state: ListState): List<ResourceRow> = when (state) {
-        is ListState.Ready -> state.table.rows
-        is ListState.Syncing -> state.previous?.rows.orEmpty()
-        is ListState.Unreachable -> state.stale?.rows.orEmpty()
-        is ListState.Forbidden, is ListState.Failed -> emptyList()
-    }
+        is ListState.Ready -> state.table
+        is ListState.Syncing -> state.previous
+        is ListState.Unreachable -> state.stale
+        is ListState.Forbidden, is ListState.Failed -> null
+    }?.withHealthOfKind()?.rows.orEmpty()
 
     private data class Found(val objects: List<ResourceRow>, val hits: List<ClusterHits>, val scope: SearchScope)
 

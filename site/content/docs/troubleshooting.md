@@ -11,7 +11,7 @@ The server presents a different CA than the one pinned for this cluster, so pock
 review opens from the screen that hit it and shows both fingerprints.
 
 If you expected a new CA, for example after the cluster's CA was rotated, compare the new fingerprint with your
-cluster admin's and tap **Accept the new CA**. It asks for your fingerprint or device PIN. If the cluster came with
+cluster admin's and tap **Accept the new CA**. It asks for your fingerprint or screen lock. If the cluster came with
 its own CA in the kubeconfig, pock8s trusts only that one: remove the cluster and add it again with the new
 kubeconfig. If you did not expect it, keep the cluster blocked: someone may be intercepting the connection.
 
@@ -26,9 +26,13 @@ If you sign in with OIDC, your login may have run out while pock8s cannot reach 
 poor connection. The list keeps its last rows and pock8s tries again by itself. You do not need to log in again unless
 pock8s asks for it.
 
-## A token or certificate that expired
+## "The cluster cannot be reached"
 
-pock8s cannot replace a credential that is still stored. Remove the cluster in its settings and add it again with the
+pock8s got no connection. Check the phone's Wi-Fi or VPN and that the API server is running.
+
+## "The cluster rejected the credentials"
+
+The token or certificate expired or was replaced. pock8s cannot replace a credential that is still stored. Remove the cluster in its settings and add it again with the
 new one.
 
 ## "Login failed"

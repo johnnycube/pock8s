@@ -127,6 +127,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.dismiss
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.descriptor.descriptorProblemText
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.FilePickFailure
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
@@ -378,11 +379,13 @@ private fun TrustPrompt(prompt: DescriptorPrompt.Trust, busy: Boolean, onIntent:
         }
         review.descriptors.forEach { Reviewed(it) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { onIntent(DescriptorsIntent.Trust) },
-                enabled = !busy && !prompt.settling,
-                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.USE),
-            ) { Text(stringResource(Res.string.descriptors_trust_use)) }
+            ObscuredTouchGuard {
+                Button(
+                    onClick = { onIntent(DescriptorsIntent.Trust) },
+                    enabled = !busy && !prompt.settling,
+                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.USE),
+                ) { Text(stringResource(Res.string.descriptors_trust_use)) }
+            }
             OutlinedButton(
                 onClick = { onIntent(DescriptorsIntent.Discard) },
                 enabled = !busy,

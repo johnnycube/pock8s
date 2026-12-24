@@ -25,7 +25,10 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.MetricsUnavailable
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.RowView
 import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.model.Usage
@@ -35,6 +38,8 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.status.HealthInput
+import io.github.johnnycube.pock8s.domain.status.HealthRules
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
@@ -57,14 +62,50 @@ object ListFixtures {
         Fixtures.podRow("cache-1"),
     )
 
-    fun ready(table: ResourceTable = pods, prefs: ListPrefs = ListPrefs(), drills: Boolean = true): ResourceListState {
-        val visible = RowView.apply(table, prefs)
+    /** Two deployments' pods of one name in two namespaces, which only the namespace tells apart. */
+    val podsOfAllNamespaces: ResourceTable = Fixtures.podTable(
+        Fixtures.podRow("postgres-0", namespace = "billing"),
+        Fixtures.podRow("postgres-0", namespace = "shop", state = HealthState.FAILED, reason = "CrashLoopBackOff", restarts = 14),
+        Fixtures.podRow("web-5c6b7-m3n4p", namespace = "observability-and-tracing", state = HealthState.WARNING, reason = "Restarting"),
+        Fixtures.podRow("web-5c6b7-x2k4q", namespace = "shop"),
+    )
+
+    /** Two pods of one Deployment whose names differ only in the last characters. */
+    val longNames: ResourceTable = Fixtures.podTable(
+        Fixtures.podRow("ingress-nginx-controller-admission-7d9f8c6b5-m3n4p", state = HealthState.FAILED, reason = "CrashLoopBackOff"),
+        Fixtures.podRow("ingress-nginx-controller-admission-7d9f8c6b5-x2k4q"),
+    )
+
+    /** ConfigMaps: a kind without health. */
+    val configMaps: ResourceTable = ResourceTable(
+        ListHarness.configMaps,
+        listOf(TableColumn("Name", "string"), TableColumn("Data", "integer"), TableColumn("Age", "string")),
+        listOf("feature-flags" to 12L, "kube-root-ca.crt" to 1L, "nginx" to 3L).map { (name, keys) ->
+            val ref = ObjectRef(ListHarness.configMaps.groupKind, "shop", name)
+            ResourceRow(
+                key = RowKey.of("uid-$name", ref),
+                ref = ref,
+                uid = "uid-$name",
+                cells = listOf(CellValue.Text(name), CellValue.Integer(keys), CellValue.Text("14d")),
+                health = HealthRules.evaluate(HealthInput(ListHarness.configMaps.groupKind)),
+            )
+        },
+    )
+
+    fun ready(
+        table: ResourceTable = pods,
+        prefs: ListPrefs = ListPrefs(),
+        drills: Boolean = true,
+        allNamespaces: Boolean = false,
+    ): ResourceListState {
+        val visible = RowView.apply(table, prefs, allNamespaces)
         return ResourceListState(
             kindLabel = table.type.plural,
-            scope = NamespaceScope.Named("shop"),
+            scope = if (allNamespaces) NamespaceScope.All else NamespaceScope.Named("shop"),
             phase = ListPhase.Ready,
-            columns = RowModels.columns(table),
-            rows = RowModels.build(table, visible),
+            columns = RowModels.columns(table, allNamespaces),
+            rows = RowModels.build(table, visible, allNamespaces),
+            health = table.rows.isEmpty() || table.rows.any { it.health.judged },
             totalRows = table.rows.size,
             sort = prefs.sort,
             filter = FilterModel(
@@ -175,7 +216,8 @@ object ListFixtures {
 
     val mismatchedWidget: KindComfort.Mismatch = KindComfort.Mismatch(widgetEntry.copy(versions = setOf("v1beta2")), "v1")
 
-    fun unreachable(): ResourceListState = ready().copy(phase = ListPhase.Unreachable(now - 3.minutes, KubeFailure.Unreachable("no route")))
+    fun unreachable(reconnecting: Boolean = true): ResourceListState =
+        ready().copy(phase = ListPhase.Unreachable(now - 3.minutes, KubeFailure.Unreachable("no route"), reconnecting))
 
     fun forbidden(): ResourceListState = ResourceListState(
         kindLabel = "secrets",

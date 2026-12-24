@@ -47,6 +47,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_server
 import io.github.johnnycube.pock8s.ui.resources.failure_session_closed
 import io.github.johnnycube.pock8s.ui.resources.failure_sign_in_renewed
 import io.github.johnnycube.pock8s.ui.resources.failure_timeout
+import io.github.johnnycube.pock8s.ui.resources.failure_timeout_advice
 import io.github.johnnycube.pock8s.ui.resources.failure_tls
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_wait
@@ -54,9 +55,11 @@ import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write_wait
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_tries
 import io.github.johnnycube.pock8s.ui.resources.failure_unauthorized
+import io.github.johnnycube.pock8s.ui.resources.failure_unauthorized_advice
 import io.github.johnnycube.pock8s.ui.resources.failure_unknown_cluster
 import io.github.johnnycube.pock8s.ui.resources.failure_unknown_kind
 import io.github.johnnycube.pock8s.ui.resources.failure_unreachable
+import io.github.johnnycube.pock8s.ui.resources.failure_unreachable_advice
 import io.github.johnnycube.pock8s.ui.resources.failure_vault_damaged
 import io.github.johnnycube.pock8s.ui.resources.failure_vault_file
 import io.github.johnnycube.pock8s.ui.resources.failure_vault_locked
@@ -128,6 +131,18 @@ fun failureText(failure: KubeFailure): String = when (failure) {
 }
 
 /**
+ * [failureText] where the failure stands for a whole screen: the failures of the connection and refused credentials also
+ * say what to do. Not inside another sentence, and not for a write that was not sent, which says what to do already.
+ */
+@Composable
+fun failureAdvice(failure: KubeFailure): String = when {
+    failure is KubeFailure.Unreachable && !failure.nothingSent -> stringResource(Res.string.failure_unreachable_advice)
+    failure == KubeFailure.Timeout -> stringResource(Res.string.failure_timeout_advice)
+    failure == KubeFailure.Unauthorized -> stringResource(Res.string.failure_unauthorized_advice)
+    else -> failureText(failure)
+}
+
+/**
  * A 429 with the server's wait when it named one up to an hour (the gateway keeps no other), else "later". A write's
  * says the API server changed nothing; a read's does not, as a read changes nothing anyway.
  */
@@ -153,6 +168,23 @@ fun KubeFailure.saysNothingChanged(): Boolean = when (this) {
     is KubeFailure.AdmissionDenied -> true
     is KubeFailure.LocalData -> saving
     else -> false
+}
+
+/** Whether [failureText] of this failure carries words of the server or of a file: a screen never announces those. */
+fun KubeFailure.saysTheServersWords(): Boolean = when (this) {
+    is KubeFailure.Server, is KubeFailure.AdmissionDenied, is KubeFailure.NotAllowed, is KubeFailure.Forbidden,
+    is KubeFailure.AmbiguousKind, is KubeFailure.UnknownKind, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig,
+    is KubeFailure.Changed, is KubeFailure.LocalNetworkDenied,
+    -> true
+    KubeFailure.Unauthorized, KubeFailure.SignInRenewed, is KubeFailure.TooManyRequests, is KubeFailure.LoginRequired,
+    KubeFailure.VaultLocked, KubeFailure.AuthenticationCancelled, is KubeFailure.LoginFailed, KubeFailure.ClientKeyNeedsAuthentication,
+    KubeFailure.CredentialMissing, KubeFailure.VaultKeyInvalidated, KubeFailure.VaultDamaged, KubeFailure.VaultFileUnavailable,
+    KubeFailure.KeystoreUnavailable, KubeFailure.NoScreenLock, KubeFailure.TooManyTries, KubeFailure.PromptClosed,
+    KubeFailure.ResetIncomplete, is KubeFailure.NotFound, is KubeFailure.Unreachable, KubeFailure.Timeout, is KubeFailure.TlsUntrusted,
+    is KubeFailure.CaChanged, is KubeFailure.ConsentRequired, is KubeFailure.CredentialUnsupported, is KubeFailure.UnknownCluster,
+    is KubeFailure.PolicyViolation, KubeFailure.SessionClosed, is KubeFailure.Conflict, is KubeFailure.Invalid,
+    is KubeFailure.LocalData, is KubeFailure.Unexpected,
+    -> false
 }
 
 /**

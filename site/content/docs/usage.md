@@ -14,7 +14,7 @@ wide screen the table has a **CPU** and a **Memory** column. A pod without a val
 started, shows none. The lists do not sort by usage: the values change with every read and the rows would move under
 your finger.
 
-{{< screenshot src="feature-resources/list-pods-usage/expanded-dark.png" alt="The pod list on a tablet with the columns Status, Name, Ready, Restarts, Age, Node, CPU and Memory; one pod shows 37m CPU and 122Mi memory, and a pod that is being created shows neither" caption="CPU and memory in the pod list on a tablet" >}}
+{{< screenshot src="feature-resources/list-pods-usage/expanded-dark.png" alt="The pod list on a tablet with the columns Health, Name, Ready, Restarts, Age, Node, CPU and Memory; one pod shows 37m CPU and 122Mi memory, and a pod that is being created shows neither" caption="CPU and memory in the pod list on a tablet" >}}
 
 ## In the details
 

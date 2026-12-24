@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -61,6 +62,20 @@ internal suspend fun boundedSend(send: suspend () -> WriteResult): WriteResult =
             WriteResult.Unknown(UnknownReason.SENDER_ERROR)
         }
     } ?: WriteResult.Unknown(UnknownReason.NO_ANSWER)
+
+/**
+ * Writes [entry] and says whether the log took it. The log is on the phone's storage, which can be full or damaged; an
+ * exception from it would end the app in the middle of a write, and take the cluster's answer with it.
+ */
+// detekt: ensureActive() throws the caller's cancellation again, before anything else.
+@Suppress("SuspendFunSwallowedCancellation")
+internal suspend fun ActionLogStore.tryAppend(entry: ActionLogEntry): Boolean = try {
+    append(entry)
+    true
+} catch (_: Exception) {
+    currentCoroutineContext().ensureActive()
+    false
+}
 
 /**
  * What the action log keeps of an edit or an apply besides its hash: how many values it changes and the version it

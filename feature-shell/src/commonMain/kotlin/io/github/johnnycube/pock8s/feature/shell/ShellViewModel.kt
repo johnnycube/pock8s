@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.LeftWrites
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.ContextBarState
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
@@ -187,6 +188,14 @@ class ShellViewModel(
         )
     }.stateIn(scope, sharing, ShellState(stack = navigatorImpl.stack.value))
 
+    /**
+     * The confirmed writes whose screen is not on the display. Apart from [state]: a countdown moves ten times a second.
+     * What was sent to a cluster that was removed since is nobody's any more, as its row on Home is.
+     */
+    val writes: StateFlow<List<LeftWrites>> = combine(useCases.writes.left, clusters) { left, known ->
+        left.filter { write -> known.any { it.id == write.cluster } }
+    }.stateIn(scope, sharing, emptyList())
+
     init {
         // Every context change after the first emission returns to the list root of the new context. The first emission
         // is the restored state, which must not throw away a restored drill stack.
@@ -280,6 +289,7 @@ class ShellViewModel(
                 notice.value = null
                 openedByRequest.value = null
             }
+            is ShellIntent.Write -> useCases.writes.onEvent(intent.event)
             is ShellIntent.OpenWriteWindow -> viewModelScope.launch {
                 when (useCases.requestWriteWindow(intent.cluster)) {
                     is WindowRequest.Opened -> setPicker(null)
@@ -310,7 +320,7 @@ class ShellViewModel(
      */
     private suspend fun takeClusterOpen() {
         val answer = useCases.openRequestedCluster() ?: return
-        val work = navigatorImpl.stack.value.routes.any(::holdsInput)
+        val work = navigatorImpl.stack.value.routes.any { it.holdsInput }
         openedByRequest.value = null
         openCluster.value = when (val match = answer.match) {
             ClusterOpenMatch.NothingAsked -> return
@@ -325,14 +335,6 @@ class ShellViewModel(
                 return
             }
         }
-    }
-
-    /** A screen whose typed or picked input a switch of the cluster would lose: what a request never closes unasked. */
-    private fun holdsInput(route: Route): Boolean = when (route) {
-        is Route.Edit, is Route.Apply, is Route.Terminal, is Route.PortForward, is Route.ClusterSettings, is Route.ClusterLogin,
-        is Route.ServerTrust, is Route.ClusterCredential, Route.ImportCluster,
-        -> true
-        else -> false
     }
 
     private data class Messages(val notice: ShellNotice?, val openCluster: OpenClusterPrompt?, val openedByRequest: ClusterBadge?)

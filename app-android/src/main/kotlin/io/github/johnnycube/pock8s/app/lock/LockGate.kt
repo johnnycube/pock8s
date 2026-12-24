@@ -11,11 +11,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import io.github.johnnycube.pock8s.app.security.rejectObscuredTouches
 import io.github.johnnycube.pock8s.feature.shell.lock.LockFailure
 import io.github.johnnycube.pock8s.feature.shell.lock.LockIntent
 import io.github.johnnycube.pock8s.feature.shell.lock.LockScreen
 import io.github.johnnycube.pock8s.feature.shell.lock.LockScreenState
+import io.github.johnnycube.pock8s.ui.guard.rejectObscuredTouches
 
 /**
  * Shows [content] only while unlocked. While locked not even the composition of [content] exists, so nothing of a

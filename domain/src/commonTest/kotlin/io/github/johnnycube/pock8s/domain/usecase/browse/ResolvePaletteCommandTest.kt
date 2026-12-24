@@ -101,10 +101,10 @@ class ResolvePaletteCommandTest {
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.DELETE, Unavailable.WRITE_NOT_IN_PALETTE), resolve("delete", context))
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SCALE, Unavailable.WRITE_NOT_IN_PALETTE), resolve("scale 3", context))
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SHELL, Unavailable.SESSION_NOT_IN_PALETTE), resolve("sh", context))
-        // No screen reconciles yet (M6-2), and only a CronJob suspends and resumes: neither may point at a row's actions.
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RECONCILE, Unavailable.NOT_BUILT_YET), resolve("reconcile", context))
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SUSPEND, Unavailable.CRON_JOBS_ONLY), resolve("suspend", context))
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RESUME, Unavailable.CRON_JOBS_ONLY), resolve("resume", context))
+        // Flux objects have these on their detail and a CronJob has two of them: none may point at a row's actions alone.
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RECONCILE, Unavailable.FLUX_ONLY), resolve("reconcile", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SUSPEND, Unavailable.CRON_JOBS_AND_FLUX), resolve("suspend", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RESUME, Unavailable.CRON_JOBS_AND_FLUX), resolve("resume", context))
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.YAML, Unavailable.NEEDS_SELECTION), resolve("yaml", context))
         val selected = ObjectRef(GroupKind.POD, "shop", "api-1")
         assertEquals(
@@ -135,8 +135,8 @@ class ResolvePaletteCommandTest {
             PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.SESSION_NOT_IN_PALETTE),
             resolve("pf x", context),
         )
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RECONCILE, Unavailable.NOT_BUILT_YET), resolve("reconcile x", context))
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SUSPEND, Unavailable.CRON_JOBS_ONLY), resolve("suspend x", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RECONCILE, Unavailable.FLUX_ONLY), resolve("reconcile x", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SUSPEND, Unavailable.CRON_JOBS_AND_FLUX), resolve("suspend x", context))
         assertIs<PaletteResolution.Invalid>(resolve("logs x", context))
         assertIs<PaletteResolution.Invalid>(resolve("yaml x", context))
     }

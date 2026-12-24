@@ -5,6 +5,11 @@ import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.TlsPreview
+import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
+import io.github.johnnycube.pock8s.domain.model.TrustRoots
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialScreen
@@ -95,6 +100,36 @@ class ClustersScreenshotTest {
     fun trustChanged() {
         val state = ClustersSamples.trustChanged()
         ScreenshotMatrix.capture("trust-ca-changed") { ServerTrustScreen(state, onIntent = {}) }
+    }
+
+    /** M26: fingerprints wrap between their groups, so every group is whole at 200 % too. */
+    @Test
+    fun trustFirstUseLargeFont() = ScreenshotMatrix.captureLargeFont("trust-first-use", height = 2200) {
+        ServerTrustScreen(ClustersSamples.trustFirstUse(), onIntent = {})
+    }
+
+    @Test
+    fun trustChangedLargeFont() = ScreenshotMatrix.captureLargeFont("trust-ca-changed", height = 3000) {
+        ServerTrustScreen(ClustersSamples.trustChanged(), onIntent = {})
+    }
+
+    /** M6: `tls-server-name` says whose certificate is accepted, before the CA is pinned. */
+    @Test
+    fun trustOtherName() = ScreenshotMatrix.capture("trust-server-name", sizes = listOf(ScreenshotSize.COMPACT)) {
+        ServerTrustScreen(ClustersSamples.trustOf(TlsMode.Verified(TrustRoots.System, OTHER_NAME)), onIntent = {})
+    }
+
+    @Test
+    fun reviewOtherName() = ScreenshotMatrix.capture("add-review-server-name", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val context = Fixtures.tokenContext("lab-reader").copy(tls = TlsPreview(TlsPreviewMode.CUSTOM_CA, serverName = OTHER_NAME))
+        AddClusterScreen(ClustersSamples.addReviewOf(context), onIntent = {})
+    }
+
+    /** M7: the CA of a kubeconfig is not replaced here, and the screen says what to do when it was renewed. */
+    @Test
+    fun trustKubeconfigCaRenewed() = ScreenshotMatrix.capture("trust-ca-renewed") {
+        val state = ClustersSamples.trustOf(TlsMode.Verified(TrustRoots.CustomCa("-----BEGIN CERTIFICATE-----")))
+        ServerTrustScreen(state.copy(phase = TrustPhase.Failed(KubeFailure.TlsUntrusted())), onIntent = {})
     }
 
     /** Android 17, before the first connection to a LAN cluster: the explanation, then the system dialog on the tap. */
@@ -304,5 +339,9 @@ class ClustersScreenshotTest {
     @Test
     fun credentialNoMatch() = ScreenshotMatrix.capture("credential-no-match") {
         ClusterCredentialScreen(ClustersSamples.credentialNoMatch(), onIntent = {})
+    }
+
+    private companion object {
+        const val OTHER_NAME = "kubernetes-api.platform-team.eu-central-1.internal.cluster-17.example.com"
     }
 }

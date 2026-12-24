@@ -196,3 +196,7 @@ sealed interface TerminalIntent {
 
     data object DismissClipboardNotice : TerminalIntent
 }
+
+/** Whether the intent may put keys or text into the shell. */
+internal val TerminalIntent.reachesShell: Boolean
+    get() = this is TerminalIntent.Key || this is TerminalIntent.Type || this is TerminalIntent.Paste || this == TerminalIntent.SendPaste

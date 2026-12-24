@@ -1,10 +1,13 @@
 package io.github.johnnycube.pock8s.ui.context
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -17,8 +20,10 @@ import io.github.johnnycube.pock8s.ui.resources.context_choose
 import io.github.johnnycube.pock8s.ui.resources.context_no_cluster_hint
 import io.github.johnnycube.pock8s.ui.resources.context_previous
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration
 
 /** Test tags of the context chips, shared by the dock and the breadcrumb so tests find them at every width. */
 object ContextTags {
@@ -47,7 +52,7 @@ fun ClusterChip(
     if (cluster == null) {
         val hint = stringResource(Res.string.context_no_cluster_hint)
         ContextChip(description = hint, onClick = { actions.onPick(ContextSlot.CLUSTER) }, modifier = modifier) {
-            Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.textMuted)
+            Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp.scaledLikeText()), tint = colors.textMuted)
             Text(hint, style = MaterialTheme.typography.labelLarge)
         }
         return
@@ -61,19 +66,46 @@ fun ClusterChip(
         border = colors.environment(cluster.environment),
         modifier = modifier,
     ) {
-        EnvironmentSwatch(cluster.environment, size = 10.dp)
-        Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1)
-        if (showName) UntrustedText(cluster.name, style = MaterialTheme.typography.labelLarge, color = colors.textMuted, maxLength = 40)
+        EnvironmentSwatch(cluster.environment, size = 10.dp.scaledLikeText())
         val window = cluster.writeWindowLeft
+        val code = @Composable { Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1) }
+        val timeLeft = @Composable { left: Duration ->
+            Text(
+                countdown(left),
+                style = Pock8sTheme.type.monoSmall,
+                color = colors.environment(cluster.environment),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        if (window != null && !showName) {
+            // Large text on a narrow phone: the time left goes under the code, whole, and is never broken inside the number.
+            FlowRow(
+                modifier = Modifier.weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                code()
+                timeLeft(window)
+            }
+        } else {
+            code()
+        }
+        if (showName) UntrustedText(cluster.name, style = MaterialTheme.typography.labelLarge, color = colors.textMuted, maxLength = 40)
         when {
-            window != null -> Text(countdown(window), style = Pock8sTheme.type.monoSmall, color = colors.environment(cluster.environment))
-            cluster.readOnly -> Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.textMuted)
+            window != null -> if (showName) timeLeft(window)
+            cluster.readOnly -> Icon(
+                Pock8sIcons.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp.scaledLikeText()),
+                tint = colors.textMuted,
+            )
         }
         if (cluster.insecure) {
             Icon(
                 Pock8sIcons.Insecure,
                 contentDescription = null,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(15.dp.scaledLikeText()),
                 tint = colors.status(HealthState.WARNING),
             )
         }
@@ -93,7 +125,14 @@ fun NamespaceChip(state: ContextBarState, actions: ContextBarActions, modifier: 
         modifier = modifier,
     ) {
         // On a phone every dp of the dock goes to the name; the breadcrumb has room for the icon.
-        if (!compact) Icon(Pock8sIcons.Namespace, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.textMuted)
+        if (!compact) {
+            Icon(
+                Pock8sIcons.Namespace,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp.scaledLikeText()),
+                tint = colors.textMuted,
+            )
+        }
         if (namespace is NamespaceScope.Named) {
             // Weight without fill: a long namespace shrinks with a middle ellipsis instead of pushing the kind chip away.
             UntrustedText(namespace.name, style = Pock8sTheme.type.mono, maxLength = 63, modifier = Modifier.weight(1f, fill = false))
@@ -102,6 +141,7 @@ fun NamespaceChip(state: ContextBarState, actions: ContextBarActions, modifier: 
                 namespaceLabel(namespace),
                 style = Pock8sTheme.type.mono,
                 color = if (namespace == NamespaceScope.All) colors.text else colors.textMuted,
+                maxLines = 1,
             )
         }
     }
@@ -118,9 +158,23 @@ fun KindChip(state: ContextBarState, actions: ContextBarActions, modifier: Modif
         longClickLabel = stringResource(Res.string.context_previous),
         modifier = modifier,
     ) {
-        Text(kind?.shortName ?: "–", style = Pock8sTheme.type.code, maxLines = 1)
+        // Names from discovery: a custom kind's and an aggregated API's are the cluster's text.
+        UntrustedText(
+            kind?.shortName ?: "–",
+            style = Pock8sTheme.type.code,
+            maxLength = KIND_NAME_LIMIT,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         if (showPlural && kind != null && kind.plural != kind.shortName) {
-            Text(kind.plural, style = MaterialTheme.typography.labelLarge, color = Pock8sTheme.colors.textMuted, maxLines = 1)
+            UntrustedText(
+                kind.plural,
+                style = MaterialTheme.typography.labelLarge,
+                color = Pock8sTheme.colors.textMuted,
+                maxLength = KIND_NAME_LIMIT,
+            )
         }
     }
 }
+
+/** A DNS label, which a custom resource's names are. */
+internal const val KIND_NAME_LIMIT = 63

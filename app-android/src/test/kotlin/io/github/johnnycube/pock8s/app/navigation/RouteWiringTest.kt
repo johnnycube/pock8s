@@ -5,6 +5,8 @@ import android.app.Application
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -36,6 +38,8 @@ import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
+import io.github.johnnycube.pock8s.ui.overlay.Overlay
+import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +78,7 @@ class RouteWiringTest {
     private var stack by mutableStateOf(DrillStack(Route.Home))
     private val probes = HashMap<Route, Probe>()
     private var routes: RouteViewModels? = null
+    private var sheet by mutableStateOf(false)
 
     /** The shell host the app composes, with a probe ViewModel in every route that is on screen. */
     @Composable
@@ -90,6 +95,9 @@ class RouteWiringTest {
                     routeContent = { route ->
                         val probe = viewModel(key = "probe:$route") { Probe(createSavedStateHandle()) }
                         SideEffect { probes[route] = probe }
+                        if (sheet && route == stack.top) {
+                            Overlay("Delete", OverlayPlacement.BOTTOM_SHEET, onDismiss = { sheet = false }) { Text("Sure?") }
+                        }
                     },
                 )
             }
@@ -118,6 +126,25 @@ class RouteWiringTest {
         val again = show(DrillStack(Route.Home, listOf(first)))
         assertNotSame(one, again)
         assertNull(again.handle.get<Int>("value"))
+    }
+
+    /** 1.0 review M30: Back closes the open sheet and leaves its screen where it is; the next Back is the screen's. */
+    @Test
+    fun `back closes an open sheet before its screen`() {
+        var left = 0
+        compose.setContent {
+            BackHandler { left++ }
+            Host()
+        }
+        show(DrillStack(Route.Home, listOf(first)))
+        sheet = true
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertFalse(sheet)
+        assertEquals(0, left)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(1, left)
     }
 
     @Test

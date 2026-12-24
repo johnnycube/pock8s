@@ -136,7 +136,7 @@ class PackConfirmationTest {
         val refused = PackNotice.Refused(PackSamples.web, "Suspend", PlanRefusal.NOT_THIS_OBJECT)
         setContent { Pock8sTheme(ThemeVariant.DARK) { PackActionHost(PackActionState(notice = refused), LayoutClass.COMPACT, {}) } }
         onNode(
-            hasText("Suspend is not offered: The call would act on another object than this one. Nothing was sent.", substring = true),
+            hasText("Suspend on web was not sent: The call would act on another object than this one.", substring = true),
         ).assertExists()
     }
 }

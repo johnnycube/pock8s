@@ -15,11 +15,16 @@ pods and nodes: their list says **This kind cannot be watched; pock8s refreshes 
 see [Troubleshooting](../troubleshooting/#this-kind-cannot-be-watched-and-other-405-answers).
 
 - **Phones** show two-line rows: a status glyph, the name, the main value such as the ready count, and below the
-  status reason, restarts and age.
+  status reason, restarts and age. With large text the name wraps, so that you can read all of it.
 - **Tablets** show the full table. Tap a column header to sort by it.
 
-Every row has a status glyph with a word next to it. The six states are Ready, Progressing, Warning, Failed,
-Suspended and Unknown; each has its own shape, so the status never depends on colour alone.
+Across all namespaces each row also names its namespace: first on the second line on a phone, in its own column on a
+tablet, where you can sort by it. The text filter finds it too.
+
+Every row of a kind that has health has a status glyph with a word next to it. The six states are Ready, Progressing,
+Warning, Failed, Suspended and Unknown; each has its own shape, so the status never depends on colour alone. A kind
+without health, such as a ConfigMap, shows none. **Unknown** means that pock8s could not find out, for example because
+nothing has written a status for this object yet while others in the list have one.
 
 ### Descriptor columns
 
@@ -96,7 +101,9 @@ You can also filter from the [palette](../navigate/#command-palette): `po /crash
 
 A list always says what it is doing. "Syncing", "empty", "nothing matches the filters", "forbidden" and "unreachable"
 each look different. When the cluster cannot be reached, the list keeps the last known rows and says for how long the
-cluster has been unreachable. It connects again by itself. A list without rows offers **Retry**, which asks at once.
+cluster has been unreachable. The rows are muted then. pock8s connects again by itself; if it has given up, the bar offers
+**Retry**. A list without rows offers **Retry**, which asks at once. If the cluster cannot be reached and nothing was
+loaded before, an object's detail says **Nothing was loaded yet**.
 An answer that is too large for pock8s is never shown in part: the list keeps the rows it had, or says why there are
 none. While a list loads, it shows placeholder rows in the shape of the real ones.
 
@@ -219,7 +226,7 @@ long for its place is never cut without a mark: on one line "…" stands in its 
 more lines, as in the header with large text, "…" ends the last line.
 
 Secret values read "hidden" with their length. On a Secret's overview, **Show** beside a value shows it after you
-verify again with your fingerprint or device credential, see [Show a Secret's value](../secret-values/).
+verify again with your fingerprint or screen lock, see [Show a Secret's value](../secret-values/).
 
 If the object is deleted while you look at it, the detail says so and keeps the last known state.
 

@@ -181,7 +181,7 @@ security:
   - term: Credentials
     text: >-
       Only in a vault encrypted with AES-256-GCM. Its key sits in the Android Keystore and opens after strong
-      biometrics or the device credential. The database is encrypted with SQLCipher and holds no credentials.
+      biometrics or the screen lock. The database is encrypted with SQLCipher and holds no credentials.
   - term: App lock
     text: >-
       pock8s starts locked and locks again after a time in the background that you choose, 60 seconds by default and
@@ -193,7 +193,7 @@ security:
   - term: Production
     text: >-
       A production cluster always verifies TLS. Every cluster is read-only until you open a 10-minute write window
-      with your fingerprint or device credential; it closes when the app goes to the background. Every write is
+      with your fingerprint or screen lock; it closes when the app goes to the background. Every write is
       confirmed, checked again right before it leaves, and recorded in an action log on the phone.
   - term: On the screen
     text: >-
@@ -220,7 +220,7 @@ install:
     - title: Open it and add a cluster
       text: >-
         pock8s starts locked: unlock it with your fingerprint, with face unlock where the phone rates it as strong,
-        or with the device credential. Then
+        or with the screen lock. Then
         [add a cluster](/docs/add-cluster/).
   note: While the repository is private, Obtainium needs a GitHub token that can read it.
 ---

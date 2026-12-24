@@ -42,6 +42,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -243,6 +244,95 @@ class AppLockTimeoutTest {
         advanceTimeBy(1.milliseconds)
         runCurrent()
         assertLocked(app, "5 minutes after the login")
+    }
+
+    /**
+     * Review M3: the process was frozen during a login in the browser, so the login's own five minutes ran out unheard and
+     * it still counts as waiting when the app returns. Hours later the app must not open.
+     */
+    @Test
+    fun `a login that ran out while the app was frozen does not keep it open on return`() = runTest {
+        for (choice in LockTimeout.entries) {
+            val app = unlocked(choice)
+            app.pendingLogins.value = 1
+            runCurrent()
+            app.lock.onBackground()
+            app.time.advanceBy(8.hours)
+            app.lock.onForeground()
+            assertLocked(app, "${choice.name}: the login's end comes after the return")
+            app.pendingLogins.value = 0
+            runCurrent()
+            assertEquals(1, app.sessions.disposeAllCount, "${choice.name}: the late end does not lock a second time")
+        }
+    }
+
+    @Test
+    fun `a login that ran out while the app was frozen locks also when its end comes before the return`() = runTest {
+        for (choice in LockTimeout.entries) {
+            val app = unlocked(choice)
+            app.pendingLogins.value = 1
+            runCurrent()
+            app.lock.onBackground()
+            app.time.advanceBy(8.hours)
+            app.pendingLogins.value = 0
+            runCurrent()
+            assertLocked(app, "${choice.name}: counted from the login's own end, not from the moment it was heard")
+            app.lock.onForeground()
+            runCurrent()
+            assertEquals(1, app.sessions.disposeAllCount, "${choice.name}: one lock")
+        }
+    }
+
+    @Test
+    fun `on return from a login the timeout counts from the end of its five minutes`() = runTest {
+        val short = unlocked(LockTimeout.SECONDS_60)
+        short.time.advanceBy(1.minutes)
+        short.pendingLogins.value = 1
+        runCurrent()
+        short.time.advanceBy(1.minutes)
+        short.lock.onBackground()
+        // Four minutes until the login's end, then the 60 seconds.
+        short.time.advanceBy(5.minutes - 1.milliseconds)
+        short.lock.onForeground()
+        runCurrent()
+        short.assertUnlocked("one millisecond short")
+
+        val at = unlocked(LockTimeout.SECONDS_60)
+        at.pendingLogins.value = 1
+        runCurrent()
+        at.lock.onBackground()
+        at.time.advanceBy(6.minutes)
+        at.lock.onForeground()
+        assertLocked(at, "at the boundary")
+    }
+
+    /** The bound holds without the login's word as well: a timer runs for it, and the forwards know the moment. */
+    @Test
+    fun `a login that never ends does not hold off the background timer for good`() = runTest {
+        val app = unlocked(LockTimeout.SECONDS_60)
+        app.pendingLogins.value = 1
+        app.lock.onBackground()
+        advanceTimeBy(6.minutes - 1.milliseconds)
+        runCurrent()
+        app.assertUnlocked("five minutes for the login, 60 seconds for the timeout")
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertLocked(app, "timer")
+    }
+
+    @Test
+    fun `a second login that starts later gets its own five minutes`() = runTest {
+        val app = unlocked(LockTimeout.IMMEDIATELY)
+        app.pendingLogins.value = 1
+        runCurrent()
+        app.time.advanceBy(4.minutes)
+        app.pendingLogins.value = 2
+        runCurrent()
+        app.lock.onBackground()
+        app.time.advanceBy(4.minutes)
+        app.lock.onForeground()
+        runCurrent()
+        app.assertUnlocked("the second login has a minute left")
     }
 
     private class Owner : LifecycleOwner {

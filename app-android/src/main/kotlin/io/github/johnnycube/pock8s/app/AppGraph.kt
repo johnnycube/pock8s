@@ -221,7 +221,6 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
-import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSealedReveal
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
@@ -260,6 +259,7 @@ import io.github.johnnycube.pock8s.feature.settings.licences.LicencesUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
+import io.github.johnnycube.pock8s.ui.action.ConfirmedWrites
 import io.github.johnnycube.pock8s.ui.action.PackActionUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusFeed
@@ -415,11 +415,12 @@ interface AppGraph {
         observePortForwards: ObservePortForwards,
         observeClusterOpens: ObserveClusterOpens,
         openRequestedCluster: OpenRequestedCluster,
+        writes: ConfirmedWrites,
     ): ShellUseCases = ShellUseCases(
         observeBrowseContext, observeClusters, observeNamespaces, observeKinds, observeHistory,
         switchCluster, switchNamespace, switchKind, setFavourite, switchToObject, pinCluster,
         observeWriteWindows, requestWriteWindow, closeWriteWindow, observePortForwards,
-        observeClusterOpens, openRequestedCluster,
+        observeClusterOpens, openRequestedCluster, writes,
     )
 
     /** One instance for the app: its refresh bounds how many clusters read their lists at the same time. */
@@ -433,6 +434,14 @@ interface AppGraph {
         timeSource: TimeSource.WithComparableMarks,
     ): HomeUseCases = HomeUseCases(observeClusters, observeLastKnown, observeLiveClusters, refresh, timeSource)
 
+    /**
+     * One for the app: what the user confirmed is carried out in the app's scope, so it goes on when its screen is gone,
+     * and the shell says how it ended. The guard still stops what was not sent when the app locks or the write window closes.
+     */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideConfirmedWrites(appScope: CoroutineScope): ConfirmedWrites = ConfirmedWrites(appScope)
+
     @Provides
     fun providePaletteUseCases(
         resolve: ResolvePaletteCommand,
@@ -441,7 +450,7 @@ interface AppGraph {
         observeBrowseContext: ObserveBrowseContext,
         observeClusters: ObserveClusters,
         observeKinds: ObserveKinds,
-        observeResourceList: ObserveResourceList,
+        observeDescribedList: ObserveDescribedList,
         observeHistory: ObserveHistory,
         recordCommand: RecordPaletteCommand,
         setFavourite: SetFavourite,
@@ -452,7 +461,7 @@ interface AppGraph {
         observeKindAliases: ObserveKindAliases,
         searchClusters: SearchAcrossClusters,
     ): PaletteUseCases = PaletteUseCases(
-        resolve, checkVerb, suggest, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
+        resolve, checkVerb, suggest, observeBrowseContext, observeClusters, observeKinds, observeDescribedList, observeHistory,
         recordCommand, setFavourite, switchCluster, switchNamespace, switchKind, saveListText, observeKindAliases,
         searchClusters,
     )
@@ -631,6 +640,8 @@ interface AppGraph {
         previewWrite: PreviewWrite,
         writeGate: WriteGate,
         requestWriteWindow: RequestWriteWindow,
+        observeClusters: ObserveClusters,
+        writes: ConfirmedWrites,
     ): StandardActionUseCases = StandardActionUseCases(
         observeObject,
         readRolloutHistory,
@@ -639,6 +650,8 @@ interface AppGraph {
         previewWrite,
         writeGate,
         requestWriteWindow,
+        observeClusters,
+        writes,
     )
 
     /**
@@ -652,8 +665,15 @@ interface AppGraph {
         runDescriptorAction: RunDescriptorAction,
         requestWriteWindow: RequestWriteWindow,
         observeClusters: ObserveClusters,
-    ): PackActionUseCases =
-        PackActionUseCases(prepareDescriptorAction, previewDescriptorAction, runDescriptorAction, requestWriteWindow, observeClusters)
+        writes: ConfirmedWrites,
+    ): PackActionUseCases = PackActionUseCases(
+        prepareDescriptorAction,
+        previewDescriptorAction,
+        runDescriptorAction,
+        requestWriteWindow,
+        observeClusters,
+        writes,
+    )
 
     /** One for the app: the palette's `/text` reaches the list on screen through it. */
     @Provides

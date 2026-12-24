@@ -102,7 +102,7 @@ import kotlin.time.Duration.Companion.seconds
  * it, so one gesture confirms once. A plain double tap does not confirm. A keyboard holds Enter, Space or the D-pad centre,
  * judged by its key times ([KeyStamps]). [label] names the outcome, for example "Scale deployment". It may carry a name of
  * the cluster, so it is drawn and spoken as untrusted text: a right-to-left override or an invisible character shows as
- * its code point.
+ * its code point. A touch while another app's window covers the screen begins and confirms nothing ([ObscuredTouchGuard]).
  */
 @Composable
 fun HoldToConfirmButton(
@@ -111,7 +111,10 @@ fun HoldToConfirmButton(
     modifier: Modifier = Modifier,
     destructive: Boolean = true,
     holdFor: Duration = HOLD_TO_CONFIRM,
-) {
+) = ObscuredTouchGuard(wholeGesture = true) { HoldButton(label, onConfirmed, modifier, destructive, holdFor) }
+
+@Composable
+private fun HoldButton(label: String, onConfirmed: () -> Unit, modifier: Modifier, destructive: Boolean, holdFor: Duration) {
     val colors = Pock8sTheme.colors
     val fill = if (destructive) MaterialTheme.colorScheme.error else colors.accent
     val onFill = if (destructive) MaterialTheme.colorScheme.onError else colors.onAccent

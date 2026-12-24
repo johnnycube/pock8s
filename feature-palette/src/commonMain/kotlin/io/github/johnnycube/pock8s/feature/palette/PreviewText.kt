@@ -28,7 +28,6 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_needs_selec
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_here
-import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_yet
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_access
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_activity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_add_cluster
@@ -142,9 +141,9 @@ internal object PreviewText {
         is Preview.OpenLogs -> stringResource(Res.string.palette_open_logs, preview.ref.label)
         is Preview.NotAvailable -> stringResource(
             when (preview.reason) {
-                Unavailable.WRITE_NOT_IN_PALETTE, Unavailable.SESSION_NOT_IN_PALETTE, Unavailable.CRON_JOBS_ONLY,
+                Unavailable.WRITE_NOT_IN_PALETTE, Unavailable.SESSION_NOT_IN_PALETTE, Unavailable.FLUX_ONLY,
+                Unavailable.CRON_JOBS_AND_FLUX,
                 -> Res.string.palette_not_here
-                Unavailable.NOT_BUILT_YET -> Res.string.palette_not_yet
                 Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection
                 Unavailable.NO_LOGS -> Res.string.palette_no_logs
             },
@@ -162,8 +161,8 @@ internal object PreviewText {
             when (preview.reason) {
                 Unavailable.WRITE_NOT_IN_PALETTE -> Res.string.palette_write_where_body
                 Unavailable.SESSION_NOT_IN_PALETTE -> Res.string.palette_session_where_body
-                Unavailable.NOT_BUILT_YET -> Res.string.palette_reconcile_body
-                Unavailable.CRON_JOBS_ONLY -> Res.string.palette_suspend_where_body
+                Unavailable.FLUX_ONLY -> Res.string.palette_reconcile_body
+                Unavailable.CRON_JOBS_AND_FLUX -> Res.string.palette_suspend_where_body
                 Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection_body
                 Unavailable.NO_LOGS -> Res.string.palette_no_logs_body
             },

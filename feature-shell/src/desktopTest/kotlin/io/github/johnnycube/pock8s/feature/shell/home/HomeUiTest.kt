@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.AttentionItem
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
@@ -89,6 +91,17 @@ class HomeUiTest {
             onNodeWithTag(HomeTags.attention(0)).assertIsDisplayed().performClick()
             val first = HomeSamples.mixed.feed.first().item
             assertEquals(listOf<ShellIntent>(ShellIntent.OpenObject(first.cluster, first.ref)), shell, "$size")
+        }
+    }
+
+    /** A faulty or hostile server, or a gateway before it, may give one object twice: Home is the first screen and must open. */
+    @Test
+    fun `an object that a cluster reports twice does not crash Home`() {
+        val first = HomeSamples.mixed.feed.first()
+        home(HomeSamples.mixed.copy(feed = listOf(first, first))) { shell, _ ->
+            onNodeWithTag(HomeTags.attention(0)).assertIsDisplayed()
+            onNodeWithTag(HomeTags.attention(1)).assertIsDisplayed().performClick()
+            assertEquals(listOf<ShellIntent>(ShellIntent.OpenObject(first.item.cluster, first.item.ref)), shell)
         }
     }
 
@@ -225,6 +238,77 @@ class HomeUiTest {
                 }
                 assertTrue(add.top >= manage.bottom || add.left >= manage.right, "$case: Add does not overlap Manage")
             }
+        }
+    }
+
+    @Test
+    fun `a server's message is drawn escaped and cut on Home`() {
+        val failure = KubeFailure.Server(500, "no\u202Eway\u0007" + "x".repeat(1_000_000))
+        val state = HomeSamples.healthy.copy(clusters = HomeSamples.healthy.clusters + (PROD to ClusterStatus(failure = failure)))
+        ScreenshotSize.entries.forEach { size ->
+            home(state, size) { _, _ ->
+                val said = onNode(hasText("no‹U+202E›way‹U+0007›", substring = true), useUnmergedTree = true)
+                assertTrue(said.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString().length < 5_000, "$size")
+                val row = onNodeWithTag(HomeTags.cluster("PRD")).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+                assertTrue('\u202E' !in row && row.length < 5_000, "$size: a screen reader hears it escaped and cut as well")
+            }
+        }
+    }
+
+    /** The name comes first: the star and Active go under it when they do not fit beside it (review M25). */
+    @Test
+    fun `a cluster's name is never cut for the star and Active`() = listOf(1f, 1.3f, 2f).forEach { fontScale ->
+        val rows = shell.clusters.map { if (it.active) it.copy(badge = it.badge.copy(name = "production-europe")) else it }
+        runDesktopComposeUiTest(width = 320, height = 1600, testTimeout = ScreenshotMatrix.TEST_TIMEOUT) {
+            setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                    Themed(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)) {
+                        HomeScreen(rows, true, {}, home = HomeSamples.healthy, onHomeIntent = {})
+                    }
+                }
+            }
+            val name = onNodeWithText("production-europe", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val active = onNodeWithText("Active", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val beside = active.top < name.bottom && name.top < active.bottom
+            assertTrue(!beside, "font scale $fontScale: name $name, Active $active")
+        }
+    }
+
+    /** What is told of a stale row on a phone: since when it is known, whole, not behind an ellipsis. */
+    @Test
+    fun `a stale row says as of when on a line of its own`() = home(HomeSamples.allUnreachable) { _, _ ->
+        val lines = onAllNodes(hasText("as of 25m ago"), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(4, lines.size)
+    }
+
+    @Test
+    fun `the result of a check the user asked for is announced once`() {
+        var state by mutableStateOf(HomeSamples.healthy)
+        val announced = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and
+            hasContentDescription("homelab: ", substring = true)
+        ScreenshotMatrix.render(
+            ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+            content = { HomeScreen(shell.clusters, true, {}, home = state, onHomeIntent = {}) },
+        ) {
+            fun lab(status: ClusterStatus) {
+                state = state.copy(clusters = state.clusters + (LAB to status))
+                waitForIdle()
+            }
+            onNode(announced).assertDoesNotExist()
+            onNodeWithTag(HomeTags.check("LAB")).performClick()
+            lab(state.clusters.getValue(LAB).copy(checking = true))
+            onNode(announced).assert(hasContentDescription("homelab: Checking"))
+            mainClock.autoAdvance = false
+            state = state.copy(clusters = state.clusters + (LAB to ClusterStatus(failure = KubeFailure.Unreachable())))
+            mainClock.advanceTimeBy(500)
+            onNode(announced).assert(hasContentDescription("homelab: Unreachable"))
+            mainClock.advanceTimeBy(10_000)
+            onNode(announced).assertDoesNotExist()
+            // A check nobody asked for with that button says nothing.
+            state = state.copy(clusters = state.clusters + (LAB to ClusterStatus(checking = true)))
+            mainClock.advanceTimeBy(500)
+            onNode(announced).assertDoesNotExist()
         }
     }
 

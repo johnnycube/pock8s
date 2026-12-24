@@ -20,25 +20,32 @@ internal object FieldTree {
         val out = ArrayList<TreeLine>()
         val root = if (revealsFor == null) null else emptyList<String>()
         when (node) {
-            is FieldNode.Fields -> node.entries.forEach { add(out, it.name, it.value, "", 0, revealsFor, root?.plus(it.name)) }
-            is FieldNode.Items -> node.values.forEachIndexed { index, value -> add(out, "[$index]", value, "", 0, null, null) }
+            is FieldNode.Fields -> node.entries.forEach { add(out, it.name, it.value, null, 0, revealsFor, root?.plus(it.name)) }
+            is FieldNode.Items -> node.values.forEachIndexed { index, value ->
+                add(out, "[$index]", value, null, 0, null, null, item = true)
+            }
             null -> Unit
-            else -> add(out, "", node, "", 0, null, null)
+            else -> add(out, "", node, null, 0, null, null)
         }
         return out
     }
 
-    /** [keys]: the keys from the object's root to [node], while every step is a key and the root's kind is known. */
+    /**
+     * [keys]: the keys from the object's root to [node], while every step is a key and the root's kind is known. [parent] is
+     * the id of the line above, null at the top; [item] says that [key] is a place in a list and not a name.
+     */
     private fun add(
         out: MutableList<TreeLine>,
         key: String,
         node: FieldNode,
-        parent: String,
+        parent: String?,
         depth: Int,
         kind: GroupKind?,
         keys: List<String>?,
+        item: Boolean = false,
     ) {
-        val id = if (parent.isEmpty()) key else "$parent.$key"
+        val step = if (item) key else escaped(key)
+        val id = if (parent == null) step else "$parent.$step"
         when (node) {
             is FieldNode.Fields -> {
                 out += TreeLine(id, depth, key, TreeValue.Branch(node.entries.size, list = false))
@@ -46,7 +53,7 @@ internal object FieldTree {
             }
             is FieldNode.Items -> {
                 out += TreeLine(id, depth, key, TreeValue.Branch(node.values.size, list = true))
-                node.values.forEachIndexed { index, value -> add(out, "[$index]", value, id, depth + 1, null, null) }
+                node.values.forEachIndexed { index, value -> add(out, "[$index]", value, id, depth + 1, null, null, item = true) }
             }
             is FieldNode.Text -> out += TreeLine(id, depth, key, TreeValue.Scalar(node.value, ScalarKind.TEXT))
             is FieldNode.Numeric -> out += TreeLine(id, depth, key, TreeValue.Scalar(node.literal, ScalarKind.NUMBER))
@@ -54,6 +61,15 @@ internal object FieldTree {
             FieldNode.Null -> out += TreeLine(id, depth, key, TreeValue.Scalar("null", ScalarKind.NULL))
             is FieldNode.Masked -> out += TreeLine(id, depth, key, TreeValue.Hidden(node.length, revealable(kind, keys)))
         }
+    }
+
+    /**
+     * A name as one step of an id. A name may hold a dot (`a.b` beside `a` with a `b`) or look like a place in a list, and two
+     * lines with one id would fold together and crash the list, whose keys they are.
+     */
+    private fun escaped(name: String): String {
+        if (name.none { it == '.' || it == '\\' || it == '[' }) return name
+        return name.replace("\\", "\\\\").replace(".", "\\.").replace("[", "\\[")
     }
 
     private fun revealable(kind: GroupKind?, keys: List<String>?): ObjectPath? {

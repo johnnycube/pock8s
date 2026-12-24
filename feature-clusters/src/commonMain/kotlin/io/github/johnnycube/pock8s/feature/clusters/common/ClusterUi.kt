@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -106,6 +107,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_logi
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_production
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_plain_http
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_skip_verify
+import io.github.johnnycube.pock8s.feature.clusters.resources.tls_checked_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.tls_custom
 import io.github.johnnycube.pock8s.feature.clusters.resources.tls_http
 import io.github.johnnycube.pock8s.feature.clusters.resources.tls_skip
@@ -132,6 +134,8 @@ import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -149,6 +153,9 @@ fun wideLayout(): Boolean = LocalLayoutClass.current == LayoutClass.EXPANDED
  *
  * [activity] names what the page waits for ("Contacting the server"), or is null when it waits for nothing: the shared
  * activity bar under the heading then says so, after the activity delay and without moving the content.
+ *
+ * [notice] stands under the heading and does not scroll away with the content: the button it answers is often at the
+ * page's end. It takes at most half of the height, and scrolls by itself where large text needs more.
  */
 @Composable
 fun ClusterPage(
@@ -156,6 +163,7 @@ fun ClusterPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     activity: String? = null,
+    notice: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val maxWidth = if (wideLayout()) PageMaxWidth else Dimensions.ProseMaxWidth
@@ -167,6 +175,16 @@ fun ClusterPage(
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
         ActivityBar(activity != null, activity)
+        if (notice != null) {
+            Box(
+                Modifier.fillMaxWidth().atMostHalfTheHeight().verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(Modifier.widthIn(max = maxWidth).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)) {
+                    notice()
+                }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = maxWidth).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
@@ -175,6 +193,13 @@ fun ClusterPage(
             )
         }
     }
+}
+
+/** Half of what is left of the page: the rest stays for the content the notice speaks of. */
+private fun Modifier.atMostHalfTheHeight(): Modifier = layout { measurable, constraints ->
+    val height = if (constraints.hasBoundedHeight) constraints.maxHeight / 2 else constraints.maxHeight
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = height))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** Two columns on expanded windows, one after the other otherwise. */
@@ -237,7 +262,7 @@ fun NoticeCard(
         modifier = modifier.fillMaxWidth().testTag(ClusterTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp.scaledLikeText()))
             val message = @Composable {
                 Column {
                     Text(
@@ -305,6 +330,22 @@ fun LabelledValue(label: String, value: String, modifier: Modifier = Modifier, m
 }
 
 /**
+ * The name from the kubeconfig's `tls-server-name`, which the certificate has to carry in place of the server's host. Shown
+ * whole wherever trust in the server is decided: it says whose certificate is accepted.
+ */
+@Composable
+fun CheckedName(serverName: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            stringResource(Res.string.tls_checked_name),
+            style = MaterialTheme.typography.labelMedium,
+            color = Pock8sTheme.colors.textMuted,
+        )
+        WholeUntrustedText(serverName, style = Pock8sTheme.type.mono, softBreakAfter = ".")
+    }
+}
+
+/**
  * A SHA-256 fingerprint in four lines of four groups, so two can be compared by eye group by group. Monospace, never
  * truncated: a fingerprint that is cut off cannot be compared. Where a line of four groups does not fit (large text on a
  * narrow phone) it wraps between groups, never inside one: a group is four characters without a space, so the line
@@ -331,7 +372,7 @@ fun EnvironmentChoice(selected: Environment, onSelect: (Environment) -> Unit, mo
                 onClick = { onSelect(environment) },
                 enabled = enabled,
                 label = { Text(environmentName(environment)) },
-                leadingIcon = { EnvironmentSwatch(environment, size = 10.dp) },
+                leadingIcon = { EnvironmentSwatch(environment, size = 10.dp.scaledLikeText()) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(ClusterTags.environment(environment)),
             )
         }
@@ -366,7 +407,7 @@ fun <T> ChoiceChips(
 @Composable
 fun IconLine(icon: ImageVector, tint: Color, content: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(16.dp.scaledLikeText()))
         Box(Modifier.weight(1f)) { content() }
     }
 }

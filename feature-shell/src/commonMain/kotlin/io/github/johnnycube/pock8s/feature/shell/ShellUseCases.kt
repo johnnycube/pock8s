@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
+import io.github.johnnycube.pock8s.ui.action.ConfirmedWrites
 
 /**
  * The use cases behind the shell (contracts, "Screens of v0.1": shell, namespace picker, kind picker). One holder so
@@ -42,4 +43,6 @@ class ShellUseCases(
     /** Another app's request to open a cluster: when to look for it, and the taking and matching of it. */
     val observeClusterOpens: ObserveClusterOpens,
     val openRequestedCluster: OpenRequestedCluster,
+    /** The confirmed writes: those whose screen is not on the display are shown by the shell. */
+    val writes: ConfirmedWrites,
 )

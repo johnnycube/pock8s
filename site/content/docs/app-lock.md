@@ -11,7 +11,7 @@ pock8s keeps every credential in a vault and locks itself whenever you might not
 - Tokens, client certificate keys and OIDC tokens live only in the vault, never in the database and never in logs.
 - After each unlock pock8s deletes logins and credentials that no cluster uses, such as those an interrupted import left.
 - The vault is encrypted with AES-256-GCM. Its key sits in the Android Keystore, in StrongBox when the phone has it,
-  and can only be used after you authenticate with strong biometrics or the device credential (PIN, pattern or
+  and can only be used after you authenticate with strong biometrics or the screen lock (PIN, pattern or
   password).
 - The local database holds settings, not credentials. It is encrypted with SQLCipher.
 - Android backup and device transfer are off for all app data.
@@ -19,7 +19,7 @@ pock8s keeps every credential in a vault and locks itself whenever you might not
 ## When the app locks
 
 pock8s starts locked and asks for your fingerprint, for face unlock where the phone rates it as strong (Android's
-class 3), or for the device credential. It locks again:
+class 3), or for the screen lock. It locks again:
 
 - after a time in the background that you choose: immediately, 30 seconds, 60 seconds (the default) or 5 minutes,
 - when the screen turns off,
@@ -130,7 +130,8 @@ your finger.
 
 An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser or for
 your return to pock8s, the lock time does not run, for up to the login's own 5 minutes, whichever time you chose,
-Immediately included; it counts from the end of the login. Turning the screen off or locking the device still locks
+Immediately included; it counts from the end of the login, at the latest from the end of those 5 minutes, also when
+Android had paused pock8s meanwhile. Turning the screen off or locking the device still locks
 pock8s, at the latest when you return to it ([when Android pauses pock8s](#when-android-pauses-pock8s)). The login
 then waits: pock8s completes it, and stores the tokens, only after you unlock pock8s. If the 5 minutes run out first,
 the login screen says "The app locked before the login finished. Log in again."
@@ -195,4 +196,11 @@ fingerprint needs your PIN, pattern or password, which unlock pock8s anyway.
 
 ## Overlays
 
-If another app draws over pock8s, the unlock button does not react and pock8s says so. Close the other app to unlock.
+If another app draws over pock8s, the unlock button does not react and pock8s says so. The same holds for the buttons
+that change or reveal something: a confirmation, opening a write window, showing a Secret's value or a Helm release's
+values, trusting a server or a login server, using a descriptor, answering another app's request to open a cluster,
+pasting into a shell, and every action that runs at once. You can still scroll with a finger on them. They say **Another
+app is drawing over pock8s. Close it, then try again.** A screen dimmer counts as such an app, and so does a video or a
+map in a small window (picture-in-picture): close it first.
+
+A password manager is not offered the tokens and keys you type into pock8s, and does not ask to save them.

@@ -15,10 +15,14 @@ This is about pock8s {{< version >}}.
 - **Status is never shown by colour alone.** Each of the six states, Ready, Progressing, Warning, Failed, Suspended
   and Unknown, has its own shape, and text stands beside it: the word of the state, or the reason the server gives,
   such as `CrashLoopBackOff`.
-- **Font size.** All text follows the font size you set in Android. Some parts around it do not grow yet; see below.
+- **Font size.** All text follows the font size you set in Android. Status glyphs and the icons beside text in the lists,
+  on Home, in the dock and on the cluster screens grow with it. Some parts around it do not grow yet; see below.
 - **Screen readers.** A status badge announces the word of its state, also when it shows the server's reason.
   A row of a resource list has named actions for its details and its action sheet. Loading indicators have a
   description.
+- **Announcements.** The YAML editor and the port forward say by themselves what became of a check, a save or a forward.
+  Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
+  editor's conflict and problem parts are headings.
 - **Touch targets.** The design system sets 48 dp as the smallest touch target.
 - **Contrast.** Text has at least 4.5:1 against its background, also on a selected row, a selected chip and the tinted
   lines of a diff, and the edge of a chip, a text field or an outlined button at least 3:1. A test measures a list of
@@ -43,11 +47,8 @@ These are known from reading the code and from measuring the colours. Contrast i
 
 - **Sheets and pickers are not closed off for a screen reader.** The command palette, the pickers and the sheets
   are drawn over the screen, but TalkBack can still reach what lies behind them.
-- **Fixed heights.** The rows of a resource list, the chips, the dock at the bottom, the breadcrumb and, on a
-  tablet, the tiles of the rail (56 dp for a cluster, 44 dp for a kind) have a fixed height. They do not grow with
-  the font size, so large text can be cut off.
-- **Status in a list on a phone.** The glyph of a row has no text for a screen reader. When the server gives a
-  reason, the row shows and reads that reason, for example `CrashLoopBackOff`, and not the word of the state.
+- **Fixed heights.** The breadcrumb and the tiles of the rail (56 dp for a cluster, 44 dp for a kind) on a tablet have a
+  fixed height. They do not grow with the font size, so large text can be cut off.
 - **The environment of a cluster.** In the cluster picker and in the palette it is a small patterned square
   without a name, on a phone and on a tablet alike, and a screen reader is told nothing. Home shows only the square
   on a phone held upright and names the environment beside it in any wider window. The cluster list names it only

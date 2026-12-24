@@ -73,6 +73,8 @@ data class HelmListState(
     val more: Boolean = false,
     /** True once a list answered, so no releases means none and not "not loaded yet". */
     val listed: Boolean = false,
+    /** When the server gave the releases shown; null while there are none of an answer. */
+    val answeredAt: Instant? = null,
     val now: Instant = Instant.fromEpochSeconds(0),
     /**
      * The user asked for the charts (Show charts). Until then the list reads no storage Secret (list
@@ -141,7 +143,7 @@ class HelmListViewModel(
     private val readHelmRelease: ReadHelmRelease,
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
-    clock: Clock = Clock.System,
+    private val clock: Clock = Clock.System,
     ages: Flow<Instant>,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
@@ -210,6 +212,7 @@ class HelmListViewModel(
                             unreadable = listed.value.unreadable,
                             more = listed.value.more,
                             listed = true,
+                            answeredAt = clock.now(),
                         )
                     }
                     readCharts()
@@ -217,7 +220,9 @@ class HelmListViewModel(
                 is Outcome.Failure -> {
                     // A failure only the user can resolve opens the login or the server trust once (FailurePrompt).
                     prompt.failed(args.cluster, listed.failure)
-                    mutable.update { it.copy(phase = HelmListPhase.Failed(listed.failure), releases = emptyList(), listed = false) }
+                    mutable.update {
+                        it.copy(phase = HelmListPhase.Failed(listed.failure), releases = emptyList(), listed = false, answeredAt = null)
+                    }
                 }
             }
         }

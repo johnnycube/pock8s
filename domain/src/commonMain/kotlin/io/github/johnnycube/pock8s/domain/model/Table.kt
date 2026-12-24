@@ -157,6 +157,16 @@ data class ResourceTable(
     /** The index of the column whose [TableColumn.key] is [key], or -1. */
     fun columnIndex(key: String): Int = columns.indexOfFirst { it.key == key }
 
+    /**
+     * The table with the health its kind has. When the verdict of any object shows that the kind reports health
+     * ([HealthVerdict.showsHealthOfKind]), an object without a verdict (its controller has not looked at it, or is down)
+     * is Unknown and not without health. To be asked of the whole table, before a filter takes the siblings away.
+     */
+    fun withHealthOfKind(): ResourceTable {
+        if (rows.all { it.health.judged } || rows.none { it.health.showsHealthOfKind }) return this
+        return copy(rows = rows.map { if (it.health.judged) it else it.copy(health = HealthVerdict.Unknown) })
+    }
+
     /** Counts per health state for the quick filter chips and Home. */
     val healthCounts: Map<HealthState, Int> get() = rows.groupingBy { it.health.state }.eachCount()
 }

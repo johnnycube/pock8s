@@ -156,7 +156,7 @@ enum class ActionOutcome {
      */
     UNKNOWN,
 
-    /** The user cancelled in the snackbar, or the screen went away, before the request went out. Nothing was sent. */
+    /** The user cancelled in the snackbar, or started another action instead, before the request went out. Nothing was sent. */
     CANCELLED,
 
     /** The guard refused at send time: the write window closed, the app locked, the object's risk changed. Nothing was sent. */

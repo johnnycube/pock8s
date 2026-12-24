@@ -79,6 +79,8 @@
     <string name="home_refresh">Refresh every cluster</string>
     <string name="home_refreshing">Checking clusters</string>
     <string name="home_check">Check %1$s now</string>
+    <!-- Said by a screen reader when a check ends: the cluster's name and its health. -->
+    <string name="home_check_result">%1$s: %2$s</string>
     <string name="home_log_in">Log in</string>
     <string name="home_confirm_identity">Confirm it is you</string>
     <string name="home_add_credential">Add credential</string>
@@ -169,7 +171,7 @@
 
     <!-- Lock screen. Shows nothing about clusters. -->
     <string name="lock_title">pock8s is locked</string>
-    <string name="lock_body">Unlock with your fingerprint, face or device credential. Nothing about your clusters is shown until then.</string>
+    <string name="lock_body">Unlock with your fingerprint, face or screen lock. Nothing about your clusters is shown until then.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_unlocking">Waiting for the system prompt</string>
     <string name="lock_failed_cancelled">Unlock was cancelled. Try again when you are ready.</string>

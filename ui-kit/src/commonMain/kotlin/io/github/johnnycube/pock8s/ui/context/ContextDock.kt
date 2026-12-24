@@ -15,10 +15,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.ui.chips.CommandButton
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
@@ -49,26 +52,26 @@ fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Mo
             } else {
                 Box(Modifier.fillMaxWidth().height(Dimensions.EnvironmentBand))
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().height(Dimensions.DockHeight).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                IconAction(Pock8sIcons.Home, stringResource(Res.string.context_home), actions.onHome, Modifier.testTag(ContextTags.HOME))
-                ClusterChip(cluster, state, actions, Modifier.testTag(ContextTags.CLUSTER))
-                // The namespace takes the flexible width and shrinks first, with a middle ellipsis; the command button stays
-                // at the end, where the thumb expects it.
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (cluster != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            KindChip(state, actions, Modifier.testTag(ContextTags.KIND))
-                            NamespaceChip(state, actions, Modifier.weight(1f, fill = false).testTag(ContextTags.NAMESPACE), compact = true)
-                        }
-                    }
-                }
-                if (state.activityCount > 0) ActivityButton(state.activityCount, actions.onActivity)
-                CommandButton(stringResource(Res.string.context_command), actions.onCommand, Modifier.testTag(ContextTags.COMMAND))
-            }
+            DockLayout(
+                start = {
+                    IconAction(
+                        Pock8sIcons.Home,
+                        stringResource(Res.string.context_home),
+                        actions.onHome,
+                        Modifier.testTag(ContextTags.HOME),
+                    )
+                    ClusterChip(cluster, state, actions, Modifier.testTag(ContextTags.CLUSTER))
+                },
+                kind = { if (cluster != null) KindChip(state, actions, Modifier.testTag(ContextTags.KIND)) },
+                namespace = {
+                    if (cluster != null) NamespaceChip(state, actions, Modifier.testTag(ContextTags.NAMESPACE), compact = true)
+                },
+                end = {
+                    if (state.activityCount > 0) ActivityButton(state.activityCount, actions.onActivity)
+                    CommandButton(stringResource(Res.string.context_command), actions.onCommand, Modifier.testTag(ContextTags.COMMAND))
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            )
         }
     }
 }
@@ -81,3 +84,68 @@ internal fun ActivityButton(count: Int, onClick: () -> Unit) {
         IconAction(Pock8sIcons.Activity, pluralStringResource(Res.plurals.context_activity, count, count), onClick)
     }
 }
+
+/**
+ * The dock's places. On one line the namespace takes what the others leave and shrinks first, with a middle ellipsis; the
+ * command button stays at the end, where the thumb expects it. When that would leave the namespace less than a few
+ * characters (large text on a narrow phone, a long kind), kind and namespace get a line of their own under the others:
+ * which namespace an action runs in is never left out.
+ */
+@Composable
+private fun DockLayout(
+    start: @Composable () -> Unit,
+    kind: @Composable () -> Unit,
+    namespace: @Composable () -> Unit,
+    end: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = Arrangement.spacedBy(Gap)
+    Layout(
+        contents = listOf(
+            { Row(horizontalArrangement = spacing, verticalAlignment = Alignment.CenterVertically) { start() } },
+            kind,
+            namespace,
+            { Row(horizontalArrangement = spacing, verticalAlignment = Alignment.CenterVertically) { end() } },
+        ),
+        modifier = modifier,
+    ) { (startPart, kindPart, namespacePart, endPart), constraints ->
+        val width = constraints.maxWidth
+        val gap = Gap.roundToPx()
+        val dock = Dimensions.DockHeight.roundToPx()
+        val endPlaced = endPart.first().measure(Constraints(maxWidth = width))
+        val startPlaced = startPart.first().measure(Constraints(maxWidth = (width - endPlaced.width - gap).coerceAtLeast(0)))
+        val kindWidth = kindPart.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+        val shortest = NamespaceText.roundToPx() + ChipPadding.roundToPx()
+        val namespaceWidth = minOf(namespacePart.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0, shortest)
+        val left = startPlaced.width + gap
+        val between = width - left - endPlaced.width - gap
+        val oneLine = kindWidth + gap + namespaceWidth <= between
+        val room = if (oneLine) between else width
+        val kindPlaced = kindPart.firstOrNull()?.measure(Constraints(maxWidth = (room - gap - namespaceWidth).coerceAtLeast(0)))
+        val rest = room - gap - (kindPlaced?.width ?: 0)
+        val namespacePlaced = namespacePart.firstOrNull()?.measure(Constraints(maxWidth = rest.coerceAtLeast(0)))
+        val chips = maxOf(kindPlaced?.height ?: 0, namespacePlaced?.height ?: 0)
+        val first = maxOf(dock, startPlaced.height, endPlaced.height, if (oneLine) chips else 0)
+        layout(width, if (oneLine) first else first + chips + SecondLineBottom.roundToPx()) {
+            fun centred(height: Int, line: Int) = (line - height) / 2
+            val x = if (oneLine) left else 0
+            val y = if (oneLine) 0 else first
+            val line = if (oneLine) first else chips
+            startPlaced.placeRelative(0, centred(startPlaced.height, first))
+            kindPlaced?.placeRelative(x, y + centred(kindPlaced.height, line))
+            namespacePlaced?.placeRelative(x + (kindPlaced?.width ?: 0) + gap, y + centred(namespacePlaced.height, line))
+            endPlaced.placeRelative(width - endPlaced.width, centred(endPlaced.height, first))
+        }
+    }
+}
+
+private val Gap = 2.dp
+
+/** About five characters of the namespace, scaled with the text. */
+private val NamespaceText = 42.sp
+
+/** What a [ContextChip] adds to its text. */
+private val ChipPadding = 20.dp
+
+/** Under the second line, as the first line's chips keep from the dock's edge. */
+private val SecondLineBottom = 6.dp

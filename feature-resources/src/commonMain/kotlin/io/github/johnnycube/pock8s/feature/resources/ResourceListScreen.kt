@@ -34,9 +34,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
@@ -81,11 +86,13 @@ import io.github.johnnycube.pock8s.feature.resources.generated.sort_label
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_lost
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
+import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_retry
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
 import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
@@ -95,16 +102,19 @@ import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.descriptor.DescriptorBadge
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
+import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
@@ -246,6 +256,11 @@ private fun ListPane(
         retryHold.hold(content)
         onIntent(ListIntent.Retry)
     }
+    // The bar over the last known rows stays in place the same way.
+    val syncing = state.phase == ListPhase.Syncing
+    val barHold = rememberRetryHold<ListPhase.Unreachable>(loading = syncing)
+    val heldBar = barHold.heldWhile(syncing)
+    val unreachable = (heldBar ?: state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }
     val resolve = { onIntent(ListIntent.Resolve) }
     val held = retryHold.heldWhile(syncingEmpty)
     Column(modifier.fillMaxSize()) {
@@ -253,8 +268,11 @@ private fun ListPane(
         FilterBar(state.filter, onIntent)
         DescriptorStrip(state.comfort)
         state.refreshEvery?.let { every -> PolledNote(every, onRefresh = { onIntent(ListIntent.Refresh) }) }
-        (state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }?.let { phase ->
-            Banner(HealthState.UNKNOWN, stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)))
+        unreachable?.let { phase ->
+            UnreachableBar(phase, state.now, retrying = heldBar != null) {
+                barHold.hold(phase)
+                onIntent(ListIntent.Retry)
+            }
         }
         // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
         val describedBelow = syncingEmpty && held == null && (stale != null || shown)
@@ -268,7 +286,7 @@ private fun ListPane(
             failure != null -> Failure(state, failure, retry, resolve, retrying = held != null)
             stale != null -> StaleRows(stale, presentation, description.orEmpty())
             else -> when (content) {
-                ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState)
+                ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState, old = unreachable != null)
                 ListContent.Syncing -> if (shown) {
                     ListSkeleton(
                         table = presentation is Presentation.Table,
@@ -319,7 +337,7 @@ private fun Failure(state: ResourceListState, content: ListContent, retry: () ->
     }
     StateBlock(glyph, title) {
         UntrustedText(
-            failureText(failure),
+            failureAdvice(failure),
             allowLineBreaks = true,
             maxLength = 1024,
             maxLines = Int.MAX_VALUE,
@@ -337,46 +355,63 @@ private fun ListHeader(
     countPending: Boolean,
     shown: Boolean,
 ) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(state.kindLabel, style = MaterialTheme.typography.titleLarge)
-                UntrustedText(
-                    scopeLabel(state.scope),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Pock8sTheme.colors.textMuted,
+    // The actions go under the title where large text leaves it no room: it broke after every syllable beside them.
+    ActionBesideOrBelow(
+        action = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showSortMenu) SortMenu(state, onIntent)
+                // The list has no menu of its own: one action at the header's end, as small as the sort's (M4-8 design 2.1).
+                IconAction(
+                    Pock8sIcons.Add,
+                    stringResource(Res.string.list_apply_yaml),
+                    onClick = { onIntent(ListIntent.ApplyYaml) },
+                    modifier = Modifier.testTag(APPLY_YAML_TAG),
                 )
             }
-            if (state.totalRows > 0) {
-                Text(
-                    if (state.hiddenByFilter > 0) {
-                        stringResource(Res.string.row_count_of, state.rows.size, state.totalRows)
-                    } else {
-                        stringResource(Res.string.row_count, state.rows.size)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Pock8sTheme.colors.textMuted,
-                )
-            } else if (countPending) {
-                // The count's line is kept from the start of the sync, so the header does not grow when rows arrive.
-                SkeletonLine(MaterialTheme.typography.bodySmall, Modifier.width(if (shown) 64.dp else 0.dp))
+        },
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+        gap = 0.dp,
+    ) { ListTitle(state, countPending, shown) }
+}
+
+@Composable
+private fun ListTitle(state: ResourceListState, countPending: Boolean, shown: Boolean) {
+    val kind = @Composable { UntrustedText(state.kindLabel, style = MaterialTheme.typography.titleLarge) }
+    val scope = @Composable {
+        UntrustedText(scopeLabel(state.scope), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+    }
+    Column {
+        if (largeFont()) {
+            kind()
+            scope()
+        } else {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                kind()
+                scope()
             }
         }
-        if (showSortMenu) SortMenu(state, onIntent)
-        // The list has no menu of its own: one action at the header's end, as small as the sort's (M4-8 design 2.1).
-        IconAction(
-            Pock8sIcons.Add,
-            stringResource(Res.string.list_apply_yaml),
-            onClick = { onIntent(ListIntent.ApplyYaml) },
-            modifier = Modifier.testTag(APPLY_YAML_TAG),
-        )
+        if (state.totalRows > 0) {
+            Text(
+                if (state.hiddenByFilter > 0) {
+                    stringResource(Res.string.row_count_of, state.rows.size, state.totalRows)
+                } else {
+                    stringResource(Res.string.row_count, state.rows.size)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+        } else if (countPending) {
+            // The count's line is kept from the start of the sync, so the header does not grow when rows arrive.
+            SkeletonLine(MaterialTheme.typography.bodySmall, Modifier.width(if (shown) 64.dp else 0.dp))
+        }
     }
 }
 
 @Composable
 private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val keys = BuiltInSortKeys + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
+    val builtIn = if (state.health) BuiltInSortKeys else BuiltInSortKeys - SortKey.Health
+    val keys = builtIn + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
     Box {
         TextAction(onClick = { open = true }) {
             SortText(state.sort.key, stringResource(Res.string.sort_label, sortName(state.sort.key, state.columns)))
@@ -422,6 +457,8 @@ internal fun Rows(
     callbacks: RowCallbacks,
     listState: LazyListState,
     tag: String = LIST_TAG,
+    /** The last known rows of a cluster that does not answer: muted as on Home, and as usable as before. */
+    old: Boolean = false,
 ) {
     val currentIntent by rememberUpdatedState(onIntent)
     val visible = remember(state.columns, presentation) {
@@ -437,6 +474,7 @@ internal fun Rows(
                 state.drills,
                 onSort = { onIntent(ListIntent.SortBy(it)) },
                 usageColumn = state.usage != null,
+                health = state.health,
             )
             HorizontalDivider(color = Pock8sTheme.colors.line)
         }
@@ -445,6 +483,7 @@ internal fun Rows(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag(tag)
+                .alpha(if (old) OLD_ROWS_ALPHA else 1f)
                 .pointerInput(Unit) {
                     // Reordering waits while a finger rests on the list (spec, "Lists and drill-down").
                     awaitEachGesture {
@@ -463,7 +502,14 @@ internal fun Rows(
             items(state.rows, key = { it.key }, contentType = { "row" }) { row ->
                 val selected = row.ref == selection
                 when (presentation) {
-                    Presentation.TwoLine -> TwoLineRow(row, state.drills, selected, callbacks, usage = state.usageOf(row.ref))
+                    Presentation.TwoLine -> TwoLineRow(
+                        row,
+                        state.drills,
+                        selected,
+                        callbacks,
+                        health = state.health,
+                        usage = state.usageOf(row.ref),
+                    )
                     // Only a row with an age cell of a descriptor follows the clock; the others skip the tick.
                     is Presentation.Table -> TableRow(
                         row,
@@ -475,6 +521,7 @@ internal fun Rows(
                         now = if (row.times.isEmpty()) Instant.DISTANT_PAST else state.now,
                         usageColumn = state.usage != null,
                         usage = state.usageOf(row.ref),
+                        health = state.health,
                     )
                 }
             }
@@ -571,17 +618,52 @@ private fun PolledNote(every: Duration, onRefresh: () -> Unit) {
     }
 }
 
+/**
+ * Over the last known rows while the cluster does not answer: for how long, and a Retry once the watch has given up and
+ * nothing happens without the user (H4). That it gave up is said once, by the glyph: the text beside it changes with every
+ * tick of its age, and a live region there would be read out each time.
+ */
 @Composable
-private fun Banner(state: HealthState, text: String) {
-    Row(
-        Modifier.fillMaxWidth().background(Pock8sTheme.colors.raised).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        StatusGlyph(state, size = 16.dp)
-        Text(text, style = MaterialTheme.typography.bodySmall)
+private fun UnreachableBar(phase: ListPhase.Unreachable, now: Instant, retrying: Boolean, retry: () -> Unit) {
+    val gaveUp = stringResource(Res.string.unreachable_title)
+    val text = @Composable {
+        Row(
+            Modifier.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatusGlyph(
+                HealthState.UNKNOWN,
+                if (phase.reconnecting) {
+                    Modifier
+                } else {
+                    Modifier.semantics {
+                        contentDescription = gaveUp
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                },
+            )
+            Text(stringResource(Res.string.unreachable_banner, formatAge(phase.since, now)), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    Box(Modifier.fillMaxWidth().background(Pock8sTheme.colors.raised).padding(start = 16.dp, end = 8.dp)) {
+        if (phase.reconnecting) {
+            text()
+        } else {
+            ActionBesideOrBelow(
+                action = {
+                    TextAction(onClick = { if (!retrying) retry() }, modifier = Modifier.testTag(RETRY_TAG), busy = retrying) {
+                        ButtonProgress(retrying) { Text(stringResource(Res.string.unreachable_retry)) }
+                    }
+                },
+                text = text,
+            )
+        }
     }
 }
+
+/** Home's value for a cluster that does not answer. */
+private const val OLD_ROWS_ALPHA = 0.62f
 
 @Composable
 private fun StateBlock(glyph: HealthState, title: String, extra: @Composable () -> Unit = {}) {
@@ -641,6 +723,7 @@ private fun Forbidden(kindLabel: String, failure: KubeFailure.Forbidden) {
 
 @Composable
 private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, modifier: Modifier) {
+    val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     Surface(
         modifier.padding(16.dp).widthIn(max = 560.dp).fillMaxWidth(),
         color = Pock8sTheme.colors.raised,
@@ -651,19 +734,22 @@ private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, mod
             when (message) {
                 is ListMessage.DrillFailed -> UntrustedText(
                     stringResource(Res.string.drill_failed, failureText(message.failure)),
-                    modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp).then(announced),
                     allowLineBreaks = true,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ListMessage.NameCopied -> Text(stringResource(Res.string.name_copied), Modifier.weight(1f).padding(vertical = 12.dp))
+                ListMessage.NameCopied -> Text(
+                    stringResource(Res.string.name_copied),
+                    Modifier.weight(1f).padding(vertical = 12.dp).then(announced),
+                )
                 ListMessage.DescriptorsNotLoaded -> Text(
                     stringResource(Res.string.descriptors_not_loaded),
-                    Modifier.weight(1f).padding(vertical = 12.dp).testTag(DESCRIPTORS_NOT_LOADED_TAG),
+                    Modifier.weight(1f).padding(vertical = 12.dp).testTag(DESCRIPTORS_NOT_LOADED_TAG).then(announced),
                 )
                 is ListMessage.SortLost -> UntrustedText(
                     stringResource(Res.string.sort_lost, message.column),
-                    modifier = Modifier.weight(1f).padding(vertical = 12.dp).testTag(SORT_LOST_TAG),
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp).testTag(SORT_LOST_TAG).then(announced),
                     allowLineBreaks = true,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,

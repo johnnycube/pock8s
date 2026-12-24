@@ -181,13 +181,15 @@ class RefreshClusterSummaries(
                 gaps = listOf(if (refused != null) SummaryGap.Forbidden(kind, refused) else SummaryGap.Failed(kind, page.failure)),
             )
         }
-        if (!sample.more) return Reading(sample.objects, gaps)
+        // A server gives an object once; one that does not is not believed for the second.
+        val sampled = sample.objects.distinctBy { it.ref }
+        if (!sample.more) return Reading(sampled, gaps)
         // More than a page. Pods that are pending or failed are few even on a large cluster and are the ones Home is
         // about, so they get one page of their own; a crash loop is a running pod and shows through its workload.
         val rest = if (kind == GroupKind.POD) port.sample(kind, scope, limit, notRunningOnly = true).getOrNull()?.objects else null
-        val objects = (sample.objects + rest.orEmpty()).distinctBy { it.ref }
-        val total = sample.remaining?.let { sample.objects.size + it }
-        val truncated = SummaryGap.Truncated(kind, sample.objects.size, total, notRunning = objects.size - sample.objects.size)
+        val objects = (sampled + rest.orEmpty()).distinctBy { it.ref }
+        val total = sample.remaining?.let { sampled.size + it }
+        val truncated = SummaryGap.Truncated(kind, sampled.size, total, notRunning = objects.size - sampled.size)
         return Reading(objects, gaps + truncated)
     }
 

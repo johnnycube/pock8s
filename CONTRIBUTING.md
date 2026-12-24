@@ -129,7 +129,10 @@ release with each helm and decodes it as the Helm screens show it, in a namespac
 (`./gradlew :app-android:testDebugUnitTest --tests '*LiveMetricsTest*'`): it compares the app's usage with `kubectl top`, scales
 metrics-server to zero to see "unavailable", and scales it back. `LivePrometheusTest` takes `POCK8S_IT_PROMETHEUS_CONTEXT`, any throwaway
 k3d cluster (`--tests '*LivePrometheusTest*'`): it installs a single-pod Prometheus in `pock8s-it-prometheus`, compares the app's
-charts with Prometheus's own answers through the proxy, and deletes the namespace and its ClusterRole after. With the kubeconfig set, a test task is never up to date and never from the cache.
+charts with Prometheus's own answers through the proxy, and deletes the namespace and its ClusterRole after. `LiveConfirmedWritesTest`
+takes `POCK8S_IT_ACTIONS_CONTEXT`, a throwaway k3d cluster without any operator (`--tests '*LiveConfirmedWritesTest*'`): it scales,
+restarts and deletes through `ActionFlow`, with a delete whose screen is gone, one cancelled from the shell, one stopped by the lock
+and a namespace by its typed name, in namespaces `pock8s-it-writes*` only. With the kubeconfig set, a test task is never up to date and never from the cache.
 A check for leaks reads the texts of a failure (`textsOf`), never its `toString`, which hides the server's words.
 
 The packs have a test rig of their own. Each pack's contract test (`FluxPackContractTest`, `CertManagerPackContractTest`, `CloudNativePgPackContractTest`, `ArgoCdPackContractTest`, `CiliumPackContractTest`, all on
@@ -310,8 +313,8 @@ The fence around the writes, so that no other code can send one:
   matches the name in any case but turns a suppressed error into an error only for the upper-case spelling. So
   `WriteGateArchitectureTest` refuses every other spelling, and any suppression of a visibility, an opt-in or a `DEPRECATION_ERROR`
   error in any case. The names of detekt's rules that it lets pass are listed there.
-- **No `expect` or `actual` in main code outside `domain`**, but for `DriverLock` in `data-db` and `portForwardPort` in
-  `data-kube-writes`: common code calls an expected constructor without its marker, so an alias would make a confirmation. A new one
+- **No `expect` or `actual` in main code outside `domain`**, but for `DriverLock` in `data-db`, `portForwardPort` in
+  `data-kube-writes`, and `platformKeyStamps` and `platformObscuredTouches` in `ui-kit`: common code calls an expected constructor without its marker, so an alias would make a confirmation. A new one
   needs a reviewed entry in `noMainCodeOutsideTheDomainAliasesAnExpectedClass`.
 - Build files can defeat all of this, so a change to one is always reviewed by a person.
 
@@ -363,7 +366,7 @@ list is widened only with a case that shows the gap.
   strings on a copy of the extras whose class loader loads nothing, never sets a result, never reads the referrer, and starts
   `MainActivity` with the launcher's intent, never with `CLEAR_TOP`. `RequestedServer.parse` checks the addresses.
   `ClusterOpenRequests` holds one request in memory, for 60 seconds, and hands it out only while unlocked. A screen that holds input
-  always asks first: add a new route of that kind to `ShellViewModel.holdsInput`. The names of the action and the extra stand in
+  always asks first: add a new route of that kind to `Route.holdsInput` in `ShellState.kt`. The names of the action and the extra stand in
   poctos's `AndroidPock8sApp` too.
 - The exported components are `MainActivity`, `LoginLinkActivity` and `OpenClusterActivity`, and only `LoginLinkActivity` takes a link
   (`verifyReleaseManifest`).
@@ -379,6 +382,9 @@ list is widened only with a case that shows the gap.
   the code.
 - Tablets are first class: the layout follows the window size class, and a stretched phone layout is a defect (the spec's "Tablet
   requirements"). Rotation, resizing and split screen keep the scroll position, the selection, the filters and what runs.
+- A tap that is itself a decision (reveal, trust, allow, open a write window, or send a write without a sheet) goes in
+  `ObscuredTouchGuard` and in the list of `ObscuredTouchArchitectureTest`. The confirmations have it built in.
+- A page of the cluster screens shows its notice through `ClusterPage(notice = ...)`, above the part that scrolls.
 - The apply and edit screens pad only by the part of the keyboard above the dock (`aboveKeyboard`), never by `imePadding` alone, which
   leaves a band of the dock's height. The panel of sealed values shares its height with the editor by the rules that
   `ApplySealedLayoutTest` measures; keep the lines of the editor when you change it.

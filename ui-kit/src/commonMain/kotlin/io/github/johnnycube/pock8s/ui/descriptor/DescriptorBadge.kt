@@ -30,6 +30,7 @@ import io.github.johnnycube.pock8s.ui.resources.descriptor_replaces
 import io.github.johnnycube.pock8s.ui.resources.descriptor_yours
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -77,7 +78,12 @@ private fun Applied(entry: ComfortEntry, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(Pock8sIcons.Kind, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(16.dp))
+        Icon(
+            Pock8sIcons.Kind,
+            contentDescription = null,
+            tint = Pock8sTheme.colors.textMuted,
+            modifier = Modifier.size(16.dp.scaledLikeText()),
+        )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.text)

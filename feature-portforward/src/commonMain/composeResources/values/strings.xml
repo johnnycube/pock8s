@@ -13,6 +13,7 @@
     <string name="start_port_unresolved">%1$s: the service names a port the pod does not declare</string>
     <string name="start_local_port_label">Local port (1024 to 65535, empty picks a free one)</string>
     <string name="start_local_port_hint">Listens on 127.0.0.1 only, so only apps on this device reach it.</string>
+    <string name="start_lock_hint">The forward stops when pock8s locks: when the screen turns off, and after the time in the background set in Settings, App lock.</string>
     <string name="start_port_invalid">Not a port number in that range</string>
     <string name="start_button">Start forward</string>
     <string name="start_checking_access">Checking your permissions</string>
@@ -20,6 +21,7 @@
     <string name="start_planning">Checking what this forward needs</string>
     <string name="start_connecting">Starting the forward</string>
     <string name="start_active">Forwarding %1$s to port %2$d in the pod</string>
+    <string name="start_active_spoken">Active</string>
     <string name="start_ended">The forward ended.</string>
     <string name="start_show_activity">Show all forwards</string>
     <string name="start_again">Try again</string>
@@ -59,6 +61,7 @@
     <string name="tray_connections_failed">%1$d connections failed; the last: %2$s</string>
     <string name="tray_copy">Copy address</string>
     <string name="tray_open">Open</string>
+    <string name="open_no_app">No app can open this address. Copy it instead.</string>
     <string name="tray_stop">Stop</string>
     <string name="tray_dismiss">Dismiss</string>
     <string name="tray_copied">Address copied</string>

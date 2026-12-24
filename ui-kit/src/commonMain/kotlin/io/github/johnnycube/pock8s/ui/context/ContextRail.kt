@@ -127,7 +127,7 @@ private fun RailCluster(cluster: ClusterBadge, active: Boolean, onClick: () -> U
 private fun RailKind(kind: KindBadge, active: Boolean, onClick: () -> Unit) {
     RailTile(active, kindDescription(kind), onClick, Modifier.testTag(ContextTags.railKind(kind.shortName)), height = 44.dp) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(kind.shortName, style = Pock8sTheme.type.code)
+            UntrustedText(kind.shortName, style = Pock8sTheme.type.code, maxLength = KIND_NAME_LIMIT)
         }
     }
 }

@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.readDelete
+import io.github.johnnycube.pock8s.domain.model.ActionLogEntry
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -23,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.WritePort
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
@@ -39,6 +41,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -121,6 +124,8 @@ class WriteGateTest {
         val log = FakeActionLogStore()
         val gate = authority.writeGate(clusters, sessions, log, clock, SequentialIds())
         val preview = authority.previewWrite(clusters, sessions, log, clock, SequentialIds())
+
+        fun gateOn(log: ActionLogStore) = authority.writeGate(clusters, sessions, log, clock, SequentialIds())
 
         /**
          * [confirmation], with the receipt of an accepted dry run of [request] for an edit, an apply or a create, which the
@@ -583,6 +588,82 @@ class WriteGateTest {
                 listOf<Pair<ActionOutcome, String?>>(ActionOutcome.STARTED to null, ActionOutcome.UNKNOWN to reason.name),
                 h.log.entries.map { it.outcome to it.detail },
             )
+        }
+    }
+
+    /** Review M13: the action log is on the phone's storage, and a full disk must neither end the app nor lose an answer. */
+    @Test
+    fun aWriteTheLogCannotRecordFirstIsNotSent() = runTest {
+        val h = Harness(this)
+        val gate = h.gateOn(FailingLog(ActionOutcome.STARTED, h.log))
+        assertEquals(
+            WriteProgress.Finished(WriteResult.Failed(KubeFailure.LocalData(saving = true))),
+            gate(lab.id, scale, Confirmation.Implicit()).last(),
+        )
+        assertTrue(h.sent(lab.id).isEmpty(), "a write nobody could find in the log does not go out")
+    }
+
+    @Test
+    fun anAnswerTheLogCannotRecordIsStillShown() = runTest {
+        val h = Harness(this)
+        val gate = h.gateOn(FailingLog(ActionOutcome.SUCCEEDED, h.log))
+        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), gate(lab.id, scale, Confirmation.Implicit()).last())
+        assertEquals(listOf(scale), h.sent(lab.id))
+        assertEquals(listOf(ActionOutcome.STARTED), h.log.entries.map { it.outcome })
+    }
+
+    @Test
+    fun aRefusalACancelAndAFailureTheLogCannotRecordStillEndAsWhatTheyAre() = runTest {
+        val h = Harness(this)
+        h.log.failing = true
+        h.openWindow()
+        val progress = mutableListOf<WriteProgress>()
+        val refused = launch { h.gate(prod.id, deletePod, Confirmation.Sheet(held = true)).toList(progress) }
+        advanceTimeBy(3.seconds)
+        h.window.close(prod.id)
+        refused.join()
+        assertEquals(WriteProgress.Refused(Redemption.Reason.WINDOW_CLOSED), progress.last())
+
+        val cancelled = launch { h.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).toList(progress) }
+        advanceTimeBy(1.seconds)
+        cancelled.cancel()
+        cancelled.join()
+        assertTrue(cancelled.isCancelled)
+
+        h.sessions.failures[lab.id] = KubeFailure.Timeout
+        assertEquals(
+            WriteProgress.Finished(WriteResult.Failed(KubeFailure.Timeout)),
+            h.gate(lab.id, scale, Confirmation.Implicit()).last(),
+        )
+        assertTrue(h.sent().isEmpty() && h.sent(lab.id).isEmpty())
+    }
+
+    /** Review, LOW 60: a person who set longer times to act gets them; nobody gets less than the guard's five seconds. */
+    @Test
+    fun theCancelDelayGetsLongerOnRequestAndNeverShorter() = runTest {
+        val h = Harness(this)
+        suspend fun delayOf(request: ActionRequest, confirmation: Confirmation, wished: Duration): Duration =
+            assertIs<WriteProgress.Confirmed>(h.gate(lab.id, request, confirmation, wished).first()).sendsIn
+        val sheet = Confirmation.Sheet(held = false)
+        assertEquals(5.seconds, delayOf(deletePod, sheet, Duration.ZERO))
+        assertEquals(5.seconds, delayOf(deletePod, sheet, 1.seconds))
+        assertEquals(5.seconds, delayOf(deletePod, sheet, -Duration.INFINITE))
+        assertEquals(30.seconds, delayOf(deletePod, sheet, 30.seconds))
+        assertEquals(2.minutes, delayOf(deletePod, sheet, Duration.INFINITE), "the wait has an end")
+        assertEquals(Duration.ZERO, delayOf(scale, Confirmation.Implicit(), 30.seconds), "only what waits already waits longer")
+        // The permit lives on after the longer wait, so the delete still goes out, and not before.
+        val job = launch { h.gate(lab.id, deletePod, sheet, 30.seconds).last() }
+        advanceTimeBy(29.seconds)
+        assertTrue(h.sent(lab.id).isEmpty())
+        job.join()
+        assertEquals(listOf(deletePod), h.sent(lab.id))
+    }
+
+    /** A log that cannot take a line of [outcome] and hands the others to [log]. */
+    private class FailingLog(private val outcome: ActionOutcome, private val log: FakeActionLogStore) : ActionLogStore by log {
+        override suspend fun append(entry: ActionLogEntry) {
+            check(entry.outcome != outcome) { "The disk is full" }
+            log.append(entry)
         }
     }
 

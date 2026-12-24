@@ -31,6 +31,7 @@ import io.github.johnnycube.pock8s.domain.model.RelationTarget
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.CallPermission
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -203,6 +204,7 @@ class ObserveDescribedObjectTest {
     @Test
     fun aChangedCountWithTheSameTargetsLooksNothingUp() = runTest {
         session.discovery.ready(Fixtures.catalog)
+        session.resources.lookupAnswers[present] = LookupAnswer.Found
         runtime.objectReader = { _, content ->
             val size = (content.at("spec", "size") as FieldNode.Numeric).literal
             ComfortReading(relations = listOf(RelationReading("Source", listOf(target(present)), total = 100 + size.toInt())))
@@ -217,7 +219,7 @@ class ObserveDescribedObjectTest {
         advanceTimeBy(10_000)
         runCurrent()
         assertEquals(104, seen.value?.relations?.single()?.total)
-        assertEquals(RelationState.Missing, seen.value?.relations?.single()?.targets?.single()?.state)
+        assertEquals(RelationState.Found, seen.value?.relations?.single()?.targets?.single()?.state)
         assertEquals(listOf(listOf(present)), session.resources.lookups)
     }
 
@@ -245,6 +247,220 @@ class ObserveDescribedObjectTest {
             session.resources.lookups,
         )
         assertEquals(RelationState.Missing, seen.value?.relations?.single()?.targets?.single()?.state)
+    }
+
+    private fun relationState(seen: DescribedObject?): RelationState? = seen?.relations?.single()?.targets?.first()?.state
+
+    /**
+     * Review M23: a lookup that failed (a dropped connection) is asked again, less and less often, only for what failed,
+     * and the failure stays shown meanwhile. Before, "could not be reached" stood until the detail was opened again.
+     */
+    @Test
+    fun aFailedLookupIsAskedAgainUntilItAnswers() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        val unreachable = KubeFailure.Unreachable("no route")
+        session.resources.lookupAnswers[far] = LookupAnswer.Failed(unreachable)
+        session.resources.lookupAnswers[present] = LookupAnswer.Found
+        runtime.objectReadings[widget] = ComfortReading(relations = listOf(RelationReading("Source", listOf(target(far), target(present)))))
+        val seen = mutableListOf<DescribedObject>()
+        backgroundScope.launch { observe(cluster, widget, details).collect { seen += it } }
+        runCurrent()
+        assertEquals(RelationState.Unreachable(unreachable), relationState(seen.last()))
+        val before = seen.size
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(1, session.resources.lookups.size, "not at once")
+        advanceTimeBy(10 * 60_000)
+        runCurrent()
+        val asked = session.resources.lookups.size
+        assertTrue(asked in 8..14, "about once a minute in the end: $asked lookups in ten minutes")
+        assertTrue(session.resources.lookups.drop(1).all { it == listOf(far) }, "only what failed: ${session.resources.lookups}")
+        assertEquals(before, seen.size, "the failure stays, it never goes back to resolving")
+
+        session.resources.lookupAnswers[far] = LookupAnswer.Found
+        advanceTimeBy(64_000)
+        runCurrent()
+        assertEquals(listOf(RelationState.Found, RelationState.Found), seen.last().relations.single().targets.map { it.state })
+        val settled = session.resources.lookups.size
+        advanceTimeBy(10 * 60_000)
+        runCurrent()
+        assertEquals(settled, session.resources.lookups.size, "answered, so not asked again")
+    }
+
+    /** A target created after the detail opened: asked for again when the object changes, which its controller does then. */
+    @Test
+    fun aMissingTargetIsAskedAgainWhenTheObjectChanged() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        session.resources.lookupAnswers[present] = LookupAnswer.Found
+        runtime.objectReadings[widget] =
+            ComfortReading(relations = listOf(RelationReading("Source", listOf(target(gone), target(present)))))
+        val seen = mutableListOf<DescribedObject>()
+        backgroundScope.launch { observe(cluster, widget, details).collect { seen += it } }
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(RelationState.Missing, relationState(seen.last()))
+        assertEquals(1, session.resources.lookups.size, "nothing changed, so not asked again yet")
+
+        session.resources.lookupAnswers[gone] = LookupAnswer.Found
+        details.value = detail("2")
+        runCurrent()
+        assertEquals(listOf(gone), session.resources.lookups.last(), "only what was missing")
+        assertEquals(RelationState.Found, relationState(seen.last()))
+        details.value = detail("3")
+        advanceTimeBy(10 * 60_000)
+        runCurrent()
+        assertEquals(2, session.resources.lookups.size, "there now, so not asked again")
+    }
+
+    /** A target someone else creates, a Secret made with kubectl for an Ingress: the open object never changes. */
+    @Test
+    fun aMissingTargetIsAskedAgainOnceAMinuteWithoutAChange() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        session.resources.lookupAnswers[present] = LookupAnswer.Found
+        runtime.objectReadings[widget] =
+            ComfortReading(relations = listOf(RelationReading("Source", listOf(target(gone), target(present)))))
+        val seen = mutableListOf<DescribedObject>()
+        backgroundScope.launch { observe(cluster, widget, details).collect { seen += it } }
+        runCurrent()
+        val before = seen.size
+        advanceTimeBy(10 * 60_000)
+        runCurrent()
+        val asked = session.resources.lookups.size
+        assertTrue(asked in 9..11, "once a minute: $asked lookups in ten minutes")
+        assertTrue(session.resources.lookups.drop(1).all { it == listOf(gone) }, "only what was missing: ${session.resources.lookups}")
+        assertEquals(before, seen.size, "it stays missing, it never goes back to resolving")
+
+        session.resources.lookupAnswers[gone] = LookupAnswer.Found
+        advanceTimeBy(64_000)
+        runCurrent()
+        assertEquals(RelationState.Found, relationState(seen.last()))
+        val settled = session.resources.lookups.size
+        advanceTimeBy(10 * 60_000)
+        runCurrent()
+        assertEquals(settled, session.resources.lookups.size, "there now, so not asked again")
+    }
+
+    /** The lookups of quiet minutes leave the next change its short wait: a controller that needs minutes to make the target. */
+    @Test
+    fun aChangeAfterQuietMinutesIsAskedForWithinSeconds() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        runtime.objectReadings[widget] = ComfortReading(relations = listOf(RelationReading("Source", listOf(target(gone)))))
+        val seen = MutableStateFlow<DescribedObject?>(null)
+        backgroundScope.launch { observe(cluster, widget, details).collect { seen.value = it } }
+        // Busy at first, so that the wait has grown; then nothing for ten minutes.
+        repeat(120) {
+            advanceTimeBy(1_000)
+            details.value = detail("v$it")
+        }
+        advanceTimeBy(10 * 60_000)
+        runCurrent()
+        // Right after a lookup, where the wait for the change is the longest.
+        val before = session.resources.lookups.size
+        while (session.resources.lookups.size == before) advanceTimeBy(500)
+        assertEquals(RelationState.Missing, relationState(seen.value))
+
+        session.resources.lookupAnswers[gone] = LookupAnswer.Found
+        details.value = detail("ready")
+        advanceTimeBy(8_100)
+        runCurrent()
+        assertEquals(RelationState.Found, relationState(seen.value))
+        assertEquals(before + 2, session.resources.lookups.size, "one more lookup, for the change")
+    }
+
+    /** One update that brings a new revision and new targets asks for the new ones only, not for the old ones first. */
+    @Test
+    fun anUpdateThatAlsoChangesTheTargetsIsOneLookup() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        runtime.objectReader = { _, content ->
+            val size = (content.at("spec", "size") as FieldNode.Numeric).literal
+            ComfortReading(relations = listOf(RelationReading("Source", listOf(if (size == "9") target(present) else target(gone)))))
+        }
+        session.resources.lookupAnswers[present] = LookupAnswer.Found
+        val seen = MutableStateFlow<DescribedObject?>(null)
+        backgroundScope.launch { observe(cluster, widget, details).collect { seen.value = it } }
+        advanceTimeBy(30_000)
+        runCurrent()
+        details.value = detail("2", size = "9")
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(RelationState.Found, relationState(seen.value))
+        assertEquals(listOf(listOf(gone), listOf(present)), session.resources.lookups)
+    }
+
+    /** A set that changes right after a target was asked for again waits its three seconds, as after a first lookup. */
+    @Test
+    fun aSetThatChangesAfterARepeatedLookupWaitsForItsRound() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        runtime.objectReader = { _, content ->
+            val size = (content.at("spec", "size") as FieldNode.Numeric).literal
+            ComfortReading(relations = listOf(RelationReading("Source", listOf(if (size == "9") target(present) else target(gone)))))
+        }
+        backgroundScope.launch { observe(cluster, widget, details).collect { } }
+        advanceTimeBy(30_000)
+        details.value = detail("2")
+        advanceTimeBy(500)
+        details.value = detail("3", size = "9")
+        advanceTimeBy(2_000)
+        assertEquals(listOf(listOf(gone), listOf(gone)), session.resources.lookups)
+        advanceTimeBy(1_000)
+        assertEquals(listOf(listOf(gone), listOf(gone), listOf(present)), session.resources.lookups)
+    }
+
+    /** An object that changes every second does not become a lookup a second for a target that stays missing. */
+    @Test
+    fun aBusyObjectAsksForItsMissingTargetLessAndLessOften() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        runtime.objectReadings[widget] = ComfortReading(relations = listOf(RelationReading("Source", listOf(target(gone)))))
+        backgroundScope.launch { observe(cluster, widget, details).collect { } }
+        repeat(600) {
+            advanceTimeBy(1_000)
+            details.value = detail("v$it")
+        }
+        val asked = session.resources.lookups.size
+        assertTrue(asked in 8..14, "about once a minute in the end: $asked lookups in ten minutes")
+    }
+
+    /** A failure that no repetition heals is asked once: an answer without a Table, a 406, a certificate not trusted. */
+    @Test
+    fun aFailureThatStaysIsNotAskedAgain() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        runtime.objectReadings[widget] = ComfortReading(relations = listOf(RelationReading("Source", listOf(target(far)))))
+        val lasting = listOf(KubeFailure.Unexpected("no table"), KubeFailure.Server(406, "not acceptable"), KubeFailure.TlsUntrusted())
+        lasting.forEach { failure ->
+            session.resources.lookups.clear()
+            session.resources.lookupAnswers[far] = LookupAnswer.Failed(failure)
+            val seen = MutableStateFlow<DescribedObject?>(null)
+            val watching = backgroundScope.launch { observe(cluster, widget, details).collect { seen.value = it } }
+            advanceTimeBy(10 * 60_000)
+            runCurrent()
+            assertEquals(RelationState.Unreachable(failure), relationState(seen.value))
+            assertEquals(1, session.resources.lookups.size, "$failure")
+            watching.cancel()
+        }
+    }
+
+    /** Between two tries a changed set of targets does not wait for the next try. */
+    @Test
+    fun aChangedSetIsLookedUpWhileAFailedOneWaits() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        runtime.objectReader = { _, content ->
+            val size = (content.at("spec", "size") as FieldNode.Numeric).literal
+            ComfortReading(relations = listOf(RelationReading("Source", listOf(if (size == "9") target(present) else target(far)))))
+        }
+        session.resources.lookupAnswers[far] = LookupAnswer.Failed(KubeFailure.Unreachable("no route"))
+        session.resources.lookupAnswers[present] = LookupAnswer.Found
+        val seen = MutableStateFlow<DescribedObject?>(null)
+        backgroundScope.launch { observe(cluster, widget, details).collect { seen.value = it } }
+        advanceTimeBy(5 * 60_000)
+        runCurrent()
+        details.value = detail("2", size = "9")
+        advanceTimeBy(3_100)
+        runCurrent()
+        assertEquals(RelationState.Found, relationState(seen.value))
+        advanceTimeBy(5 * 60_000)
+        runCurrent()
+        assertEquals(listOf(present), session.resources.lookups.last())
+        assertEquals(1, session.resources.lookups.count { it == listOf(present) }, "the failed target is gone and not asked for")
     }
 
     /** Review of A3, item 5: a target in the scope its kind has; a namespaced kind without a namespace is not looked up. */
@@ -302,6 +518,16 @@ class ObserveDescribedObjectTest {
         session.discovery.ready(Fixtures.catalog)
         runtime.objectReadings[widget] = ComfortReading(overBudget = true)
         assertEquals(DescribedObject(KindComfort.Applied(entry), unread = true), observe(cluster, widget, details).first())
+    }
+
+    /** Review M22: what the descriptor's rules said of the object's health was dropped here, and the detail said another. */
+    @Test
+    fun theRulesHealthComesWithTheObject() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        runtime.objectReadings[widget] = ComfortReading(health = HealthState.WARNING)
+        assertEquals(HealthState.WARNING, observe(cluster, widget, details).first().health)
+        runtime.objectReadings[widget] = ComfortReading(health = HealthState.WARNING, overBudget = true)
+        assertEquals(null, observe(cluster, widget, details).first().health, "not from an object that was not read whole")
     }
 
     @Test

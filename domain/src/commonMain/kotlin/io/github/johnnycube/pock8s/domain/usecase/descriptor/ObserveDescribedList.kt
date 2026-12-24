@@ -162,7 +162,7 @@ internal class ListDescription(
         val described = if (reading == null) {
             joined(row, List(entry.columns.size) { CellValue.Missing }, row.health)
         } else {
-            joined(row, cells(reading, entry), health(reading, row.health))
+            joined(row, cells(reading, entry), row.health.judgedBy(reading.health))
         }
         return Memo(row.resourceVersion, row, described, reading)
     }
@@ -174,15 +174,6 @@ internal class ListDescription(
         entry.columns.mapIndexed { index, column -> cellOf(reading.cells.getOrElse(index) { "" }, column.format) }
 
     companion object {
-        /**
-         * A rule of the descriptor wins over the generic verdict (0.5 design, section 3). The generic reason stays only
-         * where both agree; a reason for another state would contradict the word beside it.
-         */
-        internal fun health(reading: ComfortReading, generic: HealthVerdict): HealthVerdict {
-            val state = reading.health ?: return generic
-            return HealthVerdict(state, generic.reason.takeIf { generic.state == state })
-        }
-
         /**
          * The server's columns first, in their order, then the descriptor's. A server column a descriptor column replaces
          * moves to the wide set, where expanded layouts still show it; Name is never replaced, it is how a row is known.

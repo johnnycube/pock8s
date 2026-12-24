@@ -50,7 +50,8 @@ which pod and port, and whether it started. The traffic through it is never reco
 
 When the forward runs, the start screen shows its address: `127.0.0.1` and the local port, after `http://`, or
 `https://` for a port named `https` or a usual TLS port such as 443 or 8443. **Copy address** copies it, **Open**
-opens it in the browser, and **Stop** ends the forward.
+opens it in the browser, and **Stop** ends the forward. If no app on the phone can open the address, pock8s says so and
+you can copy it instead.
 
 **Activity**, at the bottom of the screen while a forward runs (in the rail on a tablet), lists every forward on every
 cluster, newest first: the cluster's code and colour, the namespace and pod, the service it came through, the ports,
@@ -79,8 +80,8 @@ A forward ends:
 
 - when you tap **Stop** in pock8s or in the notification;
 - when pock8s locks, on every cluster, or when it has been in the background as long as your lock timeout, even if
-  the phone was asleep meanwhile. While a browser login is pending, the lock timeout waits until the login ends, for
-  the forward as for the lock itself;
+  the phone was asleep meanwhile; so also when the screen turns off. While a browser login is pending, the lock timeout
+  waits until the login ends, for at most 5 minutes, for the forward as for the lock itself;
 - after 30 minutes, the longest a forward runs;
 - when you remove its cluster, or the connection to the cluster closes, for example after a new login;
 - when you work in another cluster and have not opened a screen of the forward's cluster for five minutes, or when you

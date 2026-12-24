@@ -72,13 +72,13 @@ class PreviewWrite private constructor(
             is Outcome.Success -> opened.value
             is Outcome.Failure -> {
                 val failed = WriteResult.Failed(opened.failure)
-                withContext(NonCancellable) { log.append(record.entry(clock, failed)) }
+                withContext(NonCancellable) { log.tryAppend(record.entry(clock, failed)) }
                 return DryRun(WriteProgress.Finished(failed))
             }
         }
         record.identify(session)
         val result = withContext(NonCancellable) {
-            boundedSend { session.writes.send(ticket) }.also { log.append(record.entry(clock, it)) }
+            boundedSend { session.writes.send(ticket) }.also { log.tryAppend(record.entry(clock, it)) }
         }
         val receipt = if (result is WriteResult.Accepted) guard.dryRunReceipt(ticket) else null
         return DryRun(WriteProgress.Finished(result), receipt)

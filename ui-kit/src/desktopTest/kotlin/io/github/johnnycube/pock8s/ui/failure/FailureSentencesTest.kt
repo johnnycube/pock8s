@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.testing.FailureSamples
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
@@ -54,5 +55,54 @@ class FailureSentencesTest {
         assertEquals("pock8s could not read what it keeps on the phone. Try again.", reading)
         assertEquals("The access review failed.", unexpected)
         assertTrue(KubeFailure.LocalData(saving = true).saysNothingChanged())
+    }
+
+    /**
+     * A changed CA is accepted on the server review. `FailureAction` opens it with the button the sentence names; a cluster's
+     * settings open it too.
+     */
+    @Test
+    fun aChangedCaPointsToTheServerReview() = runComposeUiTest(testTimeout = 5.minutes) {
+        var changed = ""
+        setContent { changed = failureText(FailureSamples.all.first { it is KubeFailure.CaChanged }) }
+        waitForIdle()
+        assertEquals(
+            "The server presents another CA than the pinned one. Use Review server, compare both, and accept the new CA only " +
+                "if you expected it.",
+            changed,
+        )
+    }
+
+    /**
+     * poctos UX review, ux-3: where one of the three common failures is all a screen shows, it also says what to do. A
+     * write that was not sent and every other failure keep their sentence.
+     */
+    @Test
+    fun aWholeScreensFailureSaysWhatToDo() = runComposeUiTest(testTimeout = 5.minutes) {
+        val advised = listOf(KubeFailure.Unreachable("x"), KubeFailure.Timeout, KubeFailure.Unauthorized)
+        val plain = FailureSamples.all.filter { it !in advised && it !is KubeFailure.Unreachable } +
+            KubeFailure.Unreachable("x", nothingSent = true)
+        val advice = mutableMapOf<KubeFailure, String>()
+        val sentence = mutableMapOf<KubeFailure, String>()
+        setContent {
+            (advised + plain).forEach {
+                advice[it] = failureAdvice(it)
+                sentence[it] = failureText(it)
+            }
+        }
+        waitForIdle()
+        plain.forEach { assertEquals(sentence[it], advice[it]) }
+        advised.forEach { assertTrue(checkNotNull(advice[it]).startsWith(checkNotNull(sentence[it])), "${advice[it]}") }
+        assertTrue("VPN" in checkNotNull(advice[advised[0]]) && "VPN" in checkNotNull(advice[advised[1]]))
+        assertTrue("add it again" in checkNotNull(advice[advised[2]]))
+    }
+
+    /** A screen announces a failure's sentence only where no word of the server or of a file stands in it. */
+    @Test
+    fun aSentenceWithForeignWordsIsKnownAsSuch() {
+        listOf(KubeFailure.Server(500, "their words"), KubeFailure.UnknownKind("their words"), KubeFailure.InvalidKubeconfig("a line"))
+            .forEach { assertTrue(it.saysTheServersWords(), "$it") }
+        listOf(KubeFailure.Unreachable("detail that is not shown"), KubeFailure.Timeout, KubeFailure.Unauthorized)
+            .forEach { assertFalse(it.saysTheServersWords(), "$it") }
     }
 }

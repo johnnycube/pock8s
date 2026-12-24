@@ -49,6 +49,7 @@ import io.github.johnnycube.pock8s.ui.action.ActionStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1167,6 +1168,26 @@ class ResourceListViewModelTest {
         assertIs<StandardChange.Restart>(sent.change)
         assertIs<ActionNotice.Done>(viewModel.state.value.action.notice)
         assertTrue(harness.log.entries.isNotEmpty(), "the gate logs the write")
+    }
+
+    /** Fix review W1: while a detail covers the list, the shell shows how the list's confirmed write went. */
+    @Test
+    fun aCoveredListHandsItsWritesToTheShell() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value = ObjectState.Ready(Fixtures.deploymentDetail())
+        val key = viewModel.state.value.rows.single().key
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        viewModel.onIntent(ListIntent.Act(key, StandardAction.RESTART))
+        viewModel.onIntent(ListIntent.Action(ActionEvent.OpenWindow))
+        viewModel.onIntent(ListIntent.Action(ActionEvent.Confirmed(Confirmation.Sheet(held = true))))
+        assertIs<ActionNotice.Done>(viewModel.state.value.action.notice)
+
+        assertTrue(harness.writes.left.first().isEmpty())
+        viewModel.onIntent(ListIntent.OnScreen(false))
+        assertEquals(harness.cluster, harness.writes.left.first().single().cluster)
+        viewModel.onIntent(ListIntent.OnScreen(true))
+        assertTrue(harness.writes.left.first().isEmpty())
     }
 
     /** A role that may not patch the deployment sees restart disabled: the sheet never starts it. */

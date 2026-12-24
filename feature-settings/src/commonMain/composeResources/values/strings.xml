@@ -122,7 +122,7 @@
     <string name="descriptors_invalid_body">This version of pock8s reads descriptors more strictly. The file is not used; remove it and import a fixed one.</string>
     <string name="descriptors_close">Close</string>
 
-    <string name="descriptors_notice_file_too_large">The file is larger than 512 KiB and was not read.</string>
+    <string name="descriptors_notice_file_too_large">A descriptor file may have at most 256 KiB. This one is larger and was not read.</string>
     <string name="descriptors_notice_file_not_utf8">The file is not UTF-8 text.</string>
     <string name="descriptors_notice_file_control">The file holds control characters, so it is not a text file.</string>
     <string name="descriptors_notice_file_unreadable">The file could not be read.</string>

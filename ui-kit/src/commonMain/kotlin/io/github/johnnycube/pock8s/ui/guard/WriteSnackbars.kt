@@ -16,40 +16,124 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.guard_connecting
 import io.github.johnnycube.pock8s.ui.resources.guard_open_window
 import io.github.johnnycube.pock8s.ui.resources.guard_read_only_body
 import io.github.johnnycube.pock8s.ui.resources.guard_read_only_title
+import io.github.johnnycube.pock8s.ui.resources.guard_sending
 import io.github.johnnycube.pock8s.ui.resources.guard_sends_in
 import io.github.johnnycube.pock8s.ui.resources.guard_snackbar_cancel
 import io.github.johnnycube.pock8s.ui.resources.guard_snackbar_undo
 import io.github.johnnycube.pock8s.ui.resources.guard_unknown_check
 import io.github.johnnycube.pock8s.ui.resources.guard_unknown_dismiss
 import io.github.johnnycube.pock8s.ui.resources.guard_unknown_outcome
+import io.github.johnnycube.pock8s.ui.resources.guard_unknown_outcome_of
+import io.github.johnnycube.pock8s.ui.resources.std_dismiss
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.ceil
 import kotlin.time.Duration
 
 /**
+ * Where a write acts, for the line below its result: the object, and the cluster by its code and colour as soon as its
+ * stored profile was read. A result that names all three still reads right after a cluster switch, and below another screen.
+ */
+@Immutable
+data class WritePlace(val ref: ObjectRef, val cluster: ClusterProfile?)
+
+/** The muted line of a [WritePlace]; the names come from the cluster and are drawn as untrusted text. */
+@Composable
+private fun PlaceLine(place: WritePlace) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        place.cluster?.let { cluster ->
+            EnvironmentSwatch(cluster.environment)
+            Text(cluster.code, style = Pock8sTheme.type.code)
+        }
+        val name = listOfNotNull(place.ref.namespace, place.ref.name).joinToString("/")
+        WholeUntrustedText(
+            "${place.ref.kind.kind} $name",
+            style = MaterialTheme.typography.bodySmall,
+            color = Pock8sTheme.colors.textMuted,
+        )
+    }
+}
+
+/** What a snackbar says, heard once as a whole when it appears: the sentence, then where it acts. */
+@Composable
+private fun Announced(message: String, place: WritePlace?, modifier: Modifier = Modifier) {
+    Column(
+        modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium)
+        place?.let { PlaceLine(it) }
+    }
+}
+
+/** How a write ended, or that it was not sent, with Dismiss. */
+@Composable
+fun WriteResultSnackbar(message: String, place: WritePlace?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    SnackbarFrame(modifier) {
+        // The message above and Dismiss below it: at twice the font a row of both leaves the message a column of syllables.
+        Announced(message, place, Modifier.fillMaxWidth().padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextAction(onClick = onDismiss) { Text(stringResource(Res.string.std_dismiss)) }
+        }
+    }
+}
+
+/**
+ * The writes on their way (review M9), each by its sentence and where it acts. [sent] is false while none of them went out,
+ * because the cluster's session is still being opened.
+ */
+@Composable
+fun SendingSnackbar(writes: List<Pair<String, WritePlace>>, sent: Boolean, modifier: Modifier = Modifier) {
+    SnackbarFrame(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActivitySpinner(Modifier.size(20.dp.scaledLikeText()))
+            Text(
+                stringResource(if (sent) Res.string.guard_sending else Res.string.guard_connecting),
+                style = MaterialTheme.typography.labelMedium,
+                color = Pock8sTheme.colors.textMuted,
+            )
+        }
+        writes.forEach { (message, place) -> Announced(message, place, Modifier.fillMaxWidth()) }
+    }
+}
+
+/**
  * The snackbar every delete waits in (spec, "Production guard rails"): [message] names what goes, the countdown says
- * when, and Cancel stops it. The message names the cluster's objects, so it is drawn as untrusted text. Nothing is sent while it shows; `WriteGate` holds the request for the plan's cancel delay
- * and cancelling its flow sends nothing. The cluster's code is in the message, so a snackbar that outlives a cluster
- * switch still says where it acts.
+ * when, and Cancel stops it. The message names the cluster's objects, so it is drawn as untrusted text. Nothing is sent
+ * while it shows; `WriteGate` holds the request for the plan's cancel delay and cancelling its flow sends nothing. The
+ * cluster's code is in the message, so a snackbar that outlives a cluster switch still says where it acts. A screen
+ * reader finds it before the screen behind it, and the keyboard's focus is on Cancel from the start: the time is short.
+ * Without [takesFocus] it stays where the user is typing.
  */
 @Composable
 fun DelayedWriteSnackbar(
@@ -60,13 +144,21 @@ fun DelayedWriteSnackbar(
     total: Duration,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    takesFocus: Boolean = true,
 ) {
     val seconds = ceil(remaining.inWholeMilliseconds / 1000.0).toInt().coerceAtLeast(0)
     // A screen reader hears the start and the last three seconds, not every tick: five announcements in five seconds
     // talk over the Cancel button the user is looking for.
     val spoken = if (seconds > ANNOUNCED_FROM) ceil(total.inWholeMilliseconds / 1000.0).toInt() else seconds
     val spokenText = stringResource(Res.string.guard_sends_in, spoken)
-    SnackbarFrame(modifier) {
+    val cancel = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (takesFocus) cancel.requestFocus() }
+    SnackbarFrame(
+        modifier.semantics {
+            isTraversalGroup = true
+            traversalIndex = -1f
+        },
+    ) {
         // Code and message above, countdown and Cancel below: at twice the font size a row of all four leaves the
         // message a column of syllables.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -84,20 +176,27 @@ fun DelayedWriteSnackbar(
                     liveRegion = LiveRegionMode.Polite
                 },
             )
-            TextAction(onClick = onCancel) { Text(stringResource(Res.string.guard_snackbar_cancel)) }
+            TextAction(onClick = onCancel, modifier = Modifier.focusRequester(cancel)) {
+                Text(stringResource(Res.string.guard_snackbar_cancel))
+            }
         }
         val fraction = if (total <= Duration.ZERO) 0f else (remaining / total).toFloat().coerceIn(0f, 1f)
         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
     }
 }
 
-/** A reversible write (T1) runs at once; this offers the inverse action for a few seconds. */
+/**
+ * A reversible write (T1) runs at once; this offers the inverse action for a few seconds. Undo is such a write itself, so
+ * its tap is refused under another app's window ([ObscuredTouchGuard]).
+ */
 @Composable
-fun UndoSnackbar(message: String, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+fun UndoSnackbar(message: String, onUndo: () -> Unit, modifier: Modifier = Modifier, place: WritePlace? = null) {
     SnackbarFrame(modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextAction(onClick = onUndo) { Text(stringResource(Res.string.guard_snackbar_undo)) }
+        ObscuredTouchGuard {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Announced(message, place, Modifier.weight(1f))
+                TextAction(onClick = onUndo) { Text(stringResource(Res.string.guard_snackbar_undo)) }
+            }
         }
     }
 }
@@ -106,26 +205,28 @@ fun UndoSnackbar(message: String, onUndo: () -> Unit, modifier: Modifier = Modif
  * A write whose answer never came back (`WriteResult.Unknown`): the cluster may have applied it or not. It is its own
  * state, neither success nor failure, and it offers no retry: a second delete or create could run twice. The object
  * is named below the sentence by [WriteTargetHeader], which renders the cluster's names as untrusted text, and Check
- * opens it so the user sees what happened before trying again.
+ * opens it so the user sees what happened before trying again; it is null where opening would lose the user's work.
+ * [action] names what was sent.
  */
 @Composable
 fun UnknownOutcomeSnackbar(
     target: WriteTarget,
-    onCheck: () -> Unit,
+    onCheck: (() -> Unit)?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    action: String? = null,
 ) {
     SnackbarFrame(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Pock8sIcons.Info,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp.scaledLikeText()),
                 tint = Pock8sTheme.colors.status(HealthState.UNKNOWN),
             )
             Text(
-                stringResource(Res.string.guard_unknown_outcome),
+                action?.let { stringResource(Res.string.guard_unknown_outcome_of, it) } ?: stringResource(Res.string.guard_unknown_outcome),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -135,7 +236,7 @@ fun UnknownOutcomeSnackbar(
         detail?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             TextAction(onClick = onDismiss) { Text(stringResource(Res.string.guard_unknown_dismiss)) }
-            TextAction(onClick = onCheck) { Text(stringResource(Res.string.guard_unknown_check)) }
+            onCheck?.let { TextAction(onClick = it) { Text(stringResource(Res.string.guard_unknown_check)) } }
         }
     }
 }
@@ -160,7 +261,12 @@ private fun SnackbarFrame(modifier: Modifier, content: @Composable () -> Unit) {
 fun ReadOnlyNotice(target: WriteTarget, minutes: Int, onOpenWindow: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.size(20.dp), tint = Pock8sTheme.colors.textMuted)
+            Icon(
+                Pock8sIcons.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp.scaledLikeText()),
+                tint = Pock8sTheme.colors.textMuted,
+            )
             Text(stringResource(Res.string.guard_read_only_title, target.clusterCode), style = MaterialTheme.typography.titleLarge)
         }
         WriteTargetHeader(target)
@@ -171,7 +277,9 @@ fun ReadOnlyNotice(target: WriteTarget, minutes: Int, onOpenWindow: () -> Unit, 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TextAction(onClick = onCancel) { Text(stringResource(Res.string.guard_snackbar_cancel)) }
-            Button(onClick = onOpenWindow) { Text(stringResource(Res.string.guard_open_window)) }
+            ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
+                Button(onClick = onOpenWindow) { Text(stringResource(Res.string.guard_open_window)) }
+            }
         }
     }
 }

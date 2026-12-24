@@ -12,7 +12,7 @@ the first launch; you do not have to turn anything on.
 
 - Credentials live only in the vault: never in the database, never in logs.
 - The vault is encrypted with AES-256-GCM. Its key sits in the Android Keystore, in StrongBox when the phone has it,
-  and can only be used after you authenticate with strong biometrics or the device credential.
+  and can only be used after you authenticate with strong biometrics or the screen lock.
 - The private key of a client certificate is imported as a non-exportable Keystore key that signs only within 15
   minutes of your last authentication.
 - Release builds refuse a Keystore that lives in software only.
@@ -45,7 +45,7 @@ app cannot learn which clusters you have, and no web page can start it.
   rules for such CAs.
 - For a cluster that verifies TLS, the CA is pinned only after you compare its fingerprint on the server review, or
   when you typed it while adding the cluster. pock8s never pins a CA by itself and sends no credential before. A changed CA blocks the connection until you accept it with your
-  fingerprint or device PIN. A cluster that skips TLS verification or uses plain http has nothing to pin.
+  fingerprint or screen lock. A cluster that skips TLS verification or uses plain http has nothing to pin.
 - Skipping TLS verification and plain http are opt-ins per cluster for a homelab, with a permanent badge. They are
   refused for production clusters, and credentials are never sent over plain http.
 
@@ -62,10 +62,10 @@ app cannot learn which clusters you have, and no web page can start it.
 
 Each cluster has an environment: Production, Staging, Development or Lab. A production cluster is marked with a
 constant colour band, always verifies TLS, and moving a cluster to a less protected environment asks for your
-fingerprint or device PIN. A name pock8s does not recognise is suggested as Production.
+fingerprint or screen lock. A name pock8s does not recognise is suggested as Production.
 
 Every cluster starts behind a write window and is treated like a production cluster: it stays read-only, marked with a
-lock, until you open a window for it with your fingerprint or device credential. The window lasts 10 minutes, lives
+lock, until you open a window for it with your fingerprint or screen lock. The window lasts 10 minutes, lives
 only in memory, and closes when pock8s locks or has been in the background for about a second. Every write, shell and
 port-forward goes through one gate that checks the window and your confirmation again right before it sends, and into
 a local, append-only [action log](/docs/write-safety/#the-action-log) you can export. The command palette runs no
@@ -88,7 +88,7 @@ writes. See [Write window and action log](/docs/write-safety/).
   read. See
   [A Secret in the manifest](/docs/apply/#a-secret-in-the-manifest).
 - Secret values are masked in lists, the detail, the YAML viewer, the editor and its diff. A value is shown only on a
-  Secret's overview, after a fresh verification with your fingerprint, face or device credential for that one Secret,
+  Secret's overview, after a fresh verification with your fingerprint, face or screen lock for that one Secret,
   each value by its own tap, and hidden again at Hide, the lock, the background, leaving the Secret and two minutes
   after the prompt. The same holds on production and lab clusters. pock8s's local security log keeps one line per
   reveal with the Secret's namespace and name, never a key or a value. A value read before the Secret changed is

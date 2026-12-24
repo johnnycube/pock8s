@@ -67,7 +67,7 @@ sealed interface EventsPhase {
 /** One line: a group of repeated events, or a single event when grouping is off. */
 @Immutable
 data class EventRow(
-    /** Stable across updates: involved object, reason and type for a group; the Event's uid for a single event. */
+    /** Stable across updates: involved object, reason and type for a group; built on the Event's uid for a single event. */
     val key: String,
     val involved: ObjectRef,
     val type: EventType,

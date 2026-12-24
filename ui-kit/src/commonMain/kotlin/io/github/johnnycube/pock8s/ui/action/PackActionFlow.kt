@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescriptorActionPreparation
@@ -25,13 +26,17 @@ import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
@@ -44,11 +49,20 @@ import kotlin.time.TimeSource
  * `RunDescriptorAction` (`WriteGate`); nothing here reaches a port or builds a request.
  */
 interface PackActionSteps {
+    /** The app's owner of what the user confirmed: a write goes on, and is told of, when its screen is gone. */
+    val writes: ConfirmedWrites
+
     suspend fun prepare(cluster: ClusterId, ref: ObjectRef, actionId: String): DescriptorActionPreparation
 
     suspend fun preview(cluster: ClusterId, action: PreparedDescriptorAction): DescriptorActionPreview
 
-    fun run(cluster: ClusterId, preview: DescriptorActionPreview.Ready, confirmation: Confirmation): Flow<WriteProgress>
+    /** [cancelFor] asks for more time to cancel than the guard gives (`WriteGate`); zero asks for none. */
+    fun run(
+        cluster: ClusterId,
+        preview: DescriptorActionPreview.Ready,
+        confirmation: Confirmation,
+        cancelFor: Duration,
+    ): Flow<WriteProgress>
 
     suspend fun openWindow(cluster: ClusterId): WindowAnswer
 
@@ -63,6 +77,7 @@ class PackActionUseCases(
     private val runAction: RunDescriptorAction,
     private val requestWriteWindow: RequestWriteWindow,
     private val observeClusters: ObserveClusters,
+    override val writes: ConfirmedWrites,
 ) : PackActionSteps {
     override suspend fun prepare(cluster: ClusterId, ref: ObjectRef, actionId: String): DescriptorActionPreparation =
         prepareAction(cluster, ref, actionId)
@@ -70,8 +85,12 @@ class PackActionUseCases(
     override suspend fun preview(cluster: ClusterId, action: PreparedDescriptorAction): DescriptorActionPreview =
         previewAction(cluster, action)
 
-    override fun run(cluster: ClusterId, preview: DescriptorActionPreview.Ready, confirmation: Confirmation): Flow<WriteProgress> =
-        runAction(cluster, preview, confirmation)
+    override fun run(
+        cluster: ClusterId,
+        preview: DescriptorActionPreview.Ready,
+        confirmation: Confirmation,
+        cancelFor: Duration,
+    ): Flow<WriteProgress> = runAction(cluster, preview, confirmation, cancelFor)
 
     override suspend fun openWindow(cluster: ClusterId): WindowAnswer = when (requestWriteWindow(cluster)) {
         is WindowRequest.Opened -> WindowAnswer.OPENED
@@ -83,9 +102,21 @@ class PackActionUseCases(
         observeClusters().first().firstOrNull { it.id == cluster }?.profile
 }
 
-/** Where a pack's action stands on screen: the step the user is in, and the notice of the last one. */
+/**
+ * Where a pack's actions stand on screen: the step the user is in, the notice of the last one, the calls that went out
+ * and have no answer yet, and the stored profile of the cluster, which every notice names (null until it was read).
+ */
 @Immutable
-data class PackActionState(val step: PackStep? = null, val notice: PackNotice? = null)
+data class PackActionState(
+    val step: PackStep? = null,
+    val notice: PackNotice? = null,
+    val sending: List<SendingPackAction> = emptyList(),
+    val cluster: ClusterProfile? = null,
+)
+
+/** A pack's confirmed action without an answer yet; not [sent] while the cluster's session is still being opened. */
+@Immutable
+data class SendingPackAction(val ref: ObjectRef, val label: String, val sent: Boolean)
 
 /** One step of a pack's action. Each names the object and the action's label, the pack's own words. */
 @Immutable
@@ -95,6 +126,13 @@ sealed interface PackStep {
 
     /** Reading the object and rendering its one call. */
     data class Working(override val ref: ObjectRef, override val label: String) : PackStep
+
+    /**
+     * The same action [id] on the same object is under way: [sent] and without an answer, or not sent yet, as while it
+     * counts down. Started again, it may run twice. The user decides ([PackEvent.StartAgain]), and what goes on passes the
+     * dry run and the gate like any other.
+     */
+    data class StillOut(override val ref: ObjectRef, override val label: String, val id: String, val sent: Boolean) : PackStep
 
     /**
      * The confirmation: [call] is the prepared request's ([PreparedDescriptorAction.call]), shown on every run. The
@@ -139,6 +177,12 @@ sealed interface PackDryRun {
     /** The guard did not let it proceed; [reason] is the guard's sentence. */
     data class Stopped(val reason: String) : PackDryRun
 
+    /** It ended before the server judged the call, for example without a login; it may be asked again. */
+    data class Failed(val failure: KubeFailure) : PackDryRun
+
+    /** It never went out, so the server said nothing (review M10); a lapsed one may be asked again. */
+    data class NotSent(val reason: NotSentReason) : PackDryRun
+
     /** No answer came back; it may be asked again. */
     data object Unanswered : PackDryRun
 
@@ -147,6 +191,14 @@ sealed interface PackDryRun {
      * receipt may be (`ActionGuard.DRY_RUN_AGAIN`). Nothing was sent; it has to run again.
      */
     data object Stale : PackDryRun
+
+    /** Whether asking once more can end differently. */
+    val canAskAgain: Boolean
+        get() = when (this) {
+            Unanswered, Stale, is Failed -> true
+            is NotSent -> DryRun.NotSent(reason).canAskAgain
+            Running, Accepted, is Refused, is Stopped -> false
+        }
 }
 
 /** How the last pack action ended, shown below the screen until dismissed (a success goes by itself). */
@@ -168,7 +220,7 @@ sealed interface PackNotice {
     data class Unknown(override val ref: ObjectRef, override val label: String, val target: WriteTarget) : PackNotice
 
     /** Not sent: the guard or the confirmation said no, or the write window did not open. */
-    data class NotSent(override val ref: ObjectRef, override val label: String, val windowNotOpened: Boolean = false) : PackNotice
+    data class NotSent(override val ref: ObjectRef, override val label: String, val reason: NotSentReason) : PackNotice
 }
 
 sealed interface PackEvent {
@@ -176,9 +228,16 @@ sealed interface PackEvent {
     data class Start(val id: String, val label: String) : PackEvent
 
     /** The confirmation the sheet made (`WriteConfirmation`); taken only after the dry run was accepted. */
-    data class Confirmed(val confirmation: Confirmation) : PackEvent
+    data class Confirmed(
+        val confirmation: Confirmation,
+        /** More time to cancel than the guard gives, for a person who set longer times to act; zero asks for none. */
+        val cancelFor: Duration = Duration.ZERO,
+    ) : PackEvent
 
-    /** Prepares and dry-runs again: after no answer, or after the dry run went stale. */
+    /** Goes on after [PackStep.StillOut]. */
+    data object StartAgain : PackEvent
+
+    /** Prepares and dry-runs again, after a dry run that [PackDryRun.canAskAgain]. */
     data object DryRunAgain : PackEvent
 
     data object Cancel : PackEvent
@@ -186,6 +245,9 @@ sealed interface PackEvent {
     data object OpenWindow : PackEvent
 
     data object DismissNotice : PackEvent
+
+    /** The notice is on screen, so the user can know it: the shell does not say it again once the screen is gone. */
+    data object NoticeShown : PackEvent
 }
 
 /**
@@ -199,6 +261,8 @@ sealed interface PackEvent {
  * `WriteGate` decides again. A preview made before a lock or a trip to the background, or more than ten minutes ago, is
  * refused at the send with `DRY_RUN_AGAIN`: the sheet says so in words and offers the dry run again, which prepares the
  * call anew from the object as the cluster has it then. Nothing is retried by itself.
+ *
+ * What the user confirmed is the app's to finish, not the screen's ([ConfirmedWrites]), as for a standard action.
  */
 class PackActionFlow(
     private val cluster: ClusterId,
@@ -212,39 +276,74 @@ class PackActionFlow(
 
     private var actionId: String? = null
     private var preview: DescriptorActionPreview.Ready? = null
+
+    /** The step on screen's own work: preparing and the dry run. It ends with the screen. */
     private var job: Job? = null
+
+    /** The confirmed call that can still be cancelled: its step is the one on screen. */
+    private var cancellable: Call? = null
+    private val notices = NoticeQueue<PackNotice> { notice -> mutable.update { it.copy(notice = notice) } }
+
+    /** The number [ConfirmedWrites] knows this flow by while its screen is not on the display; null while it is. */
+    private var leftId: Int? = null
+
+    /** The screen does not come back. */
+    private var gone = false
+
+    private class Call(val confirm: PackStep.Confirm) {
+        var job: Job? = null
+
+        /** Shown as on its way; null while it counts down or once it ended. */
+        var sending: SendingPackAction? = null
+        val sent: Boolean get() = sending?.sent == true
+    }
+
+    init {
+        scope.whenScreenGoes(::screenGone)
+    }
 
     fun onEvent(event: PackEvent) {
         val step = mutable.value.step
         when (event) {
             is PackEvent.Start -> {
-                actionId = event.id
+                replaceCountdown()
                 // A success's notice makes room; a failure stays until the user dismissed it.
-                if (mutable.value.notice is PackNotice.Done) mutable.update { it.copy(notice = null) }
-                launch { begin(event.id, event.label, keepCall = null) }
+                if (mutable.value.notice is PackNotice.Done) notices.next()
+                actionId = event.id
+                launch {
+                    preview = null
+                    if (!warned(event.id, event.label)) begin(event.id, event.label, keepCall = null)
+                }
             }
+            PackEvent.StartAgain -> if (step is PackStep.StillOut) launch { begin(step.id, step.label, keepCall = null) }
             is PackEvent.Confirmed -> {
                 val ready = preview
-                if (step is PackStep.Confirm && step.confirmable && ready != null) {
+                val id = actionId
+                if (step is PackStep.Confirm && step.confirmable && ready != null && id != null) {
                     // One confirmation per dry run: a second tap while this one is on its way finds no preview and does
                     // nothing, so it never cancels the send under way nor asks the gate for a second permit (A4b review).
                     preview = null
-                    launch { send(step, ready, event.confirmation) }
+                    val call = Call(step)
+                    cancellable = call
+                    call.job = steps.writes.launch(key(id)) { carryOut(call, ready, event, it) }
                 }
             }
             PackEvent.DryRunAgain -> {
                 val id = actionId
-                val again = step is PackStep.Confirm && (step.dryRun == PackDryRun.Unanswered || step.dryRun == PackDryRun.Stale)
-                if (id != null && again) launch { begin(id, step.label, keepCall = step) }
+                if (id != null && step is PackStep.Confirm && step.dryRun.canAskAgain) launch { begin(id, step.label, keepCall = step) }
             }
             PackEvent.Cancel -> {
                 job?.cancel()
+                cancellable?.job?.cancel()
+                cancellable = null
                 preview = null
                 setStep(null)
             }
             PackEvent.OpenWindow -> if (step is PackStep.ReadOnly) launch { openWindow(step) }
-            PackEvent.DismissNotice -> mutable.update { it.copy(notice = null) }
+            PackEvent.DismissNotice -> notices.next()
+            PackEvent.NoticeShown -> notices.seen()
         }
+        closeIfDone()
     }
 
     private fun launch(block: suspend () -> Unit) {
@@ -252,17 +351,38 @@ class PackActionFlow(
         job = scope.launch { block() }
     }
 
+    /** A call that still counts down makes room for the next action, and a notice says that it was not sent. */
+    private fun replaceCountdown() {
+        val call = cancellable ?: return
+        call.job?.cancel()
+        cancellable = null
+        setStep(null)
+        notices.post(PackNotice.NotSent(ref, call.confirm.label, NotSentReason.REPLACED), ofWrite = true)
+    }
+
+    /** Whether the same action is under way: then the step says so, and follows it from not sent to sent. */
+    private suspend fun warned(id: String, label: String): Boolean {
+        var warned = false
+        steps.writes.standing(key(id)).takeWhile { it != null }.collect { standing ->
+            warned = true
+            setStep(PackStep.StillOut(ref, label, id, sent = standing == WriteStanding.SENT))
+        }
+        return warned
+    }
+
     /** Prepares and dry-runs [id]; [keepCall] keeps the sheet up while it prepares again. */
     private suspend fun begin(id: String, label: String, keepCall: PackStep.Confirm?) {
         preview = null
         setStep(keepCall?.copy(dryRun = PackDryRun.Running, friction = null, receipt = null) ?: PackStep.Working(ref, label))
+        val profile = steps.profile(cluster)
+        if (profile != null) mutable.update { it.copy(cluster = profile) }
         val prepared = when (val preparation = steps.prepare(cluster, ref, id)) {
             is DescriptorActionPreparation.Ready -> preparation.action
             is DescriptorActionPreparation.Refused -> return notice(PackNotice.Refused(ref, label, preparation.refusal))
             DescriptorActionPreparation.Gone -> return notice(PackNotice.Gone(ref, label))
             is DescriptorActionPreparation.Failed -> return notice(PackNotice.Failed(ref, label, preparation.failure))
         }
-        val head = keepCall?.target ?: steps.profile(cluster)?.let { WriteTarget.of(it, prepared.call) }
+        val head = keepCall?.target ?: profile?.let { WriteTarget.of(it, prepared.call) }
         val confirm = PackStep.Confirm(ref, label, head, prepared.call, PackDryRun.Running)
         setStep(confirm)
         dryRun(confirm, prepared)
@@ -276,15 +396,17 @@ class PackActionFlow(
                 setStep(confirm.copy(target = target, dryRun = PackDryRun.Accepted, friction = answer.friction, receipt = answer.receipt))
             }
             DescriptorActionPreview.RequiresWriteWindow -> {
-                val target = confirm.target ?: return notice(PackNotice.NotSent(ref, confirm.label))
+                val target = confirm.target ?: return notice(PackNotice.NotSent(ref, confirm.label, NotSentReason.WINDOW_NOT_OPENED))
                 pendingConfirm = confirm
                 setStep(PackStep.ReadOnly(ref, confirm.label, target))
             }
             is DescriptorActionPreview.Rejected -> setStep(confirm.copy(dryRun = PackDryRun.Stopped(answer.reason)))
-            is DescriptorActionPreview.Refused -> setStep(
-                confirm.copy(dryRun = if (answer.failure.unanswered()) PackDryRun.Unanswered else PackDryRun.Refused(answer.failure)),
-            )
-            is DescriptorActionPreview.NotFinished -> setStep(confirm.copy(dryRun = PackDryRun.Unanswered))
+            is DescriptorActionPreview.Refused -> setStep(confirm.copy(dryRun = dryRunOf(answer.failure).ofPack()))
+            is DescriptorActionPreview.NotFinished -> {
+                // An accepted create without its receipt cannot be confirmed: asked again, it may get one.
+                val result = answer.result?.takeIf { it !is WriteResult.Accepted }
+                setStep(confirm.copy(dryRun = result?.let { dryRunOf(WriteProgress.Finished(it)).ofPack() } ?: PackDryRun.Unanswered))
+            }
         }
     }
 
@@ -302,71 +424,154 @@ class PackActionFlow(
                 begin(id, confirm.label, keepCall = confirm)
             }
             WindowAnswer.CANCELLED -> Unit
-            WindowAnswer.NOT_OPENED -> notice(PackNotice.NotSent(step.ref, step.label, windowNotOpened = true))
+            WindowAnswer.NOT_OPENED -> notice(PackNotice.NotSent(step.ref, step.label, NotSentReason.WINDOW_NOT_OPENED))
         }
     }
 
-    private suspend fun send(confirm: PackStep.Confirm, ready: DescriptorActionPreview.Ready, confirmation: Confirmation) {
+    // detekt: ensureActive() throws our own cancellation again, before anything else.
+    @Suppress("SuspendFunSwallowedCancellation")
+    private suspend fun carryOut(call: Call, ready: DescriptorActionPreview.Ready, confirmed: PackEvent.Confirmed, onSent: () -> Unit) {
+        val confirm = call.confirm
         val target = confirm.target ?: WriteTarget.of(ready.cluster, confirm.call)
-        var ticker: Job? = null
-        val sending = currentCoroutineContext()[Job]
-        try {
-            steps.run(cluster, ready, confirmation).collect { progress ->
-                when (progress) {
-                    is WriteProgress.Confirmed -> if (progress.sendsIn > Duration.ZERO) {
-                        val mark = time.markNow()
-                        ticker = scope.launch {
-                            while (true) {
-                                val left = (progress.sendsIn - mark.elapsedNow()).coerceAtLeast(Duration.ZERO)
-                                setStep(PackStep.Counting(ref, confirm.label, target, left, progress.sendsIn))
-                                if (left == Duration.ZERO) break
-                                delay(TICK)
+        coroutineScope {
+            var ticker: Job? = null
+            // What escapes the gate (the phone's storage, for example) must not end the app in the middle of a write.
+            try {
+                steps.run(cluster, ready, confirmed.confirmation, confirmed.cancelFor).collect { progress ->
+                    when (progress) {
+                        is WriteProgress.Confirmed -> if (progress.sendsIn > Duration.ZERO) {
+                            val mark = time.markNow()
+                            ticker = launch {
+                                while (cancellable === call) {
+                                    val left = (progress.sendsIn - mark.elapsedNow()).coerceAtLeast(Duration.ZERO)
+                                    setStep(PackStep.Counting(ref, confirm.label, target, left, progress.sendsIn))
+                                    if (left == Duration.ZERO) break
+                                    delay(TICK)
+                                }
                             }
+                        } else {
+                            onItsWay(call, sent = false)
                         }
+                        WriteProgress.Sending -> {
+                            ticker?.cancel()
+                            onSent()
+                            onItsWay(call, sent = true)
+                        }
+                        is WriteProgress.Finished -> ended(call, outcome(confirm.label, target, progress.result))
+                        WriteProgress.RequiresWriteWindow -> stale(call)
+                        is WriteProgress.Rejected -> if (progress.reason == ActionGuard.DRY_RUN_AGAIN) {
+                            stale(call)
+                        } else {
+                            ended(call, PackNotice.NotSent(ref, confirm.label, NotSentReason.REFUSED))
+                        }
+                        is WriteProgress.Refused -> ended(call, PackNotice.NotSent(ref, confirm.label, notSentReasonOf(progress.reason)))
                     }
-                    WriteProgress.Sending -> {
-                        ticker?.cancel()
-                        setStep(null)
-                        // Out of the screen's hands: Cancel no longer cancels this collector.
-                        if (job === sending) job = null
-                    }
-                    is WriteProgress.Finished -> notice(outcome(confirm.label, target, progress.result))
-                    WriteProgress.RequiresWriteWindow -> {
-                        preview = null
-                        setStep(confirm.copy(dryRun = PackDryRun.Stale, friction = null, receipt = null))
-                    }
-                    is WriteProgress.Rejected -> if (progress.reason == ActionGuard.DRY_RUN_AGAIN) {
-                        // The lock, the background or ten minutes: said in words, and the dry run is offered again.
-                        preview = null
-                        setStep(confirm.copy(dryRun = PackDryRun.Stale, friction = null, receipt = null))
-                    } else {
-                        notice(PackNotice.NotSent(ref, confirm.label))
-                    }
-                    is WriteProgress.Refused -> notice(PackNotice.NotSent(ref, confirm.label))
                 }
+            } catch (_: Exception) {
+                // Our own cancellation goes on before anything else.
+                currentCoroutineContext().ensureActive()
+                val result = if (call.sent) {
+                    WriteResult.Unknown(UnknownReason.SENDER_ERROR)
+                } else {
+                    WriteResult.Failed(KubeFailure.LocalData(saving = true))
+                }
+                ended(call, outcome(confirm.label, target, result))
+            } finally {
+                ticker?.cancel()
             }
-        } finally {
-            ticker?.cancel()
         }
     }
+
+    /** The lock, the background, a closed window or ten minutes: said in words, and the dry run is offered again. */
+    private fun stale(call: Call) {
+        if (cancellable !== call || leftId != null) return ended(call, PackNotice.NotSent(ref, call.confirm.label, NotSentReason.LAPSED))
+        cancellable = null
+        setStep(call.confirm.copy(dryRun = PackDryRun.Stale, friction = null, receipt = null))
+    }
+
+    /** Out of everybody's hands: its step closes, and it shows as on its way, [sent] or not yet, until the answer comes. */
+    private fun onItsWay(call: Call, sent: Boolean) {
+        release(call)
+        show(call, SendingPackAction(ref, call.confirm.label, sent))
+    }
+
+    private fun show(call: Call, sending: SendingPackAction?) {
+        val before = call.sending
+        call.sending = sending
+        mutable.update { it.copy(sending = (if (before == null) it.sending else it.sending - before) + listOfNotNull(sending)) }
+    }
+
+    private fun ended(call: Call, notice: PackNotice) {
+        release(call)
+        show(call, null)
+        notices.post(notice, ofWrite = true)
+    }
+
+    private fun release(call: Call) {
+        if (cancellable !== call) return
+        cancellable = null
+        setStep(null)
+    }
+
+    /** The screen came on the display or left it, for good or below another one, as [ActionFlow.onScreen]. */
+    fun onScreen(shown: Boolean) {
+        if (gone || shown == (leftId == null)) return
+        val id = leftId ?: steps.writes.nextId()
+        if (shown) {
+            leftId = null
+            notices.back()
+            steps.writes.finished(id)
+        } else {
+            leftId = id
+            notices.hide()
+            val left = mutable.map { LeftWrites.Pack(id, cluster, it.copy(step = it.step as? PackStep.Counting)) }
+            steps.writes.handOver(LeftFlow(id, left) { event -> if (event is LeftWriteEvent.Pack) onEvent(event.event) })
+        }
+    }
+
+    private fun screenGone() {
+        onScreen(false)
+        gone = true
+        preview = null
+        notices.forget()
+        mutable.update { it.copy(step = it.step as? PackStep.Counting) }
+        closeIfDone()
+    }
+
+    private fun isDone(): Boolean = cancellable == null && notices.isEmpty && mutable.value.sending.isEmpty()
+
+    private fun closeIfDone() {
+        leftId?.takeIf { gone && isDone() }?.let(steps.writes::finished)
+    }
+
+    private fun key(id: String) = ConfirmedWrites.Key(cluster, ref, id)
 
     private fun outcome(label: String, target: WriteTarget, result: WriteResult): PackNotice = when (result) {
         is WriteResult.Accepted -> PackNotice.Done(ref, label, result.pending)
         is WriteResult.Failed -> PackNotice.Failed(ref, label, result.failure)
         is WriteResult.Unknown -> PackNotice.Unknown(ref, label, target)
-        WriteResult.TicketRefused, WriteResult.Lapsed, WriteResult.LapsedAfterAttempt, WriteResult.ServerChanged,
-        is WriteResult.Unsupported,
-        ->
-            PackNotice.NotSent(ref, label)
+        WriteResult.TicketRefused, is WriteResult.Unsupported -> PackNotice.NotSent(ref, label, NotSentReason.REFUSED)
+        WriteResult.Lapsed -> PackNotice.NotSent(ref, label, NotSentReason.LAPSED)
+        WriteResult.LapsedAfterAttempt -> PackNotice.NotSent(ref, label, NotSentReason.LAPSED_AFTER_ATTEMPT)
+        WriteResult.ServerChanged -> PackNotice.NotSent(ref, label, NotSentReason.SERVER_CHANGED)
     }
 
-    private fun KubeFailure.unanswered(): Boolean = this == KubeFailure.Timeout || this is KubeFailure.Unreachable
+    private fun DryRun.ofPack(): PackDryRun = when (this) {
+        DryRun.Running -> PackDryRun.Running
+        DryRun.Accepted -> PackDryRun.Accepted
+        DryRun.Unanswered -> PackDryRun.Unanswered
+        is DryRun.Refused -> PackDryRun.Refused(failure)
+        is DryRun.Failed -> PackDryRun.Failed(failure)
+        is DryRun.NotSent -> PackDryRun.NotSent(reason)
+    }
 
     private fun setStep(step: PackStep?) = mutable.update { it.copy(step = step) }
 
+    /** The action on screen ended before anything was confirmed: its step closes. */
     private fun notice(notice: PackNotice) {
         preview = null
-        mutable.update { it.copy(step = null, notice = notice) }
+        setStep(null)
+        notices.post(notice, ofWrite = false)
     }
 
     private companion object {

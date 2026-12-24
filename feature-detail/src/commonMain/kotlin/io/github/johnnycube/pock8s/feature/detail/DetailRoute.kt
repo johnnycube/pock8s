@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +17,10 @@ import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 @Composable
 fun DetailRoute(viewModel: DetailViewModel, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onClose: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) {
+        viewModel.onIntent(DetailIntent.OnScreen(true))
+        onDispose { viewModel.onIntent(DetailIntent.OnScreen(false)) }
+    }
     DetailScreen(
         state = state,
         onIntent = viewModel::onIntent,

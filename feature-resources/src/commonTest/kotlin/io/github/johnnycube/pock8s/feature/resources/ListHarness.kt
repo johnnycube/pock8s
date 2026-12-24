@@ -41,6 +41,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
@@ -52,6 +53,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.ConfirmedWrites
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
 import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import kotlinx.coroutines.CompletableDeferred
@@ -146,6 +148,9 @@ class ListHarness(val time: TestTime = TestTime()) {
     private val verifier = FakeReauthProofVerifier()
     private val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
     val writeWindow: WriteWindow = authority.window
+
+    /** The app's owner of confirmed writes, on the main dispatcher as in the app. */
+    val writes: ConfirmedWrites by lazy { ConfirmedWrites(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
     val standardActions: StandardActionUseCases by lazy {
         val guard = authority.guard
         StandardActionUseCases(
@@ -156,6 +161,8 @@ class ListHarness(val time: TestTime = TestTime()) {
             authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
             authority.writeGate(clusters, sessions, log, time, SequentialIds()),
             RequestWriteWindow(clusters, { purpose -> Outcome.Success(verifier.issue(purpose)) }, authority.openWriteWindow),
+            ObserveClusters(clusters),
+            writes,
         )
     }
 

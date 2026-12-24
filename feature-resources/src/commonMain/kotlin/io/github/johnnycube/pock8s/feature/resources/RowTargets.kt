@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,7 +48,7 @@ internal val InfoZoneWidth: Dp = 48.dp
 internal fun RowTargets(
     drills: Boolean,
     selected: Boolean,
-    height: Dp,
+    minHeight: Dp,
     drillLabel: String,
     detailsLabel: String,
     actionsLabel: String,
@@ -57,12 +60,13 @@ internal fun RowTargets(
 ) {
     val currentActions by rememberUpdatedState(onActions)
     val currentInfo by rememberUpdatedState(onInfo)
-    Row(
+    Box(
         modifier
             .fillMaxWidth()
-            .height(height)
             .selectedRow(selected)
             .semantics {
+                // Only the row whose detail stands beside the list; the others carry no state, so nothing is said of them.
+                if (selected) this.selected = true
                 customActions = listOf(
                     CustomAccessibilityAction(detailsLabel) {
                         currentInfo()
@@ -82,21 +86,36 @@ internal fun RowTargets(
                 onClick = if (drills) onBody else onInfo,
             )
             .onSecondaryClick { currentActions() },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, content = body)
+        // The text decides the height: at a large font size a row of a fixed height cut its second line (M24).
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = minHeight).padding(end = if (drills) InfoZoneWidth + DividerWidth else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = body,
+        )
         if (drills) {
-            val outline = Pock8sTheme.colors.line
-            Box(Modifier.width(1.dp).height(32.dp).background(outline))
-            Box(
-                Modifier
-                    .size(InfoZoneWidth, height)
-                    .clearAndSetSemantics { }
-                    .clickable(onClick = onInfo),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Pock8sIcons.Info, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(24.dp))
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                Box(
+                    Modifier.padding(end = InfoZoneWidth).width(DividerWidth).height(32.dp).background(Pock8sTheme.colors.line),
+                )
+                Box(
+                    Modifier
+                        .width(InfoZoneWidth)
+                        .fillMaxHeight()
+                        .clearAndSetSemantics { }
+                        .clickable(onClick = onInfo),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Pock8sIcons.Info,
+                        contentDescription = null,
+                        tint = Pock8sTheme.colors.textMuted,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
         }
     }
 }
+
+private val DividerWidth = 1.dp

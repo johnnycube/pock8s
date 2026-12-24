@@ -616,7 +616,12 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     UntrustedText(detail, style = type.monoSmall, color = colors.textMuted)
                 }
             } else {
-                StatusGlyph(row.health, size = 18.dp)
+                val health = row.health
+                if (health == null) {
+                    Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                } else {
+                    StatusGlyph(health, size = 18.dp)
+                }
                 Column(Modifier.weight(1f)) {
                     UntrustedText(row.ref.name, style = type.mono)
                     val detail = listOfNotNull(row.ref.namespace, row.reason).joinToString("  ")

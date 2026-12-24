@@ -44,14 +44,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.edit.EditNotice
 import io.github.johnnycube.pock8s.domain.edit.GitOpsTool
 import io.github.johnnycube.pock8s.domain.edit.MergeSide
 import io.github.johnnycube.pock8s.domain.model.EditProblem
 import io.github.johnnycube.pock8s.domain.status.HealthState
-import io.github.johnnycube.pock8s.feature.detail.aboveKeyboard
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_again
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_back
@@ -147,11 +150,14 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
+import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.saysTheServersWords
 import io.github.johnnycube.pock8s.ui.guard.DiffConfirmation
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteTargetHeader
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -196,12 +202,20 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                     EmptyState(
                         Pock8sIcons.Blocked,
                         stringResource(Res.string.edit_open_failed),
-                        if (step.truncated) stringResource(Res.string.edit_truncated) else step.failure?.let { failureText(it) }.orEmpty(),
+                        if (step.truncated) {
+                            stringResource(Res.string.edit_truncated)
+                        } else {
+                            step.failure?.let {
+                                failureAdvice(it)
+                            }.orEmpty()
+                        },
                         action = if (step.truncated) {
                             null
                         } else {
                             { Button(onClick = { onIntent(EditIntent.Retry) }) { Text(stringResource(Res.string.edit_try_again)) } }
                         },
+                        // A failure's sentence may carry the server's words, which are never announced.
+                        announced = step.failure?.saysTheServersWords() != true,
                     )
                 }
                 EditStep.DraftGone -> Centered {
@@ -212,6 +226,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                         action = {
                             Button(onClick = { onIntent(EditIntent.OpenCurrent) }) { Text(stringResource(Res.string.edit_open_current)) }
                         },
+                        announced = true,
                     )
                 }
                 is EditStep.Editing -> Editing(state, step, editor, typing, onIntent)
@@ -219,7 +234,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(
                         stringResource(Res.string.edit_checking),
-                        Modifier.padding(16.dp, 8.dp),
+                        Modifier.padding(16.dp, 8.dp).announced(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = null))
@@ -235,7 +250,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                     }
                 }
                 is EditStep.Review -> Review(state, step, onIntent)
-                EditStep.Saving -> Progress(stringResource(Res.string.edit_saving))
+                EditStep.Saving -> Progress(stringResource(Res.string.edit_saving), Modifier.announced())
                 is EditStep.Saved -> Centered {
                     EmptyState(
                         Pock8sIcons.Info,
@@ -255,6 +270,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                                 }
                             }
                         },
+                        announced = true,
                     )
                 }
                 is EditStep.Conflict -> ConflictView(step, onIntent)
@@ -264,6 +280,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                         stringResource(Res.string.edit_unknown_title),
                         stringResource(Res.string.edit_unknown_body),
                         action = { Button(onClick = { onIntent(EditIntent.CheckObject) }) { Text(stringResource(Res.string.edit_check)) } },
+                        announced = true,
                     )
                 }
             }
@@ -279,7 +296,7 @@ private fun TopBar(state: EditState, typing: Boolean, onIntent: (EditIntent) -> 
             UntrustedText(
                 stringResource(Res.string.edit_title, "${state.ref.kind.kind.lowercase()}/${state.ref.name}"),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
         }
         // The confirmation and the window's notice name the target themselves; twice would push the diff down.
@@ -309,7 +326,7 @@ internal fun EditNoticeRow(notice: EditNotice) {
 @Composable
 private fun Message(message: EditMessage) {
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
-        Text(editMessageText(message), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(editMessageText(message), Modifier.padding(16.dp, 8.dp).announced(), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -390,19 +407,16 @@ private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (step.problems.isNotEmpty()) {
-            Text(stringResource(Res.string.edit_problems), style = MaterialTheme.typography.titleSmall)
+            ProblemsTitle(stringResource(Res.string.edit_problems))
             step.problems.take(MAX_PROBLEMS).forEach { problem -> ProblemRow(problem, onLine) }
         }
         // A refusal with causes (a webhook's) says who refused first, and lists its causes under it.
         if (step.causes.isNotEmpty() && step.refusal == null) {
-            Text(
-                stringResource(if (step.atSave) Res.string.edit_server_refused_save else Res.string.edit_server_refused),
-                style = MaterialTheme.typography.titleSmall,
-            )
+            ProblemsTitle(stringResource(if (step.atSave) Res.string.edit_server_refused_save else Res.string.edit_server_refused))
             step.causes.take(MAX_PROBLEMS).forEach { located -> CauseRow(located, onLine) }
         }
         if (step.owners.isNotEmpty()) {
-            Text(stringResource(Res.string.edit_owners_title), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(Res.string.edit_owners_title), Modifier.announced(), style = MaterialTheme.typography.bodySmall)
             step.owners.take(MAX_PROBLEMS).forEach { owner ->
                 WholeUntrustedText(
                     listOfNotNull(owner.field, owner.manager, owner.operation, owner.subresource).joinToString(" · "),
@@ -410,22 +424,31 @@ private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -
                 )
             }
         }
-        if (step.ownersUnlisted) Text(stringResource(Res.string.edit_owners_unlisted), style = MaterialTheme.typography.bodySmall)
+        if (step.ownersUnlisted) {
+            Text(stringResource(Res.string.edit_owners_unlisted), Modifier.announced(), style = MaterialTheme.typography.bodySmall)
+        }
         step.refusal?.let {
-            Text(
+            ProblemsTitle(
                 stringResource(if (step.atSave) Res.string.edit_refused_save else Res.string.edit_refused),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.testTag(EDIT_REFUSAL_TAG),
+                Modifier.testTag(EDIT_REFUSAL_TAG),
             )
             WholeUntrustedText(failureText(it), style = MaterialTheme.typography.bodySmall)
             step.causes.take(MAX_PROBLEMS).forEach { located -> CauseRow(located, onLine) }
         }
         step.rejected?.let {
-            Text(stringResource(Res.string.edit_rejected), style = MaterialTheme.typography.titleSmall)
+            ProblemsTitle(stringResource(Res.string.edit_rejected))
             WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
+
+/** Says that the check or the save was refused, in the app's words: announced (review M31), the server's words below never. */
+@Composable
+private fun ProblemsTitle(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.announced().semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+
+/** A polite live region: what answers the user's tap elsewhere on the screen, in pock8s's own words only. */
+private fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
 
 @Composable
 private fun ProblemRow(problem: EditProblem, onLine: (Int) -> Unit) {
@@ -569,7 +592,11 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag(EDIT_CONFLICT_TAG),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(Res.string.edit_conflict_title), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(Res.string.edit_conflict_title),
+            Modifier.announced().semantics { heading() },
+            style = MaterialTheme.typography.titleLarge,
+        )
         if (conflict.statusOnly) Text(stringResource(Res.string.edit_conflict_status_only), style = MaterialTheme.typography.bodyMedium)
         if (conflict.theirChanges.isNotEmpty()) {
             Section(stringResource(Res.string.edit_conflict_theirs)) {
@@ -696,7 +723,7 @@ private fun SideChoice(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
         content()
     }
 }
@@ -715,10 +742,10 @@ private fun Labelled(label: String, value: String) {
 }
 
 @Composable
-private fun Progress(text: String) {
+private fun Progress(text: String, modifier: Modifier = Modifier) {
     Column(Modifier.fillMaxWidth()) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        UntrustedText(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+        UntrustedText(text, modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

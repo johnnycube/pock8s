@@ -217,6 +217,57 @@ class ResourceListScreenshotTest {
         )
     }
 
+    /** H4: the watch gave up, so nothing happens without the user: a Retry beside the bar, under it in large text. */
+    @Test
+    fun unreachableAndGivenUp() = ScreenshotMatrix.capture("list-unreachable-given-up") {
+        ListFixtures.Screen(ListFixtures.unreachable(reconnecting = false), withPane = false)
+    }
+
+    @Test
+    fun unreachableAndGivenUpLargeFont() = ScreenshotMatrix.captureLargeFont("list-unreachable-given-up", height = 1400) {
+        ListFixtures.Screen(ListFixtures.unreachable(reconnecting = false), withPane = false)
+    }
+
+    /** M24: at 200 % on a narrow phone every row says its name, its status and its columns. */
+    @Test
+    fun podsLargeFont() = ScreenshotMatrix.captureLargeFont("list-pods", height = 1800) {
+        ListFixtures.Screen(ListFixtures.ready(), withPane = false)
+    }
+
+    /** The usage has a line of its own under the columns, so nothing before it cuts it. */
+    @Test
+    fun podsWithUsageLargeFont() = ScreenshotMatrix.captureLargeFont("list-pods-usage", height = 1900) {
+        ListFixtures.Screen(ListFixtures.podsWithUsage(), withPane = false)
+    }
+
+    /** The end of a long name tells two pods apart, so it is drawn. */
+    @Test
+    fun longNamesLargeFont() = ScreenshotMatrix.captureLargeFont("list-long-names", height = 1400) {
+        ListFixtures.Screen(ListFixtures.ready(ListFixtures.longNames), withPane = false)
+    }
+
+    @Test
+    fun syncingLargeFont() = ScreenshotMatrix.captureLargeFont("list-syncing", height = 1400) {
+        ListFixtures.Screen(ResourceListState(kindLabel = "pods", scope = ListFixtures.ready().scope), withPane = false)
+    }
+
+    /** M28: which of two pods of one name is which. */
+    @Test
+    fun podsOfAllNamespaces() = ScreenshotMatrix.capture("list-all-namespaces") {
+        ListFixtures.Screen(ListFixtures.ready(ListFixtures.podsOfAllNamespaces, allNamespaces = true), withPane = false)
+    }
+
+    @Test
+    fun podsOfAllNamespacesLargeFont() = ScreenshotMatrix.captureLargeFont("list-all-namespaces", height = 1400) {
+        ListFixtures.Screen(ListFixtures.ready(ListFixtures.podsOfAllNamespaces, allNamespaces = true), withPane = false)
+    }
+
+    /** M29: ConfigMaps have no health, so the list claims none. */
+    @Test
+    fun kindWithoutHealth() = ScreenshotMatrix.capture("list-no-health") {
+        ListFixtures.Screen(ListFixtures.ready(ListFixtures.configMaps, drills = false), withPane = false)
+    }
+
     /** A kind the server lists but does not watch (PodMetrics): rows, and a quiet note with a Refresh. */
     @Test
     fun polled() = ScreenshotMatrix.capture("list-polled", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {

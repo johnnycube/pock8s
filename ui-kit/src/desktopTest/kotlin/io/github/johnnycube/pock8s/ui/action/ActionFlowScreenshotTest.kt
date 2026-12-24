@@ -13,11 +13,14 @@ import io.github.johnnycube.pock8s.domain.action.MetadataEdit
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.Propagation
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.RolloutRevision
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.InverseAction
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
@@ -60,6 +63,51 @@ class ActionFlowScreenshotTest {
         Host(it.layoutClass, ActionFlowState(step = TYPED.copy(dryRun = DryRun.Unanswered)))
     }
 
+    /** A dry run that never went out is not the server's refusal: it says why, and Dry run asks again (review M10). */
+    @Test
+    fun typedDryRunNotSent() = ScreenshotMatrix.capture("action-typed-dry-run-lapsed", height = 900) {
+        Host(it.layoutClass, ActionFlowState(step = TYPED.copy(dryRun = DryRun.NotSent(NotSentReason.LAPSED))))
+    }
+
+    /** A namespace takes everything in it along: the confirmation says so and no propagation was asked (review M8). */
+    @Test
+    fun deleteNamespace() = ScreenshotMatrix.capture("action-delete-namespace", height = 900) {
+        Host(it.layoutClass, ActionFlowState(step = DELETE_NAMESPACE))
+    }
+
+    @Test
+    fun stillOut() = ScreenshotMatrix.capture("action-still-out", height = 500) {
+        Host(it.layoutClass, ActionFlowState(step = ActionStep.StillOut(WEB, StandardAction.RESTART, sent = true)))
+    }
+
+    /** The earlier one only counts down: nothing says that it was sent (fix review W4). */
+    @Test
+    fun stillWaits() = ScreenshotMatrix.capture("action-still-waits", height = 500) {
+        Host(it.layoutClass, ActionFlowState(step = ActionStep.StillOut(WEB, StandardAction.DELETE, sent = false)))
+    }
+
+    /** Confirmed, and the cluster's session is still being opened (fix review W4). */
+    @Test
+    fun connecting() = ScreenshotMatrix.capture("action-connecting", height = 500) {
+        Host(
+            it.layoutClass,
+            ActionFlowState(sending = listOf(SendingAction(WEB, StandardAction.RESTART, sent = false)), cluster = PROFILE),
+        )
+    }
+
+    /** One write on its way while another counts down. */
+    @Test
+    fun sending() = ScreenshotMatrix.capture("action-sending", height = 700) {
+        Host(
+            it.layoutClass,
+            ActionFlowState(
+                step = ActionStep.Counting(WEB, StandardAction.DELETE, PROD, ActionFacts(StandardAction.DELETE), 3.2.seconds, 5.seconds),
+                sending = listOf(SendingAction(NIGHTLY, StandardAction.RUN_NOW, sent = true)),
+                cluster = PROFILE,
+            ),
+        )
+    }
+
     /** An unknown run now names the Job it may have made. */
     @Test
     fun unknownRunNow() = ScreenshotMatrix.capture("action-unknown-run-now", height = 500) {
@@ -69,7 +117,7 @@ class ActionFlowScreenshotTest {
     }
 
     @Test
-    fun notices() = ScreenshotMatrix.capture("action-notices", height = 1100) { Notices() }
+    fun notices() = ScreenshotMatrix.capture("action-notices", height = 1300) { Notices() }
 
     @Test
     fun largeFont() = ScreenshotMatrix.captureLargeFont("action-scale-confirm", height = 1500) {
@@ -82,7 +130,7 @@ class ActionFlowScreenshotTest {
     }
 
     @Test
-    fun noticesLargeFont() = ScreenshotMatrix.captureLargeFont("action-notices", height = 2800) { Notices() }
+    fun noticesLargeFont() = ScreenshotMatrix.captureLargeFont("action-notices", height = 3200) { Notices() }
 
     @Composable
     private fun Host(layout: LayoutClass, state: ActionFlowState) = ActionFlowHost(state, layout, onEvent = {})
@@ -91,12 +139,21 @@ class ActionFlowScreenshotTest {
     @Composable
     private fun Notices() = Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val states = listOf(
-            ActionFlowState(notice = ActionNotice.Done(WEB, StandardAction.SCALE, ActionFacts(StandardAction.SCALE, 4, 2), false, INVERSE)),
+            ActionFlowState(
+                notice = ActionNotice.Done(WEB, StandardAction.SCALE, ActionFacts(StandardAction.SCALE, 4, 2), false, INVERSE),
+                cluster = LAB_PROFILE,
+            ),
             ActionFlowState(
                 step = ActionStep.Counting(WEB, StandardAction.DELETE, PROD, ActionFacts(StandardAction.DELETE), 3.2.seconds, 5.seconds),
             ),
-            ActionFlowState(notice = ActionNotice.Failed(NODE, StandardAction.CORDON, KubeFailure.Server(409, "the object was modified"))),
-            ActionFlowState(notice = ActionNotice.NotSent(NIGHTLY, StandardAction.SUSPEND, NotSentReason.ALREADY_DONE)),
+            ActionFlowState(
+                notice = ActionNotice.Failed(NODE, StandardAction.CORDON, KubeFailure.Server(409, "the object was modified")),
+                cluster = PROFILE,
+            ),
+            ActionFlowState(
+                notice = ActionNotice.NotSent(NIGHTLY, StandardAction.SUSPEND, NotSentReason.ALREADY_DONE),
+                cluster = PROFILE,
+            ),
             ActionFlowState(notice = ActionNotice.Unknown(WEB, StandardAction.DELETE, PROD)),
         )
         // The unknown outcome names the object in full, so its strip is the tallest.
@@ -112,6 +169,18 @@ class ActionFlowScreenshotTest {
         val NIGHTLY = ObjectRef(GroupKind.CRON_JOB, "shop", "nightly")
         val LAB = WriteTarget("LAB", "homelab", Environment.LAB, "shop", "Deployment", listOf("web"))
         val PROD = WriteTarget("PRD", "prod-eu-1", Environment.PRODUCTION, "shop", "Deployment", listOf("web"))
+        val PROFILE = ClusterProfile(ClusterId("prod"), "prod-eu-1", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
+
+        /** Off production and without a write window: the only place where the guard lets an action run at once, with Undo. */
+        val LAB_PROFILE = ClusterProfile(ClusterId("lab"), "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
+        val DELETE_NAMESPACE = ActionStep.Confirm(
+            ObjectRef(GroupKind.NAMESPACE, null, "shop"),
+            StandardAction.DELETE,
+            WriteTarget("PRD", "prod-eu-1", Environment.PRODUCTION, null, "Namespace", listOf("shop")),
+            ActionFacts(StandardAction.DELETE, propagation = Propagation.BACKGROUND),
+            Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "shop", true),
+            DryRun.Accepted,
+        )
         val INVERSE = InverseAction(StandardAction.SCALE, ActionInput.Replicas(4))
         val SCALE_CONFIRM = ActionStep.Confirm(
             WEB,

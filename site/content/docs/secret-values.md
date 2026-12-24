@@ -6,7 +6,7 @@ weight: 7
 
 pock8s masks a Secret's values everywhere: in lists, in the detail, in the YAML viewer, in the editor and its diff, and
 in a manifest you apply. When you need one value, you can show it on the Secret's detail after you verify again with
-your fingerprint, face or device credential. The verification opens that one Secret for two minutes, and each value
+your fingerprint, face or screen lock. The verification opens that one Secret for two minutes, and each value
 is shown by its own tap.
 
 This is the same on production and lab clusters. It needs `get` on the Secret, as `kubectl get secret` does: the API
@@ -16,9 +16,10 @@ server decides, pock8s only asks it.
 
 1. Open the Secret and stay on its **Overview**. Under **Other fields**, each key of `data` and `stringData` reads
    "•••• hidden" with its length and has **Show** beside it.
-2. Tap **Show** on the value you need. The system asks for your fingerprint, face or device credential. The prompt
+2. Tap **Show** on the value you need. The system asks for your fingerprint, face or screen lock. The prompt
    names the Secret, its namespace and the cluster.
-3. After the verification, that one value is shown in place, below its key. Nothing opens on top of the page.
+3. After the verification, that one value is shown in place, below its key, and the line of the key says **shown**.
+   Nothing opens on top of the page.
 4. For two minutes after the prompt, **Show** on another key of the same Secret shows that value without asking again.
    Each value needs its own tap.
 

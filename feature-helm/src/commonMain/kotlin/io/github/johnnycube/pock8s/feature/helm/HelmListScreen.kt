@@ -64,7 +64,7 @@ import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
-import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
@@ -127,7 +127,7 @@ fun HelmListScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(stringResource(Res.string.list_failed_title), style = MaterialTheme.typography.titleMedium)
-                UntrustedText(failureText(failure), style = MaterialTheme.typography.bodyMedium, maxLines = 6)
+                UntrustedText(failureAdvice(failure), style = MaterialTheme.typography.bodyMedium, maxLines = Int.MAX_VALUE)
                 FailureAction(failure, onRetry = { onIntent(HelmListIntent.Refresh) }, onResolve = { onIntent(HelmListIntent.Resolve) })
             }
             state.listed && state.releases.isEmpty() && state.unreadable == 0 -> EmptyPane(
@@ -165,6 +165,7 @@ private fun Header(state: HelmListState, where: String, horizontal: Dp, onIntent
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
+        if (state.phase !is HelmListPhase.Failed) AnswersAge(state.answeredAt, state.now)
     }
 }
 

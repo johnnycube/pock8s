@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
@@ -151,6 +152,12 @@ object ClustersSamples {
         onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
         onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
         onIntent(AddClusterIntent.Import)
+    }
+
+    /** The review of these contexts alone. */
+    fun addReviewOf(vararg contexts: ContextPreview): AddClusterState = add { harness ->
+        harness.file(*contexts)
+        onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
     }
 
     fun trustFirstUse(): ServerTrustState = trust(pin = null, presented = first)
@@ -341,14 +348,18 @@ object ClustersSamples {
         }
     }
 
-    private fun trust(pin: CaFingerprint?, presented: CaFingerprint): ServerTrustState {
+    private fun trust(pin: CaFingerprint?, presented: CaFingerprint): ServerTrustState =
+        trustOf(TlsMode.Verified(TrustRoots.System, pin = pin), presented)
+
+    /** The trust screen of a production cluster connected to with [tls]. */
+    fun trustOf(tls: TlsMode, presented: CaFingerprint = first): ServerTrustState {
         val harness = ClustersHarness(root = Route.Clusters)
         val cluster = Fixtures.cluster(
             id = "prod",
             name = "prod-frankfurt",
             code = "PRD",
             environment = Environment.PRODUCTION,
-            endpoint = Fixtures.endpoint("https://prod.example.com:6443", TlsMode.Verified(TrustRoots.System, pin = pin)),
+            endpoint = Fixtures.endpoint("https://prod.example.com:6443", tls),
         )
         harness.seed(cluster)
         harness.probe.default = Outcome.Success(ProbeResult(presented, "v1.33.2+k3s1"))

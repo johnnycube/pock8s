@@ -40,6 +40,7 @@ class DetailRestorationTest {
         val selector = treeLineTag("spec.selector.matchLabels")
         val label = treeLineTag("spec.selector.matchLabels.app")
 
+        onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasText("Annotations (1)", substring = true))
         onNodeWithText("Annotations (1)", substring = true).performClick()
         onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(selector))
         onNodeWithTag(selector).performClick()

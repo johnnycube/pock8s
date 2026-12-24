@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.resources
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -46,6 +47,7 @@ import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
@@ -110,7 +112,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
                         color = Pock8sTheme.colors.textMuted,
                     )
                 }
-                StatusBadge(sheet.row.health, reason = sheet.row.reason, style = MaterialTheme.typography.bodySmall)
+                sheet.row.health?.let { StatusBadge(it, reason = sheet.row.reason, style = MaterialTheme.typography.bodySmall) }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
             SheetItem(Res.string.details) { onIntent(ListIntent.Read(key, ReadAction.DETAILS)) }
@@ -137,10 +139,15 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
             val act = { action: StandardAction? -> onIntent(ListIntent.Act(key, action)) }
-            sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }
-            sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {
-                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
-                WriteItem(it, copy, act)
+            // Off production a reversible action goes out with its tap, without a sheet after it.
+            ObscuredTouchGuard(reasonPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+                Column {
+                    sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }
+                    sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
+                        WriteItem(it, copy, act)
+                    }
+                }
             }
         }
     }

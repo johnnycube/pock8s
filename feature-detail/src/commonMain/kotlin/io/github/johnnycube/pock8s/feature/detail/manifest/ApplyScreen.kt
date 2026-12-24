@@ -77,7 +77,6 @@ import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.status.HealthState
-import io.github.johnnycube.pock8s.feature.detail.aboveKeyboard
 import io.github.johnnycube.pock8s.feature.detail.edit.DiscardDraftDialog
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_back
@@ -217,7 +216,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.editor_masked
 import io.github.johnnycube.pock8s.feature.detail.generated.expand
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_hide_label
 import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
-import io.github.johnnycube.pock8s.feature.detail.keyboardOpen
 import io.github.johnnycube.pock8s.feature.detail.reveal.HideAllButton
 import io.github.johnnycube.pock8s.feature.detail.reveal.REVEAL_HIDE_TAG
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
@@ -241,6 +239,8 @@ import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText

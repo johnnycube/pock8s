@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,10 +25,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -87,6 +91,7 @@ import io.github.johnnycube.pock8s.feature.helm.generated.hook_row
 import io.github.johnnycube.pock8s.feature.helm.generated.hooks_body
 import io.github.johnnycube.pock8s.feature.helm.generated.hooks_title
 import io.github.johnnycube.pock8s.feature.helm.generated.list_more
+import io.github.johnnycube.pock8s.feature.helm.generated.list_refresh
 import io.github.johnnycube.pock8s.feature.helm.generated.list_revision
 import io.github.johnnycube.pock8s.feature.helm.generated.list_unreadable
 import io.github.johnnycube.pock8s.feature.helm.generated.list_updated
@@ -157,15 +162,21 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
-import io.github.johnnycube.pock8s.ui.diff.SideBySideLineDiff
-import io.github.johnnycube.pock8s.ui.diff.UnifiedLineDiff
+import io.github.johnnycube.pock8s.ui.diff.SidewaysScroll
+import io.github.johnnycube.pock8s.ui.diff.sideBySideLineDiff
+import io.github.johnnycube.pock8s.ui.diff.unifiedLineDiff
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
+import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.sensitiveValue
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import io.github.johnnycube.pock8s.ui.yaml.MaskedChip
@@ -179,6 +190,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
 const val HELM_RELEASE_TAG = "helm-release"
+internal const val HELM_RELEASE_REFRESH_TAG = "helm-release-refresh"
 internal const val HELM_WITHHELD_TAG = "helm-withheld"
 internal const val HELM_VALUES_TAG = "helm-values"
 internal const val HELM_SHOW_VALUES_TAG = "helm-show-values"
@@ -195,6 +207,9 @@ internal fun helmRevisionTag(revision: Int): String = "helm-revision:$revision"
 
 /** The longest description, hook or owner name drawn; the rest is cut with a mark. */
 private const val FIELD_LENGTH: Int = 4096
+
+/** Where a time such as `2026-12-22T07:59:15Z` breaks when it does not fit: after its date. */
+private const val TIME = "T"
 
 /** The release screen as the shell shows it. */
 @Composable
@@ -219,10 +234,11 @@ fun HelmReleaseScreen(
 ) {
     val layout = LocalLayoutClass.current
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
-    val loading = state.read == HelmReadState.Loading
+    val loading = state.loading
     val shown = rememberActivityShown(loading)
+    val sideways = remember(state.diff) { SidewaysScroll() }
     Column(modifier.fillMaxSize().testTag(HELM_RELEASE_TAG)) {
-        Header(state, horizontal)
+        Header(state, horizontal, onIntent)
         Tabs(state.tab, horizontal, onIntent)
         ActivityBar(loading, stringResource(Res.string.release_loading, state.revision ?: 0, state.release), shown = shown)
         HorizontalDivider(color = Pock8sTheme.colors.line)
@@ -230,7 +246,7 @@ fun HelmReleaseScreen(
         LazyColumn(content, contentPadding = PaddingValues(horizontal = horizontal, vertical = 12.dp)) {
             when (state.tab) {
                 HelmTab.HISTORY -> history(state, onIntent)
-                HelmTab.DIFF -> diff(state, onIntent)
+                HelmTab.DIFF -> diff(state, sideways, onIntent)
                 else -> when (val read = state.read) {
                     HelmReadState.Loading -> Unit
                     is HelmReadState.Failed -> item { Failure(read.failure, onIntent) }
@@ -253,18 +269,27 @@ fun HelmReleaseScreen(
 }
 
 @Composable
-private fun Header(state: HelmReleaseState, horizontal: Dp) {
+private fun Header(state: HelmReleaseState, horizontal: Dp, onIntent: (HelmReleaseIntent) -> Unit) {
     val revision = stringResource(Res.string.list_revision, state.revision ?: 0)
     Column(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            stringResource(Res.string.release_title),
-            style = MaterialTheme.typography.labelMedium,
-            color = Pock8sTheme.colors.textMuted,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Refresh stands where the list has it; the release's name keeps the whole width below.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(Res.string.release_title),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                color = Pock8sTheme.colors.textMuted,
+            )
+            OutlinedButton(
+                onClick = { if (!state.loading) onIntent(HelmReleaseIntent.Retry) },
+                modifier = Modifier.testTag(HELM_RELEASE_REFRESH_TAG),
+            ) { Text(stringResource(Res.string.list_refresh), maxLines = 1, softWrap = false) }
+        }
+        // A flow, so the status goes under a name it does not fit beside, instead of breaking it.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             UntrustedText(
                 state.release,
-                Modifier.weight(1f, fill = false).semantics { heading() },
+                Modifier.semantics { heading() },
                 style = Pock8sTheme.type.mono,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -278,9 +303,11 @@ private fun Header(state: HelmReleaseState, horizontal: Dp) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        AnswersAge(state.answeredAt, state.now)
     }
 }
 
+/** The tabs in one row that scrolls; the one shown is brought into view, also when a row of the history chose it. */
 @Composable
 private fun Tabs(selected: HelmTab, horizontal: Dp, onIntent: (HelmReleaseIntent) -> Unit) {
     Row(
@@ -288,11 +315,18 @@ private fun Tabs(selected: HelmTab, horizontal: Dp, onIntent: (HelmReleaseIntent
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         HelmTab.entries.forEach { tab ->
+            val view = remember { BringIntoViewRequester() }
+            LaunchedEffect(tab == selected) {
+                if (tab != selected) return@LaunchedEffect
+                // When the page opens the effect runs before the first layout, and there is no place to scroll to yet.
+                withFrameNanos {}
+                view.bringIntoView()
+            }
             ToggleChip(
                 selected = tab == selected,
                 onClick = { onIntent(HelmReleaseIntent.SelectTab(tab)) },
                 label = { Text(stringResource(tabLabel(tab))) },
-                modifier = Modifier.testTag(helmTabTag(tab)),
+                modifier = Modifier.bringIntoViewRequester(view).testTag(helmTabTag(tab)),
             )
         }
     }
@@ -310,7 +344,7 @@ private fun tabLabel(tab: HelmTab): StringResource = when (tab) {
 private fun Failure(failure: KubeFailure, onIntent: (HelmReleaseIntent) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.release_failed_title), style = MaterialTheme.typography.titleMedium)
-        UntrustedText(failureText(failure), style = MaterialTheme.typography.bodyMedium, maxLines = 6)
+        UntrustedText(failureAdvice(failure), style = MaterialTheme.typography.bodyMedium, maxLines = Int.MAX_VALUE)
         FailureAction(failure, onRetry = { onIntent(HelmReleaseIntent.Retry) }, onResolve = { onIntent(HelmReleaseIntent.Resolve) })
     }
 }
@@ -371,21 +405,22 @@ private fun Fields(release: HelmRelease) {
         Field(stringResource(Res.string.field_app_version), release.chart.appVersion ?: none)
         Field(stringResource(Res.string.field_revision), release.entry.revision.toString())
         Field(stringResource(Res.string.field_description), release.description.ifEmpty { none }, lines = 6)
-        Field(stringResource(Res.string.field_first_deployed), release.firstDeployed.ifEmpty { none })
-        Field(stringResource(Res.string.field_last_deployed), release.lastDeployed.ifEmpty { none })
-        if (release.deleted.isNotEmpty()) Field(stringResource(Res.string.field_deleted), release.deleted)
+        Field(stringResource(Res.string.field_first_deployed), release.firstDeployed.ifEmpty { none }, softBreakAfter = TIME)
+        Field(stringResource(Res.string.field_last_deployed), release.lastDeployed.ifEmpty { none }, softBreakAfter = TIME)
+        if (release.deleted.isNotEmpty()) Field(stringResource(Res.string.field_deleted), release.deleted, softBreakAfter = TIME)
         Field(stringResource(Res.string.field_apply_method), release.applyMethod ?: none)
     }
 }
 
 @Composable
-private fun Field(label: String, value: String, lines: Int = 2) = Field(label) {
+private fun Field(label: String, value: String, lines: Int = 2, softBreakAfter: String = "") = Field(label) {
     UntrustedText(
         value,
         style = MaterialTheme.typography.bodyMedium,
         maxLength = FIELD_LENGTH,
         maxLines = lines,
         overflow = TextOverflow.Ellipsis,
+        softBreakAfter = softBreakAfter,
     )
 }
 
@@ -424,7 +459,13 @@ private fun Owner(owner: HelmOwner, onIntent: (HelmReleaseIntent) -> Unit) {
 @Composable
 private fun Rollback(release: HelmRelease, onCopy: (String) -> Unit) {
     Block(null, stringResource(Res.string.rollback_title), stringResource(Res.string.rollback_body), Modifier.padding(top = 12.dp)) {
-        UntrustedText(release.rollbackCommand, style = Pock8sTheme.type.monoSmall, maxLines = 12, overflow = TextOverflow.Ellipsis)
+        UntrustedText(
+            release.rollbackCommand,
+            style = Pock8sTheme.type.monoSmall,
+            maxLines = 12,
+            overflow = TextOverflow.Ellipsis,
+            breakAtSpacesOnly = true,
+        )
         OutlinedButton(onClick = { onCopy(release.rollbackCommand) }, modifier = Modifier.testTag(HELM_ROLLBACK_TAG)) {
             Text(stringResource(Res.string.rollback_copy))
         }
@@ -445,7 +486,9 @@ private fun LazyListScope.history(state: HelmReleaseState, onIntent: (HelmReleas
                     color = Pock8sTheme.colors.textMuted,
                 )
             }
-            items(history.entries, key = { it.revision }) { entry ->
+            val keys = lazyKeys("revision", history.entries.map { it.revision.toString() })
+            items(history.entries.size, key = { index -> keys[index] }) { index ->
+                val entry = history.entries[index]
                 HistoryRow(entry, entry.revision == state.revision, state.previous(entry.revision) != null, state.now, onIntent)
                 HorizontalDivider(color = Pock8sTheme.colors.line)
             }
@@ -570,7 +613,8 @@ private fun LazyListScope.yamlLines(key: String, lines: List<String>, sealed: Bo
         val tint = Pock8sTheme.colors.text
         Text(
             draw(line),
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            // The values and the chart's defaults may hold a password; the sealed manifest does not.
+            (if (sealed) Modifier else Modifier.sensitiveValue()).fillMaxWidth().horizontalScroll(rememberScrollState()),
             style = Pock8sTheme.type.monoSmall.copy(color = Pock8sTheme.colors.text),
             softWrap = false,
             inlineContent = remember(tint) { maskedLock(tint) },
@@ -637,7 +681,14 @@ private fun LazyListScope.values(release: HelmRelease, reveal: HelmRevealModel, 
             item(key = "notes-none") { Text(stringResource(Res.string.notes_none), style = MaterialTheme.typography.bodyMedium) }
         } else {
             itemsIndexed(notes.lines(), key = { index, _ -> "notes:$index" }) { _, line ->
-                UntrustedText(line, style = Pock8sTheme.type.monoSmall, maxLength = 4096, maxLines = 40, overflow = TextOverflow.Ellipsis)
+                UntrustedText(
+                    line,
+                    Modifier.sensitiveValue(),
+                    style = Pock8sTheme.type.monoSmall,
+                    maxLength = FIELD_LENGTH,
+                    maxLines = 40,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -710,17 +761,18 @@ private fun ValuesHeader(release: HelmRelease, reveal: HelmRevealModel, onIntent
             )
         }
         reveal.notice?.let { notice ->
-            Text(
+            WholeUntrustedText(
                 noticeText(notice),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         when (reveal.phase) {
-            HelmRevealPhase.Closed -> OutlinedButton(onClick = {
-                onIntent(HelmReleaseIntent.ShowValues)
-            }, modifier = Modifier.testTag(HELM_SHOW_VALUES_TAG)) {
-                Text(stringResource(Res.string.values_show))
+            HelmRevealPhase.Closed -> ObscuredTouchGuard {
+                OutlinedButton(
+                    onClick = { onIntent(HelmReleaseIntent.ShowValues) },
+                    modifier = Modifier.testTag(HELM_SHOW_VALUES_TAG),
+                ) { Text(stringResource(Res.string.values_show)) }
             }
             HelmRevealPhase.Verifying -> Text(stringResource(Res.string.values_verifying), style = MaterialTheme.typography.bodySmall)
             HelmRevealPhase.Reading -> Text(stringResource(Res.string.values_reading), style = MaterialTheme.typography.bodySmall)
@@ -763,14 +815,14 @@ private fun noticeText(notice: HelmRevealNotice): String = when (notice) {
 
 // Diff
 
-private fun LazyListScope.diff(state: HelmReleaseState, onIntent: (HelmReleaseIntent) -> Unit) {
+private fun LazyListScope.diff(state: HelmReleaseState, sideways: SidewaysScroll, onIntent: (HelmReleaseIntent) -> Unit) {
     val from = state.diffFrom
     val to = state.diffTo
     if (to != null && from != null && state.comparable.isNotEmpty()) {
         item(key = "pair") { ComparePair(to, from, state.comparable, onIntent) }
     }
     when (val diff = state.diff) {
-        HelmDiffState.None -> item(key = "none") { Text(stringResource(Res.string.diff_none), style = MaterialTheme.typography.bodyMedium) }
+        HelmDiffState.None -> noDiff(state, onIntent)
         is HelmDiffState.Loading -> item(key = "loading") {
             Text(stringResource(Res.string.diff_loading, diff.from, diff.to), style = MaterialTheme.typography.bodyMedium)
         }
@@ -802,16 +854,26 @@ private fun LazyListScope.diff(state: HelmReleaseState, onIntent: (HelmReleaseIn
                     }
                 }
             }
-            item(key = "lines") {
-                val line = rememberYamlLine()
-                when {
-                    diff.diff.lines.all { it is DiffLine.Same || it is DiffLine.Skipped } ->
-                        Text(stringResource(Res.string.diff_same), style = MaterialTheme.typography.bodyMedium)
-                    state.diffView == HelmDiffView.SIDE_BY_SIDE -> SideBySideLineDiff(diff.sideBySide, diff.diff.truncated, line = line)
-                    else -> UnifiedLineDiff(diff.diff.lines, diff.diff.truncated, line = line)
+            // One item per line, so a diff of 3,000 lines is drawn as it scrolls.
+            val line: @Composable (String) -> AnnotatedString = { rememberYamlLine()(it) }
+            when {
+                diff.diff.lines.all { it is DiffLine.Same || it is DiffLine.Skipped } -> item(key = "same") {
+                    Text(stringResource(Res.string.diff_same), style = MaterialTheme.typography.bodyMedium)
                 }
+                state.diffView == HelmDiffView.SIDE_BY_SIDE -> sideBySideLineDiff(diff.sideBySide, diff.diff.truncated, line)
+                else -> unifiedLineDiff(diff.diff.lines, diff.diff.truncated, sideways, line)
             }
         }
+    }
+}
+
+/** Without a pair: that no older revision exists only when the history says so, else why it is not known. */
+private fun LazyListScope.noDiff(state: HelmReleaseState, onIntent: (HelmReleaseIntent) -> Unit) {
+    val failure = state.failure
+    when {
+        state.loading || state.history == HelmHistoryState.Loading -> Unit
+        failure != null -> item(key = "failed") { Failure(failure, onIntent) }
+        else -> item(key = "none") { Text(stringResource(Res.string.diff_none), style = MaterialTheme.typography.bodyMedium) }
     }
 }
 

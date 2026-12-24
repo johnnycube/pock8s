@@ -138,19 +138,28 @@ class PaletteUiTest {
         }
     }
 
-    /** Reconcile has no screen yet (M6-2) and only a CronJob suspends: neither is sent to a row's actions. */
+    /** Reconcile, suspend and resume are the Flux pack's, on the detail alone; a CronJob also suspends from its row. */
     @Test
-    fun `reconcile says it is not available yet and suspend names the CronJob`() = palette(ScreenshotSize.COMPACT) { _, _ ->
+    fun `reconcile, suspend and resume say where Flux objects and CronJobs have them`() = palette(ScreenshotSize.COMPACT) { _, _ ->
         listOf(
-            "reconcile" to listOf("reconcile is not available yet", "pock8s cannot reconcile an object yet."),
+            "reconcile" to listOf(
+                "reconcile does not run from the palette",
+                "Reconcile a Flux Kustomization, HelmRelease or GitRepository from its detail, under From the Flux pack.",
+            ),
             "suspend" to listOf("suspend does not run from the palette", "Suspend and resume a CronJob from its row's actions"),
-            "resume" to listOf("resume does not run from the palette", "Resume rollout", "pock8s cannot suspend other kinds yet."),
+            "resume" to listOf(
+                "resume does not run from the palette",
+                "Resume rollout",
+                "and a Flux Kustomization, HelmRelease or GitRepository from its detail, under From the Flux pack.",
+            ),
         ).forEach { (line, texts) ->
             onNodeWithTag(PaletteTags.INPUT).performTextClearance()
             onNodeWithTag(PaletteTags.INPUT).performTextInput(line)
             waitForIdle()
             texts.forEach { onNodeWithText(it, substring = true).assertExists(line) }
             onAllNodesWithText("Start them from a row's actions", substring = true).assertCountEquals(0)
+            // Neither "not yet" nor a promise for a later release.
+            onAllNodesWithText("yet", substring = true).assertCountEquals(0)
             onAllNodesWithText("release", substring = true).assertCountEquals(0)
         }
     }

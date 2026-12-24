@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.isSensitiveData
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.password
@@ -72,8 +71,11 @@ import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.sensitiveValue
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -126,7 +128,8 @@ internal fun RevealBar(
     } ?: return
     val failed = reveal.phase == RevealPhase.Closed && reveal.notice !is RevealNotice.Ended
     Column(modifier.fillMaxWidth().testTag(REVEAL_BAR_TAG).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
+        // Why it failed may be the server's words, so it is drawn as those are everywhere.
+        WholeUntrustedText(
             status,
             modifier = Modifier.testTag(REVEAL_STATUS_TAG).semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodyMedium,
@@ -215,16 +218,18 @@ internal fun RevealToggle(
         }
     } else {
         val label = stringResource(Res.string.reveal_show_label, UntrustedString.of(key).visibleText)
-        RowAction(
-            onClick = onShow,
-            enabled = reveal.phase != RevealPhase.Verifying && !reading,
-            modifier = Modifier.testTag(revealShowTag(path)).semantics {
-                onClick(label) {
-                    onShow()
-                    true
-                }
-            },
-        ) { ButtonProgress(reading) { Text(stringResource(Res.string.reveal_show)) } }
+        ObscuredTouchGuard {
+            RowAction(
+                onClick = onShow,
+                enabled = reveal.phase != RevealPhase.Verifying && !reading,
+                modifier = Modifier.testTag(revealShowTag(path)).semantics {
+                    onClick(label) {
+                        onShow()
+                        true
+                    }
+                },
+            ) { ButtonProgress(reading) { Text(stringResource(Res.string.reveal_show)) } }
+        }
     }
 }
 
@@ -338,12 +343,7 @@ internal fun ShownValueBlock(
         if (!text.empty) {
             UntrustedText(
                 text.shown,
-                // One node under the platform's rule for passwords: read only when the user moves to it, never announced.
-                // isSensitiveData: on Android 14 and later only accessibility tools (TalkBack and the like) get this node.
-                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                    password()
-                    isSensitiveData = true
-                },
+                Modifier.fillMaxWidth().sensitiveValue(),
                 style = mono,
                 color = Pock8sTheme.colors.text,
                 maxLength = RevealedText.ON_SCREEN,
@@ -359,7 +359,7 @@ internal fun ShownValueBlock(
 /** Why one value could not be shown; the reveal stays open for the others. */
 @Composable
 internal fun ValueProblemText(path: ObjectPath, problem: ValueProblem) {
-    Text(
+    WholeUntrustedText(
         when (problem) {
             ValueProblem.Missing -> stringResource(Res.string.reveal_missing)
             ValueProblem.Stale -> stringResource(Res.string.reveal_stale)

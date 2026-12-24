@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -28,6 +29,10 @@ import io.github.johnnycube.pock8s.ui.activity.LocalPaneHandoff
 @Composable
 fun ResourceListRoute(viewModel: ResourceListViewModel, modifier: Modifier = Modifier, detailPane: DetailPane? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) {
+        viewModel.onIntent(ListIntent.OnScreen(true))
+        onDispose { viewModel.onIntent(ListIntent.OnScreen(false)) }
+    }
     var selection by rememberSelection()
     val listState = rememberLazyListState()
     val handoff = LocalPaneHandoff.current

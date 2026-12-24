@@ -121,18 +121,20 @@ fun ClusterSettingsScreen(state: ClusterSettingsState, onIntent: (ClusterSetting
 
 @Composable
 private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettingsIntent) -> Unit) {
-    ClusterPage(stringResource(Res.string.settings_title), onBack = { onIntent(ClusterSettingsIntent.Back) }) {
-        val cluster = state.cluster
-        if (cluster == null) {
-            if (state.loaded) Text(stringResource(Res.string.cluster_gone))
-            return@ClusterPage
-        }
-        state.notice?.let { notice ->
+    val notice: (@Composable () -> Unit)? = state.notice?.takeIf { state.cluster != null }?.let { notice ->
+        {
             NoticeCard(
                 noticeText(notice),
                 if (notice == SettingsNotice.Saved) NoticeTone.INFO else NoticeTone.WARNING,
                 onDismiss = { onIntent(ClusterSettingsIntent.DismissNotice) },
             )
+        }
+    }
+    ClusterPage(stringResource(Res.string.settings_title), onBack = { onIntent(ClusterSettingsIntent.Back) }, notice = notice) {
+        val cluster = state.cluster
+        if (cluster == null) {
+            if (state.loaded) Text(stringResource(Res.string.cluster_gone))
+            return@ClusterPage
         }
         Columns(
             first = {

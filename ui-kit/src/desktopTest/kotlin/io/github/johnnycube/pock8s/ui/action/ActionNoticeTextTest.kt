@@ -5,22 +5,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.descriptor.PlanRefusal
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The words of a write that was not sent, as the snackbar shows them: a confirmation that lapsed before the request went
- * out says so, and a refused one keeps its own words. The same sentence as poctos's for a lapsed write.
+ * out says so, and a refused one keeps its own words. Every sentence names the action and the object, and the line below
+ * it the cluster, so it still reads after a cluster switch and below another screen (UX review 4); none says twice that nothing was sent.
  */
 @OptIn(ExperimentalTestApi::class)
 class ActionNoticeTextTest {
@@ -30,21 +42,38 @@ class ActionNoticeTextTest {
         onNodeWithText(LAPSED).assertExists()
     }
 
-    /** A lapse before a second attempt, after the first was let go, says "Nothing more was sent" (followups 248). */
+    /** A lapse before a second attempt, after the first was let go, says "not sent again" (followups 248). */
     @Test
-    fun aLapseAfterAnAttemptSaysNothingMoreWasSent() = runDesktopComposeUiTest(width = 400, height = 400) {
+    fun aLapseAfterAnAttemptSaysThatItWasNotSentAgain() = runDesktopComposeUiTest(width = 400, height = 400) {
         setContent { Notice(NotSentReason.LAPSED_AFTER_ATTEMPT) }
         onNodeWithText(
-            "Not sent again: the app locked or went to the background, the write window closed, or the confirmation ran out " +
-                "before the write was tried a second time. Nothing more was sent.",
+            "Cordon of node-1 was not sent again: the app locked or went to the background, the write window closed, or the cluster " +
+                "answered too slowly before the second try.",
         ).assertExists()
         onNodeWithText(LAPSED).assertDoesNotExist()
+    }
+
+    /** The time of a success runs out by itself: said as such, not as the user's tap on Dismiss. */
+    @Test
+    fun aSuccessGoesByItselfWithoutSayingThatItWasDismissed() = runDesktopComposeUiTest(width = 400, height = 400) {
+        val events = mutableListOf<ActionEvent>()
+        val node = ObjectRef(GroupKind.NODE, null, "node-1")
+        mainClock.autoAdvance = false
+        setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                val done = ActionNotice.Done(node, StandardAction.CORDON, ActionFacts(StandardAction.CORDON), false, null)
+                ActionFlowHost(ActionFlowState(notice = done), LayoutClass.COMPACT, onEvent = { events += it })
+            }
+        }
+        mainClock.advanceTimeBy((DONE_NOTICE_SHOWN * 2).inWholeMilliseconds)
+        assertEquals(1, events.count { it == ActionEvent.NoticeExpired })
+        assertEquals(0, events.count { it == ActionEvent.DismissNotice })
     }
 
     @Test
     fun aRefusedConfirmationKeepsItsWords() = runDesktopComposeUiTest(width = 400, height = 400) {
         setContent { Notice(NotSentReason.REFUSED) }
-        onNodeWithText("Cordon was refused before it went out. Nothing was sent.").assertExists()
+        onNodeWithText("Cordon of node-1 was not sent: pock8s stopped it before it went out.").assertExists()
         onNodeWithText(LAPSED).assertDoesNotExist()
     }
 
@@ -57,19 +86,19 @@ class ActionNoticeTextTest {
     fun aWriteSentOnceSaysWhatItsFailureMeans() = runDesktopComposeUiTest(width = 400, height = 600) {
         val failures = listOf(
             KubeFailure.Unreachable(nothingSent = true) to
-                "Cordon failed: Not sent: the cluster could not be reached. Nothing was changed; confirm again to send.",
+                "Cordon of node-1 failed: Not sent: the cluster could not be reached. Nothing was changed; confirm again to send.",
             KubeFailure.SignInRenewed to
-                "Cordon failed: The cluster refused the sign-in, so nothing was changed and nothing was sent twice. The sign-in is " +
-                "renewed now: confirm again to send.",
+                "Cordon of node-1 failed: The cluster refused the sign-in, so nothing was changed and nothing was sent twice. " +
+                "The sign-in is renewed now: confirm again to send.",
             KubeFailure.TooManyRequests(5, write = true) to
-                "Cordon failed: The API server is busy (429) and changed nothing. Wait 5 s, then try again.",
+                "Cordon of node-1 failed: The API server is busy (429) and changed nothing. Wait 5 s, then try again.",
             KubeFailure.TooManyRequests(write = true) to
-                "Cordon failed: The API server is busy (429) and changed nothing. Try again later.",
+                "Cordon of node-1 failed: The API server is busy (429) and changed nothing. Try again later.",
             KubeFailure.TooManyRequests(86_400, write = true) to
-                "Cordon failed: The API server is busy (429) and changed nothing. Try again later.",
+                "Cordon of node-1 failed: The API server is busy (429) and changed nothing. Try again later.",
             KubeFailure.AdmissionDenied(403, "no", byWebhookOrPolicy = true) to
-                "Cordon failed: The cluster's admission control refused it (403), so nothing was changed: no",
-            KubeFailure.Unreachable() to "Nothing was changed. Cordon failed: The cluster cannot be reached.",
+                "Cordon of node-1 failed: The cluster's admission control refused it (403), so nothing was changed: no",
+            KubeFailure.Unreachable() to "Nothing was changed. Cordon of node-1 failed: The cluster cannot be reached.",
         )
         var shown by mutableStateOf(failures.first().first)
         setContent { Failed(shown) }
@@ -99,6 +128,45 @@ class ActionNoticeTextTest {
         }
     }
 
+    /** Every reason, and the pack's twin of it: the action, the object and the cluster, and one "not sent". */
+    @Test
+    fun everyResultNamesTheActionTheObjectAndTheCluster() = runDesktopComposeUiTest(width = 400, height = 800) {
+        val profile = ClusterProfile(ClusterId("prod"), "production", "PRD", Environment.PRODUCTION, WritePolicy.OPEN)
+        val web = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
+        val target = WriteTarget("PRD", "production", Environment.PRODUCTION, "shop", "Deployment", listOf("web"))
+        val standard: List<ActionNotice> = NotSentReason.entries.map { ActionNotice.NotSent(web, StandardAction.DELETE, it) } +
+            ActionNotice.Done(web, StandardAction.DELETE, ActionFacts(StandardAction.DELETE), pending = false, undo = null) +
+            ActionNotice.Failed(web, StandardAction.DELETE, KubeFailure.Timeout) +
+            ActionNotice.Unknown(web, StandardAction.DELETE, target)
+        val packs: List<PackNotice> = NotSentReason.entries.map { PackNotice.NotSent(web, "Suspend", it) } +
+            PackNotice.Done(web, "Suspend", pending = false) +
+            PackNotice.Gone(web, "Suspend") +
+            PackNotice.Refused(web, "Suspend", PlanRefusal.NOT_OFFERED) +
+            PackNotice.Failed(web, "Suspend", KubeFailure.Timeout) +
+            PackNotice.Unknown(web, "Suspend", target)
+        var shown by mutableStateOf<Any>(standard.first())
+        setContent {
+            Pock8sTheme(ThemeVariant.LIGHT) {
+                when (val notice = shown) {
+                    is ActionNotice ->
+                        ActionFlowHost(ActionFlowState(notice = notice, cluster = profile), LayoutClass.COMPACT, onEvent = {})
+                    is PackNotice ->
+                        PackActionHost(PackActionState(notice = notice, cluster = profile), LayoutClass.COMPACT, onEvent = {})
+                }
+            }
+        }
+        for (notice in standard + packs) {
+            shown = notice
+            waitForIdle()
+            val texts = onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" | ") { it.text }
+            assertTrue("PRD" in texts, "$notice: $texts")
+            assertTrue("web" in texts, "$notice: $texts")
+            assertTrue(texts.contains(if (notice is PackNotice) "suspend" else "delete", ignoreCase = true), "$notice: $texts")
+            assertTrue(Regex("not sent|[Nn]othing was sent").findAll(texts).count() <= 1, "$notice: $texts")
+        }
+    }
+
     @Composable
     private fun Failed(failure: KubeFailure) = Pock8sTheme(ThemeVariant.LIGHT) {
         val notice = ActionNotice.Failed(NODE, StandardAction.CORDON, failure)
@@ -114,7 +182,7 @@ class ActionNoticeTextTest {
     private companion object {
         val NODE = ObjectRef(GroupKind.NODE, null, "node-1")
         const val LAPSED =
-            "Not sent: the app locked or went to the background, the write window closed, or the confirmation ran out before it went " +
-                "out. Nothing was sent."
+            "Cordon of node-1 was not sent: the app locked or went to the background, the write window closed, or the cluster answered " +
+                "too slowly."
     }
 }

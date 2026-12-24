@@ -215,6 +215,7 @@ and policies, and stores nothing. The review then shows what the server would st
   group and version; a change of a CustomResourceDefinition affects every object of its kind; a ClusterRole or its
   binding grants rights in every namespace.
 - **Changes**, **Lines** and, on a tablet, **Side by side**, as for [Edit YAML](../edit/#review-the-changes).
+  A long diff shows 250 lines at first here too.
 
 The confirmation is the one of every write ([write safety](../write-safety/)): **Apply deployment web** below the diff
 for one of the common namespaced kinds (Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob, Pod, Service,

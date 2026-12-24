@@ -1,11 +1,21 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.shell.lock.LockFailure
@@ -32,6 +42,32 @@ class ShellScreenshotTest {
     @Test fun `list and detail`() = shell("list-detail", ShellSamples.detailShown)
 
     @Test fun `write window and notice`() = shell("write-window", ShellSamples.writeWindow)
+
+    /** What screens that are not on the display have open (1.0 review C1, C2): a countdown, a write on its way, a failure. */
+    @Test
+    fun `writes of other screens`() = ScreenshotMatrix.capture("shell-left-writes") {
+        ShellScreen(ShellSamples.listShown, onIntent = {}, writes = ShellSamples.leftWrites)
+    }
+
+    /** Fix review V1: the keyboard, drawn as a plain box, covers the dock; the bar stands on it. */
+    @Test
+    fun `writes of other screens above the keyboard`() = ScreenshotMatrix.capture("shell-left-writes-keyboard") {
+        ShellScreen(
+            ShellSamples.listShown,
+            onIntent = {},
+            writes = ShellSamples.leftWrites,
+            keyboard = WindowInsets(bottom = 320.dp),
+        )
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().height(320.dp).background(Color.Gray))
+        }
+    }
+
+    /** At twice the font the countdown and its Cancel are whole; the rest scrolls. */
+    @Test
+    fun `writes of other screens at twice the font`() = ScreenshotMatrix.captureLargeFont("shell-left-writes", height = 900) {
+        ShellScreen(ShellSamples.listShown, onIntent = {}, writes = ShellSamples.leftWrites.reversed())
+    }
 
     @Test fun `namespace picker`() = shell("picker-namespace", ShellSamples.namespacePicker)
 

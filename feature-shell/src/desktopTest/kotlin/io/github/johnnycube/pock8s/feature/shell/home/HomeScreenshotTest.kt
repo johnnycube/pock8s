@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import io.github.johnnycube.pock8s.feature.shell.ClusterRow
+import io.github.johnnycube.pock8s.feature.shell.ShellSamples
 import io.github.johnnycube.pock8s.feature.shell.ShellScreen
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -35,6 +36,17 @@ class HomeScreenshotTest {
     @Test fun `a cluster never pinned is not trusted yet`() = home("not-trusted-yet", HomeSamples.notTrustedYet)
 
     @Test fun `a partial summary under RBAC and a sampled large cluster`() = home("partial", HomeSamples.partial)
+
+    /** The guide's picture: a delete whose screen the user left counts down on Home, with its Cancel. */
+    @Test
+    fun `a delete of a screen that was left`() {
+        val shell = HomeSamples.shell()
+        ScreenshotMatrix.capture("home-left-delete") {
+            ShellScreen(shell, onIntent = {}, writes = ShellSamples.leftWrites.take(1), routeContent = { route ->
+                if (route == Route.Home) HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.healthy)
+            })
+        }
+    }
 
     @Test fun loading() = home("loading", HomeSamples.loading)
 

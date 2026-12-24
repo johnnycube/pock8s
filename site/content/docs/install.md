@@ -70,5 +70,5 @@ sha256sum -c pock8s-{{< version >}}.apk.sha256
 ## After the install
 
 Open pock8s. It starts locked: unlock it with your fingerprint, with face unlock where the phone rates it as
-strong, or with the device credential. Then
+strong, or with the screen lock. Then
 [add a cluster](../add-cluster/).

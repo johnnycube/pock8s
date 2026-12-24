@@ -340,9 +340,14 @@ object DetailFixtures {
     }
 
     fun unreachable(): DetailState = state(deployment) {
-        obj(deployment).value = ObjectState.Ready(deploymentDetail)
         time.advanceBy(3.minutes)
+        obj(deployment).value = ObjectState.Unreachable(deploymentDetail, Fixtures.Now, KubeFailure.Unreachable("connection refused"))
+    }
+
+    /** The cluster went away before the object ever arrived. */
+    fun unreachableWithoutData(): DetailState = state(deployment) {
         obj(deployment).value = ObjectState.Unreachable(null, Fixtures.Now, KubeFailure.Unreachable("connection refused"))
+        time.advanceBy(3.minutes)
     }
 
     /** The object has not arrived yet. */

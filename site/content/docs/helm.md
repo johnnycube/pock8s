@@ -21,6 +21,10 @@ Each row shows the release's name, its status with a mark and a word (deployed, 
 on), its newest revision, how many revisions it has and when it last changed. This comes from the labels of Helm's Secrets
 only: the list reads no release itself.
 
+Helm releases are read when you open the page and at **Refresh**, not watched. From a minute on the heading says how old
+what you see is, for example **Answers from 12m ago**. A release has **Refresh** too: it reads the history and the
+revision shown again, for example to follow an upgrade. Shown values close when you tap it.
+
 The chart is kept in the release, not in the labels. To see each release's chart and version as `helm list` writes them
 (for example `grafana-8.5.2`) with the app version, tap **Show charts** at the top of the list. From then on, until you
 leave the list, pock8s reads the storage Secret of each row's newest revision as the row comes into view, one at a time,
@@ -71,12 +75,14 @@ The values you set at install or upgrade (`helm get values`), the notes the char
 chart's default values can hold a password, so they are behind the same reveal as [a Secret's value](../secret-values/).
 
 1. Open the **Values** tab and tap **Show values**.
-2. Verify with your fingerprint, face or device credential. The prompt names the release's storage Secret, its
+2. Verify with your fingerprint, face or screen lock. The prompt names the release's storage Secret, its
    namespace and the cluster.
 3. The values are shown as YAML for two minutes, with a countdown: "Hidden in 1:42". The notes and the chart's defaults
    stay collapsed under "may contain secrets" until you open them.
 
-**Hide**, another revision, another tab, leaving the page (Back, a link such as **Applied by**, the palette), locking
+On Android 14 and later only accessibility tools such as TalkBack get the shown text.
+
+**Hide**, **Refresh**, another revision, another tab, leaving the page (Back, a link such as **Applied by**, the palette), locking
 the app or switching to another app hides them at once. Showing them again asks again. Each reveal is written to the
 [security log](../write-safety/#the-security-log) on the phone, which pock8s does not show. Values longer than 1
 million characters are not shown; defaults that long are left out with a sentence, and the values are shown.

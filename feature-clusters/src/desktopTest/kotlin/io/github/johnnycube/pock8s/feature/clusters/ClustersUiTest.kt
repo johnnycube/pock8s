@@ -1,18 +1,23 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.performTextReplacement
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
@@ -31,6 +37,7 @@ import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
+import io.github.johnnycube.pock8s.feature.clusters.add.AddNotice
 import io.github.johnnycube.pock8s.feature.clusters.add.AddTags
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
@@ -39,6 +46,9 @@ import io.github.johnnycube.pock8s.feature.clusters.common.ClusterTags
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginIntent
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.LoginTags
+import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsIntent
+import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsScreen
+import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsNotice
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsTags
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustTags
 import io.github.johnnycube.pock8s.navigation.Route
@@ -306,6 +316,11 @@ class ClustersUiTest {
             assertTrue(lab.id in harness.clusters.clusters.value)
             onNodeWithTag(SettingsTags.REMOVE).performScrollTo().performClick()
             onNodeWithText("Remove homelab").assertExists()
+            // The section on the page and the question both say what goes and what stays (RemoveCluster).
+            onAllNodesWithText(
+                "Removes the cluster, its settings and its credentials from this device. Its lines in the action log and the " +
+                    "security log stay. Nothing changes on the cluster itself.",
+            ).assertCountEquals(2)
             onNodeWithTag(SettingsTags.CONFIRM_REMOVE).performClick()
         }
         assertTrue(harness.clusters.clusters.value.isEmpty())
@@ -353,5 +368,54 @@ class ClustersUiTest {
             onNodeWithTag(SettingsTags.SAVE_NAME).assertIsEnabled().performClick()
         }
         assertEquals("homelab-2", harness.clusters.clusters.value.values.single().name)
+    }
+
+    /** Add stands at the end of a long form: tapped with a field missing, the form scrolls to that field, every time. */
+    @Test
+    fun `add with a missing field brings that field into view`() {
+        val harness = ClustersHarness()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.add(scope)
+        try {
+            viewModel.onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
+            ScreenshotMatrix.render(compact, height = 640, content = { LiveAdd(viewModel) }) {
+                repeat(2) {
+                    onNodeWithTag(AddTags.MANUAL_SUBMIT).performScrollTo().performClick()
+                    waitForIdle()
+                    onNodeWithTag(AddTags.manual(ManualField.NAME)).assertIsDisplayed()
+                }
+                onNodeWithTag(AddTags.manual(ManualField.NAME)).performScrollTo().performTextInput("edge")
+                onNodeWithTag(AddTags.MANUAL_SUBMIT).performScrollTo().performClick()
+                waitForIdle()
+                onNodeWithTag(AddTags.manual(ManualField.SERVER)).assertIsDisplayed()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** What did not work is said where the user is, not above the fold of a page scrolled down to its button. */
+    @Test
+    fun `a notice shows while the page is scrolled down`() {
+        ScreenshotMatrix.render(compact, height = 640, content = {
+            var state by remember { mutableStateOf(ClustersSamples.addManual().copy(notice = null)) }
+            AddClusterScreen(state, onIntent = {
+                if (it == AddClusterIntent.SubmitManual) state = state.copy(notice = AddNotice.Failed(KubeFailure.Unreachable()))
+            })
+        }) {
+            onNodeWithTag(AddTags.MANUAL_SUBMIT).performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag(ClusterTags.NOTICE).assertIsDisplayed()
+        }
+        ScreenshotMatrix.render(compact, height = 640, content = {
+            var state by remember { mutableStateOf(ClustersSamples.settings()) }
+            ClusterSettingsScreen(state, onIntent = {
+                if (it == ClusterSettingsIntent.AskRemove) state = state.copy(notice = SettingsNotice.Cancelled)
+            })
+        }) {
+            onNodeWithTag(SettingsTags.REMOVE).performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag(ClusterTags.NOTICE).assertIsDisplayed()
+        }
     }
 }

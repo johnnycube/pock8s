@@ -48,9 +48,16 @@ import io.github.johnnycube.pock8s.domain.usecase.descriptor.RunDescriptorAction
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -60,6 +67,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -82,6 +90,20 @@ class PackActionFlowTest {
     private val verifier = FakeReauthProofVerifier(time)
     private val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
     private var windowProof = true
+    private val appJob = Job()
+    private val scheduler = TestCoroutineScheduler()
+    private val writes = ConfirmedWrites(CoroutineScope(StandardTestDispatcher(scheduler) + appJob))
+
+    /** The app's scope runs on the same virtual time as the test's. */
+    private fun packTest(timeout: Duration = 10.seconds, body: suspend TestScope.() -> Unit) =
+        runTest(StandardTestDispatcher(scheduler), timeout = timeout) {
+            try {
+                body()
+            } finally {
+                appJob.cancel()
+            }
+        }
+
     private val real = PackActionUseCases(
         PrepareDescriptorAction(
             sessions,
@@ -102,6 +124,7 @@ class PackActionFlowTest {
             authority.openWriteWindow,
         ),
         ObserveClusters(clusters),
+        writes,
     )
 
     /** The real steps, each replaced where a test sets an answer. */
@@ -121,8 +144,8 @@ class PackActionFlowTest {
 
         override suspend fun preview(cluster: ClusterId, action: PreparedDescriptorAction) = preview ?: real.preview(cluster, action)
 
-        override fun run(cluster: ClusterId, preview: DescriptorActionPreview.Ready, confirmation: Confirmation) =
-            progress?.invoke(preview) ?: real.run(cluster, preview, confirmation)
+        override fun run(cluster: ClusterId, preview: DescriptorActionPreview.Ready, confirmation: Confirmation, cancelFor: Duration) =
+            progress?.invoke(preview) ?: real.run(cluster, preview, confirmation, cancelFor)
 
         override suspend fun openWindow(cluster: ClusterId) = window ?: real.openWindow(cluster)
 
@@ -159,7 +182,7 @@ class PackActionFlowTest {
     private val typed = Confirmation.Typed("blue")
 
     @Test
-    fun theRealStepsDryRunThenSendTheCall() = runTest(timeout = 10.seconds) {
+    fun theRealStepsDryRunThenSendTheCall() = packTest {
         val flow = flow(real)
         flow.start()
         runCurrent()
@@ -181,7 +204,7 @@ class PackActionFlowTest {
     }
 
     @Test
-    fun eachRefusalBeforeTheDryRunIsANotice() = runTest(timeout = 10.seconds) {
+    fun eachRefusalBeforeTheDryRunIsANotice() = packTest {
         val steps = Steps()
         val flow = flow(steps)
         steps.preparation = DescriptorActionPreparation.Refused(PlanRefusal.NOT_OFFERED)
@@ -202,7 +225,7 @@ class PackActionFlowTest {
     }
 
     @Test
-    fun eachDryRunAnswerKeepsTheButtonClosedButTheAccepted() = runTest(timeout = 10.seconds) {
+    fun eachDryRunAnswerKeepsTheButtonClosedButTheAccepted() = packTest {
         val steps = Steps()
         val flow = flow(steps)
         steps.preview =
@@ -235,7 +258,7 @@ class PackActionFlowTest {
     }
 
     @Test
-    fun aWindowIsOpenedFirstAndItsAnswersAreKept() = runTest(timeout = 10.seconds) {
+    fun aWindowIsOpenedFirstAndItsAnswersAreKept() = packTest {
         val steps = Steps()
         val flow = flow(steps)
         steps.preview = DescriptorActionPreview.RequiresWriteWindow
@@ -249,7 +272,7 @@ class PackActionFlowTest {
         steps.window = WindowAnswer.NOT_OPENED
         flow.onEvent(PackEvent.OpenWindow)
         runCurrent()
-        assertEquals(PackNotice.NotSent(blue, "Suspend", windowNotOpened = true), flow.state.value.notice)
+        assertEquals(PackNotice.NotSent(blue, "Suspend", NotSentReason.WINDOW_NOT_OPENED), flow.state.value.notice)
 
         flow.start()
         runCurrent()
@@ -264,7 +287,7 @@ class PackActionFlowTest {
     }
 
     @Test
-    fun withoutTheClustersProfileAWindowCannotBeAsked() = runTest(timeout = 10.seconds) {
+    fun withoutTheClustersProfileAWindowCannotBeAsked() = packTest {
         val steps = Steps().apply {
             noProfile = true
             preview = DescriptorActionPreview.RequiresWriteWindow
@@ -272,21 +295,24 @@ class PackActionFlowTest {
         val flow = flow(steps)
         flow.start()
         runCurrent()
-        assertEquals(PackNotice.NotSent(blue, "Suspend"), flow.state.value.notice)
+        assertEquals(PackNotice.NotSent(blue, "Suspend", NotSentReason.WINDOW_NOT_OPENED), flow.state.value.notice)
     }
 
     @Test
-    fun theCancelDelayCountsDownAndEachOutcomeIsSaid() = runTest(timeout = 10.seconds) {
+    fun theCancelDelayCountsDownAndEachOutcomeIsSaid() = packTest {
         val steps = Steps()
         val flow = flow(steps)
         val outcomes = listOf(
             WriteResult.Failed(KubeFailure.Timeout) to PackNotice.Failed(blue, "Suspend", KubeFailure.Timeout),
-            WriteResult.Lapsed to PackNotice.NotSent(blue, "Suspend"),
+            WriteResult.Lapsed to PackNotice.NotSent(blue, "Suspend", NotSentReason.LAPSED),
+            WriteResult.LapsedAfterAttempt to PackNotice.NotSent(blue, "Suspend", NotSentReason.LAPSED_AFTER_ATTEMPT),
+            WriteResult.ServerChanged to PackNotice.NotSent(blue, "Suspend", NotSentReason.SERVER_CHANGED),
+            WriteResult.TicketRefused to PackNotice.NotSent(blue, "Suspend", NotSentReason.REFUSED),
         )
         steps.progress = {
             flow {
                 emit(WriteProgress.Confirmed(RiskTier.T3_DESTRUCTIVE_WIDE, 5.seconds))
-                kotlinx.coroutines.delay(5.seconds)
+                delay(5.seconds)
                 emit(WriteProgress.Sending)
                 emit(WriteProgress.Finished(WriteResult.Unknown(UnknownReason.NO_ANSWER)))
             }
@@ -299,6 +325,7 @@ class PackActionFlowTest {
         advanceTimeBy(6.seconds)
         runCurrent()
         assertIs<PackNotice.Unknown>(flow.state.value.notice)
+        flow.onEvent(PackEvent.DismissNotice)
         for ((result, notice) in outcomes) {
             steps.progress = { flow { emit(WriteProgress.Finished(result)) } }
             flow.start()
@@ -306,17 +333,121 @@ class PackActionFlowTest {
             flow.onEvent(PackEvent.Confirmed(typed))
             runCurrent()
             assertEquals(notice, flow.state.value.notice)
+            flow.onEvent(PackEvent.DismissNotice)
         }
     }
 
+    /** 1.0 review C1 and C2 for a pack's action: it goes on without its screen, warns of a second run, and ends in the shell. */
     @Test
-    fun theGateSaysNoOrAsksForTheDryRunAgain() = runTest(timeout = 10.seconds) {
+    fun aConfirmedCallOutlivesItsScreenAndEndsInTheShell() = packTest {
+        val steps = Steps()
+        val answer = CompletableDeferred<WriteResult>()
+        steps.progress = {
+            flow {
+                emit(WriteProgress.Confirmed(RiskTier.T3_DESTRUCTIVE_WIDE, 5.seconds))
+                delay(5.seconds)
+                emit(WriteProgress.Sending)
+                emit(WriteProgress.Finished(answer.await()))
+            }
+        }
+        rig()
+        val screen = Job(backgroundScope.coroutineContext[Job])
+        val flow = PackActionFlow(cluster, blue, steps, CoroutineScope(backgroundScope.coroutineContext + screen), testScheduler.timeSource)
+        flow.start()
+        runCurrent()
+        flow.onEvent(PackEvent.Confirmed(typed))
+        runCurrent()
+        screen.cancel()
+        runCurrent()
+        suspend fun home() = writes.left.first().map { assertIs<LeftWrites.Pack>(it) }
+        assertIs<PackStep.Counting>(home().single().state.step)
+        val early = flow(steps)
+        early.start()
+        runCurrent()
+        assertEquals(PackStep.StillOut(blue, "Suspend", "suspend", sent = false), early.state.value.step)
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertEquals(PackStep.StillOut(blue, "Suspend", "suspend", sent = true), early.state.value.step)
+        assertEquals(listOf(SendingPackAction(blue, "Suspend", sent = true)), home().single().state.sending)
+
+        val other = flow(steps)
+        other.start()
+        runCurrent()
+        assertEquals(PackStep.StillOut(blue, "Suspend", "suspend", sent = true), other.state.value.step)
+        other.onEvent(PackEvent.StartAgain)
+        runCurrent()
+        assertEquals(PackDryRun.Accepted, other.confirm().dryRun)
+
+        answer.complete(WriteResult.Unknown(UnknownReason.NO_ANSWER))
+        runCurrent()
+        val left = home().single()
+        assertIs<PackNotice.Unknown>(left.state.notice)
+        writes.onEvent(LeftWriteEvent.Pack(left.id, PackEvent.DismissNotice))
+        assertTrue(home().isEmpty())
+    }
+
+    /** Fix review W1 and W4 for a pack's call: out of sight it is the shell's to show, and it is sent only when it is. */
+    @Test
+    fun aHiddenScreensCallIsShownAndNotSaidToBeSentBeforeItWas() = packTest {
+        val steps = Steps()
+        val session = CompletableDeferred<Unit>()
+        steps.progress = {
+            flow {
+                emit(WriteProgress.Confirmed(RiskTier.T2_DESTRUCTIVE_SMALL, Duration.ZERO))
+                session.await()
+                emit(WriteProgress.Sending)
+                emit(WriteProgress.Finished(WriteResult.Unknown(UnknownReason.NO_ANSWER)))
+            }
+        }
+        val flow = flow(steps)
+        flow.start()
+        runCurrent()
+        flow.onEvent(PackEvent.Confirmed(typed))
+        flow.onScreen(false)
+        runCurrent()
+        suspend fun left() = writes.left.first().map { assertIs<LeftWrites.Pack>(it).state }
+        assertEquals(listOf(SendingPackAction(blue, "Suspend", sent = false)), left().single().sending)
+        session.complete(Unit)
+        runCurrent()
+        assertIs<PackNotice.Unknown>(left().single().notice)
+        flow.onScreen(true)
+        assertTrue(left().isEmpty())
+        assertIs<PackNotice.Unknown>(flow.state.value.notice)
+    }
+
+    @Test
+    fun anotherActionInPlaceOfACountdownSaysSo() = packTest {
+        val steps = Steps()
+        var sent = false
+        steps.progress = {
+            flow {
+                emit(WriteProgress.Confirmed(RiskTier.T3_DESTRUCTIVE_WIDE, 5.seconds))
+                delay(5.seconds)
+                sent = true
+                emit(WriteProgress.Sending)
+            }
+        }
+        val flow = flow(steps)
+        flow.start()
+        runCurrent()
+        flow.onEvent(PackEvent.Confirmed(typed))
+        runCurrent()
+        flow.start()
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertEquals(PackNotice.NotSent(blue, "Suspend", NotSentReason.REPLACED), flow.state.value.notice)
+        assertEquals(PackDryRun.Accepted, flow.confirm().dryRun)
+        assertTrue(!sent)
+    }
+
+    @Test
+    fun theGateSaysNoOrAsksForTheDryRunAgain() = packTest {
         val steps = Steps()
         val flow = flow(steps)
         val answers = listOf(
             WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN) to null,
             WriteProgress.RequiresWriteWindow to null,
-            WriteProgress.Rejected("Not now.") to PackNotice.NotSent(blue, "Suspend"),
+            WriteProgress.Rejected("Not now.") to PackNotice.NotSent(blue, "Suspend", NotSentReason.REFUSED),
         )
         for ((answer, notice) in answers) {
             steps.progress = { flow { emit(answer) } }

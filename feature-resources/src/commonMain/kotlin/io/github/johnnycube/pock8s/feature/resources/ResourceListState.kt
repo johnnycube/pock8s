@@ -49,6 +49,8 @@ data class ResourceListState(
     val filter: FilterModel = FilterModel(),
     /** Healthy rows drill on a tap on the body; the info zone exists only when they do (spec, "Row interaction"). */
     val drills: Boolean = false,
+    /** False when no object of the list has health: the rows then keep no room for a glyph and the table no Health column. */
+    val health: Boolean = true,
     val now: Instant = Instant.DISTANT_PAST,
     val sheet: ActionSheetModel? = null,
     /** The standard action on screen, from the sheet: its input, confirmation, countdown or outcome. */
@@ -160,7 +162,8 @@ data class ColumnModel(
 data class RowModel(
     val key: String,
     val ref: ObjectRef,
-    val health: HealthState,
+    /** Null for an object without health (a ConfigMap): the row then shows neither a glyph nor a word for it. */
+    val health: HealthState?,
     /** Reason from the health verdict; the screen shows the state's own word when it is null. */
     val reason: String?,
     /** Line one, trailing: the most telling column, for example `3/3` ready. */
@@ -288,6 +291,9 @@ sealed interface ListIntent {
 
     /** A step of the standard action on screen. */
     data class Action(val event: ActionEvent) : ListIntent
+
+    /** The screen came on the display or left it: while it is away the shell shows its confirmed writes. */
+    data class OnScreen(val shown: Boolean) : ListIntent
 
     data object NameCopied : ListIntent
 

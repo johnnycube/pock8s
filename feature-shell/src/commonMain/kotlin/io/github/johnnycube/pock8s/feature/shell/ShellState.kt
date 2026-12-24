@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerContent
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.LeftWriteEvent
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.ContextBarState
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
@@ -38,7 +39,22 @@ data class ShellState(
 
     /** The palette, a picker or another app's request is open: Back and Esc close it before a screen's own handler. */
     val hasOverlay: Boolean get() = openCluster != null || palette != null || picker != null
+
+    /** A screen whose typed or picked input a switch of the context would lose is on the stack. */
+    val holdsInput: Boolean get() = stack.routes.any { it.holdsInput }
 }
+
+/** A screen whose typed or picked input a switch of the cluster would lose: what a request never closes unasked. */
+internal val Route.holdsInput: Boolean
+    get() = when (this) {
+        is Route.Edit, is Route.Apply, is Route.Terminal, is Route.PortForward, is Route.ClusterSettings, is Route.ClusterLogin,
+        is Route.ServerTrust, is Route.ClusterCredential, Route.ImportCluster,
+        -> true
+        Route.Home, Route.Clusters, Route.Settings, Route.Licences, is Route.LicenceText, Route.Descriptors, Route.Lock, Route.Activity,
+        is Route.ResourceList, is Route.Detail, is Route.Events, is Route.Logs, is Route.HelmReleases, is Route.HelmRelease,
+        is Route.ConfirmIdentity, is Route.Access,
+        -> false
+    }
 
 /**
  * What the shell shows for another app's request to open a cluster (spec, "Open from another app"). The addresses come
@@ -142,6 +158,9 @@ sealed interface ShellIntent {
     data class Navigate(val route: Route) : ShellIntent
 
     data object DismissNotice : ShellIntent
+
+    /** A button of a write whose screen is not on the display: its Cancel while it counts down, Dismiss or Check. */
+    data class Write(val event: LeftWriteEvent) : ShellIntent
 
     /** Authenticates again and opens the cluster's write window for ten minutes (spec, "Production guard rails"). */
     data class OpenWriteWindow(val cluster: ClusterId) : ShellIntent

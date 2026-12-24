@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
@@ -28,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
@@ -42,10 +44,12 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -218,6 +222,36 @@ class RemoveClusterTest {
         assertTrue(RemoveCluster(broken, store, sessions, navigation, oidc, TestTime(), log, forwards)(a.id) is Outcome.Failure)
         assertEquals(login, identities[login.id])
         assertTrue(log.events.isEmpty())
+    }
+
+    /** Review M12: the person leaves the screen, or the app locks, while the rows go. The log must still say what went. */
+    @Test
+    fun aRemovalWhoseCallerIsCancelledFinishesAndIsLogged() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        lateinit var caller: Job
+        val leaving = object : ClusterRepository by clusters {
+            override suspend fun remove(id: ClusterId) {
+                clusters.remove(id)
+                caller.cancel()
+                yield()
+            }
+        }
+        // Like the real log, which moves to another thread and so notices a cancellation before it writes.
+        val onDisk = object : SecurityLog by log {
+            override suspend fun record(event: SecurityEvent) {
+                yield()
+                log.record(event)
+            }
+        }
+        clusters.save(a)
+        navigation.selection.value = ClusterSelection(a.id, null)
+        val store = ClusterStore(leaving, identities, consent, vault)
+        caller = launch { RemoveCluster(leaving, store, sessions, navigation, oidc, TestTime(), onDisk, forwards)(a.id) }
+        caller.join()
+        assertNull(clusters[a.id])
+        assertNull(identities[login.id])
+        assertNull(navigation.selection.value.active)
+        assertEquals(listOf(SecurityEventKind.IDENTITY_REMOVED, SecurityEventKind.CLUSTER_REMOVED), log.events.map { it.kind })
     }
 
     @Test

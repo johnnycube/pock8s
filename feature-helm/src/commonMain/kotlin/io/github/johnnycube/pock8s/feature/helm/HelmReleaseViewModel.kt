@@ -43,7 +43,7 @@ class HelmReleaseViewModel(
     private val useCases: HelmUseCases,
     private val navigator: Navigator,
     private val savedState: SavedStateHandle,
-    clock: Clock,
+    private val clock: Clock,
     ages: Flow<Instant>,
     private val computation: CoroutineDispatcher,
     scope: CoroutineScope,
@@ -103,8 +103,8 @@ class HelmReleaseViewModel(
                 diff(to)
             }
             is HelmReleaseIntent.ChooseDiffView -> mutable.update { it.copy(diffView = intent.view) }
-            HelmReleaseIntent.Retry -> load()
-            HelmReleaseIntent.Resolve -> failure()?.let(::resolve)
+            HelmReleaseIntent.Retry -> refresh()
+            HelmReleaseIntent.Resolve -> state.value.failure?.let(::resolve)
             HelmReleaseIntent.ShowValues -> showValues()
             HelmReleaseIntent.HideValues -> endReveal()
             HelmReleaseIntent.ToggleNotes -> reveal.toggleNotes()
@@ -136,10 +136,23 @@ class HelmReleaseViewModel(
         if (tab == HelmTab.DIFF && state.value.diff == HelmDiffState.None) diff(savedState.get<Int>(DIFF_KEY) ?: state.value.revision)
     }
 
+    /**
+     * The page read again. The values shown belong to the read they were verified for, so they close; a diff on another tab than
+     * the one open is computed again when its tab opens, between the same two revisions.
+     */
+    private fun refresh() {
+        endReveal()
+        if (state.value.tab != HelmTab.DIFF) {
+            diffing?.cancel()
+            mutable.update { it.copy(diff = HelmDiffState.None, diffTo = null, diffFrom = null) }
+        }
+        load()
+    }
+
     /** The history first, then the revision asked for or the newest. */
     private fun load() {
         reading?.cancel()
-        mutable.update { it.copy(history = HelmHistoryState.Loading, read = HelmReadState.Loading) }
+        mutable.update { it.copy(history = HelmHistoryState.Loading, historyAt = null, read = HelmReadState.Loading, readAt = null) }
         reading = viewModelScope.launch {
             when (val history = useCases.readHelmHistory(args.cluster, args.namespace, args.release)) {
                 is Outcome.Failure -> {
@@ -148,7 +161,9 @@ class HelmReleaseViewModel(
                 }
                 is Outcome.Success -> {
                     val page = history.value
-                    mutable.update { it.copy(history = HelmHistoryState.Ready(page.entries, page.unreadable, page.more)) }
+                    mutable.update {
+                        it.copy(history = HelmHistoryState.Ready(page.entries, page.unreadable, page.more), historyAt = clock.now())
+                    }
                 }
             }
             val revision = state.value.revision ?: state.value.entries.firstOrNull()?.revision
@@ -176,14 +191,14 @@ class HelmReleaseViewModel(
 
     private suspend fun read(revision: Int) {
         savedState[REVISION_KEY] = revision
-        mutable.update { it.copy(revision = revision, read = HelmReadState.Loading) }
+        mutable.update { it.copy(revision = revision, read = HelmReadState.Loading, readAt = null) }
         val read = withContext(computation) { useCases.readHelmRelease(args.cluster, args.namespace, args.release, revision) }
         val shown = when (read) {
             is HelmReleaseRead.Read -> HelmReadState.Read(read.release).also { prompt.recovered() }
             is HelmReleaseRead.Refused -> HelmReadState.Refused(read.refusal)
             is HelmReleaseRead.Failed -> HelmReadState.Failed(read.failure).also { prompt.failed(args.cluster, read.failure) }
         }
-        mutable.update { it.copy(read = shown) }
+        mutable.update { it.copy(read = shown, readAt = if (shown is HelmReadState.Read) clock.now() else null) }
         if (state.value.tab == HelmTab.DIFF) diff(savedState.get<Int>(DIFF_KEY) ?: revision)
     }
 
@@ -209,9 +224,6 @@ class HelmReleaseViewModel(
             }
         }
     }
-
-    private fun failure(): KubeFailure? =
-        (state.value.read as? HelmReadState.Failed)?.failure ?: (state.value.history as? HelmHistoryState.Failed)?.failure
 
     private fun resolve(failure: KubeFailure) {
         if (failure.resolution == FailureResolution.LOCAL_NETWORK) {

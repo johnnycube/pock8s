@@ -48,6 +48,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_question
 import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_stay
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
@@ -116,14 +117,16 @@ fun OpenClusterOverlay(prompt: OpenClusterPrompt, layoutClass: LayoutClass, onIn
                     if (prompt.closesWork) Body(stringResource(Res.string.open_cluster_closes_work))
                     prompt.clusters.forEach { choice ->
                         val open = stringResource(Res.string.open_cluster_open_named, choice.badge.name)
-                        ClusterCard(
-                            choice,
-                            Modifier
-                                .clickable(role = Role.Button, onClickLabel = open) {
-                                    act(ShellIntent.OpenRequestedCluster(choice.badge.id))
-                                }
-                                .testTag(OpenClusterTags.choice(choice.badge.code)),
-                        )
+                        ObscuredTouchGuard {
+                            ClusterCard(
+                                choice,
+                                Modifier
+                                    .clickable(role = Role.Button, onClickLabel = open) {
+                                        act(ShellIntent.OpenRequestedCluster(choice.badge.id))
+                                    }
+                                    .testTag(OpenClusterTags.choice(choice.badge.code)),
+                            )
+                        }
                     }
                 }
                 is OpenClusterPrompt.NotFound -> {
@@ -205,11 +208,14 @@ private fun Actions(prompt: OpenClusterPrompt, act: (ShellIntent) -> Unit) {
             when (prompt) {
                 is OpenClusterPrompt.Question -> {
                     Dismiss(stringResource(Res.string.open_cluster_stay), dismiss)
-                    Button(
-                        onClick = { act(ShellIntent.OpenRequestedCluster(prompt.cluster.badge.id)) },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag(OpenClusterTags.OPEN),
-                    ) {
-                        Text(stringResource(Res.string.open_cluster_open))
+                    // The question is another app's: its answer is not taken under that app's own window.
+                    ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
+                        Button(
+                            onClick = { act(ShellIntent.OpenRequestedCluster(prompt.cluster.badge.id)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag(OpenClusterTags.OPEN),
+                        ) {
+                            Text(stringResource(Res.string.open_cluster_open))
+                        }
                     }
                 }
                 is OpenClusterPrompt.Chooser -> Dismiss(stringResource(Res.string.open_cluster_stay), dismiss)

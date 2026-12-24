@@ -20,7 +20,8 @@ A kubeconfig with several contexts becomes several clusters in one step. Credent
 [vault](../app-lock/). In the fields you fill in by hand, here and in a cluster's settings, the keyboard is asked not to
 learn from what you type and to show no suggestions: a server's address and a cluster's name are not words for other
 apps ([what that asks](../edit/#the-editor)). A token or
-a key goes into a password field.
+a key goes into a password field. If something in the form of **Enter by hand** is missing or wrong, **Add cluster** brings
+the first such field into view.
 
 The file picker is another app. While it is open, pock8s may lock, with the lock time **Immediately** as soon as the
 picker comes up. pock8s then keeps only which file you picked, and reads it once you have unlocked. If you leave
@@ -53,9 +54,10 @@ Anyone who takes a picture of it can use them until they expire or are revoked.
 A QR code holds about 2.9 KB at most. A kubeconfig with one cluster and a token fits, and so does one with a client
 certificate and an EC key; one with an RSA key or several clusters does not: import that one as a file. pock8s reads
 one QR code with the kubeconfig as plain text: a kubeconfig split over several codes, or compressed first, is refused
-with that reason. If a large code does not scan, bring the phone closer, so that the code fills most of the picture.
+with that reason. Fill the picture with the code, then move slowly closer. After 15 seconds without a result the scanner
+says what helps: make the code larger on the screen, or go back and open the file. **Close** or Back ends the scan.
 
-Tap **Scan a QR code**. The first time, Android asks whether pock8s may use the camera. Point the camera at the code;
+Tap **Scan a QR code**. The first time, Android asks whether pock8s may use the camera. Fill the picture with the code;
 pock8s reads it on the phone, without a network, and closes the camera at once. No picture is saved, and the
 scanner window shows blank in screenshots and in the preview of the recent apps, like every pock8s window. The
 review then begins with **Scanned. Close the QR code now.** Check the server of each context there: it is shown in
@@ -82,6 +84,9 @@ Before anything is saved and before any network call, a review screen shows ever
   Lab. pock8s suggests one from the context name: `prod`, `prd` or `live` as a part of the name is Production,
   `staging`, `stg` or `uat` Staging, `dev` or `test` Development. Any other name is suggested as Production, so a
   cluster is never less protected by accident.
+
+If you already have a cluster of the same name and the file renews it, remove the old one first (Home, **Manage**), or
+give the new one another name.
 
 Choose the contexts you want. The screen says what is kept and what is dropped:
 
@@ -110,7 +115,8 @@ pock8s pins the certificate authority of every cluster with verified TLS. After 
 contacts the server without credentials and shows:
 
 - the CA fingerprint, the SHA-256 of its public key,
-- the server version, if the server shows it to anonymous requests.
+- the server version, if the server shows it to anonymous requests,
+- the name the certificate is checked for, if the kubeconfig sets `tls-server-name`. The import review shows it too.
 
 Compare the fingerprint with the one from your cluster admin or your own records. Tap **Pin this CA** only if they
 match. If you enter a fingerprint by hand when you add the cluster, the CA is pinned at once, in the same step that
@@ -123,9 +129,11 @@ editor is checked again by itself, and a paste that was not taken has to be past
 
 From then on, a server that presents another CA is blocked. The app opens the server review and shows the pinned and
 the presented fingerprint. If nobody told you about a new CA, someone may be intercepting the connection: keep the
-cluster blocked and ask the cluster admin. **Accept the new CA** asks for your fingerprint or device PIN. A cluster
-whose kubeconfig brought its own CA trusts only that CA: when the server moves to another one, remove the cluster and
-add it again with the new kubeconfig.
+cluster blocked and ask the cluster admin. **Accept the new CA** asks for your fingerprint or screen lock.
+
+A CA that you gave when you added the cluster, in a kubeconfig or pasted into the form, cannot be replaced in the app. If
+the cluster got a new one, the server review says that the certificate does not verify: remove the cluster and add it
+again with the new CA or kubeconfig. If nobody announced a new CA, ask the cluster admin first.
 
 {{< screenshot src="feature-clusters/trust-first-use/compact-dark.png" alt="Server trust screen with the server, its version and the CA fingerprint, and the Pin this CA button" caption="First connection: compare, then pin" >}}
 
@@ -146,7 +154,7 @@ choice becomes available.
 
 In a cluster's settings you can rename it, change its code and environment, choose whether exec and port-forward count
 as writes ([Write window](../write-safety/#exec-and-port-forward)), check the server again, open its login, and remove
-it. Moving a cluster to a less protected environment asks for your fingerprint or device PIN. A cluster with an OIDC
+it. Moving a cluster to a less protected environment asks for your fingerprint or screen lock. A cluster with an OIDC
 login can also [sign in through the pock8s link](../sign-in/#sign-in-through-the-pock8s-link) instead of the loopback
 address. **Show Prometheus charts** turns on [Prometheus charts](../prometheus/) for the cluster. To keep a read-only
 and an admin identity for one cluster, add it twice: see [Read-only and admin registrations](../registrations/).

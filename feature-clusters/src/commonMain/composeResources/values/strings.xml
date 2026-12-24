@@ -15,8 +15,9 @@
     <string name="auth_exec">Exec plugin %1$s (cannot run on a phone)</string>
     <string name="auth_provider">Auth provider %1$s (not supported)</string>
     <string name="auth_unsupported">Not supported yet</string>
-    <string name="tls_system">TLS verified with the system CAs</string>
-    <string name="tls_custom">TLS verified with the cluster’s CA</string>
+    <string name="tls_system">Verifies TLS with the system CAs</string>
+    <string name="tls_custom">Verifies TLS with the cluster’s CA</string>
+    <string name="tls_checked_name">The certificate is checked for this name (tls-server-name)</string>
     <string name="tls_skip">TLS not verified (homelab)</string>
     <string name="tls_http">Plain http, no TLS (homelab)</string>
     <string name="insecure">Insecure</string>
@@ -160,7 +161,7 @@
     <string name="review_share">Allow this server for that login now</string>
     <string name="review_share_body">If you leave this off, pock8s asks before the login is first sent to this server.</string>
     <string name="review_choice_blank_name">Enter a name.</string>
-    <string name="review_choice_duplicate">Another cluster already has this name.</string>
+    <string name="review_choice_duplicate">Another cluster already has this name. Choose another name, or if this file renews that cluster, remove it first: Home, Manage.</string>
     <string name="review_choice_code">Use 2 to 4 letters or digits.</string>
     <string name="review_choice_opt_in">Allow the homelab choice above, or leave this context out.</string>
     <string name="issue_file_reference">Reads %1$s from a file on the computer. Files are never read; this context is left out.</string>
@@ -243,7 +244,8 @@
     <string name="trust_pinned">Pinned</string>
     <string name="trust_presented">Presented now</string>
     <string name="trust_accept">Accept the new CA</string>
-    <string name="trust_accept_body">Asks for your fingerprint or device PIN.</string>
+    <string name="trust_accept_body">Asks for your fingerprint or screen lock.</string>
+    <string name="trust_ca_renewed">The CA was given when the cluster was added and cannot be replaced here. If the cluster got a new CA, remove the cluster and add it again with the new CA or kubeconfig. If nobody told you about a new CA, someone may be intercepting the connection: ask the cluster admin first.</string>
     <string name="trust_not_pinnable">This cluster skips TLS verification or uses plain http, so there is no CA to pin.</string>
     <string name="trust_notice_pinned">CA pinned.</string>
     <string name="trust_notice_accepted">New CA accepted and pinned.</string>
@@ -296,9 +298,9 @@
     <string name="settings_code">Dock code</string>
     <string name="settings_save_name">Save</string>
     <string name="settings_environment">Environment</string>
-    <string name="settings_environment_hint">Moving to a less protected environment asks for your fingerprint or device PIN.</string>
+    <string name="settings_environment_hint">Moving to a less protected environment asks for your fingerprint or screen lock.</string>
     <string name="settings_exec_counts">Exec and port-forward count as writes</string>
-    <string name="settings_exec_counts_hint">On a cluster behind a write window, which today is every cluster, they then need an open window. Turning this off asks for your fingerprint or device PIN. It does not apply to a production cluster: there they always count as writes.</string>
+    <string name="settings_exec_counts_hint">On a cluster behind a write window, which today is every cluster, they then need an open window. Turning this off asks for your fingerprint or screen lock. It does not apply to a production cluster: there they always count as writes.</string>
     <string name="settings_server">Server</string>
     <string name="settings_tls">TLS</string>
     <string name="settings_server_name">TLS server name</string>
@@ -318,7 +320,7 @@
     <string name="settings_app_link_uri">Redirect URI to allow at the provider</string>
     <string name="settings_credential">Credential</string>
     <string name="settings_remove">Remove cluster</string>
-    <string name="settings_remove_body">Removes the cluster, its credentials in the vault and its history from this device. Nothing changes on the cluster itself.</string>
+    <string name="settings_remove_body">Removes the cluster, its settings and its credentials from this device. Its lines in the action log and the security log stay. Nothing changes on the cluster itself.</string>
     <string name="settings_remove_title">Remove %1$s?</string>
     <string name="settings_remove_confirm">Remove %1$s</string>
     <string name="settings_remove_keep">Keep</string>

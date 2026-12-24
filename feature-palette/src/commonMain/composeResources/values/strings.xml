@@ -37,9 +37,8 @@
     <string name="palette_invalid_selector">Not a label selector</string>
     <string name="palette_not_here">%1$s does not run from the palette</string>
     <string name="palette_write_where_body">The palette runs no write actions yet. Start them from a row's actions or the object's detail.</string>
-    <string name="palette_not_yet">%1$s is not available yet</string>
-    <string name="palette_reconcile_body">pock8s cannot reconcile an object yet.</string>
-    <string name="palette_suspend_where_body">Suspend and resume a CronJob from its row's actions or its detail; a Deployment's rollout resumes with its own action Resume rollout there. pock8s cannot suspend other kinds yet.</string>
+    <string name="palette_reconcile_body">Reconcile a Flux Kustomization, HelmRelease or GitRepository from its detail, under From the Flux pack. pock8s reconciles no other kinds.</string>
+    <string name="palette_suspend_where_body">Suspend and resume a CronJob from its row's actions or its detail, and a Flux Kustomization, HelmRelease or GitRepository from its detail, under From the Flux pack. A Deployment's rollout has its own action, Resume rollout.</string>
     <string name="palette_session_where_body">Start a shell from a pod's detail. Start a port-forward from a pod or a service; the word pf alone opens your port-forwards.</string>
     <string name="palette_needs_selection">%1$s needs an object</string>
     <string name="palette_needs_selection_body">Open an object first, then run it again.</string>

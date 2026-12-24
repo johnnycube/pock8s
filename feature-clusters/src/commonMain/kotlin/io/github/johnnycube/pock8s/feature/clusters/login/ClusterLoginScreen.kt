@@ -67,6 +67,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.localNetworkText
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -148,12 +149,14 @@ private fun Consent(identity: ClusterIdentity, busy: Boolean, onIntent: (Cluster
         )
         SharedLogin(identity.otherClusters)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(
-                stringResource(Res.string.login_allow),
-                onClick = { onIntent(ClusterLoginIntent.AllowServer) },
-                busy = busy,
-                modifier = Modifier.testTag(LoginTags.ALLOW),
-            )
+            ObscuredTouchGuard(Modifier.weight(1f, fill = false)) {
+                PrimaryButton(
+                    stringResource(Res.string.login_allow),
+                    onClick = { onIntent(ClusterLoginIntent.AllowServer) },
+                    busy = busy,
+                    modifier = Modifier.testTag(LoginTags.ALLOW),
+                )
+            }
             TextAction(
                 onClick = { onIntent(ClusterLoginIntent.DenyServer) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LoginTags.DENY),

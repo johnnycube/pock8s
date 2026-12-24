@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,8 @@ import io.github.johnnycube.pock8s.ui.activity.Skeleton
 import io.github.johnnycube.pock8s.ui.activity.SkeletonBlock
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.StaleContent
+import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -69,7 +72,7 @@ internal fun ListSkeleton(table: Boolean, description: String, modifier: Modifie
         // Laid out at full height and clipped by the pane, so the last rows are cut, not squeezed.
         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).align(Alignment.TopStart)) {
             if (table) {
-                Box(Modifier.fillMaxWidth().height(40.dp))
+                Box(Modifier.fillMaxWidth().height(TableHeaderHeight))
                 HorizontalDivider(color = Pock8sTheme.colors.line)
                 repeat(SKELETON_ROWS) { TableSkeletonRow(it) }
             } else {
@@ -82,15 +85,17 @@ internal fun ListSkeleton(table: Boolean, description: String, modifier: Modifie
 /** [TwoLineRow] without data: glyph, the name in mono, the status line in small text. */
 @Composable
 private fun TwoLineSkeletonRow(index: Int) {
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = TwoLineRowHeight), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(12.dp))
-        SkeletonBlock(CircleShape, Modifier.size(16.dp))
+        SkeletonBlock(CircleShape, Modifier.size(16.dp.scaledLikeText()))
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        Column(Modifier.weight(1f).padding(end = 8.dp, top = RowTextPadding, bottom = RowTextPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SkeletonLine(Pock8sTheme.type.mono, Modifier.fillMaxWidth(widthOf(index, NAME_WIDTHS)))
             }
             SkeletonLine(MaterialTheme.typography.bodySmall, Modifier.fillMaxWidth(widthOf(index, DETAIL_WIDTHS)))
+            // At a large font size the columns stand under the status.
+            if (largeFont()) SkeletonLine(MaterialTheme.typography.bodySmall, Modifier.fillMaxWidth(widthOf(index, NAME_WIDTHS)))
         }
     }
 }
@@ -99,12 +104,12 @@ private fun TwoLineSkeletonRow(index: Int) {
 @Composable
 private fun TableSkeletonRow(index: Int) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).padding(end = InfoZoneWidth + 1.dp),
+        Modifier.fillMaxWidth().heightIn(min = TableRowHeight).padding(end = InfoZoneWidth + 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(12.dp))
         Row(Modifier.weight(1.6f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SkeletonBlock(CircleShape, Modifier.size(16.dp))
+            SkeletonBlock(CircleShape, Modifier.size(16.dp.scaledLikeText()))
             Spacer(Modifier.width(6.dp))
             SkeletonLine(MaterialTheme.typography.bodySmall, Modifier.width(56.dp))
         }

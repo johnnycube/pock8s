@@ -51,7 +51,7 @@ sealed interface HelmReadState {
 }
 
 sealed interface HelmDiffState {
-    /** No pair chosen, or the shown revision is the oldest. */
+    /** No pair: the newer side is the oldest revision, or the history that names the others is not known. */
     data object None : HelmDiffState
 
     data class Loading(val from: Int, val to: Int) : HelmDiffState
@@ -85,7 +85,18 @@ data class HelmReleaseState(
     val diffFrom: Int? = null,
     val diffView: HelmDiffView = HelmDiffView.UNIFIED,
     val now: Instant = Instant.fromEpochSeconds(0),
+    /** When the server gave the history and the revision shown; null while there is no answer. */
+    val historyAt: Instant? = null,
+    val readAt: Instant? = null,
 ) {
+    /** The age that the page tells: of the history on its tab, else of the revision shown. */
+    val answeredAt: Instant? get() = if (tab == HelmTab.HISTORY) historyAt else readAt
+
+    val loading: Boolean get() = read == HelmReadState.Loading
+
+    /** Why the revision shown, or else the history, could not be read. */
+    val failure: KubeFailure? get() = (read as? HelmReadState.Failed)?.failure ?: (history as? HelmHistoryState.Failed)?.failure
+
     val shown: HelmRelease? get() = (read as? HelmReadState.Read)?.release
 
     /** The entries of the history, or none while it loads or failed. */
@@ -112,6 +123,7 @@ sealed interface HelmReleaseIntent {
 
     data class ChooseDiffView(val view: HelmDiffView) : HelmReleaseIntent
 
+    /** Refresh, or Try again after a failure: the history and the revision shown are read again, and an open reveal ends. */
     data object Retry : HelmReleaseIntent
 
     data object Resolve : HelmReleaseIntent

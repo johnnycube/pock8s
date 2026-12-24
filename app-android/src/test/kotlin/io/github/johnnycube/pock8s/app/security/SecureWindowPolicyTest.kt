@@ -4,11 +4,15 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.app.MainActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,5 +67,20 @@ class SecureWindowPolicyTest {
     fun `the manifest requests the permission to hide overlays`() {
         val info = application.packageManager.getPackageInfo(application.packageName, PackageManager.GET_PERMISSIONS)
         assertTrue(info.requestedPermissions.orEmpty().contains(Manifest.permission.HIDE_OVERLAY_WINDOWS))
+    }
+
+    /**
+     * Review M4: Compose marks a field for a secret as a password, so Android's autofill service offered to save a typed
+     * cluster token, and could read the form's other fields. No window of the app is shown to it.
+     */
+    @Test
+    fun `no window of the app is shown to the autofill service`() {
+        for (type in listOf(MainActivity::class.java, ComponentActivity::class.java)) {
+            val decor = launch(type).window.decorView
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, decor.importantForAutofill)
+            val child = View(decor.context).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES }
+            (decor as ViewGroup).addView(child)
+            assertFalse("${type.simpleName}: also not a view that asks for it, as Compose's does", child.isImportantForAutofill)
+        }
     }
 }

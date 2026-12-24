@@ -28,6 +28,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import kotlinx.coroutines.runBlocking
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 internal val compactLight = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)
@@ -75,6 +76,7 @@ internal object HelmScreens {
         unreadable = 1,
         more = true,
         listed = true,
+        answeredAt = now - 12.minutes,
         now = now,
         chartsAsked = true,
         charts = mapOf(
@@ -136,6 +138,8 @@ internal object HelmScreens {
         revision = 7,
         read = HelmReadState.Read(release),
         now = now,
+        historyAt = now - 12.minutes,
+        readAt = now - 12.minutes,
     )
 
     fun withheld(): HelmReleaseState = state(HelmTab.MANIFEST, release(HelmManifest.Withheld(ManifestProblem.Kind.TOO_LARGE), owner = null))

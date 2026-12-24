@@ -202,6 +202,18 @@ class LookupPortTest {
         assertEquals(LookupAnswer.NotLooked(NotLookedUp.PAGE), answers[pod("p-9999")])
     }
 
+    /** A target that was missing may be created any moment: its answer is not kept for long. */
+    @Test
+    fun aMissingTargetIsReadAgainSoon() = runTest {
+        val rig = Rig(this)
+        rig.client.setRaw(pods(), table("web-1"))
+        repeat(2) { rig.resources.lookup(listOf(pod("new"))) }
+        assertEquals(1, rig.reads.size, "not in a burst")
+        rig.client.setRaw(pods(), table("web-1", "new"))
+        rig.time.advanceBy(3.seconds)
+        assertEquals(mapOf(pod("new") to LookupAnswer.Found), rig.resources.lookup(listOf(pod("new"))))
+    }
+
     /** Review of A3, item 3: the session keeps an answer for a short while; a failure is not kept. */
     @Test
     fun anAnswerIsKeptForAShortWhile() = runTest {

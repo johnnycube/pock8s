@@ -127,12 +127,19 @@ How pock8s handles it:
   The manifest requests `HIDE_OVERLAY_WINDOWS` (normal permission, granted at install). Activities do nothing
   themselves. Compose dialogs and popups inherit `FLAG_SECURE` through their default `SecureFlagPolicy.Inherit`; a
   raw `android.app.Dialog` must call `SecureWindowPolicy.harden(window)`.
-- Obscured touches: `Modifier.rejectObscuredTouches(onRejected)` in `app/security/ObscuredTouch.kt` drops every
-  pointer event that carries `FLAG_WINDOW_IS_OBSCURED` or `FLAG_WINDOW_IS_PARTIALLY_OBSCURED` in the initial pass and
-  reports once per gesture. Apply it to the unlock button, open write window, delete confirmation, reveal Secret,
-  descriptor approval and the OIDC consent screen. It is deliberately not app-wide: screen dimmers and
-  accessibility overlays set the same flags. It moves to `ui-kit` `androidMain` (no-op actual elsewhere) with the
-  first feature that needs it.
+- Obscured touches: `ObscuredTouchGuard` in `ui-kit` (`ui/guard/ObscuredTouch.kt`, the flags read in `androidMain`,
+  nothing refused elsewhere) refuses a tap when any event of the gesture carries `FLAG_WINDOW_IS_OBSCURED` or
+  `FLAG_WINDOW_IS_PARTIALLY_OBSCURED`: it takes the release in the initial pass, so no click follows, while a drag that a
+  scrolling parent took goes on. A hold to confirm refuses the whole gesture. It says above the control that another app
+  is drawing over pock8s. The write confirmations and the hold to confirm have it built in; the button and the picker's
+  row that open a write window, Show of a Secret's value, the trust screen's Pin and Accept, the login server's Allow, the
+  descriptor's Use, Helm's Show values, the open-cluster question and every control that sends a write without a sheet are
+  wrapped in it; `ObscuredTouchArchitectureTest` lists them and fails when one stands outside. The lock screen uses
+  `Modifier.rejectObscuredTouches` with words of its own. It is deliberately not app-wide: a screen dimmer sets the same
+  flags. So does another app's picture-in-picture window, wherever it lies on the screen and on every Android version,
+  since `setHideOverlayWindows` does not hide it. The keyboard, the system bars and an accessibility service's overlay are
+  trusted windows and set neither flag, on Android 11 too (read in the platform's `InputDispatcher` of Android 11 and 14,
+  not tried on a device).
 - Notifications (port-forward, alerts, later): channels are created with
   `lockscreenVisibility = Notification.VISIBILITY_PRIVATE`, every notification sets `VISIBILITY_PRIVATE` and a
   public version without cluster names, namespaces or object names. Nothing secret is put into a notification, a

@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.DescribedRelation
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LookupAnswer
 import io.github.johnnycube.pock8s.domain.model.NotLookedUp
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
@@ -25,21 +26,25 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.CallPermission
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.flowIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -61,6 +66,8 @@ data class DescribedObject(
     val actions: List<DescribedAction> = emptyList(),
     /** The pack the [actions] come from, as the app names it (`flux pack`); null without actions. */
     val pack: String? = null,
+    /** The state a rule of the descriptor gave, as the list's row shows it (`HealthVerdict.judgedBy`); null when none did. */
+    val health: HealthState? = null,
 )
 
 /**
@@ -80,7 +87,12 @@ data class DescribedAction(val id: String, val label: String, val permission: Ca
  *
  * No bursts: a lookup runs again only when the set of targets changes (not on an update of the object, nor when only a
  * relation's count does), and at most once per three seconds; a set that changed meanwhile is looked up after it, only the
- * latest. The gateway keeps its answers for a short while per session, so a detail opened again reads nothing at once.
+ * latest. Two answers are asked for again (review M23), they alone, after 5 seconds and then less and less often, at most
+ * once a minute, and what they said stays shown until another answer comes: a lookup that failed for a reason that passes
+ * ([mayPass]), and a target that was not there. The missing one waits for the object to change, as it does when its
+ * controller made the target, or for the minute to pass, since anyone else may have made it. After such a quiet minute the
+ * next change is asked for within seconds again.
+ * The gateway keeps its answers for a short while per session, so a detail opened again reads nothing at once.
  * The readings are worked out where the flow is collected: the detail collects it on its computation dispatcher.
  */
 @Inject
@@ -89,6 +101,12 @@ class ObserveDescribedObject(
     private val runtime: DescriptorRuntime,
 ) {
     private data class Setup(val comfort: KindComfort, val version: String?, val catalog: KindCatalog?)
+
+    /** An object as the descriptor read it. Without its revision, so that an update which changes nothing here is none. */
+    private data class Read(val ref: ObjectRef, val reading: ComfortReading, val plan: RelationPlan)
+
+    /** What to look up, and the object's [revision] it was read from: the two always come together. */
+    private data class Asks(val targets: Set<ObjectRef>, val revision: String?)
 
     /** The answers so far for the targets of [asked]; a target of the plan without one is still looked up. */
     private data class Answered(val asked: Set<ObjectRef>, val answers: Map<ObjectRef, LookupAnswer>)
@@ -112,27 +130,70 @@ class ObserveDescribedObject(
         val version = setup.version
         if (setup.comfort !is KindComfort.Applied || version == null) return flowOf(DescribedObject(setup.comfort))
         return channelFlow {
-            val readings = details.filterNotNull()
-                .map { it.ref to runtime.readObject(kind, version, it.content) }
-                .distinctUntilChanged()
-                .shareIn(this, SharingStarted.Eagerly, replay = 1)
-            val plans = readings.map { (_, reading) -> RelationPlan.of(reading.relations, setup.catalog) }.distinctUntilChanged()
-                .shareIn(this, SharingStarted.Eagerly, replay = 1)
-            var known: Map<ObjectRef, LookupAnswer> = emptyMap()
-            val answered = plans.map { it.lookups.toSet() }.distinctUntilChanged().conflate().transform { asked ->
-                // What is known of the targets that stay is shown while the new ones are looked up.
-                known = known.filterKeys { it in asked }
-                emit(Answered(asked, known))
-                if (asked.any { it !in known }) {
-                    known = identified(session, session.resources.lookup(asked.toList()))
-                    emit(Answered(asked, known))
-                    delay(LOOKUP_PAUSE)
+            val reads = details.filterNotNull()
+                .map { detail ->
+                    val reading = runtime.readObject(kind, version, detail.content)
+                    Read(detail.ref, reading, RelationPlan.of(reading.relations, setup.catalog)) to detail.resourceVersion
                 }
-            }
-            combine(readings, plans, answered) { (ref, reading), plan, done ->
-                described(setup, ref, reading, plan.relations(done.answers))
+                .shareIn(this, SharingStarted.Eagerly, replay = 1)
+            val asks = reads.map { (read, revision) -> Asks(read.plan.lookups.toSet(), revision) }.stateIn(this)
+            combine(reads.map { (read, _) -> read }.distinctUntilChanged(), answers(session, asks)) { read, done ->
+                described(setup, read.ref, read.reading, read.plan.relations(done.answers))
             }.collect { send(it) }
         }
+    }
+
+    /**
+     * The answers for the latest set of targets, in rounds. What is known of the targets that stay is shown while the new
+     * ones are looked up; a failure or a missing target is kept and shown until the same target answers otherwise.
+     */
+    private fun answers(session: ClusterSession, asks: StateFlow<Asks>): Flow<Answered> = flow {
+        var known: Map<ObjectRef, LookupAnswer> = emptyMap()
+        var ask = asks.value
+        var askedAt = ask.revision
+        while (true) {
+            val asked = ask.targets
+            known = known.filterKeys { it in asked }
+            emit(Answered(asked, known))
+            if (asked.any { it !in known }) {
+                askedAt = ask.revision
+                known = identified(session, session.resources.lookup(asked.toList()))
+                emit(Answered(asked, known))
+                delay(LOOKUP_PAUSE)
+            }
+            var pause = FIRST_RETRY
+            while (withTimeoutOrNull(pause) { asks.first { it.targets != asked } } == null) {
+                val open = known.filterValues { it.mayChange() }.keys
+                val now = asks.worthAsking(asked, askedAt, known, LONGEST_RETRY - pause)
+                if (now.targets != asked) break
+                // A quiet minute ends a busy time: the next change is asked for soon, not after the wait the last ones built up.
+                val quiet = now.revision == askedAt && known.values.none { it is LookupAnswer.Failed && it.mayChange() }
+                askedAt = now.revision
+                known = known + identified(session, session.resources.lookup(open.toList()))
+                emit(Answered(asked, known))
+                delay(LOOKUP_PAUSE)
+                pause = if (quiet) FIRST_RETRY else minOf(pause * 2, LONGEST_RETRY)
+            }
+            ask = asks.value
+        }
+    }.distinctUntilChanged()
+
+    /**
+     * Waits until there is something to ask: other targets than [asked], or one of [known] to ask for again. That is at
+     * once for a failure that may pass; for a missing target when the object is no longer the one of [askedAt], and
+     * after [atMost] without a change.
+     */
+    private suspend fun StateFlow<Asks>.worthAsking(
+        asked: Set<ObjectRef>,
+        askedAt: String?,
+        known: Map<ObjectRef, LookupAnswer>,
+        atMost: Duration,
+    ): Asks {
+        val failed = known.values.any { it is LookupAnswer.Failed && it.mayChange() }
+        val missing = LookupAnswer.NotFound in known.values
+        return withTimeoutOrNull(if (missing) atMost else Duration.INFINITE) {
+            first { it.targets != asked || failed || (missing && it.revision != askedAt) }
+        } ?: value
     }
 
     /**
@@ -162,6 +223,7 @@ class ObserveDescribedObject(
                 relations,
                 actions = actions,
                 pack = (setup.comfort as? KindComfort.Applied)?.entry?.source?.takeIf { actions.isNotEmpty() },
+                health = reading.health,
             )
         }
 
@@ -250,5 +312,21 @@ internal class RelationPlan private constructor(private val rows: List<PlannedRe
     }
 }
 
+/** Whether the target is worth asking for again: not there yet, or a failure that passes. */
+private fun LookupAnswer.mayChange(): Boolean = this == LookupAnswer.NotFound || (this is LookupAnswer.Failed && failure.mayPass())
+
+/** Whether the same question may get an answer a little later: the connection, a busy or a broken server, a renewed sign-in. */
+private fun KubeFailure.mayPass(): Boolean = when (this) {
+    is KubeFailure.Unreachable, KubeFailure.Timeout, is KubeFailure.TooManyRequests, KubeFailure.SignInRenewed -> true
+    is KubeFailure.Server -> code >= SERVER_ERROR
+    else -> false
+}
+
+private const val SERVER_ERROR = 500
+
 /** The least time between two lookups of one detail: the reads of its relations come in rounds, never in bursts. */
 private val LOOKUP_PAUSE: Duration = 3.seconds
+
+/** How long a lookup waits to be asked again: at first, on top of [LOOKUP_PAUSE], and at most. */
+private val FIRST_RETRY: Duration = 5.seconds
+private val LONGEST_RETRY: Duration = 60.seconds

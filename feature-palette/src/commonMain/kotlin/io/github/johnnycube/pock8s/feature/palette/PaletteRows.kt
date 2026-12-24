@@ -15,7 +15,6 @@ import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.PaletteSlot
 import io.github.johnnycube.pock8s.domain.palette.PaletteSlots
-import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteResolution
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestion
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestions
@@ -86,7 +85,7 @@ internal object PaletteRows {
             search == null -> emptyList()
             across && scope == SearchScope.ALL_CLUSTERS -> acrossClusters(clusterHits, clusters)
             else -> objects.filter { it.ref.name.contains(search, ignoreCase = true) }.take(MAX_OBJECTS).map {
-                PaletteRow.Object(it.ref, it.health.state, it.health.reason)
+                PaletteRow.Object(it.ref, it.health.shown, it.health.reason)
             }
         }
         fun matches(text: String) = line.isEmpty() || (text.contains(line, ignoreCase = true) && text != line)
@@ -105,7 +104,7 @@ internal object PaletteRows {
             val badge = badges[result.cluster] ?: return@flatMap emptyList()
             val cutAt = result.cut.minOfOrNull { it.read }
             listOf(PaletteRow.ClusterResult(badge, result.status, result.hits.size + result.more, result.more, cutAt)) +
-                result.hits.map { PaletteRow.Object(it, HealthState.UNKNOWN, reason = null, cluster = badge) }
+                result.hits.map { PaletteRow.Object(it, health = null, reason = null, cluster = badge) }
         }
     }
 

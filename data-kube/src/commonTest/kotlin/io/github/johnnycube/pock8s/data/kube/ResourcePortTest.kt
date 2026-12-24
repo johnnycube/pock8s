@@ -398,7 +398,7 @@ class ResourcePortTest {
         rig.resources.watchTable(SECRETS, named, Selectors.None).test {
             awaitItem()
             val row = assertIs<ListState.Ready>(awaitItem()).table.rows.single()
-            assertEquals(HealthState.UNKNOWN, row.health.state)
+            assertEquals(null, row.health.shown, "a Secret has no health")
             cancelAndIgnoreRemainingEvents()
         }
         val list = rig.client.calls.first { it.verb == Verb.LIST_TABLE }

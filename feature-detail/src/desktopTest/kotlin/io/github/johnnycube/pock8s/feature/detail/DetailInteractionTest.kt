@@ -111,6 +111,11 @@ class DetailInteractionTest {
         assertEquals(DetailIntent.Edit, intents.last())
         onNode(hasText("Restart") and writes).assertIsEnabled().performClick()
         assertEquals(DetailIntent.Act(StandardAction.RESTART), intents.last())
+        // Every cluster of a released app is behind a write window, where the guard asks for each of them (`ActionGuard.decide`).
+        onNodeWithText(
+            "Every action asks first. A delete then counts down so that you can cancel it, also after you left this screen. " +
+                "Edit YAML shows the server's diff before it saves.",
+        ).assertExists()
     }
 
     /** Spec, "Lists and drill-down": a container opens its log; the pod's Logs action opens all of them. */

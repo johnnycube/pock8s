@@ -98,6 +98,8 @@ The diff shows what the server would store, in three views:
 - **Lines**: the YAML before and after, `-` for removed and `+` for added lines.
 - **Side by side**: the same in two columns, on tablets and wide windows.
 
+A long diff shows 250 lines at first; the button below them, for example **Show the next 250 lines, 500 left**, adds more.
+
 The diff scrolls, and **Save** stays below it, with the field for the name where one is asked. Where that would leave
 the diff less than half the screen, with a large font, a phone held sideways or the keyboard up, the whole review
 scrolls instead, the diff first and **Save** below it. **Back to editing**,

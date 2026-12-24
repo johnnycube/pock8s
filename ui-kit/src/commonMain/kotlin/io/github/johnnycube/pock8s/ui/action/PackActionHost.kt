@@ -3,18 +3,19 @@ package io.github.johnnycube.pock8s.ui.action
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Friction
+import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.descriptor.planRefusalText
 import io.github.johnnycube.pock8s.ui.failure.failureText
@@ -35,13 +37,18 @@ import io.github.johnnycube.pock8s.ui.guard.CallBlock
 import io.github.johnnycube.pock8s.ui.guard.DelayedWriteSnackbar
 import io.github.johnnycube.pock8s.ui.guard.DryRunState
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
+import io.github.johnnycube.pock8s.ui.guard.SendingSnackbar
 import io.github.johnnycube.pock8s.ui.guard.UnknownOutcomeSnackbar
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
+import io.github.johnnycube.pock8s.ui.guard.WritePlace
+import io.github.johnnycube.pock8s.ui.guard.WriteResultSnackbar
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_cancel
+import io.github.johnnycube.pock8s.ui.resources.pack_action_connecting
 import io.github.johnnycube.pock8s.ui.resources.pack_action_consequence
 import io.github.johnnycube.pock8s.ui.resources.pack_action_counting
 import io.github.johnnycube.pock8s.ui.resources.pack_action_done
@@ -50,14 +57,21 @@ import io.github.johnnycube.pock8s.ui.resources.pack_action_dry_run_again
 import io.github.johnnycube.pock8s.ui.resources.pack_action_failed
 import io.github.johnnycube.pock8s.ui.resources.pack_action_failed_said
 import io.github.johnnycube.pock8s.ui.resources.pack_action_gone
-import io.github.johnnycube.pock8s.ui.resources.pack_action_not_sent
+import io.github.johnnycube.pock8s.ui.resources.pack_action_not_sent_lapsed
+import io.github.johnnycube.pock8s.ui.resources.pack_action_not_sent_lapsed_after_attempt
+import io.github.johnnycube.pock8s.ui.resources.pack_action_not_sent_refused
+import io.github.johnnycube.pock8s.ui.resources.pack_action_not_sent_replaced
+import io.github.johnnycube.pock8s.ui.resources.pack_action_not_sent_server_changed
 import io.github.johnnycube.pock8s.ui.resources.pack_action_not_sent_window
 import io.github.johnnycube.pock8s.ui.resources.pack_action_refused
+import io.github.johnnycube.pock8s.ui.resources.pack_action_sending
 import io.github.johnnycube.pock8s.ui.resources.pack_action_stale
+import io.github.johnnycube.pock8s.ui.resources.pack_action_still_out
+import io.github.johnnycube.pock8s.ui.resources.pack_action_still_waits
 import io.github.johnnycube.pock8s.ui.resources.pack_action_stopped
 import io.github.johnnycube.pock8s.ui.resources.pack_action_waits
 import io.github.johnnycube.pock8s.ui.resources.pack_action_working
-import io.github.johnnycube.pock8s.ui.resources.std_dismiss
+import io.github.johnnycube.pock8s.ui.resources.std_start_again
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.delay
@@ -75,7 +89,13 @@ const val PACK_WAITS_TAG = "pack-action-waits"
  * data of the APK; every name from the cluster is drawn as untrusted text.
  */
 @Composable
-fun PackActionHost(state: PackActionState, layout: LayoutClass, onEvent: (PackEvent) -> Unit, modifier: Modifier = Modifier) {
+fun PackActionHost(
+    state: PackActionState,
+    layout: LayoutClass,
+    onEvent: (PackEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    keyboard: WindowInsets = WindowInsets.ime,
+) {
     Box(modifier.fillMaxSize()) {
         val step = state.step
         if (step != null && step !is PackStep.Counting) {
@@ -94,7 +114,35 @@ fun PackActionHost(state: PackActionState, layout: LayoutClass, onEvent: (PackEv
                 Column(Modifier.verticalScroll(rememberScrollState())) { PackStepContent(step, onEvent) }
             }
         }
-        val bottom = Modifier.align(Alignment.BottomCenter).padding(12.dp).testTag(PACK_NOTICE_TAG)
+        // Under an open sheet they stay where they are: the sheet's fields are what stands above the keyboard.
+        val lifted = if (state.step == null || state.step is PackStep.Counting) Modifier.aboveKeyboard(keyboard) else Modifier
+        PackOutcomes(state, onEvent, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
+    }
+}
+
+/** What a pack's actions say below their screen, or in the shell while it is away, as [ActionOutcomes] for a standard action. */
+@Composable
+internal fun PackOutcomes(
+    state: PackActionState,
+    onEvent: (PackEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    onCheck: (() -> Unit)? = null,
+    takesFocus: Boolean = true,
+    canCheck: Boolean = true,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (rememberActivityShown(state.sending.isNotEmpty()) && state.sending.isNotEmpty()) {
+            SendingSnackbar(
+                state.sending.map { sent ->
+                    val words = if (sent.sent) Res.string.pack_action_sending else Res.string.pack_action_connecting
+                    stringResource(words, sent.label, sent.ref.name) to WritePlace(sent.ref, state.cluster)
+                },
+                sent = state.sending.any { it.sent },
+                Modifier.testTag(ACTION_SENDING_TAG),
+            )
+        }
+        val step = state.step
+        val bottom = Modifier.testTag(PACK_NOTICE_TAG)
         if (step is PackStep.Counting) {
             DelayedWriteSnackbar(
                 message = stringResource(Res.string.pack_action_counting, step.label, step.ref.name),
@@ -104,9 +152,13 @@ fun PackActionHost(state: PackActionState, layout: LayoutClass, onEvent: (PackEv
                 total = step.total,
                 onCancel = { onEvent(PackEvent.Cancel) },
                 modifier = bottom,
+                takesFocus = takesFocus,
             )
         } else {
-            state.notice?.let { PackNoticeContent(it, onEvent, bottom) }
+            state.notice?.let { notice ->
+                LaunchedEffect(notice) { onEvent(PackEvent.NoticeShown) }
+                PackNoticeContent(notice, WritePlace(notice.ref, state.cluster), onEvent, bottom, onCheck, canCheck)
+            }
         }
     }
 }
@@ -116,6 +168,20 @@ fun PackActionHost(state: PackActionState, layout: LayoutClass, onEvent: (PackEv
 fun PackStepContent(step: PackStep, onEvent: (PackEvent) -> Unit) {
     when (step) {
         is PackStep.Working -> Working(stringResource(Res.string.pack_action_working, step.label, step.ref.name))
+        is PackStep.StillOut -> Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WholeUntrustedText(
+                stringResource(
+                    if (step.sent) Res.string.pack_action_still_out else Res.string.pack_action_still_waits,
+                    step.label,
+                    step.ref.name,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextAction(onClick = { onEvent(PackEvent.Cancel) }) { Text(stringResource(Res.string.guard_cancel)) }
+                Button(onClick = { onEvent(PackEvent.StartAgain) }) { Text(stringResource(Res.string.std_start_again)) }
+            }
+        }
         is PackStep.Confirm -> PackConfirmation(step, onEvent)
         is PackStep.ReadOnly -> ReadOnlyNotice(
             step.target,
@@ -146,14 +212,15 @@ fun PackConfirmation(step: PackStep.Confirm, onEvent: (PackEvent) -> Unit) {
         }
         return
     }
-    val again = step.dryRun == PackDryRun.Unanswered || step.dryRun == PackDryRun.Stale
+    val again = step.dryRun.canAskAgain
+    val cancelFor = timeToCancel()
     WriteConfirmation(
         target = target,
         consequence = stringResource(Res.string.pack_action_consequence),
         action = step.label,
         // Until the dry run answers, the friction is not known: a plain sheet whose button stays disabled.
         friction = step.friction ?: Friction.ConfirmSheet(holdToConfirm = false),
-        onConfirm = { onEvent(PackEvent.Confirmed(it)) },
+        onConfirm = { onEvent(PackEvent.Confirmed(it, cancelFor)) },
         onCancel = { onEvent(PackEvent.Cancel) },
         dryRun = dryRunState(step.dryRun),
         onDryRun = { onEvent(PackEvent.DryRunAgain) }.takeIf { again },
@@ -190,12 +257,21 @@ private fun dryRunState(dryRun: PackDryRun): DryRunState = when (dryRun) {
     PackDryRun.Accepted -> DryRunState.Accepted(emptyList())
     is PackDryRun.Refused -> DryRunState.Refused(failureText(dryRun.failure))
     is PackDryRun.Stopped -> DryRunState.Stopped(stringResource(Res.string.pack_action_stopped, dryRun.reason))
+    is PackDryRun.Failed -> dryRunState(DryRun.Failed(dryRun.failure))
+    is PackDryRun.NotSent -> dryRunState(DryRun.NotSent(dryRun.reason))
     PackDryRun.Unanswered -> DryRunState.Unanswered
     PackDryRun.Stale -> DryRunState.Stopped(stringResource(Res.string.pack_action_stale))
 }
 
 @Composable
-private fun PackNoticeContent(notice: PackNotice, onEvent: (PackEvent) -> Unit, modifier: Modifier) {
+private fun PackNoticeContent(
+    notice: PackNotice,
+    place: WritePlace,
+    onEvent: (PackEvent) -> Unit,
+    modifier: Modifier,
+    onCheck: (() -> Unit)?,
+    canCheck: Boolean,
+) {
     val dismiss = { onEvent(PackEvent.DismissNotice) }
     val name = notice.ref.name
     when (notice) {
@@ -212,50 +288,56 @@ private fun PackNoticeContent(notice: PackNotice, onEvent: (PackEvent) -> Unit, 
                 dismiss()
             }
             val words = if (notice.pending) Res.string.pack_action_done_pending else Res.string.pack_action_done
-            Message(stringResource(words, notice.label, name), dismiss, modifier)
+            WriteResultSnackbar(stringResource(words, notice.label, name), place, dismiss, modifier)
         }
-        is PackNotice.Refused ->
-            Message(stringResource(Res.string.pack_action_refused, notice.label, planRefusalText(notice.refusal)), dismiss, modifier)
-        is PackNotice.Gone -> Message(stringResource(Res.string.pack_action_gone, name), dismiss, modifier)
-        is PackNotice.Failed -> Message(
+        is PackNotice.Refused -> WriteResultSnackbar(
+            stringResource(Res.string.pack_action_refused, notice.label, name, planRefusalText(notice.refusal)),
+            place,
+            dismiss,
+            modifier,
+        )
+        is PackNotice.Gone -> WriteResultSnackbar(stringResource(Res.string.pack_action_gone, notice.label, name), place, dismiss, modifier)
+        is PackNotice.Failed -> WriteResultSnackbar(
             stringResource(
                 if (notice.failure.saysNothingChanged()) Res.string.pack_action_failed_said else Res.string.pack_action_failed,
                 notice.label,
+                name,
                 failureText(notice.failure),
             ),
+            place,
             dismiss,
             modifier,
         )
-        is PackNotice.Unknown -> UnknownOutcomeSnackbar(notice.target, onCheck = dismiss, onDismiss = dismiss, modifier = modifier)
-        is PackNotice.NotSent -> Message(
-            if (notice.windowNotOpened) {
-                stringResource(Res.string.pack_action_not_sent_window)
-            } else {
-                stringResource(Res.string.pack_action_not_sent, notice.label)
-            },
+        is PackNotice.Unknown -> UnknownOutcomeSnackbar(
+            notice.target,
+            onCheck = {
+                dismiss()
+                onCheck?.invoke()
+                Unit
+            }.takeIf { canCheck },
+            onDismiss = dismiss,
+            modifier = modifier,
+            action = notice.label,
+        )
+        is PackNotice.NotSent -> WriteResultSnackbar(
+            stringResource(
+                when (notice.reason) {
+                    NotSentReason.WINDOW_NOT_OPENED -> Res.string.pack_action_not_sent_window
+                    NotSentReason.SERVER_CHANGED -> Res.string.pack_action_not_sent_server_changed
+                    NotSentReason.LAPSED -> Res.string.pack_action_not_sent_lapsed
+                    NotSentReason.LAPSED_AFTER_ATTEMPT -> Res.string.pack_action_not_sent_lapsed_after_attempt
+                    NotSentReason.REPLACED -> Res.string.pack_action_not_sent_replaced
+                    NotSentReason.GONE -> Res.string.pack_action_gone
+                    NotSentReason.REFUSED, NotSentReason.ALREADY_DONE, NotSentReason.PAUSED, NotSentReason.NO_SUCH_REVISION,
+                    -> Res.string.pack_action_not_sent_refused
+                },
+                notice.label,
+                name,
+            ),
+            place,
             dismiss,
             modifier,
         )
-    }
-}
-
-/** A notice with Dismiss, as a standard action's; the message names the cluster's objects and is drawn as untrusted text. */
-@Composable
-private fun Message(message: String, onDismiss: () -> Unit, modifier: Modifier) {
-    Surface(
-        modifier.widthIn(max = 560.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = Pock8sTheme.colors.raised,
-        shadowElevation = 6.dp,
-    ) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp)) {
-            Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextAction(onClick = onDismiss) { Text(stringResource(Res.string.std_dismiss)) }
-            }
-        }
     }
 }
 

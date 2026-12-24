@@ -37,6 +37,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class DescriptorsScreenTest {
@@ -153,6 +154,8 @@ class DescriptorsScreenTest {
                 .joinToString { it.text }
         }
         assertEquals(notices.size, said.size)
+        // The limit of a descriptor file, not the picker's own of 512 KiB, which a larger file meets first.
+        assertTrue(said.first().startsWith("A descriptor file may have at most 256 KiB."), said.first())
     }
 
     @Test

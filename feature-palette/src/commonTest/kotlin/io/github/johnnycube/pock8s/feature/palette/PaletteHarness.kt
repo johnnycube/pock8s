@@ -38,6 +38,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
@@ -46,6 +47,7 @@ import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,7 +84,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
         observeBrowseContext = ObserveBrowseContext(repository, navigation),
         observeClusters = ObserveClusters(repository),
         observeKinds = ObserveKinds(sessions),
-        observeResourceList = ObserveResourceList(sessions, TestTime()),
+        observeDescribedList = ObserveDescribedList(sessions, descriptors, ObserveResourceList(sessions, TestTime())),
         observeHistory = ObserveHistory(navigation),
         recordCommand = RecordPaletteCommand(navigation),
         setFavourite = SetFavourite(navigation),
@@ -119,7 +121,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
     fun actAs(role: AccessRole) = sessions.session(lab.id).actAs(role, "default")
 
     fun viewModel(scope: CoroutineScope, savedState: SavedStateHandle = SavedStateHandle()): PaletteViewModel =
-        PaletteViewModel(savedState, useCases, navigator, scope)
+        PaletteViewModel(savedState, useCases, navigator, computation = Dispatchers.Unconfined, scope = scope)
 
     companion object {
         /** A server the user has opened once: its CA is pinned, so the search across clusters reads it. */

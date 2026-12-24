@@ -1,5 +1,8 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -12,23 +15,35 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.action.ActionEvent
+import io.github.johnnycube.pock8s.ui.action.ActionNotice
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** End to end on the JVM: fake port, real use cases, real ViewModel on real dispatchers, real screen. */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class ListAcceptanceTest {
     private val harness = ListHarness()
 
@@ -55,6 +70,37 @@ class ListAcceptanceTest {
 
         assertTrue(emitted.elapsedNow() < 1.seconds, "shown after ${emitted.elapsedNow()}")
         viewModel.viewModelScope.cancel()
+    }
+
+    /** Fix review W1: a list that left the display hands its confirmed writes to the shell, and takes them back. */
+    @Test
+    fun aListOffTheDisplayHandsItsWritesToTheShell() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+            harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value =
+                ObjectState.Ready(Fixtures.deploymentDetail())
+            val viewModel = harness.viewModel(GroupKind.DEPLOYMENT, computation = Dispatchers.Unconfined)
+            var covered by mutableStateOf(false)
+            uiTest(compactLight) {
+                setContent { Themed(compactLight) { if (!covered) ResourceListRoute(viewModel) } }
+                waitForIdle()
+                val key = viewModel.state.value.rows.single().key
+                viewModel.onIntent(ListIntent.ShowActions(key))
+                viewModel.onIntent(ListIntent.Act(key, StandardAction.RESTART))
+                viewModel.onIntent(ListIntent.Action(ActionEvent.OpenWindow))
+                viewModel.onIntent(ListIntent.Action(ActionEvent.Confirmed(Confirmation.Sheet(held = true))))
+                assertIs<ActionNotice.Done>(viewModel.state.value.action.notice)
+                assertTrue(runBlocking { harness.writes.left.first() }.isEmpty())
+                covered = true
+                waitUntil(timeoutMillis = 1_000) { runBlocking { harness.writes.left.first() }.size == 1 }
+                covered = false
+                waitUntil(timeoutMillis = 1_000) { runBlocking { harness.writes.left.first() }.isEmpty() }
+            }
+            viewModel.viewModelScope.cancel()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     /**

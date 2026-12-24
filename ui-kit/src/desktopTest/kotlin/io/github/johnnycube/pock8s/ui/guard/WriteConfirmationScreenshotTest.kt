@@ -8,8 +8,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Friction
@@ -50,6 +55,30 @@ class WriteConfirmationScreenshotTest {
             mainClock.advanceTimeBy(1_500)
         },
     ) { Box(Modifier.padding(16.dp)) { HoldToConfirmButton("Scale deployment", onConfirmed = {}, destructive = false) } }
+
+    /** Another app's window over the screen: the tap does nothing and the sheet says why, above the button (review M5). */
+    @Test
+    fun obscured() = ScreenshotMatrix.capture(
+        "write-confirmation-obscured",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        height = 420,
+        interact = {
+            onNode(hasText("Delete config map") and hasClickAction()).performTouchInput { click() }
+            onNodeWithTag(OBSCURED_TOUCH_TAG).assertExists()
+        },
+    ) {
+        CompositionLocalProvider(LocalObscuredTouches provides ObscuredTouches { true }) {
+            WriteConfirmation(
+                target = DELETE,
+                consequence = "The config map is deleted.",
+                action = "Delete config map",
+                friction = Friction.ConfirmSheet(holdToConfirm = false),
+                onConfirm = { error("confirmed under another app's window") },
+                onCancel = {},
+                destructive = true,
+            )
+        }
+    }
 
     @Composable
     private fun Sheets() = Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 560.dp)) {

@@ -134,7 +134,6 @@ class RegexDeviceTest {
         /** Every pattern of the code the app ships, as `AndroidRegexArchitectureTest` finds it; that test keeps it equal. */
         val PATTERNS = listOf(
             " {2,}",
-            "\"replicas\"\\s*:\\s*(-?\\d+)",
             "(: |- )xmasked:([0-9]+|\\?)x\$",
             "([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]",
             "-----BEGIN ([A-Z0-9 ]+)-----([A-Za-z0-9+/=\\s]+)-----END \\1-----",

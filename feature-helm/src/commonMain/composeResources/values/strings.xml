@@ -29,6 +29,8 @@
     </plurals>
     <string name="list_updated">updated %1$s ago</string>
     <string name="list_updated_unknown">update time unknown</string>
+    <!-- The Helm screens read once: how long ago, for example "Answers from 12m ago". -->
+    <string name="answers_from">Answers from %1$s ago</string>
 
     <!-- One release. -->
     <string name="release_title">Helm release</string>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -83,9 +84,11 @@ import io.github.johnnycube.pock8s.feature.terminal.TerminalArgs
 import io.github.johnnycube.pock8s.feature.terminal.TerminalRoute
 import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.LeftWrites
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
 import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
@@ -153,11 +156,13 @@ private fun Unlocked(graph: AppGraph, routes: RouteViewModels) {
     val shell = viewModel { ShellViewModel(createSavedStateHandle(), graph.shellUseCases) }
     val palette = viewModel { PaletteViewModel(createSavedStateHandle(), graph.paletteUseCases, shell.navigator) }
     val state by shell.state.collectAsStateWithLifecycle()
+    val writes by shell.writes.collectAsStateWithLifecycle()
     BackHandler(enabled = state.consumesBack) { shell.back() }
     ShellHost(
         state = state,
         onIntent = shell::onIntent,
         routes = routes,
+        writes = writes,
         palette = { state.palette?.let { PaletteHost(palette, it, shell::onIntent) } },
         routeContent = { route -> RouteScreen(route, graph, shell, state, routes) },
     )
@@ -173,16 +178,21 @@ internal fun ShellHost(
     state: ShellState,
     onIntent: (ShellIntent) -> Unit,
     routes: RouteViewModels,
+    writes: List<LeftWrites> = emptyList(),
     palette: @Composable () -> Unit,
     routeContent: @Composable (Route) -> Unit,
 ) {
     KeepRoutes(routes, state.stack.kept.mapTo(HashSet()) { it.toString() })
-    ShellScreen(
-        state = state,
-        onIntent = onIntent,
-        palette = palette,
-        routeContent = { route -> RouteStore(route, routes) { routeContent(route) } },
-    )
+    // An open sheet closes on Back before the screen below it moves: composed after the handlers of both, it wins.
+    CompositionLocalProvider(LocalSystemBack provides { onBack -> BackHandler(onBack = onBack) }) {
+        ShellScreen(
+            state = state,
+            onIntent = onIntent,
+            writes = writes,
+            palette = palette,
+            routeContent = { route -> RouteStore(route, routes) { routeContent(route) } },
+        )
+    }
 }
 
 /**

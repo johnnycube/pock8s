@@ -8,7 +8,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -60,6 +63,9 @@ fun FormField(
  *
  * Deliberately the value-based field with [PasswordVisualTransformation]: the state-based secure fields are single-line
  * only and would strip the line breaks of a pasted kubeconfig. Copy and cut stay disabled for a password transformation.
+ *
+ * Compose offers every such field to the platform's autofill service as a password, which then asks to save the
+ * cluster's token (review M4). [ContentDataType.None] takes the field out; on Android the whole window is out as well.
  */
 @Suppress("DEPRECATION")
 @Composable
@@ -84,6 +90,6 @@ fun SecretFormField(
         visualTransformation = PasswordVisualTransformation(),
         supportingText = (error ?: hint)?.let { text -> { Text(text) } },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-        modifier = modifier.fillMaxWidth().testTag(tag),
+        modifier = modifier.fillMaxWidth().testTag(tag).semantics { contentDataType = ContentDataType.None },
     )
 }

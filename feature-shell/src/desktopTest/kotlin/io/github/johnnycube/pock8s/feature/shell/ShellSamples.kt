@@ -1,7 +1,10 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindsState
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NamespaceSource
@@ -12,16 +15,27 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
+import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.LAB
+import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.PROD
+import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.STAGING
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerContents
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import io.github.johnnycube.pock8s.ui.action.ActionNotice
+import io.github.johnnycube.pock8s.ui.action.ActionStep
+import io.github.johnnycube.pock8s.ui.action.LeftWrites
+import io.github.johnnycube.pock8s.ui.action.SendingAction
 import io.github.johnnycube.pock8s.ui.context.ContextBarState
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.Crumb
 import io.github.johnnycube.pock8s.ui.context.RailState
+import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** Fixed shell states for screenshots: production cluster in `payments`, looking at deployments. */
 internal object ShellSamples {
@@ -129,4 +143,36 @@ internal object ShellSamples {
             ),
         ).copy(accessNamespace = "payments"),
     )
+
+    /** Production's delete still counting down, the lab's run on its way, staging's scale that the cluster refused. */
+    val leftWrites: List<LeftWrites> = run {
+        val web = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
+        val target = WriteTarget("PRD", "production", Environment.PRODUCTION, "shop", "Deployment", listOf("web"))
+        listOf(
+            LeftWrites.Standard(
+                1,
+                ShellHarness.PROD.id,
+                ActionFlowState(
+                    ActionStep.Counting(web, StandardAction.DELETE, target, ActionFacts(StandardAction.DELETE), 3.2.seconds, 5.seconds),
+                    cluster = ShellHarness.PROD.profile,
+                ),
+            ),
+            LeftWrites.Standard(
+                2,
+                ShellHarness.LAB.id,
+                ActionFlowState(
+                    sending = listOf(SendingAction(ObjectRef(GroupKind.CRON_JOB, "shop", "nightly"), StandardAction.RUN_NOW, sent = true)),
+                    cluster = ShellHarness.LAB.profile,
+                ),
+            ),
+            LeftWrites.Standard(
+                3,
+                ShellHarness.STAGING.id,
+                ActionFlowState(
+                    notice = ActionNotice.Failed(web, StandardAction.SCALE, KubeFailure.Server(409, "the object was modified")),
+                    cluster = ShellHarness.STAGING.profile,
+                ),
+            ),
+        )
+    }
 }

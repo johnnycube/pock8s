@@ -110,6 +110,15 @@ class HelmUseCasesTest {
         assertEquals(Outcome.Failure(KubeFailure.InvalidName("Web/../x")), history(lab.id, "team-a", "Web/../x"))
     }
 
+    /** A revision is in its Secret's name, so only a faulty or hostile server gives one twice: one entry, the rest counted. */
+    @Test
+    fun aRevisionGivenTwiceIsOneEntryOfTheHistory() = runTest {
+        storage().entries += listOf(HelmFixtures.entry("web", 7), HelmFixtures.entry("web", 7), HelmFixtures.entry("web", 6))
+        val page = (history(lab.id, "team-a", "web") as Outcome.Success).value
+        assertEquals(listOf(7, 6), page.entries.map { it.revision })
+        assertEquals(1, page.unreadable)
+    }
+
     /** Review A10, item 6: the server orders by name, `v10` before `v2`, so a cut page may lack a release's newest revision. */
     @Test
     fun aCutListMarksTheReleasesWhoseSecretsMayGoOn() = runTest {

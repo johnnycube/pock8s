@@ -46,7 +46,8 @@ sealed interface Friction {
 
     /**
      * The user types [text]: the object name, the object count for a bulk action, the container of a shell, or the pod's
-     * port of a port-forward.
+     * port of a port-forward. [showOwnedObjectCounts] marks a delete, which takes owned objects along; no screen counts
+     * them yet, the confirmation says it in words.
      */
     data class TypedConfirmation(val expected: Expected, val text: String, val showOwnedObjectCounts: Boolean) : Friction {
         enum class Expected {
@@ -365,8 +366,16 @@ class ActionGuard private constructor(
      *
      * Internal: only the write use cases of the domain (`WriteGate`, `PreviewWrite`) confirm. The guard loads the
      * profile of [clusterId] from its own repository, so no caller can pass one more open than the stored one.
+     *
+     * [cancelFor] asks for a longer wait before the send, for a person who set longer times to act on the phone. It never
+     * makes the guard's own wait shorter, gives none to a write that does not wait, and ends at [LONGEST_CANCEL_DELAY].
      */
-    internal suspend fun confirm(request: ActionRequest, clusterId: ClusterId, confirmation: Confirmation): ConfirmOutcome {
+    internal suspend fun confirm(
+        request: ActionRequest,
+        clusterId: ClusterId,
+        confirmation: Confirmation,
+        cancelFor: Duration = Duration.ZERO,
+    ): ConfirmOutcome {
         val config = clusters.find(clusterId) ?: return ConfirmOutcome.Rejected("Unknown cluster")
         val cluster = strictestProfile(config)
         val decision = when (val decided = decide(request, cluster)) {
@@ -391,6 +400,9 @@ class ActionGuard private constructor(
             if (!holds) return ConfirmOutcome.Rejected(DRY_RUN_AGAIN)
         }
         val now = timeSource.markNow()
+        val cancelDelay = decision.cancelDelay.let { own ->
+            if (own == Duration.ZERO) own else cancelFor.coerceIn(own, maxOf(own, LONGEST_CANCEL_DELAY))
+        }
         val permit = GuardPermit.issue(
             cluster = cluster.id,
             verb = request.verb,
@@ -405,8 +417,8 @@ class ActionGuard private constructor(
             expectedUid = request.expectedUid,
             tier = decision.tier,
             friction = decision.friction,
-            sendableFrom = now + decision.cancelDelay,
-            expiresAt = now + decision.cancelDelay + permitLifetime,
+            sendableFrom = now + cancelDelay,
+            expiresAt = now + cancelDelay + permitLifetime,
             lockEpoch = writeWindow.lockEpoch,
             windowSession = writeWindow.current(cluster.id)?.session,
             server = ConfirmedServer.of(config.endpoint),
@@ -637,14 +649,16 @@ class ActionGuard private constructor(
     }
 
     /**
-     * The tier of a scale depends on [ActionRequest.replicas]; the server gets the body. They must agree: a merge patch
-     * with one `replicas` field, set to that count. Without a body there is nothing to send, and the port says so.
+     * The tier of a scale depends on [ActionRequest.replicas]; the server gets the body. They must agree: a merge or
+     * strategic patch of the scale subresource that sets the count and nothing else, byte for byte, so a body that hides
+     * more than the count is never confirmed as a scale. Without a body there is nothing to send, and the port says so.
      */
     private fun scaleBodyMatches(request: ActionRequest): Boolean {
         val body = request.body ?: return true
-        if (request.patchType == PatchType.JSON) return false
-        val counts = REPLICAS_FIELD.findAll(body).toList()
-        return counts.size == 1 && counts.single().groupValues[1].toIntOrNull() == request.replicas
+        return request.replicas != null &&
+            request.subresource == SCALE_SUBRESOURCE &&
+            (request.patchType == PatchType.MERGE || request.patchType == PatchType.STRATEGIC) &&
+            body == """{"spec":{"replicas":${request.replicas}}}"""
     }
 
     /** The container of an exec request as the gateway will read it, or null when there is none it would accept. */
@@ -681,6 +695,9 @@ class ActionGuard private constructor(
 
         /** Every delete waits this long in a cancellable snackbar. */
         val DELETE_CANCEL_DELAY: Duration = 5.seconds
+
+        /** The longest wait a person's own setting can ask for: Android's longest "time to take action" is two minutes. */
+        val LONGEST_CANCEL_DELAY: Duration = 2.minutes
 
         /** Long enough to send right after the confirmation, too short to keep a permit around for later. */
         val DEFAULT_PERMIT_LIFETIME: Duration = 15.seconds
@@ -727,9 +744,6 @@ class ActionGuard private constructor(
          */
         const val CREATE_NEEDS_A_NAME: String = "A create must name the object it creates"
         private const val SCALE_SUBRESOURCE = "scale"
-
-        /** A `"replicas"` key with a number. Any key of that name counts, so a second one in a nested object refuses. */
-        private val REPLICAS_FIELD = Regex(""""replicas"\s*:\s*(-?\d+)""")
 
         /** A guard of its own on [writeWindow] and [clusters], for `domain-testing`'s `TestWriteAuthority` only. */
         @SecondWriteAuthority

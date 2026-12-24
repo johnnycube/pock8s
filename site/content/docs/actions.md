@@ -49,7 +49,7 @@ Every action reads the object again before it asks you, so what it sends fits th
 If the object is gone, or already in the state you asked for, pock8s says so and sends nothing.
 
 If the cluster is read-only, pock8s says so and offers **Open write window**. Once you confirmed with your
-fingerprint or device credential, the action goes on where it was.
+fingerprint or screen lock, the action goes on where it was.
 
 Then pock8s asks you to confirm. The sheet names the cluster with its colour and code, the namespace, the object and
 what will happen, and its button says what it does, for example **Scale to 5** or **Delete web**:
@@ -73,9 +73,11 @@ the background confirms nothing, and you start again. A screen reader confirms a
 holds Enter or Space the same way and confirms when you let go; a key held down since before the button had the focus
 confirms nothing, and neither does a key you keep down after its hold ended: let it go and press it again.
 
-A delete then waits five seconds in a snackbar, **Deleting web**, in which **Cancel** stops it. Nothing has been sent
-until the five seconds are over. Leaving the screen before then also stops the delete, and nothing says so: stay until
-it is done.
+A delete then waits five seconds in a snackbar, **Deleting web**, in which **Cancel** stops it, longer if your phone's
+accessibility settings ask for more time. Nothing has been sent until that time is over. Leaving the screen does not
+cancel it: the countdown and its **Cancel** move to the bottom of whatever screen you open next, and later it says there
+how the delete ended. Locking the phone or switching to another app does stop it, and pock8s says so. Starting another
+action on the same screen during the countdown also stops the delete, with a message that it was not sent.
 
 {{< screenshot src="feature-resources/list-sheet-narrow-role/medium-dark.png" alt="The actions of a deployment on a tablet for a role that may scale only: Scale enabled; Restart, Pause rollout, Undo rollout and Edit labels disabled, each with No permission: needs patch on deployments.apps in namespace shop and Copy check" caption="A role that may only scale" >}}
 
@@ -99,20 +101,38 @@ it is done.
 - **Delete** asks what happens to the objects it owns: **Background** (the default, as kubectl does) deletes the
   object now and what it owns after it, **Foreground** deletes what it owns first, **Orphan** leaves what it owns
   without an owner. pock8s deletes the object only if it is still the one it read: one recreated under the same name in
-  the meantime is not deleted, and one that got finalizers or another owner since is not deleted either.
+  the meantime is not deleted, and one that got finalizers or another owner since is not deleted either. A namespace, a
+  custom resource definition, a volume claim and a volume are not asked about: what they hold goes with them, and the
+  confirmation says so.
 
 ## The outcome
 
 - **Done** says what changed, for example `web scaled to 5.` or `Job nightly-manual-x7k2q created.` A delete that waits
   for finalizers says so.
 - **Failed** names the reason, and nothing was changed.
-- **Outcome unknown: check this object before trying again.** The request went out, but its answer did not come back.
+- **Was not sent** says why pock8s held it back, for example because the app locked.
+- **Delete: outcome unknown. Check this object before trying again.** The request went out, but its answer did not come back.
   The cluster may have applied it or not, so pock8s offers **Check**, which shows the object as the cluster has it now,
   and never sends it again by itself ([Outcome unknown](../write-safety/#outcome-unknown)). After **Run now** it names
   the Job that may have been created, and **Check** opens that Job.
 
+Each message names the action, the object and the cluster. **Waiting for the cluster's answer…** stays while a request
+is on its way.
+
 A failure and an unknown outcome stay until you dismiss them. Once a request has gone out, starting another action
-does not stop it, and its outcome shows when the one on screen is dismissed.
+does not stop it, and its outcome shows when the one on screen is dismissed. If you start the same action on the same
+object while the first one has no answer yet, pock8s warns you that it may run twice.
+
+Only an action that ran at once, without a question, offers **Undo**. On a cluster behind a write window, which today is
+every cluster, each action asks first, so none does.
+
+### Actions of a screen you left
+
+A write you confirmed goes on when you leave its screen. pock8s then shows it at the bottom of every screen: a delete
+that still counts down with **Cancel**, a request on its way, and how it ended with **Dismiss**. After an unknown outcome
+**Check** opens the object; while you edit YAML or use a terminal it is not offered, so that it does not close your work.
+
+{{< screenshot src="feature-shell/home-left-delete/compact-dark.png" alt="Home with a bar at the bottom: PRD, Deleting web, goes out in 4 s, and Cancel" caption="A delete goes on after you left its screen" >}}
 
 Every write you confirmed and every dry run is recorded in the [action log](../write-safety/#the-action-log), with how it ended.
 

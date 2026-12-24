@@ -141,6 +141,17 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   security log says which clusters were joined.
 - **No OIDC login without verified TLS.** A cluster that skips TLS verification can no longer be added with an OIDC
   login. It could never connect.
+- **A tap under another app's window is refused.** The confirmations, the actions that run at once and the buttons that
+  reveal, trust or allow something refuse a tap while another app draws over pock8s, and say so.
+- **Password managers are not offered tokens and keys.**
+- **Lists across all namespaces** name the namespace of each row, and a tablet sorts by it.
+- **The Helm pages say how old their answers are**, for example "Answers from 12m ago", and a release's page has **Refresh**.
+- **The server's name in a certificate.** The import review and the server review show the kubeconfig's
+  `tls-server-name`, and the server review says what to do when the cluster's CA was renewed.
+- **Screen readers.** The YAML editor and the port forward announce their outcome, and Home the result of a check.
+- **The QR scanner** has a **Close** button and says what helps when nothing was read.
+- **What to do next.** A screen that shows only a failed connection or refused credentials says what to do, and a new
+  forward says that the lock ends it.
 
 ## Colours
 
@@ -184,6 +195,31 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 
 ## Fixes
 
+- **A confirmed write is finished without its screen.** Leaving the screen no longer cancels a delete you confirmed or loses the answer
+  of a write: the countdown with **Cancel**, a request on its way and its outcome show at the bottom of every screen.
+  While the on-screen keyboard is open they stand above it. Locking pock8s or going to another app still stops what was
+  not sent, and pock8s says so.
+- **A cluster's texts can no longer crash a screen.** An object with a repeated condition or finalizer, a field whose name
+  holds a dot, a crafted Event, or a server that gives an object, a Helm revision or an Event twice closed the app when
+  it was opened.
+- **A server's message is always shown as text of the server**, with invisible characters marked and its length limited:
+  on Home, over a Secret's values, in the message after a failed jump and on a Helm release's values.
+- **Long diffs no longer hold up the phone.** They are drawn in parts.
+- **Large text in lists.** The rows of a list, the dock and the chips grow instead of cutting their text off, and the dock
+  keeps the namespace. On Home a phone no longer cuts the age of old news or a long cluster name.
+- **No health where there is none.** A kind without health, such as a ConfigMap, no longer says Unknown. An object's
+  detail shows the same health as its row in the list.
+- **An unreachable cluster.** Its list keeps its rows and offers **Retry** once pock8s stopped trying by itself. A detail that
+  never loaded no longer claims to show the last known state.
+- **A relation that could not be read is asked again** by itself after a passing fault, and so is one that was not found:
+  when the object changes, and about once a minute.
+- **A browser login that ran out while Android had pock8s paused** no longer keeps the app open: it locks when you return.
+- **Open on a forward's address** no longer closes the app on a phone without a browser.
+- **Notices on the pages for clusters** stay visible while the page scrolls. When you enter a cluster by hand, **Add
+  cluster** brings the first field that is missing or wrong into view.
+- **Texts that were wrong.** The palette says where to reconcile, suspend and resume Flux objects, removing a cluster says
+  that its log lines stay, a changed CA names **Review server**, and a descriptor file that is too large is told the
+  real limit, 256 KiB.
 - **PodMetrics, NodeMetrics and ComponentStatus no longer look like a lost connection.** Their lists said
   "Reconnecting" and "Unreachable for a few seconds. Showing the last known data." for as long as they were open, and
   asked the cluster again and again, which on a slow mobile network looked exactly like a bad connection. The cluster

@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.MetadataField
+import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.StandardChange
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -32,11 +33,17 @@ import io.github.johnnycube.pock8s.domain.usecase.write.InverseAction
 import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -44,9 +51,11 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -62,17 +71,19 @@ class ActionFlowTest {
     private val cordon =
         StandardFixtures.request(StandardAction.CORDON.verb, GroupKind.NODE, null, "node-1", StandardChange.Unschedulable(true))
 
-    private class FakeSteps : ActionSteps {
+    private inner class FakeSteps(override val writes: ConfirmedWrites) : ActionSteps {
         var objectState: ObjectState = ObjectState.Failed(KubeFailure.Timeout)
         var revisions: Outcome<List<RolloutRevision>> = Outcome.Success(emptyList())
         val prepared = mutableListOf<Pair<StandardAction, ActionInput>>()
         var preparation: (StandardAction, ActionInput) -> ActionPreparation = { _, _ -> ActionPreparation.Failed(KubeFailure.Timeout) }
+        var onPrepare: suspend () -> Unit = {}
         val plans = ArrayDeque<WritePlan>()
         var dryRun: WriteProgress = WriteProgress.Finished(WriteResult.Accepted())
         val confirmations = mutableListOf<Confirmation>()
         var progress: (Confirmation) -> Flow<WriteProgress> = { flow { emit(WriteProgress.Finished(WriteResult.Accepted())) } }
         var window: WindowAnswer = WindowAnswer.CANCELLED
         var previews = 0
+        var cancelFor = Duration.ZERO
 
         override suspend fun read(cluster: ClusterId, ref: ObjectRef): ObjectState = objectState
 
@@ -80,6 +91,7 @@ class ActionFlowTest {
 
         override suspend fun prepare(cluster: ClusterId, ref: ObjectRef, action: StandardAction, input: ActionInput): ActionPreparation {
             prepared += action to input
+            onPrepare()
             return preparation(action, input)
         }
 
@@ -90,12 +102,64 @@ class ActionFlowTest {
             return dryRun
         }
 
-        override fun send(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation): Flow<WriteProgress> {
+        override fun send(
+            cluster: ClusterId,
+            request: ActionRequest,
+            confirmation: Confirmation,
+            cancelFor: Duration,
+        ): Flow<WriteProgress> {
             confirmations += confirmation
+            this.cancelFor = cancelFor
             return progress(confirmation)
         }
 
         override suspend fun openWindow(cluster: ClusterId): WindowAnswer = window
+
+        override suspend fun profile(cluster: ClusterId): ClusterProfile = lab
+    }
+
+    /** The app's scope is the test's; a screen's own ends when the test says so ([Screen]). */
+    private fun TestScope.fakeSteps() = FakeSteps(ConfirmedWrites(backgroundScope))
+
+    /** A flow on a screen that can go, as a list or a detail does on Back. */
+    private inner class Screen(test: TestScope, steps: FakeSteps) {
+        private val job = Job(test.backgroundScope.coroutineContext[Job])
+        val flow = ActionFlow(cluster, steps, CoroutineScope(test.backgroundScope.coroutineContext + job), test.testScheduler.timeSource)
+
+        fun goes() = job.cancel()
+    }
+
+    /** What the shell is given, as it is now. */
+    private fun TestScope.leftOf(steps: FakeSteps): () -> List<ActionFlowState> {
+        var left = emptyList<LeftWrites>()
+        backgroundScope.launch { steps.writes.left.collect { left = it } }
+        return {
+            runCurrent()
+            left.map { assertIs<LeftWrites.Standard>(it).state }
+        }
+    }
+
+    private val delete = ActionRequest(StandardAction.DELETE.verb, GroupKind.DEPLOYMENT, "shop", listOf("web"))
+
+    /** Deletes web up to its confirmation, on a gate that counts five seconds down and then waits for [answer]. */
+    private fun TestScope.confirmDelete(flow: ActionFlow, steps: FakeSteps, answer: Deferred<WriteResult>, sent: () -> Unit = {}) {
+        steps.preparation = { action, _ -> ready(delete, action) }
+        steps.plans += plan(delete, Friction.ConfirmSheet(holdToConfirm = false), RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds)
+        steps.progress = { _ ->
+            flow {
+                emit(WriteProgress.Confirmed(RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds))
+                delay(5.seconds)
+                emit(WriteProgress.Sending)
+                sent()
+                emit(WriteProgress.Finished(answer.await()))
+            }
+        }
+        flow.start(web, StandardAction.DELETE)
+        runCurrent()
+        flow.onEvent(ActionEvent.Next)
+        runCurrent()
+        flow.onEvent(ActionEvent.Confirmed(Confirmation.Sheet(held = false)))
+        runCurrent()
     }
 
     private fun TestScope.flowOf(steps: FakeSteps, checked: MutableList<ObjectRef> = mutableListOf()) =
@@ -117,7 +181,7 @@ class ActionFlowTest {
 
     @Test
     fun aT1ActionOffProductionRunsAtOnceAndOffersItsInverse() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         val uncordon = InverseAction(StandardAction.UNCORDON, ActionInput.None)
         steps.preparation = { action, _ -> ready(cordon, action, uncordon.takeIf { action == StandardAction.CORDON }) }
         steps.plans += plan(cordon, Friction.UndoSnackbar)
@@ -133,7 +197,7 @@ class ActionFlowTest {
 
         // Undo is a new action through the same steps, not a replay.
         steps.plans += plan(cordon, Friction.UndoSnackbar)
-        flow.onEvent(ActionEvent.Undo)
+        flow.undo()
         runCurrent()
         assertEquals(listOf(StandardAction.CORDON, StandardAction.UNCORDON), steps.prepared.map { it.first })
         assertEquals(2, steps.confirmations.size)
@@ -141,7 +205,7 @@ class ActionFlowTest {
 
     @Test
     fun onProductionAT1ActionWaitsForTheHeldSheetAndOffersNoUndo() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
         steps.plans += plan(cordon, Friction.ConfirmSheet(holdToConfirm = true))
         steps.progress = finished(WriteResult.Accepted())
@@ -161,7 +225,7 @@ class ActionFlowTest {
 
     @Test
     fun aT3ActionOpensItsTypedNameOnlyAfterTheServerAcceptedTheDryRun() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         val labels = StandardFixtures.request(
             StandardAction.EDIT_LABELS.verb,
             GroupKind("example.com", "Gadget"),
@@ -207,8 +271,7 @@ class ActionFlowTest {
     /** M4-2 review L7: a dry run without an answer is not a refusal; it may be asked again, and only then typed. */
     @Test
     fun aDryRunWithoutAnAnswerCanBeAskedAgain() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
-        val delete = ActionRequest(StandardAction.DELETE.verb, GroupKind.DEPLOYMENT, "shop", listOf("web"))
+        val steps = fakeSteps()
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", true)
         steps.preparation = { action, _ -> ready(delete, action) }
         steps.plans += plan(delete, typed, RiskTier.T3_DESTRUCTIVE_WIDE, 5.seconds)
@@ -241,7 +304,7 @@ class ActionFlowTest {
     /** M4-2 review L8: an unknown run now names the Job it may have made, and Check opens that Job. */
     @Test
     fun anUnknownRunNowNamesItsJobAndCheckOpensIt() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         val nightly = ObjectRef(GroupKind.CRON_JOB, "shop", "nightly")
         val run = StandardFixtures.request(
             StandardAction.RUN_NOW.verb,
@@ -273,7 +336,7 @@ class ActionFlowTest {
      */
     @Test
     fun anOutcomeOfARequestThatWentOutIsKeptWhenAnotherActionStarts() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         val answer = CompletableDeferred<WriteResult>()
         steps.preparation = { action, _ -> ready(cordon, action) }
         steps.plans += plan(cordon, Friction.UndoSnackbar)
@@ -311,7 +374,7 @@ class ActionFlowTest {
 
     @Test
     fun anUnknownOutcomeIsNeverSentAgainAndOffersCheck() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         steps.preparation = { action, _ -> ready(cordon, action) }
         steps.plans += plan(cordon, Friction.UndoSnackbar)
         steps.progress = finished(WriteResult.Unknown(UnknownReason.CONNECTION_LOST))
@@ -321,7 +384,8 @@ class ActionFlowTest {
         flow.start(node, StandardAction.CORDON)
         runCurrent()
         assertIs<ActionNotice.Unknown>(flow.state.value.notice)
-        flow.onEvent(ActionEvent.Undo)
+        val uncordon = InverseAction(StandardAction.UNCORDON, ActionInput.None)
+        flow.onEvent(ActionEvent.Undo(ActionNotice.Done(node, StandardAction.CORDON, ActionFacts(StandardAction.CORDON), false, uncordon)))
         flow.onEvent(ActionEvent.Next)
         runCurrent()
         assertEquals(1, steps.confirmations.size, "sent once")
@@ -332,11 +396,11 @@ class ActionFlowTest {
 
     /**
      * A write whose confirmation lapsed after the channel took it (the app locked, the window closed, it ran out while the
-     * client waited) is a notice of its own, not "refused", and a dry run that met it is refused like any other.
+     * client waited) is a notice of its own, not "refused", and a dry run that met it was not sent either.
      */
     @Test
-    fun aLapsedConfirmationIsItsOwnNoticeAndRefusesTheDryRun() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+    fun aLapsedConfirmationIsItsOwnNoticeAndKeepsTheDryRunFromGoing() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
         steps.preparation = { action, _ -> ready(cordon, action) }
         steps.plans += plan(cordon, Friction.UndoSnackbar)
         steps.progress = finished(WriteResult.Lapsed)
@@ -377,16 +441,16 @@ class ActionFlowTest {
         flow.onEvent(ActionEvent.LinesChanged("a=b"))
         flow.onEvent(ActionEvent.Next)
         runCurrent()
-        assertEquals(DryRun.Refused(null), assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
+        assertEquals(DryRun.NotSent(NotSentReason.LAPSED), assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
     }
 
     /**
      * A2 review L6: a write the channel did not send because the session's server is not the confirmed one is a notice of
-     * its own, and a dry run that met it is refused like any other.
+     * its own, and a dry run that met it was not sent either.
      */
     @Test
-    fun aServerThatChangedIsItsOwnNoticeAndRefusesTheDryRun() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+    fun aServerThatChangedIsItsOwnNoticeAndKeepsTheDryRunFromGoing() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
         steps.preparation = { action, _ -> ready(cordon, action) }
         steps.plans += plan(cordon, Friction.UndoSnackbar)
         steps.progress = finished(WriteResult.ServerChanged)
@@ -413,12 +477,12 @@ class ActionFlowTest {
         flow.onEvent(ActionEvent.LinesChanged("a=b"))
         flow.onEvent(ActionEvent.Next)
         runCurrent()
-        assertEquals(DryRun.Refused(null), assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
+        assertEquals(DryRun.NotSent(NotSentReason.SERVER_CHANGED), assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
     }
 
     @Test
     fun aFailureAndARefusalAreReportedAsTheyAre() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         steps.preparation = { action, _ -> ready(cordon, action) }
         steps.plans += plan(cordon, Friction.UndoSnackbar)
         val conflict = KubeFailure.Server(409, "conflict")
@@ -445,7 +509,7 @@ class ActionFlowTest {
 
     @Test
     fun aReadOnlyClusterAsksForTheWindowAndPlansAgainOnceItIsOpen() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         steps.preparation = { action, _ -> ready(cordon, action) }
         steps.plans += WritePlan.NeedsWriteWindow(lab)
         val flow = flowOf(steps)
@@ -468,7 +532,7 @@ class ActionFlowTest {
 
     @Test
     fun scaleStartsAtTheCountReadAndRefusesACountOutOfRange() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         steps.objectState = ObjectState.Ready(detail(web, replicas = "3"))
         steps.preparation = { _, _ -> ActionPreparation.Failed(KubeFailure.Timeout) }
         val flow = flowOf(steps)
@@ -490,7 +554,7 @@ class ActionFlowTest {
 
     @Test
     fun anEditWithALineThatIsNoChangeGoesBackToItsInput() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         val annotations = mapOf("note" to "x", SecretMasking.LAST_APPLIED to "{}")
         steps.objectState = ObjectState.Ready(detail(web, annotations = annotations))
         val refused = MetadataEdit.Refused(2, MetadataEdit.Problem.NOT_A_CHANGE)
@@ -510,7 +574,7 @@ class ActionFlowTest {
 
     @Test
     fun undoOffersTheEarlierRevisionsAndNothingWhenThereIsNone() = runTest(timeout = 10.seconds) {
-        val steps = FakeSteps()
+        val steps = fakeSteps()
         val current = RolloutRevision(3, "web-c", null, listOf("web:3"), null, current = true)
         val earlier = RolloutRevision(2, "web-b", null, listOf("web:2"), "deploy 2", current = false)
         steps.revisions = Outcome.Success(listOf(current, earlier))
@@ -527,13 +591,7 @@ class ActionFlowTest {
 
     @Test
     fun aDeleteCountsDownAndCancelStopsIt() = runTest(timeout = 30.seconds) {
-        val steps = FakeSteps()
-        val delete = ActionRequest(
-            StandardAction.DELETE.verb,
-            GroupKind.DEPLOYMENT,
-            "shop",
-            listOf("web"),
-        )
+        val steps = fakeSteps()
         steps.preparation = { action, _ -> ready(delete, action) }
         steps.plans += plan(delete, Friction.ConfirmSheet(holdToConfirm = false), RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds)
         var reachedSend = false
@@ -566,6 +624,622 @@ class ActionFlowTest {
         assertTrue(completed && !reachedSend, "the gate's collection was cancelled before it sent")
         assertNull(flow.state.value.step)
         assertNull(flow.state.value.notice)
+    }
+
+    /** 1.0 review C1: Back during the countdown neither stops the delete nor hides it. */
+    @Test
+    fun aConfirmedDeleteOutlivesItsScreenAndEndsInTheShell() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val left = leftOf(steps)
+        val screen = Screen(this, steps)
+        val answer = CompletableDeferred<WriteResult>()
+        var sent = 0
+        confirmDelete(screen.flow, steps, answer) { sent++ }
+        assertTrue(left().isEmpty(), "its own screen shows it")
+        screen.goes()
+        assertIs<ActionStep.Counting>(left().single().step)
+        assertEquals(lab, left().single().cluster)
+
+        advanceTimeBy(6.seconds)
+        assertEquals(listOf(SendingAction(web, StandardAction.DELETE, sent = true)), left().single().sending)
+        assertEquals(1, sent)
+        assertNull(left().single().step)
+        val failure = KubeFailure.Server(409, "conflict")
+        answer.complete(WriteResult.Failed(failure))
+        assertEquals(ActionNotice.Failed(web, StandardAction.DELETE, failure), left().single().notice)
+
+        actInTheShell(steps)
+        assertTrue(left().isEmpty())
+        assertEquals(1, steps.confirmations.size, "sent once, for one confirmation")
+    }
+
+    private suspend fun actInTheShell(steps: FakeSteps, event: ActionEvent = ActionEvent.DismissNotice) =
+        steps.writes.onEvent(LeftWriteEvent.Standard(steps.writes.left.first().single().id, event))
+
+    /** 1.0 review C2: the answer of a write that was on its way when its screen went is not lost. */
+    @Test
+    fun anUnknownOutcomeAfterTheScreenWentIsSaidInTheShell() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val left = leftOf(steps)
+        val screen = Screen(this, steps)
+        val answer = CompletableDeferred<WriteResult>()
+        confirmDelete(screen.flow, steps, answer)
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertEquals(
+            listOf(SendingAction(web, StandardAction.DELETE, sent = true)),
+            screen.flow.state.value.sending,
+            "the screen says it is on its way",
+        )
+        screen.goes()
+        assertEquals(1, left().single().sending.size)
+        answer.complete(WriteResult.Unknown(UnknownReason.CONNECTION_LOST))
+        assertEquals(web, assertIs<ActionNotice.Unknown>(left().single().notice).toCheck)
+        actInTheShell(steps, ActionEvent.Check)
+        assertTrue(left().isEmpty())
+    }
+
+    @Test
+    fun theShellCancelsWhatStillCountsDown() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val left = leftOf(steps)
+        val screen = Screen(this, steps)
+        var sent = 0
+        confirmDelete(screen.flow, steps, CompletableDeferred()) { sent++ }
+        screen.goes()
+        assertIs<ActionStep.Counting>(left().single().step)
+        actInTheShell(steps, ActionEvent.Cancel)
+        advanceTimeBy(10.seconds)
+        assertTrue(left().isEmpty())
+        assertEquals(0, sent)
+    }
+
+    /** The shell repeats nothing the user saw, takes over no sheet, and offers no Undo: that is a new action of its screen. */
+    @Test
+    fun theShellSaysOnlyWhatNobodySaw() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val left = leftOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        steps.progress = finished(WriteResult.Accepted())
+
+        val seen = Screen(this, steps)
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        seen.flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        seen.flow.onEvent(ActionEvent.NoticeShown)
+        seen.goes()
+        assertTrue(left().isEmpty(), "seen on its screen")
+
+        val sheet = Screen(this, steps)
+        steps.plans += plan(cordon, Friction.ConfirmSheet(holdToConfirm = true))
+        sheet.flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertIs<ActionStep.Confirm>(sheet.flow.state.value.step)
+        sheet.goes()
+        assertTrue(left().isEmpty(), "never confirmed")
+        sheet.flow.onEvent(ActionEvent.Confirmed(Confirmation.Sheet(held = true)))
+        runCurrent()
+        assertEquals(1, steps.confirmations.size, "a screen that is gone confirms nothing")
+
+        val unseen = Screen(this, steps)
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        unseen.flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        val done = assertIs<ActionNotice.Done>(unseen.flow.state.value.notice)
+        unseen.goes()
+        assertNull(assertIs<ActionNotice.Done>(left().single().notice).undo)
+        actInTheShell(steps, ActionEvent.Undo(done))
+        runCurrent()
+        assertEquals(2, steps.confirmations.size, "nothing is sent from the shell")
+    }
+
+    /** Fix review W2: an outcome that waits behind another one offers no Undo either once its screen is gone. */
+    @Test
+    fun aQueuedSuccessOffersNoUndoOnceItsScreenIsGone() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val left = leftOf(steps)
+        val screen = Screen(this, steps)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        steps.progress = finished(WriteResult.Failed(KubeFailure.Timeout))
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        screen.flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        screen.flow.onEvent(ActionEvent.NoticeShown)
+        steps.progress = finished(WriteResult.Accepted())
+        listOf("node-2", "node-3").forEach { name ->
+            steps.plans += plan(cordon, Friction.UndoSnackbar)
+            screen.flow.start(node.copy(name = name), StandardAction.CORDON)
+            runCurrent()
+        }
+        screen.goes()
+        listOf("node-2", "node-3").forEach { name ->
+            val done = assertIs<ActionNotice.Done>(left().single().notice)
+            assertEquals(name, done.ref.name)
+            assertNull(done.undo, name)
+            actInTheShell(steps)
+        }
+        assertTrue(left().isEmpty())
+    }
+
+    /** Fix review W3: Undo sends its inverse once, however often it is tapped. */
+    @Test
+    fun aSecondTapOnUndoSendsNothingMore() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        steps.progress = finished(WriteResult.Accepted())
+        repeat(3) { steps.plans += plan(cordon, Friction.UndoSnackbar) }
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        val answer = CompletableDeferred<WriteResult>()
+        steps.progress = { _ ->
+            flow {
+                emit(WriteProgress.Sending)
+                emit(WriteProgress.Finished(answer.await()))
+            }
+        }
+        val done = assertIs<ActionNotice.Done>(flow.state.value.notice)
+        repeat(2) {
+            flow.onEvent(ActionEvent.Undo(done))
+            runCurrent()
+        }
+        assertEquals(2, steps.confirmations.size, "the cordon and one uncordon")
+        assertNull(flow.state.value.notice, "the Undo went with its tap")
+    }
+
+    /** Taps Undo on the notice that is on screen. */
+    private fun ActionFlow.undo() = onEvent(ActionEvent.Undo(assertIs<ActionNotice.Done>(state.value.notice)))
+
+    /** Cordons node-1 and node-2 behind the failure of node-0, which is on screen. */
+    private fun TestScope.twoCordonsBehindAFailure(steps: FakeSteps): ActionFlow {
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        listOf("node-0", "node-1", "node-2").forEach { name ->
+            steps.progress = finished(if (name == "node-0") WriteResult.Failed(KubeFailure.Timeout) else WriteResult.Accepted())
+            steps.plans += plan(cordon, Friction.UndoSnackbar)
+            flow.start(node.copy(name = name), StandardAction.CORDON)
+            runCurrent()
+        }
+        assertIs<ActionNotice.Failed>(flow.state.value.notice)
+        return flow
+    }
+
+    /** Fix review V2: the next success takes the place of the one undone, and a double tap must not undo that one too. */
+    @Test
+    fun aDoubleTapOnUndoLeavesTheNextSuccessAlone() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = twoCordonsBehindAFailure(steps)
+        flow.onEvent(ActionEvent.DismissNotice)
+        val first = assertIs<ActionNotice.Done>(flow.state.value.notice)
+        assertEquals("node-1", first.ref.name)
+        flow.undo()
+        runCurrent()
+        assertEquals(3, steps.prepared.size, "the second tap of the one on Dismiss undoes nothing")
+        assertEquals(first, flow.state.value.notice)
+
+        advanceTimeBy(1.seconds)
+        repeat(2) { steps.plans += plan(cordon, Friction.UndoSnackbar) }
+        flow.undo()
+        runCurrent()
+        assertEquals("node-2", flow.state.value.notice?.ref?.name)
+        flow.undo()
+        advanceTimeBy(1.seconds)
+        flow.onEvent(ActionEvent.Undo(first))
+        runCurrent()
+        assertEquals(4, steps.confirmations.size, "three cordons and the uncordon of node-1")
+        assertEquals("node-2", flow.state.value.notice?.ref?.name, "still offered")
+
+        flow.undo()
+        runCurrent()
+        assertEquals(5, steps.confirmations.size, "asked for by itself, it goes")
+    }
+
+    /** The undo's own success may appear in the empty place between the two taps of a double tap, which must not undo the undo. */
+    @Test
+    fun aDoubleTapOnUndoLeavesTheUndosOwnSuccessAlone() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ ->
+            val back = if (action == StandardAction.CORDON) StandardAction.UNCORDON else StandardAction.CORDON
+            ready(cordon, action, InverseAction(back, ActionInput.None))
+        }
+        steps.progress = finished(WriteResult.Accepted())
+        repeat(4) { steps.plans += plan(cordon, Friction.UndoSnackbar) }
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        advanceTimeBy(1.seconds)
+
+        flow.undo()
+        runCurrent()
+        assertEquals(StandardAction.UNCORDON, flow.state.value.notice?.action)
+        flow.undo()
+        runCurrent()
+        assertEquals(2, steps.confirmations.size, "the cordon and its undo")
+
+        advanceTimeBy(1.seconds)
+        flow.undo()
+        runCurrent()
+        assertEquals(3, steps.confirmations.size, "asked for by itself, it goes")
+    }
+
+    /** An undo that takes longer than a double tap still ends under the finger of an impatient second tap. */
+    @Test
+    fun anUndoIsRefusedInTheMomentTheUndosOwnSuccessAppears() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        steps.progress = finished(WriteResult.Accepted())
+        repeat(3) { steps.plans += plan(cordon, Friction.UndoSnackbar) }
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        val answer = CompletableDeferred<WriteResult>()
+        steps.progress = { _ ->
+            flow {
+                emit(WriteProgress.Sending)
+                emit(WriteProgress.Finished(answer.await()))
+            }
+        }
+        flow.undo()
+        advanceTimeBy(2.seconds)
+        answer.complete(WriteResult.Accepted())
+        runCurrent()
+        flow.undo()
+        runCurrent()
+        assertEquals(2, steps.confirmations.size, "the cordon and its undo")
+    }
+
+    /** A finger may be on its way to the Undo of the notice whose time just ran out. */
+    @Test
+    fun aWaitingSuccessThatReplacesATimedOutOneRefusesUndoForAMoment() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = twoCordonsBehindAFailure(steps)
+        flow.onEvent(ActionEvent.DismissNotice)
+        advanceTimeBy(1.seconds)
+        flow.onEvent(ActionEvent.NoticeExpired)
+        assertEquals("node-2", flow.state.value.notice?.ref?.name)
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        advanceTimeBy(499.milliseconds)
+        flow.undo()
+        runCurrent()
+        assertEquals(3, steps.confirmations.size, "the three cordons alone")
+        assertEquals("node-2", flow.state.value.notice?.ref?.name, "still offered")
+
+        advanceTimeBy(1.milliseconds)
+        flow.undo()
+        runCurrent()
+        assertEquals(4, steps.confirmations.size, "after the moment, it goes")
+    }
+
+    /** The timer emptied the place, not a tap, so nothing is meant for an earlier notice. */
+    @Test
+    fun aSuccessThatComesLaterAfterATimedOutOneTakesUndoAtOnce() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        steps.progress = finished(WriteResult.Accepted())
+        repeat(3) { steps.plans += plan(cordon, Friction.UndoSnackbar) }
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        flow.onEvent(ActionEvent.NoticeExpired)
+        assertNull(flow.state.value.notice)
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        flow.undo()
+        runCurrent()
+        assertEquals(3, steps.confirmations.size, "two cordons and the undo")
+    }
+
+    /** Fix review V2: an Undo that is still being prepared is not dropped for the next one. */
+    @Test
+    fun anUndoStillBeingPreparedIsNotDroppedForTheNextOne() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = twoCordonsBehindAFailure(steps)
+        flow.onEvent(ActionEvent.DismissNotice)
+        advanceTimeBy(1.seconds)
+        val read = CompletableDeferred<Unit>()
+        steps.onPrepare = { read.await() }
+        repeat(2) { steps.plans += plan(cordon, Friction.UndoSnackbar) }
+        flow.undo()
+        advanceTimeBy(1.seconds)
+        flow.undo()
+        runCurrent()
+        assertEquals(ActionStep.Working(node, StandardAction.UNCORDON), flow.state.value.step)
+        read.complete(Unit)
+        runCurrent()
+        assertEquals(4, steps.confirmations.size, "the uncordon of node-1 went out")
+        assertEquals("node-2", flow.state.value.notice?.ref?.name)
+        flow.undo()
+        runCurrent()
+        assertEquals(5, steps.confirmations.size)
+    }
+
+    @Test
+    fun aSecondTapOnTheConfirmationSendsNothingMore() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        confirmDelete(flow, steps, CompletableDeferred())
+        flow.onEvent(ActionEvent.Confirmed(Confirmation.Sheet(held = false)))
+        runCurrent()
+        advanceTimeBy(10.seconds)
+        flow.onEvent(ActionEvent.Confirmed(Confirmation.Sheet(held = false)))
+        runCurrent()
+        assertEquals(1, steps.confirmations.size)
+    }
+
+    /** 1.0 review M9: another action in place of a countdown says that the first was not sent. */
+    @Test
+    fun anotherActionInPlaceOfACountdownSaysSo() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        var sent = 0
+        confirmDelete(flow, steps, CompletableDeferred()) { sent++ }
+        steps.objectState = ObjectState.Ready(detail(web))
+        flow.start(web, StandardAction.SCALE)
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertEquals(ActionNotice.NotSent(web, StandardAction.DELETE, NotSentReason.REPLACED), flow.state.value.notice)
+        assertIs<ActionStep.ScaleInput>(flow.state.value.step)
+        assertEquals(0, sent)
+    }
+
+    /** 1.0 review M9: the same action on the same object while the first has no answer asks before it goes on. */
+    @Test
+    fun theSameActionAgainWhileTheFirstIsOutWarnsOnAnyScreen() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val screen = Screen(this, steps)
+        val answer = CompletableDeferred<WriteResult>()
+        confirmDelete(screen.flow, steps, answer)
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        screen.goes()
+
+        val other = flowOf(steps)
+        other.start(web, StandardAction.DELETE)
+        runCurrent()
+        assertEquals(ActionStep.StillOut(web, StandardAction.DELETE, sent = true), other.state.value.step)
+        assertEquals(1, steps.confirmations.size)
+        other.onEvent(ActionEvent.Next)
+        runCurrent()
+        assertIs<ActionStep.DeleteInput>(other.state.value.step, "the user decides, and the gate asks as ever")
+
+        answer.complete(WriteResult.Accepted())
+        runCurrent()
+        other.start(web, StandardAction.DELETE)
+        runCurrent()
+        assertIs<ActionStep.DeleteInput>(other.state.value.step, "answered: nothing to warn of")
+    }
+
+    /** Fix review W4: a delete that only counts down was not sent, and the step says so until it was. */
+    @Test
+    fun theSameActionAgainWhileTheFirstCountsDownSaysItWasNotSent() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val screen = Screen(this, steps)
+        confirmDelete(screen.flow, steps, CompletableDeferred())
+        screen.goes()
+        val other = flowOf(steps)
+        other.start(web, StandardAction.DELETE)
+        runCurrent()
+        assertEquals(ActionStep.StillOut(web, StandardAction.DELETE, sent = false), other.state.value.step)
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertEquals(ActionStep.StillOut(web, StandardAction.DELETE, sent = true), other.state.value.step)
+        other.onEvent(ActionEvent.Next)
+        runCurrent()
+        assertIs<ActionStep.DeleteInput>(other.state.value.step)
+    }
+
+    /** Fix review W4: a write without a wait is confirmed before the cluster's session is open, and sent only after it. */
+    @Test
+    fun aWriteWhoseSessionStillOpensIsNotSaidToBeSent() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        val session = CompletableDeferred<Unit>()
+        steps.preparation = { action, _ -> ready(cordon, action) }
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        steps.progress = { _ ->
+            flow {
+                emit(WriteProgress.Confirmed(RiskTier.T1_REVERSIBLE, Duration.ZERO))
+                session.await()
+                emit(WriteProgress.Sending)
+                awaitCancellation()
+            }
+        }
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertEquals(listOf(SendingAction(node, StandardAction.CORDON, sent = false)), flow.state.value.sending)
+        session.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(SendingAction(node, StandardAction.CORDON, sent = true)), flow.state.value.sending)
+
+        // The storage fails while the session opens: nothing was sent, so nothing is unknown.
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        steps.progress = { _ ->
+            flow {
+                emit(WriteProgress.Confirmed(RiskTier.T1_REVERSIBLE, Duration.ZERO))
+                error("disk")
+            }
+        }
+        flow.start(node.copy(name = "node-2"), StandardAction.CORDON)
+        runCurrent()
+        assertIs<ActionNotice.Failed>(flow.state.value.notice)
+    }
+
+    /** Fix review W3: an Undo whose inverse is under way from another screen warns, and goes on with what it knew. */
+    @Test
+    fun undoWarnsOfTheSameInverseUnderWay() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val back = ActionInput.Replicas(3)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.SCALE, back)) }
+        steps.progress = finished(WriteResult.Accepted())
+        repeat(2) { steps.plans += plan(cordon, Friction.UndoSnackbar) }
+        val flow = flowOf(steps)
+        flow.start(web, StandardAction.RESTART)
+        runCurrent()
+
+        steps.writes.launch(ConfirmedWrites.Key(cluster, web, StandardAction.SCALE.name)) { sent ->
+            sent()
+            awaitCancellation()
+        }
+        flow.undo()
+        runCurrent()
+        assertEquals(ActionStep.StillOut(web, StandardAction.SCALE, sent = true, input = back), flow.state.value.step)
+        assertEquals(1, steps.confirmations.size)
+        flow.onEvent(ActionEvent.Next)
+        runCurrent()
+        assertEquals(StandardAction.SCALE to back, steps.prepared.last(), "not asked for a count again")
+        assertEquals(2, steps.confirmations.size)
+    }
+
+    /** Fix review W1: a list below a detail still lives, but its countdown is out of sight: the shell shows it meanwhile. */
+    @Test
+    fun aScreenBelowAnotherOneHasItsWritesShownUntilItIsBack() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val left = leftOf(steps)
+        val screen = Screen(this, steps)
+        val answer = CompletableDeferred<WriteResult>()
+        confirmDelete(screen.flow, steps, answer)
+        screen.flow.onScreen(false)
+        assertIs<ActionStep.Counting>(left().single().step)
+        screen.flow.onScreen(true)
+        assertTrue(left().isEmpty(), "said once: on its own screen")
+        assertIs<ActionStep.Counting>(screen.flow.state.value.step)
+
+        screen.flow.onScreen(false)
+        advanceTimeBy(6.seconds)
+        answer.complete(WriteResult.Unknown(UnknownReason.CONNECTION_LOST))
+        assertIs<ActionNotice.Unknown>(left().single().notice)
+        screen.flow.onEvent(ActionEvent.NoticeShown)
+        assertIs<ActionNotice.Unknown>(left().single().notice, "shown until it is dismissed")
+        screen.flow.onScreen(true)
+        assertIs<ActionNotice.Unknown>(screen.flow.state.value.notice, "and on its own screen, as nobody dismissed it")
+
+        // Seen there, it is not repeated, and waits for the screen.
+        screen.flow.onScreen(false)
+        assertTrue(left().isEmpty())
+        screen.flow.onScreen(true)
+        assertIs<ActionNotice.Unknown>(screen.flow.state.value.notice)
+    }
+
+    /** A sheet and an Undo are the screen's: they wait for it, and the shell offers neither. */
+    @Test
+    fun aHiddenScreenKeepsItsSheetAndItsUndo() = runTest(timeout = 30.seconds) {
+        val steps = fakeSteps()
+        val left = leftOf(steps)
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        steps.progress = finished(WriteResult.Accepted())
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        flow.start(node, StandardAction.CORDON)
+        flow.onScreen(false)
+        assertNull(assertIs<ActionNotice.Done>(left().single().notice).undo)
+        flow.onScreen(true)
+        assertNotNull(assertIs<ActionNotice.Done>(flow.state.value.notice).undo)
+
+        steps.plans += plan(cordon, Friction.ConfirmSheet(holdToConfirm = true))
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        flow.onScreen(false)
+        assertTrue(left().isEmpty())
+        flow.onScreen(true)
+        assertIs<ActionStep.Confirm>(flow.state.value.step)
+    }
+
+    /** An exception of the phone's storage ends as an outcome, not as a crash: known before the send, unknown after it. */
+    @Test
+    fun anExceptionEndsAsAnOutcome() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action) }
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        steps.progress = { flow<WriteProgress> { error("disk") } }
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertEquals(ActionNotice.Failed(node, StandardAction.CORDON, KubeFailure.LocalData(saving = true)), flow.state.value.notice)
+        flow.onEvent(ActionEvent.DismissNotice)
+
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        steps.progress = {
+            flow {
+                emit(WriteProgress.Sending)
+                error("disk")
+            }
+        }
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertIs<ActionNotice.Unknown>(flow.state.value.notice)
+        assertTrue(flow.state.value.sending.isEmpty())
+    }
+
+    @Test
+    fun theTimeToCancelReachesTheGate() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        steps.preparation = { action, _ -> ready(cordon, action) }
+        steps.plans += plan(cordon, Friction.ConfirmSheet(holdToConfirm = true))
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        flow.onEvent(ActionEvent.Confirmed(Confirmation.Sheet(held = true), cancelFor = 30.seconds))
+        runCurrent()
+        assertEquals(30.seconds, steps.cancelFor)
+    }
+
+    /** 1.0 review M8: what takes its content with it offers no "what it owns stays". */
+    @Test
+    fun whatTakesItsContentWithItOffersNoPropagation() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
+        val flow = flowOf(steps)
+        val holders = listOf(
+            ObjectRef(GroupKind.NAMESPACE, null, "shop"),
+            ObjectRef(GroupKind("apiextensions.k8s.io", "CustomResourceDefinition"), null, "widgets.example.com"),
+            ObjectRef(GroupKind("", "PersistentVolumeClaim"), "shop", "data"),
+            ObjectRef(GroupKind("", "PersistentVolume"), null, "pv-1"),
+        )
+        for (ref in holders) {
+            flow.start(ref, StandardAction.DELETE)
+            runCurrent()
+        }
+        assertEquals(List(4) { StandardAction.DELETE }, steps.prepared.map { it.first })
+        assertEquals(setOf<ActionInput>(ActionInput.DeleteWith(Propagation.BACKGROUND)), steps.prepared.map { it.second }.toSet())
+        flow.start(node, StandardAction.DELETE)
+        runCurrent()
+        assertIs<ActionStep.DeleteInput>(flow.state.value.step)
+    }
+
+    /** 1.0 review M10: a dry run that never went out is not the server's no; it can run again, or asks for the window. */
+    @Test
+    fun aDryRunThatNeverWentOutIsNotTheServersRefusal() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
+        val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", true)
+        steps.preparation = { action, _ -> ready(delete, action) }
+        val flow = flowOf(steps)
+        suspend fun answered(answer: WriteProgress): ActionStep? {
+            steps.plans += plan(delete, typed, RiskTier.T3_DESTRUCTIVE_WIDE, 5.seconds)
+            steps.dryRun = answer
+            flow.start(web, StandardAction.DELETE)
+            runCurrent()
+            flow.onEvent(ActionEvent.Next)
+            runCurrent()
+            return flow.state.value.step
+        }
+        val answers = listOf(
+            WriteProgress.Finished(WriteResult.Lapsed) to DryRun.NotSent(NotSentReason.LAPSED),
+            WriteProgress.Finished(WriteResult.TicketRefused) to DryRun.NotSent(NotSentReason.LAPSED),
+            WriteProgress.Finished(WriteResult.LapsedAfterAttempt) to DryRun.NotSent(NotSentReason.LAPSED_AFTER_ATTEMPT),
+            WriteProgress.Finished(WriteResult.ServerChanged) to DryRun.NotSent(NotSentReason.SERVER_CHANGED),
+            WriteProgress.Rejected("no") to DryRun.NotSent(NotSentReason.REFUSED),
+            WriteProgress.Finished(WriteResult.Failed(KubeFailure.Unauthorized)) to DryRun.Failed(KubeFailure.Unauthorized),
+        )
+        for ((answer, expected) in answers) assertEquals(expected, assertIs<ActionStep.Confirm>(answered(answer)).dryRun)
+        assertEquals(listOf(true, true, true, false, false, true), answers.map { it.second.canAskAgain })
+
+        assertIs<ActionStep.Confirm>(answered(WriteProgress.Finished(WriteResult.Lapsed)))
+        steps.dryRun = WriteProgress.Finished(WriteResult.Accepted())
+        flow.onEvent(ActionEvent.RetryDryRun)
+        runCurrent()
+        assertEquals(DryRun.Accepted, assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
+
+        assertIs<ActionStep.ReadOnly>(answered(WriteProgress.RequiresWriteWindow))
+        assertTrue(steps.confirmations.isEmpty())
     }
 
     private fun detail(

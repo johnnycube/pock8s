@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
@@ -76,6 +77,16 @@ class PreviewWriteTest {
         val port = sessions.session(prod.id).writes
         assertTrue(port.tickets.isEmpty() && port.sent.isEmpty())
         assertTrue(log.entries.isEmpty())
+    }
+
+    /** Review M13: a dry run changes nothing, so its answer counts also when the phone's storage cannot take the line. */
+    @Test
+    fun aDryRunTheLogCannotRecordStillAnswers() = runTest {
+        authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+        log.failing = true
+        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), preview(prod.id, deleteNamespace))
+        sessions.failures[prod.id] = KubeFailure.Timeout
+        assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.Timeout)), preview(prod.id, deleteNamespace))
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

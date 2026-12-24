@@ -89,7 +89,8 @@ internal fun interface WriteSender {
  *
  * Every confirmed action is logged: sent, failed, cancelled or refused. A request the guard did not confirm is not an
  * action and is not logged. A sent one has two lines with the same attempt id, so a STARTED line without its outcome
- * says the app stopped while the request was out: it may have reached the cluster.
+ * says the app stopped while the request was out, or that the phone could not store the outcome: it may have reached the
+ * cluster. When the phone cannot store the STARTED line, nothing is sent ([KubeFailure.LocalData]).
  */
 @Inject
 class WriteGate private constructor(
@@ -100,8 +101,16 @@ class WriteGate private constructor(
     private val clock: Clock,
     private val ids: IdGenerator,
 ) {
-    operator fun invoke(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation): Flow<WriteProgress> =
-        send(cluster, request, confirmation, WriteSender.Request)
+    /**
+     * The write of [request]. [cancelFor] asks for more time to cancel than the guard gives, for a person who set longer
+     * times to act on the phone; it never shortens the wait and adds none where there is none ([ActionGuard.confirm]).
+     */
+    operator fun invoke(
+        cluster: ClusterId,
+        request: ActionRequest,
+        confirmation: Confirmation,
+        cancelFor: Duration = Duration.ZERO,
+    ): Flow<WriteProgress> = send(cluster, request, confirmation, WriteSender.Request, edit = null, cancelFor = cancelFor)
 
     /** An edit's save (`ApplyEdit`): the request as previewed, logged with the edit's facts. */
     internal fun sendEdit(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation, edit: EditFacts): Flow<WriteProgress> =
@@ -111,8 +120,13 @@ class WriteGate private constructor(
      * A built-in pack's action (`RunDescriptorAction`): the request as previewed, its log lines naming [origin], the
      * pack's descriptor and action (0.5 step A4b). Internal: no code outside the domain names an origin.
      */
-    internal fun sendFrom(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation, origin: String): Flow<WriteProgress> =
-        send(cluster, request, confirmation, WriteSender.Request, edit = null, origin = origin)
+    internal fun sendFrom(
+        cluster: ClusterId,
+        request: ActionRequest,
+        confirmation: Confirmation,
+        origin: String,
+        cancelFor: Duration = Duration.ZERO,
+    ): Flow<WriteProgress> = send(cluster, request, confirmation, WriteSender.Request, edit = null, origin = origin, cancelFor = cancelFor)
 
     /**
      * Whether this gate confirms with [guard], by identity: for the app's graph test, which asks it of the graph's one
@@ -130,13 +144,14 @@ class WriteGate private constructor(
         sender: WriteSender,
         edit: EditFacts?,
         origin: String? = null,
+        cancelFor: Duration = Duration.ZERO,
     ): Flow<WriteProgress> = flow {
         val config = clusters.find(cluster)
         if (config == null) {
             emit(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
             return@flow
         }
-        val permit = when (val confirmed = guard.confirm(request, cluster, confirmation)) {
+        val permit = when (val confirmed = guard.confirm(request, cluster, confirmation, cancelFor)) {
             is ConfirmOutcome.Permitted -> confirmed.permit
             ConfirmOutcome.RequiresWriteWindow -> return@flow emit(WriteProgress.RequiresWriteWindow)
             is ConfirmOutcome.Rejected -> return@flow emit(WriteProgress.Rejected(confirmed.reason))
@@ -178,13 +193,17 @@ class WriteGate private constructor(
             val outcome = withContext(NonCancellable) {
                 when (val redeemed = guard.redeem(permit, request, cluster)) {
                     is Redemption.Refused -> {
-                        log.append(record.refused(clock, redeemed.reason))
+                        log.tryAppend(record.refused(clock, redeemed.reason))
                         WriteProgress.Refused(redeemed.reason)
                     }
                     is Redemption.Granted -> {
-                        log.append(record.entry(clock, ActionOutcome.STARTED))
-                        val result = boundedSend { sender.send(session, redeemed.ticket) }
-                        log.append(record.entry(clock, result))
+                        // A write nobody could find in the log is not sent; an answer that came is shown, logged or not.
+                        val result = if (log.tryAppend(record.entry(clock, ActionOutcome.STARTED))) {
+                            boundedSend { sender.send(session, redeemed.ticket) }
+                        } else {
+                            WriteResult.Failed(KubeFailure.LocalData(saving = true))
+                        }
+                        log.tryAppend(record.entry(clock, result))
                         WriteProgress.Finished(result)
                     }
                 }
@@ -194,7 +213,7 @@ class WriteGate private constructor(
             if (!settled) {
                 withContext(NonCancellable) {
                     guard.cancel(permit)
-                    log.append(record.entry(clock, ActionOutcome.CANCELLED))
+                    log.tryAppend(record.entry(clock, ActionOutcome.CANCELLED))
                 }
             }
             throw cancelled
@@ -208,7 +227,7 @@ class WriteGate private constructor(
     ) {
         withContext(NonCancellable) {
             guard.cancel(permit)
-            log.append(record.entry(clock, result))
+            log.tryAppend(record.entry(clock, result))
         }
         emit(WriteProgress.Finished(result))
     }

@@ -22,7 +22,7 @@ To open a write window:
 
 1. Make the cluster the active one and tap the cluster chip.
 2. Tap **Open write window on PRD** (with your cluster's code) at the top of the picker.
-3. Confirm with your fingerprint or your device credential, as when you unlock pock8s.
+3. Confirm with your fingerprint or screen lock, as when you unlock pock8s.
 
 If pock8s locks or goes to the background before the window is open, it stays closed; open it again. A lock while the
 prompt is showing also closes the prompt.
@@ -63,7 +63,7 @@ port. The window only lets the forward start: once it runs, it keeps running aft
 locks, you stop it or its 30 minutes are up ([Port-forward](../port-forward/#when-a-forward-ends)).
 
 You can change this per cluster in its settings, under Environment: **Exec and port-forward count as writes**.
-Turning it off lowers the protection, so pock8s asks for your fingerprint or device PIN first and writes the change
+Turning it off lowers the protection, so pock8s asks for your fingerprint or screen lock first and writes the change
 to its local security log. Turning it back on does not ask. The setting does not apply to a production cluster: there
 exec and port-forward always count as writes, whatever the switch shows, and pock8s keeps your choice for the day you
 change the cluster's environment.
@@ -74,7 +74,7 @@ pock8s records every confirmed write and every dry run in a log on the phone: th
 says you are, what was done, to which object, and how it ended (succeeded, pending, failed, unknown, cancelled or
 refused, with a short reason such as `SERVER_409`). It never records what was sent, a message from the server or a
 credential. A confirmation that pock8s turns down at once, for example because the write window had just closed, sends
-nothing and gets no entry.
+nothing and gets no entry. If the log cannot be written, pock8s does not send the write.
 
 A write that goes out gets two entries with the same attempt: **started**, written before the request leaves, and
 then how it ended. A started entry without a second one means pock8s stopped while the request was on its way, for
@@ -104,8 +104,8 @@ Sometimes a write goes out and its answer never comes back, or comes back in a w
 worked: the connection breaks while pock8s waits, the cluster takes too long to answer, the cluster says it timed out
 or answers with a server error such as 500 or 503, the answer cannot be read, or the app locks while the request is
 out. The
-cluster may have applied the write or not. pock8s does not call that a failure. It says **Outcome unknown: check this
-object before trying again**, offers **Check** to open the object, and has no retry button, because a second delete
+cluster may have applied the write or not. pock8s does not call that a failure. It says for example
+**Delete: outcome unknown. Check this object before trying again.**, offers **Check** to open the object, and has no retry button, because a second delete
 or create could do the same thing twice. The log records it as **unknown** with the reason, for example
 `READ_TIMEOUT`, `SERVER_TIMEOUT`, `SERVER_ERROR`, `CONNECTION_LOST`, `SESSION_CLOSED`, or `NO_ANSWER` when nothing came
 back within three minutes.

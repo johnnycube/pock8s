@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -25,18 +26,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.portforward.PortChoice
 import io.github.johnnycube.pock8s.feature.portforward.generated.Res
 import io.github.johnnycube.pock8s.feature.portforward.generated.confirm_action
 import io.github.johnnycube.pock8s.feature.portforward.generated.confirm_consequence
+import io.github.johnnycube.pock8s.feature.portforward.generated.open_no_app
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_active
+import io.github.johnnycube.pock8s.feature.portforward.generated.start_active_spoken
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_again
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_back
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_button
@@ -44,6 +54,7 @@ import io.github.johnnycube.pock8s.feature.portforward.generated.start_checking_
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_connecting
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_local_port_hint
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_local_port_label
+import io.github.johnnycube.pock8s.feature.portforward.generated.start_lock_hint
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_missing_permission
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_no_ports
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_planning
@@ -59,6 +70,7 @@ import io.github.johnnycube.pock8s.feature.portforward.generated.start_show_acti
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_title
 import io.github.johnnycube.pock8s.feature.portforward.generated.start_via
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_copy
+import io.github.johnnycube.pock8s.feature.portforward.generated.tray_failed
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_open
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_stop
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
@@ -68,6 +80,7 @@ import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
+import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -75,6 +88,7 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -89,7 +103,9 @@ private const val WINDOW_MINUTES = 10
 
 /**
  * The start screen. Names (pod, service, port names, containers) come from the cluster and are drawn as untrusted
- * text. [onCopy] copies the local address, which holds no secret; [onOpen] hands it to the browser.
+ * text. [onCopy] copies the local address, which holds no secret; [onOpen] hands it to the browser; [unopened] is the
+ * address no app could open ([AddressOpener]). What became of the forward is announced in the app's own words: the state,
+ * the address, a failure (review M32). Of a failure that carries the server's words only "Failed" is announced.
  */
 @Composable
 fun PortForwardScreen(
@@ -98,6 +114,7 @@ fun PortForwardScreen(
     modifier: Modifier = Modifier,
     onCopy: (String) -> Unit = {},
     onOpen: (String) -> Unit = {},
+    unopened: String? = null,
 ) {
     val horizontal = if (LocalLayoutClass.current == LayoutClass.COMPACT) 16.dp else 24.dp
     Column(modifier.fillMaxSize()) {
@@ -126,8 +143,14 @@ fun PortForwardScreen(
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (val choices = state.choices) {
                     ChoicesState.Loading -> Unit
-                    is ChoicesState.Failed -> Failure(resolveFailureText(choices.reason), onIntent, retry = true, toResolve(choices.reason))
-                    is ChoicesState.Ready -> Ready(state, choices, onIntent, onCopy, onOpen)
+                    is ChoicesState.Failed -> Failure(
+                        resolveFailureText(choices.reason),
+                        choices.reason.saysTheServersWords(),
+                        onIntent,
+                        retry = true,
+                        resolve = toResolve(choices.reason),
+                    )
+                    is ChoicesState.Ready -> Ready(state, choices, onIntent, onCopy, onOpen, unopened)
                 }
             }
         }
@@ -141,6 +164,7 @@ private fun Ready(
     onIntent: (PortForwardIntent) -> Unit,
     onCopy: (String) -> Unit,
     onOpen: (String) -> Unit,
+    unopened: String?,
 ) {
     val step = state.step
     when (step) {
@@ -168,7 +192,7 @@ private fun Ready(
             }
             return
         }
-        is StartStep.Started -> Started(step, onIntent, onCopy, onOpen)
+        is StartStep.Started -> Started(step, onIntent, onCopy, onOpen, unopened)
         else -> Unit
     }
     val pod = choices.pod.name
@@ -198,7 +222,9 @@ private fun Ready(
             }
         }
         Row(
-            Modifier.fillMaxWidth().selectable(state.selected == null, enabled = editable, role = Role.RadioButton) {
+            Modifier.fillMaxWidth().heightIn(
+                min = Dimensions.MinTouchTarget,
+            ).selectable(state.selected == null, enabled = editable, role = Role.RadioButton) {
                 onIntent(PortForwardIntent.SelectPort(null))
             }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -224,6 +250,7 @@ private fun Ready(
         modifier = Modifier.testTag(LOCAL_PORT_TAG),
     ) { onIntent(PortForwardIntent.LocalPort(it)) }
     Text(stringResource(Res.string.start_local_port_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+    Text(stringResource(Res.string.start_lock_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
     when (val access = state.access) {
         AccessState.Checking -> Text(
             stringResource(Res.string.start_checking_access),
@@ -239,19 +266,31 @@ private fun Ready(
         }
         AccessState.Unknown -> Unit
     }
-    if (step is StartStep.Failed) Failure(startFailureText(step.failure), onIntent, retry = false, toResolve(step.failure))
+    if (step is StartStep.Failed) {
+        Failure(
+            startFailureText(step.failure),
+            step.failure.saysTheServersWords(),
+            onIntent,
+            retry = false,
+            resolve = toResolve(step.failure),
+        )
+    }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         TextAction(onClick = { onIntent(PortForwardIntent.Back) }) { Text(stringResource(Res.string.start_back)) }
         val busy = step == StartStep.Planning || step == StartStep.Connecting
-        Button(
-            onClick = { onIntent(PortForwardIntent.Start) },
-            enabled = state.canStart,
-            modifier = Modifier.testTag(START_TAG),
-        ) { ButtonProgress(busy) { Text(stringResource(Res.string.start_button)) } }
+        // Off production the forward starts with this tap, without a sheet after it.
+        ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
+            Button(
+                onClick = { onIntent(PortForwardIntent.Start) },
+                enabled = state.canStart,
+                modifier = Modifier.testTag(START_TAG),
+            ) { ButtonProgress(busy) { Text(stringResource(Res.string.start_button)) } }
+        }
     }
     if (step == StartStep.Planning || step == StartStep.Connecting) {
         Text(
             stringResource(if (step == StartStep.Planning) Res.string.start_planning else Res.string.start_connecting),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall,
             color = Pock8sTheme.colors.textMuted,
         )
@@ -261,7 +300,7 @@ private fun Ready(
 @Composable
 private fun PortRow(port: PortChoice, selected: Boolean, enabled: Boolean, modifier: Modifier, onSelect: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().selectable(
+        modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget).selectable(
             selected,
             enabled = enabled,
             role = Role.RadioButton,
@@ -303,18 +342,44 @@ private fun PortField(value: String, label: String, invalid: Boolean, enabled: B
 }
 
 @Composable
-private fun Started(step: StartStep.Started, onIntent: (PortForwardIntent) -> Unit, onCopy: (String) -> Unit, onOpen: (String) -> Unit) {
+private fun Started(
+    step: StartStep.Started,
+    onIntent: (PortForwardIntent) -> Unit,
+    onCopy: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    unopened: String?,
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusGlyph(step.state.health())
-                Text(stateWord(step.state), style = MaterialTheme.typography.labelLarge)
-            }
             val url = step.url
-            if (url != null) {
-                Text(stringResource(Res.string.start_active, url, step.podPort), style = MaterialTheme.typography.bodyLarge)
+            val end = endText(step.state)
+            val serversWords = (step.state as? PortForwardState.Failed)?.failure?.saysTheServersWords() == true
+            // One stop for a screen reader from the start of the forward to its end, so each change of it is said.
+            Column(
+                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusGlyph(step.state.health())
+                    // The count of open connections changes with every request of the browser: shown, not said each time.
+                    val word = stateWord(step.state)
+                    val spoken = if (step.state is PortForwardState.Active) stringResource(Res.string.start_active_spoken) else word
+                    Text(
+                        word,
+                        Modifier.clearAndSetSemantics {
+                            text = AnnotatedString(spoken)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                if (url != null) {
+                    Text(stringResource(Res.string.start_active, url, step.podPort), style = MaterialTheme.typography.bodyLarge)
+                }
+                if (!serversWords) end?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
             }
-            endText(step.state)?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
+            // The state's word above says that it failed; the server's words are read when the user reaches them.
+            if (serversWords) end?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
+            if (url != null && url == unopened) Unopened()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (url != null) {
                     OutlinedButton(onClick = { onCopy(url) }) { Text(stringResource(Res.string.tray_copy)) }
@@ -331,11 +396,41 @@ private fun Started(step: StartStep.Started, onIntent: (PortForwardIntent) -> Un
     }
 }
 
+/** Android has no app for the address, or none it lets pock8s open: said where Open was tapped. */
 @Composable
-private fun Failure(text: String, onIntent: (PortForwardIntent) -> Unit, retry: Boolean, resolve: KubeFailure? = null) {
+internal fun Unopened() = Text(
+    stringResource(Res.string.open_no_app),
+    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    style = MaterialTheme.typography.bodySmall,
+)
+
+/** A failure, announced as it comes. With [serversWords] in it only "Failed" is: the mark says it, the text waits to be read. */
+@Composable
+private fun Failure(
+    text: String,
+    serversWords: Boolean,
+    onIntent: (PortForwardIntent) -> Unit,
+    retry: Boolean,
+    resolve: KubeFailure? = null,
+) {
+    val failed = stringResource(Res.string.tray_failed)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusGlyph(HealthState.FAILED)
+        Row(
+            if (serversWords) Modifier else Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatusGlyph(
+                HealthState.FAILED,
+                if (serversWords) {
+                    Modifier.semantics {
+                        contentDescription = failed
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                } else {
+                    Modifier
+                },
+            )
             WholeUntrustedText(text, style = MaterialTheme.typography.bodyMedium)
         }
         if (resolve != null) FailureAction(resolve, onRetry = {}, onResolve = { onIntent(PortForwardIntent.Resolve(resolve)) })

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -75,10 +76,10 @@ fun ContextChip(
             color = if (selected) colors.selected else Color.Transparent,
             contentColor = colors.text,
             // The chip's description says it all; the drawn text would only repeat it.
-            modifier = Modifier.height(38.dp).clearAndSetSemantics {},
+            modifier = Modifier.heightIn(min = 38.dp).clearAndSetSemantics {},
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp),
+                modifier = Modifier.heightIn(min = 38.dp).padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 content = content,

@@ -73,12 +73,15 @@ internal class Lookups private constructor(
  * it up to its own limit, as kube-kmp has no limit per request for a list.
  *
  * Answers are kept for [TTL] per kind, namespace and names, at most [ENTRIES] of them, so a detail opened again (back
- * from a relation's target) does not read again at once. A failure to reach the cluster is not kept.
+ * from a relation's target) does not read again at once. An answer that misses a name is kept for [MISSING_TTL] only: the
+ * object may be created any moment, and the detail asks again then. A failure to reach the cluster is not kept.
  */
 internal class LookupReads(private val holder: ClientHolder, private val auth: AuthContext, private val clock: Clock) {
     private data class Key(val kind: GroupKind, val namespace: String?, val names: Set<String>)
 
-    private class Kept(val at: Instant, val answers: Map<String, LookupAnswer>)
+    private class Kept(val at: Instant, val answers: Map<String, LookupAnswer>) {
+        val ttl = if (LookupAnswer.NotFound in answers.values) MISSING_TTL else TTL
+    }
 
     private val mutex = Mutex()
     private val kept = LinkedHashMap<Key, Kept>()
@@ -87,7 +90,7 @@ internal class LookupReads(private val holder: ClientHolder, private val auth: A
         val names = refs.mapTo(LinkedHashSet()) { it.name }
         val key = Key(type.groupKind, namespace, names)
         val now = clock.now()
-        val remembered = mutex.withLock { kept[key]?.takeIf { now - it.at < TTL } }
+        val remembered = mutex.withLock { kept[key]?.takeIf { now - it.at < it.ttl } }
         val answers = remembered?.answers ?: fetch(type, namespace, names).also { fresh ->
             if (fresh.values.none { it is LookupAnswer.Failed }) {
                 mutex.withLock {
@@ -162,6 +165,9 @@ internal class LookupReads(private val holder: ClientHolder, private val auth: A
         /** The start of a Table as the API server writes one: its kind first. Anything else is not parsed. */
         private val TABLE_START = Regex("""^\s*\{\s*"kind"\s*:\s*"Table"""")
         val TTL = 30.seconds
+
+        /** Shorter than the least time between two lookups of one detail, so its next one reads. */
+        val MISSING_TTL = 2.seconds
         const val ENTRIES: Int = 64
         private val NO_TABLE = LookupAnswer.Failed(KubeFailure.Unexpected("The cluster answered a lookup with something else than a table"))
 

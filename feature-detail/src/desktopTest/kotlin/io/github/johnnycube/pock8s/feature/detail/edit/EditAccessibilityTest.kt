@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -31,6 +32,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.EditProblem
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.InvalidCause
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.expandedDark
 import io.github.johnnycube.pock8s.feature.detail.uiTest
@@ -287,5 +293,60 @@ class EditAccessibilityTest {
         onNodeWithTag(EDIT_CONFLICT_TAG).performScrollToNode(hasText("Back to editing") and hasClickAction())
         onNode(hasText("Back to editing") and hasClickAction()).performClick()
         assertTrue(live.viewModel.state.value.step is EditStep.Editing)
+    }
+
+    private val announced = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+    private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    private fun state(step: EditStep, message: EditMessage? = null) =
+        EditState(ObjectRef(GroupKind.DEPLOYMENT, "shop", "web"), step, message = message)
+
+    private fun shows(state: EditState, check: DesktopComposeUiTest.() -> Unit) = uiTest(compactLight) {
+        setContent { Themed(compactLight) { EditScreen(state, editor = null, onIntent = {}) } }
+        check()
+    }
+
+    /** Review M31: a refused save, a conflict and a finished save were silent, and the screen had no headings. */
+    @Test
+    fun theMessageIsAnnouncedAndTheTitleIsAHeading() = shows(state(EditStep.Editing(), EditMessage.LAPSED)) {
+        onNode(hasText("Edit deployment/web") and isHeading).assertExists()
+        assertEquals(1, onAllNodes(announced).fetchSemanticsNodes().size, "the message, once")
+    }
+
+    @Test
+    fun aRefusalIsAnnouncedInTheAppsOwnWordsOnly() {
+        val cause = LocatedCause(InvalidCause("spec.replicas", "FieldValueInvalid", "words of the server"), 3)
+        val refused = listOf(
+            EditStep.Editing(problems = listOf(EditProblem(EditProblem.Kind.SYNTAX, line = 2))),
+            EditStep.Editing(causes = listOf(cause)),
+            EditStep.Editing(causes = listOf(cause), atSave = true),
+            EditStep.Editing(refusal = KubeFailure.Server(500, "words of the server"), causes = listOf(cause)),
+            EditStep.Editing(rejected = "words of the server"),
+        )
+        refused.forEach { step ->
+            shows(state(step)) {
+                onNode(announced and isHeading).assertExists("$step")
+                onNode(announced and hasText("words of the server", substring = true)).assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun theOutcomesAreAnnounced() {
+        listOf(
+            EditStep.OpenFailed(failure = null, truncated = true),
+            EditStep.Saved(differences = 0, pending = false),
+            EditStep.Saved(differences = 2, pending = false),
+            EditStep.Unknown,
+        ).forEach { step -> shows(state(step)) { onNode(announced and isHeading).assertExists("$step") } }
+    }
+
+    /** What the user lands on after Save when someone else changed the object: said, and each part a heading. */
+    @Test
+    fun theConflictIsAnnouncedAndItsPartsAreHeadings() = uiTest(compactLight) {
+        val live = EditFixtures.conflict()
+        setContent { Themed(compactLight) { live.Screen() } }
+        onNode(announced and isHeading).assertExists()
+        assertTrue(onAllNodes(isHeading).fetchSemanticsNodes().size >= 4, "the title, the conflict, theirs and mine")
     }
 }

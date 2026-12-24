@@ -28,8 +28,9 @@ class ReadHelmHistory(private val sessions: ClusterSessions) {
             }
             is Outcome.Success -> {
                 val page = listed.value
-                // The selector asked for this release only; a server that answered more is not believed for the others.
-                val own = page.entries.filter { it.namespace == namespace && it.release == release }
+                // The selector asked for this release only; a server that answered more is not believed for the others,
+                // nor for a revision it gives twice: the revision is in the Secret's name.
+                val own = page.entries.filter { it.namespace == namespace && it.release == release }.distinctBy { it.revision }
                 Outcome.Success(
                     page.copy(
                         entries = own.sortedByDescending { it.revision },

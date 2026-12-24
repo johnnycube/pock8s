@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.palette
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortCatalog
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
@@ -24,6 +25,8 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
@@ -450,6 +453,36 @@ class PaletteViewModelTest {
         run.type("access")
         run.runTop()
         assertEquals(listOf(list, access), harness.navigator.stack.value.routes, "a second one does not stack")
+    }
+
+    @Test
+    fun `a hit of the list in view shows the health its row shows`() = paletteTest { harness, run ->
+        val table = harness.sessions.session(harness.lab.id).resources.table(GroupKind.POD, NamespaceScope.Named("default"))
+        fun hits() = run.viewModel.state.value.rows.filterIsInstance<PaletteRow.Object>().map { it.health }
+        val none = Fixtures.podRow("api-1", namespace = "default").copy(health = HealthVerdict.None)
+        run.type("api")
+
+        table.value = ListState.Ready(Fixtures.podTable(none))
+        assertEquals(listOf<HealthState?>(null), hits(), "no object of the list has health")
+
+        table.value = ListState.Ready(Fixtures.podTable(none, Fixtures.podRow("api-2", namespace = "default")))
+        assertEquals(listOf<HealthState?>(HealthState.UNKNOWN, HealthState.HEALTHY), hits(), "its sibling has health")
+    }
+
+    /** A CloudNativePG Backup has no Ready condition; its descriptor reads the failure from its phase, as for its row. */
+    @Test
+    fun `a hit shows the health the descriptor of its kind gives`() = paletteTest { harness, run ->
+        val widget = Fixtures.widgets.groupKind
+        val entry = ComfortEntry(widget, "widget", DescriptorOrigin.BUILT_IN, "pack")
+        harness.descriptors.publish(ComfortCatalog(listOf(entry), revision = 1))
+        harness.descriptors.readings[widget] = ComfortReading(health = HealthState.FAILED)
+        harness.sessions.session(harness.lab.id).resources.table(widget, NamespaceScope.Named("default")).value =
+            ListState.Ready(Fixtures.widgetTable(Fixtures.widgetRow("blue", namespace = "default").copy(health = HealthVerdict.None)))
+        run.type("wd")
+        run.runTop()
+
+        run.type("blu")
+        assertEquals(HealthState.FAILED, run.viewModel.state.value.rows.filterIsInstance<PaletteRow.Object>().single().health)
     }
 
     @Test
