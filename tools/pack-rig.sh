@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The rig of the packs' live tests (M6-3): a throwaway k3d cluster with the operators of the packs asked for.
+# The rig of the packs' live tests: a throwaway k3d cluster with the operators of the packs asked for.
 #
 # - flux: Flux's default controllers, a registry that serves the test's sources as OCI artifacts, and a git server in the
 #   cluster (namespace pock8s-it-git) that serves its repositories over HTTP. Needs flux and helm; the git server's pod

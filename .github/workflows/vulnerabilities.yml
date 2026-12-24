@@ -9,7 +9,7 @@ on:
     - cron: '17 5 * * 3'
   workflow_dispatch:
 
-# Every job only reads. The one secret is the key to the library while that is private, as in ci.yml.
+# Every job only reads. The one secret is the key to a library that is not public, as in ci.yml.
 permissions:
   contents: read
 
@@ -27,21 +27,31 @@ jobs:
   osv:
     name: OSV-Scanner and Grype
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      # Only the tools named below: `mise exec` would otherwise install every tool of mise.toml at its first call.
+      MISE_EXEC_AUTO_INSTALL: 'false'
     steps:
+      # As ci.yml does: the toolchains this job never uses make room for Gradle's downloads and Grype's database.
+      - name: Make room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"
+          df -h / "$RUNNER_TEMP"
+
       - name: Check out pock8s
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: pock8s
           persist-credentials: false
 
-      # As in ci.yml, which says why there is a key.
       - name: Check out kube-kmp
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: johnnycube/kube-kmp
           ref: main
           path: kube-kmp
+          # The key is for a kube-kmp that is not public. Empty without the secret, as in the pull request of a fork: then the
+          # workflow's own token reads the public one.
           ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
           persist-credentials: false
 

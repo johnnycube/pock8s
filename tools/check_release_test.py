@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Tests of check-release.py on repositories and keys made for them. By hand: tools/check_release_test.py"""
+import contextlib
+import importlib.util
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # no __pycache__ in the checkout
+SPEC = importlib.util.spec_from_file_location("check_release", Path(__file__).with_name("check-release.py"))
+check = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(check)
+
+
+PRINT = ":".join(["AB"] * 32)
+
+
+class CheckReleaseTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = Path(folder.name, "pock8s")
+        self.key = self.make_key(Path(folder.name, "key"))
+        self.commit(self.repo, {check.BUILD_FILE: self.build("0.9.0", 9)})
+        self.git(self.repo, "tag", "v0.9.0")
+        self.commit(self.repo, {
+            check.BUILD_FILE: self.build("1.0.0", 10),
+            "docs/releases/v1.0.0.md": "pock8s 1.0.0\n",
+            check.LIBRARY: "v1.0.0\n",
+            check.SIGNERS: self.signer(self.key),
+            **{path: f"The certificate is {PRINT}.\n" for path in check.FINGERPRINT_FILES},
+            "fastlane/metadata/android/en-US/changelogs/10.txt": "What 1.0.0 changes.\n",
+        })
+
+    @staticmethod
+    def make_key(file):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", str(file)], check=True)
+        return file
+
+    @staticmethod
+    def signer(key):
+        return 'maintainer namespaces="git" ' + key.with_suffix(".pub").read_text(encoding="utf-8")
+
+    @staticmethod
+    def build(name, code):
+        return f'android {{\n        versionCode = {code}\n        versionName = "{name}"\n}}\n'
+
+    @staticmethod
+    def git(repo, *arguments):
+        subprocess.run(
+            ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgSign=false",
+             "-c", "tag.gpgSign=false", "-c", "core.hooksPath=/dev/null", *arguments],
+            check=True, capture_output=True,
+        )
+
+    def commit(self, repo, files):
+        if not repo.exists():
+            repo.mkdir()
+            self.git(repo, "init", "-q")
+        for name, text in files.items():
+            file = repo / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text, encoding="utf-8")
+        self.git(repo, "add", "-A")
+        self.git(repo, "commit", "-q", "-m", "A step")
+        self.git(repo, "update-ref", check.MAIN, "HEAD")
+
+    def tag(self, name="v1.0.0", key=None):
+        self.git(self.repo, "-c", "gpg.format=ssh", "-c", f"user.signingKey={key or self.key}", "tag", "-s", name, "-m", name)
+
+    def wrong(self, tag="v1.0.0", tagged=False):
+        return check.problems(self.repo, tag, tagged)[0]
+
+    def assert_wrong(self, part, tag="v1.0.0", tagged=False):
+        wrong = self.wrong(tag, tagged)
+        self.assertEqual(1, len(wrong), wrong)
+        self.assertIn(part, wrong[0])
+
+    def run_main(self, *arguments):
+        """(the exit code, what it prints)"""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return check.main(list(arguments), self.repo), out.getvalue()
+
+    def test_the_exit_code_says_whether_it_fits(self):
+        code, said = self.run_main("v1.0.0")
+        self.assertEqual(0, code)
+        self.assertIn("OK: HEAD can be tagged v1.0.0.", said)
+        code, said = self.run_main("--tagged", "v1.0.0")
+        self.assertEqual(1, code)
+        self.assertIn("WRONG: The tag v1.0.0 does not exist", said)
+        self.git(self.repo, "tag", "-a", "v1.0.0", "-m", "annotated, not signed")
+        code, said = self.run_main("--tagged", "v1.0.0")
+        self.assertEqual(1, code)
+        self.assertNotIn("OK:", said)
+        self.git(self.repo, "tag", "-d", "v1.0.0")
+        self.tag()
+        code, said = self.run_main("--tagged", "v1.0.0")
+        self.assertEqual(0, code)
+        self.assertIn("OK: v1.0.0 can be released.", said)
+
+    def test_other_arguments_are_refused(self):
+        self.tag()
+        for arguments in ((), ("--tagged",), ("v1.0.0", "--tagged"), ("--tagged", "v1.0.0", "v1.0.0"), ("--Tagged", "v1.0.0")):
+            code, said = self.run_main(*arguments)
+            self.assertEqual(1, code, arguments)
+            self.assertNotIn("OK:", said)
+
+    def test_a_commit_that_fits_passes(self):
+        self.assertEqual([], self.wrong())
+
+    def test_the_tag_has_three_numbers(self):
+        for tag in ("1.0.0", "v1.0", "v1.0.0-rc1", "v1.0.0\n", "v\u0661.\u0662.\u0663", ""):
+            self.assert_wrong("looks like v1.2.3", tag)
+
+    def test_a_tag_that_exists_is_not_made_again(self):
+        self.git(self.repo, "tag", "v1.0.0")
+        self.assert_wrong("exists already")
+
+    def test_a_signed_tag_of_head_passes(self):
+        self.tag()
+        self.assertEqual([], self.wrong(tagged=True))
+
+    def test_a_tagged_release_needs_its_tag(self):
+        self.assert_wrong("does not exist in this clone", tagged=True)
+
+    def test_a_tag_without_a_signature_is_refused(self):
+        self.git(self.repo, "tag", "v1.0.0")
+        self.assert_wrong("bare name of a commit", tagged=True)
+        self.git(self.repo, "tag", "-f", "-a", "v1.0.0", "-m", "annotated, not signed")
+        self.assert_wrong("no good signature", tagged=True)
+
+    def test_a_tag_signed_by_another_key_is_refused(self):
+        self.tag(key=self.make_key(self.key.with_name("other")))
+        self.assert_wrong("no good signature", tagged=True)
+
+    def test_a_key_that_only_the_tagged_commit_lists_is_refused(self):
+        other = self.make_key(self.key.with_name("other"))
+        self.commit(self.repo, {check.SIGNERS: self.signer(other)})
+        self.git(self.repo, "update-ref", check.MAIN, "HEAD~1")
+        self.tag(key=other)
+        wrong = self.wrong(tagged=True)
+        self.assertTrue(any("no good signature" in line for line in wrong), wrong)
+
+    def test_a_key_taken_out_on_main_signs_no_older_commit(self):
+        self.tag()
+        self.commit(self.repo, {check.SIGNERS: self.signer(self.make_key(self.key.with_name("other")))})
+        self.git(self.repo, "checkout", "-q", "v1.0.0")
+        self.assert_wrong("no good signature", tagged=True)
+
+    def test_without_signers_on_main_no_tag_is_good(self):
+        (self.repo / check.SIGNERS).unlink()
+        self.commit(self.repo, {})
+        self.tag()
+        self.assert_wrong("is missing on origin/main", tagged=True)
+
+    def test_a_signed_tag_under_another_name_is_refused(self):
+        self.tag("v0.9.9")
+        self.git(self.repo, "update-ref", "refs/tags/v1.0.0", "refs/tags/v0.9.9")
+        self.git(self.repo, "tag", "-d", "v0.9.9")
+        self.assertIn("The tag v1.0.0 is named v0.9.9 inside.", self.wrong(tagged=True))
+
+    def test_the_tag_names_head(self):
+        self.tag()
+        self.commit(self.repo, {"README.md": "later\n"})
+        self.assert_wrong("does not name HEAD", tagged=True)
+
+    def test_the_commit_is_on_main(self):
+        self.git(self.repo, "update-ref", check.MAIN, "HEAD~1")
+        self.assert_wrong("no commit of origin/main")
+        self.git(self.repo, "update-ref", "-d", check.MAIN)
+        self.assert_wrong("no commit of origin/main")
+
+    def test_a_release_can_be_an_older_commit_of_main(self):
+        self.tag()
+        self.commit(self.repo, {"README.md": "later\n"})
+        self.git(self.repo, "checkout", "-q", "v1.0.0")
+        self.assertEqual([], self.wrong(tagged=True))
+
+    def test_the_notes_are_there_in_the_commit(self):
+        self.commit(self.repo, {"docs/releases/v1.0.0.md": " \n"})
+        (self.repo / "docs/releases/v1.0.0.md").write_text("written, not committed", encoding="utf-8")
+        self.assert_wrong("docs/releases/v1.0.0.md is missing or empty")
+
+    def test_the_name_is_the_tags(self):
+        self.commit(self.repo, {check.BUILD_FILE: self.build("1.0.1", 10)})
+        self.assert_wrong("versionName in app-android/build.gradle.kts is 1.0.1, not 1.0.0")
+
+    def test_the_code_is_higher_than_the_last(self):
+        for code in (9, 8):
+            self.commit(self.repo, {check.BUILD_FILE: self.build("1.0.0", code)})
+            self.assert_wrong("is not higher than 9, the one of v0.9.0")
+
+    def test_the_highest_code_counts_not_the_newest_tag(self):
+        self.commit(self.repo, {check.BUILD_FILE: self.build("0.10.0", 12)})
+        self.git(self.repo, "tag", "v0.10.0")
+        self.commit(self.repo, {check.BUILD_FILE: self.build("1.0.0", 11)})
+        self.assert_wrong("is not higher than 12, the one of v0.10.0")
+
+    def test_a_clone_without_tags_says_so(self):
+        self.git(self.repo, "tag", "-d", "v0.9.0")
+        wrong, found = check.problems(self.repo, "v1.0.0")
+        self.assertEqual([], wrong)
+        self.assertIn("no release tag in this clone", found[0])
+
+    def test_the_library_is_a_release(self):
+        for text in ("main\n", "v1.0\n", "v1.0.0\nv0.5.0\n", "v1.0.0-rc1\n", "1.0.0\n", "v\u0661.\u0662.\u0663\n", ""):
+            self.commit(self.repo, {check.LIBRARY: text})
+            self.assert_wrong("one kube-kmp release tag like v1.2.3")
+
+    def test_the_fingerprint_is_the_same_everywhere(self):
+        for path in check.FINGERPRINT_FILES:
+            self.commit(self.repo, {path: f"The certificate is CD:{PRINT[3:]}.\n"})
+            self.assert_wrong("not the same everywhere: AB:AB:AB:AB... in")
+            self.commit(self.repo, {path: "It is not said here.\n"})
+            self.assert_wrong(f"{path} does not give the fingerprint")
+            self.commit(self.repo, {path: f"In small letters {PRINT.lower()}.\n"})
+            self.assertEqual([], self.wrong())
+
+    def test_the_changelog_of_the_code_is_written(self):
+        changelog = "fastlane/metadata/android/en-US/changelogs/10.txt"
+        for text, part in ((" \n", "is missing or empty"), ("PLACEHOLDER for 1.0.0\n", "is still the placeholder"),
+                           ("x" * 501, "has 501 characters")):
+            self.commit(self.repo, {changelog: text})
+            self.assert_wrong(f"{changelog} {part}")
+        self.commit(self.repo, {changelog: "x" * 500 + "\n"})
+        self.assertEqual([], self.wrong())
+
+    def test_fdroid_deletes_no_line_outside_the_signing_block(self):
+        kept = (
+            "android {\n    versionCode = 10\n    versionName = \"1.0.0\"\n"
+            "    signingConfigs {\n        create(\"release\") {\n            keyAlias = \"pock8s\"\n        }\n    }\n"
+            "    buildTypes {\n        release {\n            if (key != null) signingConfig = signingConfigs.getByName(\"release\")\n"
+            "        }\n        create(\"minified\") {\n            this.signingConfig = signingConfigs.getByName(\"debug\")\n"
+            "            // signingConfig = signingConfigs.getByName(\"debug\")\n        }\n    }\n}\n"
+        )
+        self.commit(self.repo, {check.BUILD_FILE: kept})
+        self.assertEqual([], self.wrong())
+        for line in ('signingConfig = signingConfigs.getByName("debug")', "signingConfig signingConfigs.debug",
+                     "buildTypes.release.signingConfig = null", "x = android.signingConfigs.debug"):
+            self.commit(self.repo, {check.BUILD_FILE: kept.replace("    buildTypes {\n", f"    {line}\n    buildTypes {{\n")})
+            self.assert_wrong("F-Droid's build server deletes line 9 of app-android/build.gradle.kts")
+
+    def test_fdroid_deletes_no_line_in_any_build_file(self):
+        for path in ("build.gradle.kts", "data-db/build.gradle.kts", "legacy/build.gradle"):
+            self.commit(self.repo, {path: "android {\n    signingConfig = signingConfigs.debug\n}\n"})
+            self.assert_wrong(f"F-Droid's build server deletes line 2 of {path}")
+            self.commit(self.repo, {path: "// none\n"})
+        self.commit(self.repo, {"docs/build.gradle.kts.md": "    signingConfig = signingConfigs.debug\n"})
+        self.assertEqual([], self.wrong())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Checks the commit that is to become a release, before its tag is made, and then the tag (docs/RELEASING.md, "Release steps").
+
+  check-release.py v1.0.0             before the tag is made
+  check-release.py --tagged v1.0.0    after it, before it is pushed; .github/workflows/release.yml runs the same before it builds
+
+It reads the commit HEAD, not the working tree, since that is what the tag will name:
+
+- the tag looks like v1.2.3 and does not exist yet; with --tagged, it exists, carries its own name, names HEAD and is signed by
+  a key of .github/allowed_signers. That file is read from origin/main, not from the tagged commit, so this check accepts no tag by
+  a key that was taken out of it. The workflow runs the check of the tagged commit, and commits from before it have none:
+  what keeps others from a release is the settings on GitHub (docs/RELEASING.md, "Who may sign a tag"),
+- HEAD is a commit of origin/main,
+- docs/releases/<tag>.md holds the release notes,
+- versionName in app-android/build.gradle.kts is the tag's version,
+- versionCode is higher than in every release tag of this clone: Android installs no lower one over a higher one,
+- fastlane/metadata/android/en-US/changelogs/<versionCode>.txt holds what F-Droid and IzzyOnDroid show of the release:
+  written, at most 500 characters, and no longer the placeholder,
+- F-Droid's build server deletes no line of a tracked build.gradle(.kts) outside a signingConfigs block. It deletes the lines
+  that look like signing before it builds (remove_signing_keys of fdroidserver), whatever else they do,
+- .github/kube-kmp-ref names one release tag of kube-kmp, as v1.2.3, which the workflows check out beside the app,
+- the workflows, SECURITY.md, docs/RELEASING.md and the website give one and the same fingerprint of the release certificate.
+
+Exit code: 0 everything fits, 1 something does not. Python 3 and git are enough.
+"""
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
+BUILD_FILE = "app-android/build.gradle.kts"
+LIBRARY = ".github/kube-kmp-ref"
+MAIN = "refs/remotes/origin/main"
+SIGNERS = ".github/allowed_signers"
+# Every place that tells a person or a machine which certificate a release has.
+FINGERPRINT = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}\b")
+FINGERPRINT_FILES = (
+    ".github/workflows/release.yml",
+    ".github/workflows/verify-release.yml",
+    "SECURITY.md",
+    "docs/RELEASING.md",
+    "site/content/docs/install.md",
+    "site/static/.well-known/assetlinks.json",
+)
+CHANGELOGS = "fastlane/metadata/android/en-US/changelogs"
+# fdroidserver/common.py, remove_signing_keys: a signingConfigs block goes whole, and so does each line like these.
+FDROID_BLOCK = re.compile(r"^[\t ]*signingConfigs[ \t]*{[ \t]*$")
+FDROID_LINES = (
+    re.compile(r"^[\t ]*signingConfig\s*[= ]\s*[^ ]*$"),
+    re.compile(r".*android\.signingConfigs\.[^{]*$"),
+    re.compile(r".*release\.signingConfig *= *"),
+)
+FDROID_COMMENT = re.compile(r"[ ]*//")
+# fdroidserver also joins lines that end in a backslash first; the Kotlin DSL has no such lines, so they are not looked at.
+BUILD_FILES = re.compile(r"(^|/)build\.gradle(\.kts)?$")
+
+
+def git(repo, *arguments):
+    """What git prints, or None when it fails."""
+    done = subprocess.run(["git", "-C", str(repo), *arguments], capture_output=True, text=True, check=False)
+    return done.stdout if done.returncode == 0 else None
+
+
+def version_code(build_file):
+    found = re.findall(r"^\s*versionCode = ([0-9]+)\s*$", build_file or "", re.MULTILINE)
+    return int(found[0]) if len(found) == 1 else None
+
+
+def fdroid_deletes(build_file):
+    """The numbers of the lines outside the signingConfigs block that F-Droid's build server deletes."""
+    deleted, opened = [], 0
+    for number, line in enumerate(build_file.splitlines(keepends=True), 1):
+        if FDROID_COMMENT.match(line):
+            continue
+        if opened > 0:
+            opened += line.count("{") - line.count("}")
+        elif FDROID_BLOCK.match(line):
+            opened = 1
+        elif any(pattern.match(line) for pattern in FDROID_LINES):
+            deleted.append(number)
+    return deleted
+
+
+def tag_problems(repo, tag):
+    """What is wrong with the tag itself."""
+    ref = f"refs/tags/{tag}"
+    kind = (git(repo, "cat-file", "-t", ref) or "").strip()
+    if not kind:
+        return [f"The tag {tag} does not exist in this clone."]
+    if kind != "tag":
+        return [f"{tag} is a bare name of a commit, with no signature; make it with git tag -s."]
+    wrong = []
+    # A signed tag that was pushed under another name keeps its own name inside.
+    inside = (git(repo, "for-each-ref", "--format=%(tag)", ref) or "").strip()
+    if inside != tag:
+        wrong.append(f"The tag {tag} is named {inside} inside.")
+    if git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") != git(repo, "rev-parse", "HEAD"):
+        wrong.append(f"The tag {tag} does not name HEAD.")
+    signers = git(repo, "show", f"{MAIN}:{SIGNERS}")
+    if signers is None:
+        return wrong + [f"{SIGNERS} is missing on origin/main; it holds the keys that may sign a release."]
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder, "allowed_signers")
+        file.write_text(signers, encoding="utf-8")
+        if git(repo, "-c", f"gpg.ssh.allowedSignersFile={file}", "tag", "-v", tag) is None:
+            wrong.append(f"The tag {tag} has no good signature by a key of {SIGNERS} on origin/main.")
+    return wrong
+
+
+def fingerprint_problems(repo):
+    """What is wrong with the fingerprints that the workflows check and the documents publish."""
+    wrong, places = [], {}
+    for path in FINGERPRINT_FILES:
+        found = {text.upper() for text in FINGERPRINT.findall(git(repo, "show", f"HEAD:{path}") or "")}
+        if not found:
+            wrong.append(f"{path} does not give the fingerprint of the release certificate.")
+        for text in found:
+            places.setdefault(text, []).append(path)
+    if len(places) > 1:
+        said = "; ".join(f"{text[:11]}... in {', '.join(paths)}" for text, paths in sorted(places.items()))
+        wrong.append(f"The fingerprint of the release certificate is not the same everywhere: {said}.")
+    return wrong
+
+
+def problems(repo, tag, tagged=False):
+    """(what is wrong, what was found) as two lists of sentences."""
+    if not TAG.fullmatch(tag):
+        return [f"A release tag looks like v1.2.3, not {tag!r}."], []
+    wrong, found = [], []
+    version = tag[1:]
+    if tagged:
+        wrong += tag_problems(repo, tag)
+    elif git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}") is not None:
+        wrong.append(f"The tag {tag} exists already; a tag is never moved.")
+    if git(repo, "merge-base", "--is-ancestor", "HEAD", MAIN) is None:
+        wrong.append("HEAD is no commit of origin/main (git fetch); a release is made from main.")
+
+    notes = f"docs/releases/{tag}.md"
+    if not (git(repo, "show", f"HEAD:{notes}") or "").strip():
+        wrong.append(f"{notes} is missing or empty in HEAD; it holds the release notes.")
+
+    build_file = git(repo, "show", f"HEAD:{BUILD_FILE}") or ""
+    names = re.findall(r'^\s*versionName = "([^"]*)"\s*$', build_file, re.MULTILINE)
+    if names != [version]:
+        wrong.append(f"versionName in {BUILD_FILE} is {', '.join(names) or 'not there'}, not {version}.")
+
+    code = version_code(build_file)
+    codes = []
+    for name in (git(repo, "tag", "--list", "v*") or "").split():
+        if TAG.fullmatch(name) and name != tag:
+            earlier = version_code(git(repo, "show", f"refs/tags/{name}:{BUILD_FILE}"))
+            if earlier is None:
+                wrong.append(f"The versionCode of {name} cannot be read.")
+            else:
+                codes.append((earlier, name))
+    if code is None:
+        wrong.append(f"{BUILD_FILE} has no one line 'versionCode = <number>'.")
+    elif not codes:
+        found.append(f"versionCode {code}, compared with nothing: no release tag in this clone (git fetch --tags).")
+    elif code <= max(codes)[0]:
+        wrong.append(f"versionCode {code} is not higher than {max(codes)[0]}, the one of {max(codes)[1]}.")
+    else:
+        found.append(f"versionCode {code}, after {max(codes)[0]} of {max(codes)[1]}.")
+
+    # The changelog is named by the code, so it is looked for only once the code is right.
+    if code is not None and not (codes and code <= max(codes)[0]):
+        changelog = f"{CHANGELOGS}/{code}.txt"
+        text = (git(repo, "show", f"HEAD:{changelog}") or "").strip()
+        if not text:
+            wrong.append(f"{changelog} is missing or empty in HEAD; F-Droid and IzzyOnDroid show it.")
+        elif "PLACEHOLDER" in text:
+            wrong.append(f"{changelog} is still the placeholder; write what the release changes.")
+        elif len(text) > 500:
+            wrong.append(f"{changelog} has {len(text)} characters; F-Droid shows 500.")
+
+    # remove_signing_keys walks the whole tree, so every build file counts, not only the app's.
+    for path in (git(repo, "ls-tree", "-r", "--name-only", "HEAD") or "").splitlines():
+        if not BUILD_FILES.search(path):
+            continue
+        deleted = fdroid_deletes(git(repo, "show", f"HEAD:{path}") or "")
+        if deleted:
+            lines = ", ".join(map(str, deleted))
+            wrong.append(f"F-Droid's build server deletes line {lines} of {path}, as it looks like signing; write it so "
+                         "that it stays.")
+
+    library = (git(repo, "show", f"HEAD:{LIBRARY}") or "").removesuffix("\n")
+    if TAG.fullmatch(library):
+        found.append(f"kube-kmp {library}, checked out at its tag.")
+    else:
+        wrong.append(f"{LIBRARY} must hold one kube-kmp release tag like v1.2.3 and nothing else.")
+    wrong += fingerprint_problems(repo)
+    return wrong, found
+
+
+def main(arguments, repo=Path(__file__).resolve().parent.parent):
+    tagged = arguments[:1] == ["--tagged"]
+    names = arguments[1:] if tagged else arguments
+    if len(names) != 1:
+        print(__doc__, file=sys.stderr)
+        return 1
+    wrong, found = problems(repo, names[0], tagged)
+    for line in found:
+        print(line)
+    for line in wrong:
+        print(f"WRONG: {line}")
+    if not wrong:
+        print(f"OK: {names[0]} can be released." if tagged else f"OK: HEAD can be tagged {names[0]}.")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

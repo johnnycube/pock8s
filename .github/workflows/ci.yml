@@ -31,9 +31,11 @@ defaults:
 # resolve the new release tag to its commit, dereference an annotated tag, and run actionlint and zizmor on this file.
 #
 # The app includes the client library as a composite build from ../kube-kmp, so the library is checked out beside the
-# app. kube-kmp is private: the checkout uses the read-only deploy key in the secret KUBE_KMP_DEPLOY_KEY
-# (docs/RELEASING.md, "Secrets"). Linux only: the app ships for Android, and the shared modules' iOS klibs compile on
-# Linux.
+# app (docs/RELEASING.md, "CI"). The signing key is in the environment `release`, which no job here names.
+#
+# Caches: only a push to main writes them, from main's own commit. Pull requests, other branches and runs by hand, which may
+# take another kube-kmp, only read them.
+# Linux only: the app ships for Android, and the shared modules' iOS klibs compile on Linux.
 
 jobs:
   checks:
@@ -41,6 +43,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # No job here names the environment `release`. If this one can read the signing secrets, so can every workflow on every branch.
+      # Never so in the pull request of a fork, which gets no secret at all.
+      - name: Check that the signing secrets are in the environment alone
+        env:
+          LEAKED: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' || secrets.RELEASE_KEYSTORE_PASSWORD != '' }}
+        run: |
+          if [[ "$LEAKED" != false ]]; then
+            echo "::error::The signing secrets are repository secrets. Delete them there; they belong to the environment release alone (docs/RELEASING.md)."
+            exit 1
+          fi
+
       # The whole history, for the search for secrets.
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +67,7 @@ jobs:
         with:
           version: 2026.12.0
           sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
-          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          cache_save: ${{ github.event_name == 'push' }}
 
       # The hooks of .pre-commit-config.yaml over every file: ktlint, actionlint, zizmor and fleetlint among them.
       - name: Run the hooks
@@ -72,15 +85,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Check that the kube-kmp deploy key is set
-        env:
-          HAS_DEPLOY_KEY: ${{ secrets.KUBE_KMP_DEPLOY_KEY != '' }}
-        run: |
-          if [[ "$HAS_DEPLOY_KEY" != "true" ]]; then
-            echo "::error::Secret KUBE_KMP_DEPLOY_KEY is missing; it is needed to check out the private kube-kmp. See docs/RELEASING.md, section CI."
-            exit 1
-          fi
-
       - name: Check out pock8s
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,6 +97,8 @@ jobs:
           repository: johnnycube/kube-kmp
           ref: ${{ inputs.kube-kmp-ref || 'main' }}
           path: kube-kmp
+          # The key is for a kube-kmp that is not public. Empty without the secret, as in the pull request of a fork: then the
+          # workflow's own token reads the public one.
           ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
           persist-credentials: false
 
@@ -100,12 +106,15 @@ jobs:
         working-directory: kube-kmp
         run: echo "kube-kmp at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # The comparison of two APKs behind "Reproduce a release" (docs/RELEASING.md) is no part of the Gradle build.
-      - name: Test the comparison of two APKs
+      # The comparison of two APKs behind "Reproduce a release" and the check of a release tag (docs/RELEASING.md). They are no
+      # part of the Gradle build.
+      - name: Test the release tools
         working-directory: pock8s
-        run: python3 tools/compare_apks_test.py
+        run: |
+          python3 tools/compare_apks_test.py
+          python3 tools/check_release_test.py
 
-      # The JDK of mise.toml, checked against its sum in mise.lock: its zlib shows in the APK. Only main writes the cache.
+      # The JDK of mise.toml, checked against its sum in mise.lock: its zlib shows in the APK.
       - name: Set up the JDK
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
@@ -113,7 +122,7 @@ jobs:
           sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
           working_directory: pock8s
           install_args: java
-          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          cache_save: ${{ github.event_name == 'push' }}
 
       # compileSdk 37.2 and build tools 37.0.0 (gradle/libs.versions.toml) are installed explicitly rather than left to
       # AGP's download on demand. sdkmanager checks the packages against the SDK repository's checksums; Gradle's
@@ -123,14 +132,15 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" | tail -n 5
 
       # Validates every gradle-wrapper.jar of both checkouts against the checksums Gradle publishes. The basic cache
-      # provider is the open-source one; it writes the cache only on main.
+      # provider is the open-source one.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+          cache-read-only: ${{ github.event_name != 'push' }}
           validate-wrappers: true
 
-      # A standard runner for a private repository has 2 cores, about 7 GB of memory and a small disk, and a cold build
+      # The smallest standard runner has 2 cores, about 7 GB of memory and a small disk, and a cold build
       # downloads several GB (Gradle home, Kotlin/Native) while the Gradle daemon and test JVMs run side by side.
       # Unbounded, they took the whole machine: the first release run of v0.1.0 failed mid-build and its runner stopped
       # answering, logs lost. Kotlin compiles inside the Gradle daemon: separate Kotlin daemons (one for the build, one

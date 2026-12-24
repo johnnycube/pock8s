@@ -25,6 +25,9 @@ defaults:
 # Actions are pinned by commit, with the release in a comment, as in ci.yml.
 
 jobs:
+  # The token only reads. The steps that run the tagged code are not given it, but they run in the same job as the comparison and
+  # could change what a later step runs: the result says that an honest tag gives the published APK, and nothing about a tag that
+  # is not. No step writes a cache: mise and Gradle have theirs turned off, so what the tag builds reaches no other run through one.
   verify:
     name: Build the tag and compare
     runs-on: ubuntu-24.04
@@ -60,11 +63,16 @@ jobs:
           path: pock8s
           persist-credentials: false
 
-      # The release was built against the kube-kmp tag named in .github/kube-kmp-ref of the tagged commit.
+      # A release that builds the library from ../kube-kmp names its tag in .github/kube-kmp-ref of the tagged commit: for it
+      # kube-kmp is checked out beside pock8s. A tag without that file takes kube-kmp from Maven Central.
       - name: Read the kube-kmp tag
         id: kubekmp
         run: |
           file=pock8s/.github/kube-kmp-ref
+          if [[ ! -e "$file" ]]; then
+            echo "The tag takes kube-kmp from Maven Central."
+            exit 0
+          fi
           mapfile -t lines < "$file"
           if [[ "${#lines[@]}" != 1 || ! "${lines[0]}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::$file must hold one kube-kmp release tag like v1.2.3 and nothing else."
@@ -74,12 +82,13 @@ jobs:
 
       # refs/tags/ makes the checkout fail if the name is not a tag of kube-kmp.
       - name: Check out kube-kmp at its tag
+        if: ${{ steps.kubekmp.outputs.ref != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: johnnycube/kube-kmp
           ref: refs/tags/${{ steps.kubekmp.outputs.ref }}
           path: kube-kmp
-          # Needed while kube-kmp is private. Empty without the secret: then the workflow's own token reads the public one.
+          # The key is for a kube-kmp that is not public. Empty without the secret: then the workflow's own token reads the public one.
           ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
           persist-credentials: false
 
@@ -137,7 +146,11 @@ jobs:
           {
             echo "## $TAG"
             echo
-            echo "pock8s at $(git -C pock8s rev-parse HEAD), kube-kmp $KUBE_KMP_REF at $(git -C kube-kmp rev-parse HEAD)"
+            if [[ -n "$KUBE_KMP_REF" ]]; then
+              echo "pock8s at $(git -C pock8s rev-parse HEAD), kube-kmp $KUBE_KMP_REF at $(git -C kube-kmp rev-parse HEAD)"
+            else
+              echo "pock8s at $(git -C pock8s rev-parse HEAD), kube-kmp from Maven Central"
+            fi
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -185,15 +198,20 @@ jobs:
 
       # The list of what the app is built from (SBOM). The release holds no signature of it: that it is the one of this source is
       # shown here. Releases up to 0.4.0 have none.
-      - name: Compare the published list of what the app is built from
+      - name: Write the list of what the app is built from
+        id: sbom
         if: ${{ !cancelled() && hashFiles('pock8s/build-logic/src/main/kotlin/**/Sbom.kt') != '' }}
+        working-directory: pock8s
+        run: ./gradlew --no-build-cache :app-android:writeSbom
+
+      - name: Compare the published list of what the app is built from
+        if: ${{ !cancelled() && steps.sbom.outcome == 'success' }}
         working-directory: pock8s
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
         run: |
-          ./gradlew --no-build-cache :app-android:writeSbom
           if ! gh api "repos/$GH_REPO/releases/tags/$TAG" > /dev/null 2>&1; then
             echo "There is no release for $TAG yet: the list was written and compared with nothing." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
