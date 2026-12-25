@@ -9,7 +9,8 @@ It reads the commit HEAD, not the working tree, since that is what the tag will 
 - the tag looks like v1.2.3 and does not exist yet; with --tagged, it exists, carries its own name, names HEAD and is signed by
   a key of .github/allowed_signers. That file is read from origin/main, not from the tagged commit, so this check accepts no tag by
   a key that was taken out of it. The workflow runs the check of the tagged commit, and commits from before it have none:
-  what keeps others from a release is the settings on GitHub (docs/RELEASING.md, "Who may sign a tag"),
+  what keeps others from a release is the ruleset for the tags on GitHub, and that tools/sign-release.py checks the signature of the tag
+  once more on the maintainer's computer, also against a file of keys kept there (docs/RELEASING.md, "Who may sign a tag"),
 - HEAD is a commit of origin/main,
 - docs/releases/<tag>.md holds the release notes,
 - versionName in app-android/build.gradle.kts is the tag's version,
@@ -22,7 +23,8 @@ It reads the commit HEAD, not the working tree, since that is what the tag will 
   gradle/verification-metadata.xml has sums of its files in that version,
 - gradle.properties does not set kubekmp.local, which takes kube-kmp from a checkout. The build itself refuses it in CI and for
   releaseApk, from wherever it comes,
-- the workflows, SECURITY.md, docs/RELEASING.md and the website give one and the same fingerprint of the release certificate.
+- tools/sign-release.py, verify-release.yml, SECURITY.md, docs/RELEASING.md, the website and the draft for F-Droid give one and the
+  same fingerprint of the release certificate, with colons or without.
 
 Exit code: 0 everything fits, 1 something does not. Python 3 and git are enough.
 """
@@ -40,15 +42,17 @@ PROPERTIES = "gradle.properties"
 LOCAL = "kubekmp.local"
 MAIN = "refs/remotes/origin/main"
 SIGNERS = ".github/allowed_signers"
-# Every place that tells a person or a machine which certificate a release has.
-FINGERPRINT = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}\b")
+# Every place that tells a person or a machine which certificate a release has. In these files 64 hexadecimal digits are its fingerprint
+# without colons, but for the sum of a tool after "sha256: " in the workflow.
+FINGERPRINT = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}\b|(?<!\bsha256: )\b[0-9A-Fa-f]{64}\b")
 FINGERPRINT_FILES = (
-    ".github/workflows/release.yml",
+    "tools/sign-release.py",
     ".github/workflows/verify-release.yml",
     "SECURITY.md",
     "docs/RELEASING.md",
     "site/content/docs/install.md",
     "site/static/.well-known/assetlinks.json",
+    "docs/fdroid/io.github.johnnycube.pock8s.yml",
 )
 CHANGELOGS = "fastlane/metadata/android/en-US/changelogs"
 # fdroidserver/common.py, remove_signing_keys: a signingConfigs block goes whole, and so does each line like these.
@@ -108,8 +112,8 @@ def fdroid_deletes(build_file):
     return deleted
 
 
-def tag_problems(repo, tag):
-    """What is wrong with the tag itself."""
+def signature_problems(repo, tag):
+    """What is wrong with the tag itself, whatever commit is checked out."""
     ref = f"refs/tags/{tag}"
     kind = (git(repo, "cat-file", "-t", ref) or "").strip()
     if not kind:
@@ -121,8 +125,6 @@ def tag_problems(repo, tag):
     inside = (git(repo, "for-each-ref", "--format=%(tag)", ref) or "").strip()
     if inside != tag:
         wrong.append(f"The tag {tag} is named {inside} inside.")
-    if git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") != git(repo, "rev-parse", "HEAD"):
-        wrong.append(f"The tag {tag} does not name HEAD.")
     signers = git(repo, "show", f"{MAIN}:{SIGNERS}")
     if signers is None:
         return wrong + [f"{SIGNERS} is missing on origin/main; it holds the keys that may sign a release."]
@@ -134,11 +136,21 @@ def tag_problems(repo, tag):
     return wrong
 
 
+def tag_problems(repo, tag):
+    """What is wrong with the tag as the name of HEAD."""
+    wrong = signature_problems(repo, tag)
+    named = git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}")
+    if named is not None and named != git(repo, "rev-parse", "HEAD"):
+        wrong.append(f"The tag {tag} does not name HEAD.")
+    return wrong
+
+
 def fingerprint_problems(repo):
-    """What is wrong with the fingerprints that the workflows check and the documents publish."""
+    """What is wrong with the fingerprints that the tools check and the documents publish."""
     wrong, places = [], {}
     for path in FINGERPRINT_FILES:
-        found = {text.upper() for text in FINGERPRINT.findall(git(repo, "show", f"HEAD:{path}") or "")}
+        found = {":".join(re.findall("..", text.replace(":", "").upper()))
+                 for text in FINGERPRINT.findall(git(repo, "show", f"HEAD:{path}") or "")}
         if not found:
             wrong.append(f"{path} does not give the fingerprint of the release certificate.")
         for text in found:

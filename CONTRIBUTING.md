@@ -97,11 +97,13 @@ export JAVA_HOME=<JDK 27>
 ./gradlew :data-kube-writes:updateKotlinAbi  after a deliberate change of the write channel's public API
 tools/check-library-signatures.py            kube-kmp's files on Maven Central: their sums, and signed by its key
 tools/compare-apks.py A B                    two APKs or built checkouts, byte for byte but the signature
+tools/sign_release_test.py                   the signing of a release, with a key made for the test; needs ANDROID_HOME
 site/check-offline.sh                        builds the website without network and checks it, see "The website"
 ```
 
 Once the dependencies are there, no test of `build` needs the internet, a cluster or a key of yours. `build` signs nothing: only an
-invocation that names the task `releaseApk` in full signs and reads a key, and [docs/RELEASING.md](docs/RELEASING.md) has the steps.
+invocation that names the task `releaseApk` in full signs and reads a key. What is published is not signed by Gradle:
+[docs/RELEASING.md](docs/RELEASING.md) has the steps.
 
 ### Screenshots
 
@@ -251,8 +253,9 @@ One in SQLite or LibTomCrypt goes to `app-android/grype.yaml`, with the version 
 Actions are pinned by commit, with the version in a comment, and they match the pins of kube-kmp. To update one, resolve the tag of
 the release to its commit (`git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>`, and its `^{}` line for an annotated
 tag). `actionlint` and `zizmor` check the workflows, in the hook and in CI. The step "Fit the build into the runner" stands in three
-workflows; keep the copies the same. `release.yml` builds, signs and publishes a pushed version tag; no other workflow signs. A release
-key or its password never enters the repository, a log or a command line.
+workflows; keep the copies the same. `release.yml` builds a pushed version tag and leaves the unsigned APK in a draft release; the maintainer
+signs it on their own computer with `tools/sign-release.py`. No workflow signs or needs a secret. A release key or its password never
+enters the repository, GitHub, a log or a command line.
 
 Two builds of one commit give the same unsigned APK ([docs/RELEASING.md](docs/RELEASING.md), "Reproduce a release"). So no date,
 path, commit, host name or anything else of the machine may enter a resource, an asset or the code. After a change of the Android

@@ -309,7 +309,7 @@ androidComponents {
             report.set(layout.buildDirectory.file("reports/sbom.txt"))
         }
         tasks.matching { it.name == "check" }.configureEach { dependsOn(verify, index, verifySbom) }
-        // What is published has passed the licence checks, also when nothing else of the invocation asks for them.
+        // What it signs has passed the licence checks, also when nothing else of the invocation asks for them.
         tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index, verifySbom) }
     }
 
@@ -335,8 +335,8 @@ androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         val apkName = "pock8s-${android.defaultConfig.versionName}.apk"
         val outputDir = layout.buildDirectory.dir("outputs/release")
-        // The files attached to the GitHub Release, in app-android/build/outputs/release: pock8s-<version>.apk, its SHA-256 in
-        // sha256sum format and the list of what it is built from.
+        // A signed build of one's own, in app-android/build/outputs/release: pock8s-<version>.apk, its SHA-256 in sha256sum format and
+        // the list of what it is built from. What is published is signed by tools/sign-release.py (docs/RELEASING.md).
         tasks.register<Sync>(ReleaseSigning.SIGNING_TASK) {
             group = "build"
             description = "Copies the signed release APK to build/outputs/release/$apkName with its SHA-256 and its SBOM."

@@ -33,11 +33,17 @@ Only the latest release receives security fixes. The app is at 0.x: there are no
 
 Release APKs are attached to the GitHub Releases of this repository with their SHA-256 and the list of what they are built
 from (SBOM). The release workflow (`.github/workflows/release.yml`) builds each one from a tag signed with the maintainer's SSH
-key. The key that signs the APK is in a protected environment of GitHub: a job gets it only for a version tag and after the
-maintainer's approval, and the job that signs runs no code of this repository. This is so after 0.4.0. Older releases have no
-SBOM and no attestation, and not all of them were built by the workflow.
+key. The maintainer signs the APK that it built on their own computer and publishes it: the published APK is the built one plus a
+signature. The key that signs the APK is not on GitHub, so whoever took over the account or a workflow there could not sign an update
+that installs over the app. They could still try to have the maintainer sign it. Against that the maintainer's computer keeps its own list
+of the keys it trusts, outside the repository, and signs only for a tag, and with a script from a commit, that one of them signed. This
+rests on the maintainer checking that commit before running the script, and on building the tag themselves to compare, as GitHub's
+statement below does not say which runner built the APK ([docs/RELEASING.md](docs/RELEASING.md), "Sign and publish").
 
-There are three ways to check a download. The first is the certificate. Every release is signed with the same key; its
+This is so after 0.4.0. Older releases have no SBOM and no attestation, not all of them were built by the
+workflow, and the workflow signed some of them with a key kept in GitHub's secrets.
+
+There are two ways to check the APK. The first is the certificate. Every release is signed with the same key; its
 certificate's SHA-256 fingerprint is
 
 ```
@@ -47,19 +53,19 @@ EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14
 Check it with `apksigner verify --print-certs pock8s-<version>.apk` before installing. An APK signed with
 another key is not from this project.
 
-This is the check that counts; the other two add to it. The second is GitHub's signed statement that the workflow made the
-file in this repository, from the tag of that version:
+This is the check that counts. The second adds to it, a build of your own: [docs/RELEASING.md](docs/RELEASING.md), "Reproduce a
+release", says how to build the APK from its tag and compare the two, byte for byte but the signature.
+
+GitHub also states, signed, that the workflow made the unsigned APK and the SBOM in this repository from the tag of that version. The
+maintainer's tool signs no APK without that statement. The published APK has another checksum, because of its signature, so you can
+ask for the statement for the SBOM only:
 
 ```
-gh attestation verify pock8s-<version>.apk --repo johnnycube/pock8s \
+gh attestation verify pock8s-<version>.cdx.json --repo johnnycube/pock8s \
   --signer-workflow johnnycube/pock8s/.github/workflows/release.yml --source-ref refs/tags/v<version>
 ```
 
 Without `--source-ref` it would also accept a file that the workflow made on some branch.
-A release that had to be published without the workflow has no such statement, and its notes say so.
-
-The third is a build of your own: [docs/RELEASING.md](docs/RELEASING.md), "Reproduce a release", says how to build the APK
-from its tag and compare the two, byte for byte but the signature.
 
 ## Scope
 

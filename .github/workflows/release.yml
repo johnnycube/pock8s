@@ -1,14 +1,13 @@
 name: Release
 
-# Builds, signs, verifies and publishes the APK of a signed version tag as a GitHub Release, the source Obtainium follows.
-# docs/RELEASING.md has the steps, the settings on GitHub and the secrets. Six jobs, each with no more than it needs:
+# Builds the APK of a signed version tag and leaves it, without a signature, in a draft release. The maintainer signs that very file
+# on their own computer with tools/sign-release.py, which also makes the release public. No signing key is on GitHub, and no job
+# here needs a secret. docs/RELEASING.md has the steps. Four jobs, each with no more than it needs:
 #
 #   check    the tag is signed by the maintainer, and the commit is fit for a release; nothing is built before
-#   build    all tests, and the APK without a signature
-#   sign     waits for the approval of the environment `release`, and is the only job that sees the release key
-#   verify   the signed APK is the built one, signed by the release key alone
-#   publish  the GitHub Release
-#   attest   the statement, signed by GitHub, that this workflow made the files
+#   build    all tests, the APK without a signature, and the list of what it is built from (SBOM)
+#   attest   the statement, signed by GitHub, that this workflow made the two files from this commit
+#   draft    the draft release with the files
 #
 # Again by hand, for a tag that is already pushed: gh workflow run release.yml --ref v1.2.3. A run from a branch is refused.
 on:
@@ -20,8 +19,7 @@ on:
 permissions: {}
 
 # One release at a time. A second run waits while the first runs; GitHub keeps only one waiting run, so a third cancels the second
-# while it waits. Nothing cancels a run that has started. One that waits for its approval holds up the others, for up to 30 days:
-# reject a run that is not to be approved.
+# while it waits. Nothing cancels a run that has started.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -34,9 +32,6 @@ defaults:
 # another run wrote can reach the APK.
 
 env:
-  # The certificate of the release key. An APK signed with anything else is never published. tools/check-release.py holds it
-  # against the one that SECURITY.md, docs/RELEASING.md and the website publish.
-  EXPECTED_SIGNER_SHA256: 'EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7'
   BUILD_TOOLS: '37.0.0'
 
 jobs:
@@ -52,14 +47,26 @@ jobs:
       # The later jobs check out this commit, not the tag's name.
       commit: ${{ steps.tag.outputs.commit }}
     steps:
-      # This job names no environment. If it can read the signing secrets, so can every workflow on every branch, without an
-      # approval.
-      - name: Check that the signing secrets are in the environment alone
+      # The key that signs the app is on no server (docs/RELEASING.md, "No secret"). A workflow sees the secrets of the repository
+      # and not those of an environment, which it would have to name, and this one looks for the two old names only;
+      # tools/sign-release.py looks everywhere and at every name.
+      - name: Check that no signing secret is on GitHub
         env:
           LEAKED: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' || secrets.RELEASE_KEYSTORE_PASSWORD != '' }}
         run: |
           if [[ "$LEAKED" != false ]]; then
-            echo "::error::The signing secrets are repository secrets. Delete them there; they belong to the environment release alone (docs/RELEASING.md)."
+            echo "::error::A signing secret is on GitHub. Delete it: the maintainer signs on their own computer (docs/RELEASING.md)."
+            exit 1
+          fi
+
+      # tools/sign-release.py signs only a file that GitHub attested, and GitHub does that for a private repository only in its
+      # Enterprise plan. So a private copy stops here and not after the build.
+      - name: Check that GitHub can attest the build
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [[ "$PRIVATE" != false ]]; then
+            echo "::error::The repository is private, so GitHub does not attest what is built, and nothing could be released (docs/RELEASING.md)."
             exit 1
           fi
 
@@ -70,9 +77,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The gates are the ruleset that lets only the maintainer make tags v*, and the approval of the environment. This is no gate:
-      # GitHub takes this file, and the job takes the script, from the tagged commit, so whoever could push a tag of their own could
-      # leave the check out. It keeps the maintainer from releasing the wrong thing; tools/check-release.py says what it looks at.
+      # This is no gate: GitHub takes this file, and the job takes the script, from the tagged commit, so whoever could push a tag of
+      # their own could leave the check out. The gates are the ruleset that lets only the maintainer make tags v*, and the
+      # maintainer's computer, where tools/sign-release.py checks the tag again before it signs. This keeps the maintainer from
+      # building the wrong thing; tools/check-release.py says what it looks at.
       - name: Check the tag and its commit
         id: tag
         env:
@@ -87,6 +95,7 @@ jobs:
           # The checkout may hold the bare commit in the place of a signed tag: fetch the tags themselves, and main as it is now.
           git fetch --quiet --force origin '+refs/tags/*:refs/tags/*' '+refs/heads/main:refs/remotes/origin/main'
           python3 -B tools/check-release.py --tagged "$TAG" || fail "$TAG cannot be released, see above."
+          # Sees public releases only; the job draft, whose token may write, sees drafts too.
           if gh release view "$TAG" > /dev/null 2>&1; then fail "There is a release $TAG already; a release is never replaced."; fi
           {
             echo "tag=$TAG"
@@ -99,7 +108,7 @@ jobs:
       - name: Check that kube-kmp is signed by its key
         run: python3 -B tools/check-library-signatures.py
 
-  # No signing key and no token that writes: this job runs the build with all its plugins and tests.
+  # No token that writes: this job runs the build with all its plugins and tests.
   build:
     name: Build and test
     needs: check
@@ -161,7 +170,7 @@ jobs:
       # workflow runs.
       - name: Build and test
         timeout-minutes: 70
-        run: ./gradlew build detektCheck :app-android:writeSbom --continue --stacktrace
+        run: ./gradlew build detektCheck :app-android:writeSbom --no-build-cache --continue --stacktrace
 
       - name: Show memory and disk after the build
         if: always()
@@ -170,24 +179,26 @@ jobs:
           free -m
           df -h / "$RUNNER_TEMP"
 
+      # The file of sums goes into the draft, for tools/sign-release.py.
       - name: Collect the unsigned APK and the list of what it is built from
         id: unsigned
         run: |
           mkdir unsigned
           cp app-android/build/outputs/apk/release/app-android-release-unsigned.apk "unsigned/pock8s-$VERSION-unsigned.apk"
           cp "app-android/build/outputs/sbom/pock8s-$VERSION.cdx.json" unsigned/
-          sums="$(cd unsigned && sha256sum -- *)"
+          cd unsigned
+          sha256sum "pock8s-$VERSION-unsigned.apk" "pock8s-$VERSION.cdx.json" > "pock8s-$VERSION-unsigned.sha256"
+          sums="$(sha256sum -- *)"
           echo "$sums" | tee -a "$GITHUB_STEP_SUMMARY"
           { echo 'sums<<END'; echo "$sums"; echo 'END'; } >> "$GITHUB_OUTPUT"
 
-      # Kept for as long as the approval of the next job may take.
       - name: Hand over the unsigned APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
           path: unsigned/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload test reports and screenshot differences
         if: failure()
@@ -201,95 +212,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The two secrets are those of the environment `release`, which a reviewer has to approve and which takes only tags v*. This job
-  # checks out nothing and runs no Gradle and nothing of this repository. What runs beside the key is the runner with its JDK, two
-  # actions of GitHub, pinned by commit, and Android's build tools, which sdkmanager downloads from Google.
-  sign:
-    name: Sign the APK
-    needs: [check, build]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: release
-    permissions: {}
-    env:
-      VERSION: ${{ needs.check.outputs.version }}
-    steps:
-      - name: Download the unsigned APK
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: unsigned
-          path: unsigned
-
-      - name: Check that it is what the build job made
-        working-directory: unsigned
-        env:
-          SUMS: ${{ needs.build.outputs.sums }}
-        run: sha256sum --strict -c <<< "$SUMS"
-
-      - name: Install the build tools
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" | tail -n 5
-
-      # The secrets reach no command line and no output: they go to files that only the runner's user can read, and the files go when
-      # the step ends, also when it fails. --alignment-preserved leaves every file of the APK where the build put it, so that the
-      # signed APK is the unsigned one but for the signature. v2 and v3 without v1 and v4, as releaseApk signs (docs/RELEASING.md).
-      - name: Sign
-        env:
-          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-        run: |
-          fail() { echo "::error::$1"; exit 1; }
-          [[ -n "$KEYSTORE_BASE64" ]] || fail "The environment release has no secret RELEASE_KEYSTORE_BASE64, see docs/RELEASING.md."
-          [[ -n "$KEYSTORE_PASSWORD" ]] || fail "The environment release has no secret RELEASE_KEYSTORE_PASSWORD, see docs/RELEASING.md."
-          umask 077
-          key="$(mktemp -d)"
-          trap 'rm -rf "$key"' EXIT
-          base64 --decode <<< "$KEYSTORE_BASE64" > "$key/release.jks" || fail "RELEASE_KEYSTORE_BASE64 is no base64."
-          printf '%s\n' "$KEYSTORE_PASSWORD" > "$key/password"
-          unset KEYSTORE_BASE64 KEYSTORE_PASSWORD
-
-          # The right key, before it signs anything.
-          keytool -exportcert -storetype PKCS12 -keystore "$key/release.jks" -storepass:file "$key/password" -alias pock8s \
-            -file "$key/certificate.der" 2> /dev/null || fail "The keystore does not open, or has no key pock8s."
-          found="$(sha256sum < "$key/certificate.der" | cut -d ' ' -f 1)"
-          expected="$(tr -d ':' <<< "$EXPECTED_SIGNER_SHA256" | tr 'A-F' 'a-f')"
-          [[ "$found" == "$expected" ]] || fail "The key in the secret is not the release key $EXPECTED_SIGNER_SHA256."
-
-          mkdir signed
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
-            --ks "$key/release.jks" --ks-type PKCS12 --ks-key-alias pock8s --ks-pass "file:$key/password" \
-            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
-            --alignment-preserved true --in "unsigned/pock8s-$VERSION-unsigned.apk" --out "signed/pock8s-$VERSION.apk"
-
-      - name: Hand over the signed APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: signed
-          path: signed/
-          if-no-files-found: error
-          retention-days: 7
-
-  # What this job hands over is what is published and attested.
-  verify:
-    name: Verify the signed APK
-    needs: [check, build, sign]
+  # Says, signed by GitHub, that this workflow made these files from this commit (docs/RELEASING.md, "What is attested").
+  # tools/sign-release.py signs nothing without it, so it comes before the draft. The job checks out nothing and runs nothing of this
+  # repository.
+  attest:
+    name: Attest where the files come from
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: read
-    outputs:
-      sums: ${{ steps.files.outputs.sums }}
-    env:
-      VERSION: ${{ needs.check.outputs.version }}
+      id-token: write # the identity of this run, which the attestation is signed with
+      attestations: write # stores the attestation beside the repository
     steps:
-      - name: Check out the comparison
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.check.outputs.commit }}
-          sparse-checkout: tools
-          persist-credentials: false
-
-      - name: Download the unsigned APK and the list of what it is built from
+      - name: Download the files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsigned
@@ -301,78 +236,22 @@ jobs:
           SUMS: ${{ needs.build.outputs.sums }}
         run: sha256sum --strict -c <<< "$SUMS"
 
-      - name: Download the signed APK
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Attest the unsigned APK and the list of what it is built from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          name: signed
-          path: release
+          subject-path: |
+            unsigned/*.apk
+            unsigned/*.cdx.json
 
-      - name: Install the build tools
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" | tail -n 5
-
-      - name: Verify the APK
-        run: |
-          fail() { echo "::error::$1"; exit 1; }
-          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
-          name="pock8s-$VERSION.apk"
-          apk="release/$name"
-          [[ "$(ls release)" == "$name" ]] || fail "Expected exactly one file, $name."
-
-          report="$RUNNER_TEMP/apksigner.txt"
-          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$report" || fail "The signature of the APK does not verify."
-          cat "$report"
-          expected="$(tr -d ':' <<< "$EXPECTED_SIGNER_SHA256" | tr 'A-F' 'a-f')"
-          # Every signer of every scheme, the source stamp excluded, must be the release key.
-          mapfile -t signers < <(grep -E '^(Signer #[0-9]+|V[0-9.]+ Signer): certificate SHA-256 digest: ' "$report" | sed 's/.*digest: //' | sort -u)
-          if ! grep -qx 'Number of signers: 1' "$report" || [[ "${#signers[@]}" != 1 || "${signers[0]}" != "$expected" ]]; then
-            fail "The APK is not signed by the release key $EXPECTED_SIGNER_SHA256 alone."
-          fi
-          # Android 11 and newer read v3; the run for older platforms shows that the v2 signature is there too.
-          "$tools/apksigner" verify --verbose --min-sdk-version 24 "$apk" >> "$report" || fail "The v2 signature of the APK does not verify."
-          for scheme in 'v2 scheme (APK Signature Scheme v2)' 'v3 scheme (APK Signature Scheme v3)'; do
-            grep -qxF "Verified using $scheme: true" "$report" || fail "The APK is not signed with $scheme."
-          done
-
-          python3 -B tools/compare-apks.py "$apk" "unsigned/pock8s-$VERSION-unsigned.apk" || fail "The signed APK is not the one that was built."
-
-          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
-          badging="$(head -n 1 "$RUNNER_TEMP/badging.txt")"
-          echo "$badging"
-          if [[ "$badging" != *"name='io.github.johnnycube.pock8s'"* || "$badging" != *"versionName='$VERSION'"* ]]; then
-            fail "The APK is not io.github.johnnycube.pock8s with versionName $VERSION."
-          fi
-
-      - name: Add the checksum and the list of what the APK is built from
-        id: files
-        run: |
-          cp "unsigned/pock8s-$VERSION.cdx.json" release/
-          cd release
-          sha256sum "pock8s-$VERSION.apk" > "pock8s-$VERSION.apk.sha256"
-          {
-            echo "APK: pock8s-$VERSION.apk, $(stat -c %s "pock8s-$VERSION.apk") bytes"
-            echo "SHA-256: $(cut -d ' ' -f 1 "pock8s-$VERSION.apk.sha256")"
-            echo "Signer: $EXPECTED_SIGNER_SHA256"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          { echo 'sums<<END'; sha256sum -- *; echo 'END'; } >> "$GITHUB_OUTPUT"
-
-      - name: Hand over the files of the release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: release/
-          if-no-files-found: error
-          retention-days: 7
-
-  publish:
-    name: Publish the GitHub Release
-    needs: [check, verify]
+  draft:
+    name: Make the draft release
+    needs: [check, build, attest]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write # gh release create makes the release and uploads its files
+      contents: write # gh release create makes the draft and uploads its files
     steps:
-      # Only for the release notes; the files come from the verify job.
+      # Only for the release notes; the files come from the build job.
       - name: Check out the release notes
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -380,61 +259,28 @@ jobs:
           sparse-checkout: docs/releases
           persist-credentials: false
 
-      - name: Download the files of the release
+      - name: Download the files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
-          path: release
+          name: unsigned
+          path: unsigned
 
-      # Not a draft and not a prerelease: Obtainium skips prereleases by default. The release has exactly one APK.
-      - name: Create the release
+      # A draft is seen only by those who may write to the repository: neither Obtainium nor F-Droid finds the unsigned APK.
+      - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.check.outputs.tag }}
           VERSION: ${{ needs.check.outputs.version }}
           COMMIT: ${{ needs.check.outputs.commit }}
-          SUMS: ${{ needs.verify.outputs.sums }}
+          SUMS: ${{ needs.build.outputs.sums }}
         run: |
-          (cd release && sha256sum --strict -c <<< "$SUMS" && sha256sum --strict -c "pock8s-$VERSION.apk.sha256")
-          # The approval may have taken days: the tag must still name the commit that was built.
+          fail() { echo "::error::$1"; exit 1; }
+          (cd unsigned && sha256sum --strict -c <<< "$SUMS")
           now="$(git ls-remote "$GITHUB_SERVER_URL/$GH_REPO" "refs/tags/$TAG^{}" | cut -f 1)"
-          if [[ "$now" != "$COMMIT" ]]; then
-            echo "::error::The tag $TAG names '$now' now, and $COMMIT was built."
-            exit 1
-          fi
-          gh release create "$TAG" "release/pock8s-$VERSION.apk" "release/pock8s-$VERSION.apk.sha256" \
-            "release/pock8s-$VERSION.cdx.json" \
-            --title "pock8s $VERSION" --notes-file "docs/releases/$TAG.md" --verify-tag
-
-  # Says, signed by GitHub, that this workflow made these files from this commit (docs/RELEASING.md, "What is attested").
-  # After the release, so that a fault of the attestation holds none back. GitHub attests for a private repository only in its
-  # Enterprise plan, so the job is skipped in a private copy.
-  attest:
-    name: Attest where the files come from
-    needs: [verify, publish]
-    if: ${{ !github.event.repository.private }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      id-token: write # the identity of this run, which the attestation is signed with
-      attestations: write # stores the attestation beside the repository
-    steps:
-      - name: Download the files of the release
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release
-          path: release
-
-      - name: Check that they are the ones that were verified
-        working-directory: release
-        env:
-          SUMS: ${{ needs.verify.outputs.sums }}
-        run: sha256sum --strict -c <<< "$SUMS"
-
-      - name: Attest the APK and the list of what it is built from
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            release/*.apk
-            release/*.cdx.json
+          [[ "$now" == "$COMMIT" ]] || fail "The tag $TAG names '$now' now, and $COMMIT was built."
+          if gh release view "$TAG" > /dev/null 2>&1; then fail "There is a release or a draft $TAG already. Delete a draft that is not to be used, then run this job again."; fi
+          gh release create "$TAG" "unsigned/pock8s-$VERSION-unsigned.apk" "unsigned/pock8s-$VERSION-unsigned.sha256" \
+            "unsigned/pock8s-$VERSION.cdx.json" \
+            --draft --title "pock8s $VERSION" --notes-file "docs/releases/$TAG.md" --verify-tag
+          echo "The draft waits for its signature: tools/sign-release.py $TAG" | tee -a "$GITHUB_STEP_SUMMARY"

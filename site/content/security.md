@@ -119,8 +119,8 @@ providers you configure. Release builds strip the app's log calls. See [Privacy]
 
 ## Releases and supply chain
 
-- Releases after 0.4.0 are built from their tag by the release workflow, which checks the signer before it publishes
-  the APK. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before
+- Releases after 0.4.0 are built from their tag by a workflow on GitHub, and the maintainer signs that very APK on their own
+  computer. The signing key is not on GitHub. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before
   you install.
 - Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
 - The app exports three components: its launcher activity; the activity behind the pock8s link, which takes only the

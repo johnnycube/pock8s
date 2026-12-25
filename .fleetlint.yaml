@@ -21,7 +21,12 @@ overrides:
   release/sbom/android-app:
     accept:
       - name: release-apk-task-writes-it
-        expr: 'artifact_workflows("android-app").exists(w, steps(w).exists(s, s.run.contains("gh release create") && s.run.contains("release/pock8s-$VERSION.cdx.json"))) && grep("app-android/build.gradle.kts", "from\\(tasks.named\\(.writeSbom.\\)\\)").size() > 0'
+        expr: 'artifact_workflows("android-app").exists(w, steps(w).exists(s, s.run.contains("gh release create") && s.run.contains("unsigned/pock8s-$VERSION.cdx.json"))) && grep("app-android/build.gradle.kts", "from\\(tasks.named\\(.writeSbom.\\)\\)").size() > 0'
+  # Signed on the maintainer's computer and not by a workflow, see docs/decisions/0008-releases-signed-locally.md.
+  release/signing/android-app:
+    accept:
+      - name: signed-and-verified-by-our-own-tool
+        expr: 'grep("tools/sign-release.py", "apksigner, .verify., .--verbose., .--print-certs.").size() > 0 && grep(".github/workflows/ci.yml", "python3 tools/sign_release_test.py").size() > 0'
   lint/configured/kotlin:
     accept:
       - name: detekt-from-maven-central

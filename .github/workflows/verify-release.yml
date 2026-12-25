@@ -2,7 +2,8 @@ name: Verify a release
 
 # Builds the unsigned APK of a release tag and compares it with the APK of the GitHub Release, byte for byte but the
 # signature (docs/RELEASING.md, "Reproduce a release"), and the list of what the app is built from with the published one. It
-# signs and publishes nothing and gets no signing key: release.yml does both. Started by hand only.
+# signs and publishes nothing. release.yml builds the APK too, and the maintainer signs that one on their own computer: this shows
+# that the published APK is still what the tag gives. Started by hand only.
 on:
   workflow_dispatch:
     inputs:
@@ -123,10 +124,10 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
-          # Only a plain 404 means that there is no release; any other failure ends the run.
+          # Only a plain 404 means that there is no release, or only a draft; any other failure ends the run.
           if ! gh api "repos/$GH_REPO/releases/tags/$TAG" > /dev/null 2> "$RUNNER_TEMP/release.txt"; then
             if grep -q 'HTTP 404' "$RUNNER_TEMP/release.txt"; then
-              echo "There is no release for $TAG yet: the APK was built and compared with nothing." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "There is no public release for $TAG yet: the APK was built and compared with nothing." | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             cat "$RUNNER_TEMP/release.txt"
@@ -182,7 +183,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           if ! gh api "repos/$GH_REPO/releases/tags/$TAG" > /dev/null 2>&1; then
-            echo "There is no release for $TAG yet: the list was written and compared with nothing." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "There is no public release for $TAG yet: the list was written and compared with nothing." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           list="pock8s-${TAG#v}.cdx.json"

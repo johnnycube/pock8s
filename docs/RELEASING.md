@@ -1,9 +1,11 @@
 # Releasing pock8s
 
 A release is a `v<version>` tag in this repository, signed by the maintainer. Pushing it starts
-`.github/workflows/release.yml`, which checks the tag, tests and builds the APK, waits for the maintainer's approval, signs
-and verifies the APK and publishes it as a GitHub Release. Obtainium follows those releases. Nothing is
-published to a store yet.
+`.github/workflows/release.yml`, which checks the tag, tests and builds the APK and leaves it unsigned in a draft release. The
+maintainer signs that very file on their own computer with `tools/sign-release.py`, which then makes the release public. So the
+published APK is the one GitHub built plus a signature, and the signing key is not on GitHub
+([decision 0008](decisions/0008-releases-signed-locally.md)). Obtainium follows the public releases. Nothing is published to a store
+yet.
 
 kube-kmp has its own versions. Releases after 0.4.0 take it from Maven Central, at the version in `gradle/libs.versions.toml`, and
 Gradle checks its files against the sums in `gradle/verification-metadata.xml`. So a kube-kmp release that the app needs is on Maven
@@ -21,21 +23,22 @@ uploaded to Google.
 | --- | --- |
 | Keystore | PKCS12, alias `pock8s`, kept outside the repository by whoever releases |
 | Password | the same password protects store and key; kept in a file of mode 0600 beside the keystore, or wherever `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE` says |
-| In CI | the secrets `RELEASE_KEYSTORE_BASE64` and `RELEASE_KEYSTORE_PASSWORD` of the environment `release` |
+| On GitHub | nothing ("No secret") |
 | Certificate SHA-256 | `EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7` |
 
 The build has no place of its own to look for a key. Each setting is a Gradle property (`-P` or
-`~/.gradle/gradle.properties`) or an environment variable of the same name. They are for a build on the computer of whoever
-holds the key; the release workflow signs with `apksigner` and not with Gradle:
+`~/.gradle/gradle.properties`) or an environment variable of the same name. `tools/sign-release.py`, which signs what is published, goes
+by the same names, but reads environment variables only and takes the password from a file only:
 
 | Setting | Meaning |
 | --- | --- |
 | `POCK8S_RELEASE_KEYSTORE` | The path of the keystore, outside the repository. Needed to sign |
 | `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE` | A file with the password; without this setting the keystore's path plus `.password` |
-| `POCK8S_RELEASE_KEYSTORE_PASSWORD` | The password itself; wins over the file. Prefer the file: a value on the command line ends up in the shell history and the process list |
+| `POCK8S_RELEASE_KEYSTORE_PASSWORD` | The password itself; wins over the file. Prefer the file: a value on the command line ends up in the shell history and the process list. For a Gradle build only: `tools/sign-release.py` refuses to run while it is set |
 | `POCK8S_RELEASE_KEY_ALIAS` | The alias; `pock8s` without this setting |
 
-In a Gradle build only the task `releaseApk` signs, and only when the command line names it in full, as `releaseApk` or
+What Gradle signs is not published: a release is signed by `tools/sign-release.py` ("Sign and publish"). In a Gradle build only the
+task `releaseApk` signs, and only when the command line names it in full, as `releaseApk` or
 `:app-android:releaseApk`. Every other build (`./gradlew build`, `assemble`, `assembleRelease`, a sync of the IDE)
 packages an unsigned APK, `app-android-release-unsigned.apk`, and opens neither the keystore nor the password file,
 also on the machine that holds the key. A release-signed APK installs over the real app and keeps its vault, so a
@@ -73,79 +76,64 @@ the password in its encrypted cache under `.gradle/configuration-cache`. Keystor
 ### Backup
 
 Losing the key means no update can ever be installed over an existing installation: every user would have to
-uninstall, which deletes the vault and all imported clusters. A leaked key lets anyone ship an "update". The copy in
-the GitHub secrets cannot be read back, so it is no backup. So:
+uninstall, which deletes the vault and all imported clusters. A leaked key lets anyone ship an "update". So:
 
 - Keep two offline copies of `release.jks` (for example an encrypted USB stick and a second one stored elsewhere)
-  and keep the password apart from them, in a password manager. Never put either into a cloud drive, a repository
-  or a chat; the secrets of the environment `release` are the only online copy.
+  and keep the password apart from them, in a password manager. Never put either into a cloud drive, a repository,
+  a chat or a secret of a workflow.
 - After making a backup, check it: `keytool -list -v -storetype PKCS12 -keystore <backup>/release.jks` must show the
   alias `pock8s` and the certificate SHA-256 above.
-- If the key is ever leaked, stop releasing with it, delete the secrets and rotate it with `apksigner rotate`: the
+- If the key is ever leaked, stop releasing with it and rotate it with `apksigner rotate`: the
   signing lineage that the v3 scheme carries lets installed apps accept updates signed with the new key. A lost key
   cannot be recovered or rotated.
 
 ## Settings on GitHub
 
-These settings are what keeps anybody else from a release. The checks in the workflow are not: GitHub takes the workflow from the
-tagged commit ("Who may sign a tag"). They are made before the first tag is pushed. GitHub refuses some of them for a private
-repository on a free plan.
+These settings keep anybody else from making a tag or a release here. The checks in the workflow do not: GitHub takes the workflow
+from the tagged commit ("Who may sign a tag"). They are made before the first tag is pushed. GitHub refuses some of them for a
+private repository on a free plan. What keeps anybody else from an update that installs over the app is the key, and that is not
+there.
 
 - **Ruleset for `main`:** no deletion, no force push.
 - **Ruleset for the tags `v*`:** only the maintainer may create one, nobody may move or delete one.
-- **Environment `release`:** the maintainer as required reviewer; "Prevent self-review" off, or the only maintainer cannot
-  approve; no bypass by administrators; deployments from tags `v*` only, from no branch; the two signing secrets, and those
-  nowhere else ("Secrets"). Make the environment before the tag: GitHub otherwise creates it at the first run, without a
-  reviewer.
+- **No environment and no secret:** delete the environment `release` if there is one, with its secrets ("No secret").
+- **Actions, Runners:** no self-hosted runner. Nothing on the maintainer's computer checks which runner built the APK ("What is
+  attested").
 - **Actions, General:** only actions pinned to a full commit; approval for every run of an outside contributor; the workflow
   token reads only; Actions may not create or approve pull requests.
 - **Security:** private vulnerability reporting, secret scanning and push protection on; CodeQL's default setup off, as
   `codeql.yml` does its work.
 
-### Secrets
+### No secret
 
-The maintainer sets them; no workflow creates or prints them.
+The workflows of this repository need no secret. A workflow's own token reads what it needs, and the release key is not on GitHub.
+Neither `RELEASE_KEYSTORE_BASE64` nor `RELEASE_KEYSTORE_PASSWORD`, which releases up to 0.4.0 used, may exist there again: the workflows
+of the old tags still read them, and whoever can write to the repository could start one.
 
-| Secret | Where | Content | Used by |
-| --- | --- | --- | --- |
-| `RELEASE_KEYSTORE_BASE64` | environment `release` | `release.jks`, base64 | the job `sign` of `release.yml` |
-| `RELEASE_KEYSTORE_PASSWORD` | environment `release` | the store and key password | the job `sign` of `release.yml` |
+`ci.yml` and the job `check` of `release.yml` fail if they can read one of the two. They cannot see a secret of an environment.
+Nor do they know a signing key under another name. `tools/sign-release.py` sees both, as it runs with the maintainer's login: it signs
+nothing while the repository or any of its environments has a secret, whatever its name. If a workflow ever needs one, its name goes into
+`ALLOWED_SECRETS` there. By hand:
 
-Every workflow on every branch can read a repository secret, so the two signing secrets are none. As secrets of the
-environment they reach only a job that names it, for a tag `v*`, after the approval. A pull request from a fork gets no
-secret at all, and no workflow here uses `pull_request_target`.
-
-1. Set both in the environment:
-
-   ```
-   base64 -w0 "$POCK8S_RELEASE_KEYSTORE" | gh secret set RELEASE_KEYSTORE_BASE64 --env release --repo johnnycube/pock8s
-   gh secret set RELEASE_KEYSTORE_PASSWORD --env release --repo johnnycube/pock8s < "$POCK8S_RELEASE_KEYSTORE.password"
-   ```
-
-2. Delete them from the repository secrets, where the release workflow up to 0.4.0 read them. GitHub cannot move a secret, only
-   hold a second one, and the old workflow is still in the old tags: whoever can write to the repository could start it there and
-   have the key without an approval.
-
-   ```
-   gh secret delete RELEASE_KEYSTORE_BASE64 --repo johnnycube/pock8s
-   gh secret delete RELEASE_KEYSTORE_PASSWORD --repo johnnycube/pock8s
-   ```
-
-3. Look: `gh secret list --repo johnnycube/pock8s` shows neither name, and with `--env release` it shows both.
-
-`ci.yml` and the job `check` of `release.yml` name no environment, and fail if they can read one of the two.
+```
+gh secret list --repo johnnycube/pock8s
+gh api repos/johnnycube/pock8s/environments --jq '.environments[].name'
+```
 
 ### Who may sign a tag
 
 `.github/allowed_signers` holds the public SSH keys whose signature on a tag is accepted. The check reads the file from `main`,
 not from the tagged commit, so it accepts no tag by a key that was taken out of it. To change a key, change the file on
-`main` first.
+`main` first, and then the file on the maintainer's computer.
+
+Whoever can push to `main` can also add a key to that file. So `tools/sign-release.py` asks for more: the tag must be signed by a key of a
+second file too, which lies on the maintainer's computer and which no pull changes ("The keys your computer trusts").
 
 The check holds for an honest tag only. GitHub runs the workflow as the tagged commit has it, and the workflow runs
 `tools/check-release.py` of that commit. Whoever may push a tag `v*` can point it at a commit of their own whose check passes
-always, or at an older commit of `main`, which has no such check. So it keeps the maintainer from releasing the wrong commit,
-and stops nobody else. Two things do: the ruleset for the tags, and the approval of the environment `release`, given only after
-the look that step 5 of "Release steps" describes.
+always, or at an older commit of `main`, which has no such check. So it keeps the maintainer from building the wrong commit,
+and stops nobody else. Three things do: the ruleset for the tags; `tools/sign-release.py`, which checks on the maintainer's computer that
+the tag is signed by a key of both files and is the same tag on GitHub; and the release key, without which no APK installs over the app.
 
 ## Release steps
 
@@ -206,57 +194,119 @@ the look that step 5 of "Release steps" describes.
 
    ```
    V=1.0.0
-   git fetch --tags && tools/check-release.py "v$V" &&
+   git fetch --tags && tools/check-release.py "v$V" && tools/check-library-signatures.py &&
      git tag -s "v$V" -m "pock8s $V" && tools/check-release.py --tagged "v$V" &&
      git push origin "v$V"
    ```
 
-5. **Look, approve, and CI does the rest** (`gh run watch`). Before you approve, make sure that the run is the one of the tag you
-   pushed. A green `check` proves nothing for a tag that somebody else made ("Who may sign a tag"):
-
-   ```
-   git fetch origin main
-   git ls-remote origin "refs/tags/v$V^{}"     # the commit GitHub has for the tag
-   git rev-parse "v$V^{commit}"                # yours: the same
-   git merge-base --is-ancestor "v$V^{commit}" origin/main && echo "on main"
-   ```
-
-   The summary of the run must name that commit too. Reject a run that you do not approve: it holds up every other release for up to
-   30 days.
-
-   The jobs of `release.yml`:
+5. **Wait for the draft** (`gh run watch`). The jobs of `release.yml`:
    - `check` runs `tools/check-release.py --tagged`: the tag is signed by a key of `.github/allowed_signers`, names itself and a
      commit of `main`, and that commit has the notes, the version and a new `versionCode`. It also looks that there is no
-     release yet and that the signing secrets are no repository secrets, and runs `tools/check-library-signatures.py`: the files
-     of kube-kmp are signed by its key. Nothing is built before.
+     release yet, that no signing secret is on GitHub and that the repository is public, and runs `tools/check-library-signatures.py`:
+     the files of kube-kmp are signed by its key. Nothing is built before.
    - `build` checks out that commit and runs `./gradlew build detektCheck`, so tests, screenshots and lint gate the release. Gradle
      refuses a file of kube-kmp, or of any other library, that does not have its sum in the commit's
      `gradle/verification-metadata.xml`. The APK it hands over is unsigned.
-   - `sign` waits for the approval in the environment `release`. It runs neither Gradle nor anything else of this repository. It
-     checks that the APK has the checksum `build` gave and that the key in the secret has the certificate above, signs with
-     `apksigner` (v2 and v3) and deletes the key.
-   - `verify` checks that the only signer is that certificate, that v2 and v3 signatures are present, that the APK is the
-     unsigned one of `build` but for the signature (`tools/compare-apks.py`), and that it is `io.github.johnnycube.pock8s`
-     with the tag's `versionName`. Then it writes the checksum.
-   - `publish`, the only job with `contents: write`, checks that the files are the ones `verify` handed over and that the tag still
-     names the commit, and runs
-     `gh release create --verify-tag` with the notes file: not a draft and not a prerelease, because Obtainium skips
-     prereleases by default, and with the APK as the only `.apk` asset, beside its checksum and its SBOM.
-   - `attest` attests the APK and the SBOM ("What is attested").
+   - `attest` lets GitHub attest the unsigned APK and the SBOM ("What is attested").
+   - `draft`, the only job with `contents: write`, checks that the files are the ones of `build` and that the tag still names the
+     commit, and makes a draft release with the notes file. It holds `pock8s-<version>-unsigned.apk`, the SBOM
+     `pock8s-<version>.cdx.json`, and `pock8s-<version>-unsigned.sha256` with the checksums of both.
 
-   No job uses a cache.
+   No job uses a cache or reads a secret. Only those who may write to the repository see a draft. **Do not publish it on the website of
+   GitHub:** it holds an APK that no phone installs, and the next step makes it public.
 
-6. **Check the published release:** download the APK and run the commands of "Verify" below.
+6. **Sign, try and publish** on your own computer, see below. Do it soon after the tag: the tag also deploys the website, which then names a
+   version that is not there yet.
 
-7. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v1.0.0` ("Reproduce a release").
+7. **Check the published release:** download the APK and run the commands of "Verify" below.
 
-A run that failed for a reason outside the code (a missing secret, a network error) goes on with "Re-run failed jobs", or
-starts anew with `gh workflow run release.yml --ref v1.0.0`, as long as no release exists for the tag. `--ref` must be the tag:
-a run from a branch is refused. If only `attest` failed, "Re-run failed jobs" is the way, for 7 days. A fix in the code needs a
-new version; a tag is never moved.
+8. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v1.0.0` ("Reproduce a release").
 
-The workflow in this form has not run on GitHub yet. As it comes from the tag, a fault in it cannot be repaired for that tag either.
-So let a smaller version go through all six jobs, approval and attestation included, before a tag that matters.
+The workflow in this form has not run on GitHub yet, and `tools/sign-release.py` has signed no release. As the workflow comes from the
+tag, a fault in it cannot be repaired for that tag either. So let a smaller version go through all steps before a tag that matters.
+
+### Sign and publish
+
+`tools/sign-release.py` needs `git`, `gh` 2.67.0 or newer with the login of somebody who may write to the repository, a JDK, the build
+tools 37.0.0 under `ANDROID_HOME`, `POCK8S_RELEASE_KEYSTORE` with the password file ("The release key"), and the file of the next
+section. An older `gh` could report success where there was no attestation (CVE-2025-25204), so the script refuses it. No Gradle runs.
+
+1. **Sign without publishing,** in a clean checkout of `main`. Keep the `&&`: the script runs beside the key, so nothing of it may run before
+   the commit it comes from is checked.
+
+   ```
+   git pull --ff-only --verify-signatures && git -c gpg.minTrustLevel=fully verify-commit HEAD &&
+     git fetch --tags && tools/sign-release.py --no-publish v1.0.0
+   ```
+
+   `git pull` refuses a new commit that no key of yours signed, and `git verify-commit` looks at the one that is there when nothing is new. If
+   one of them says no, read what the commits changed before you go on. Both look at the last commit only: signing a commit on top of
+   those of others vouches for them.
+
+2. **Build the tag yourself and compare,** in a second clone as under "Reproduce a release", with the APK that was just signed:
+
+   ```
+   tools/compare-apks.py "<the first checkout>/build/signing/v1.0.0/pock8s-1.0.0.apk" .
+   ```
+
+   This is the only check before publication that does not rely on the runner that built the APK ("What is attested").
+
+3. **Try the APK** on a real device ("Verify"): a public release is never replaced, so a fault found later needs a new version.
+
+4. **Publish:** `tools/sign-release.py v1.0.0`. It repeats every check and publishes the very APK that was tried, if
+   `build/signing/v1.0.0` still has it.
+
+What the script checks before it signs:
+
+- The checkout has no changes and is a commit of `main`. That commit is signed by a key your computer trusts.
+- The tag is signed by such a key that is in `.github/allowed_signers` of `main` as well, names a commit of `main` and is the same tag on
+  GitHub.
+- No secret is on GitHub, and there is one draft for the tag with only the files expected.
+- The unsigned APK and the SBOM have the workflow's checksums, and GitHub's attestation says that `release.yml` made them
+  from this tag and commit.
+- The key in the keystore has the certificate above.
+
+Then it signs with `apksigner`, v2 and v3, and checks the result: the release key alone signed it, the APK is the unsigned one but for the
+signature (`tools/compare-apks.py`), and it is `io.github.johnnycube.pock8s` with the tag's `versionName`. It uploads
+`pock8s-<version>.apk` and `pock8s-<version>.apk.sha256`, downloads and compares them, and removes the unsigned APK and its
+checksums. As the last step it makes the release public, with the APK, its checksum and the SBOM: not a prerelease, because Obtainium
+skips those by default, and with one `.apk` only. With `--no-publish` it stops after the checks of the signed APK and changes nothing on
+GitHub. It prints neither the key nor the password, and does not read the password itself.
+
+For a release that is public already it changes nothing, but checks the APK's checksum, signature, package and version and the
+attestation of the SBOM. It compares the APK with the unsigned one only if `build/signing/v1.0.0` still has that, and says so.
+
+### The keys your computer trusts
+
+The script and `.github/allowed_signers` both come from GitHub's `main`. Whoever took over the account could change the script, or add a
+key of their own and sign a tag with it. So the computer that holds the release key has a file of its own, outside the repository, with
+the public key that you sign commits and tags with. Set it up once, from your own key and not from the file in the repository:
+
+```
+mkdir -p ~/.config/git
+echo "maintainer namespaces=\"git\" $(cat ~/.ssh/id_ed25519.pub)" > ~/.config/git/allowed_signers
+git config --global gpg.ssh.allowedSignersFile ~/.config/git/allowed_signers
+```
+
+`git pull --verify-signatures`, `git verify-commit` and the script use it; without it all three refuse. The script also refuses a file
+inside the repository. A commit made on GitHub's website, the merge button included, is signed by GitHub or by nobody, and is refused
+too: the last commit of `main` must be yours.
+
+### If a step fails
+
+| What happened | What to do |
+| --- | --- |
+| A job of `release.yml` failed for a reason outside the code, such as the network | "Re-run failed jobs", within 7 days, or `gh workflow run release.yml --ref v1.0.0`. `--ref` must be the tag: a run from a branch is refused |
+| `draft` says that there is a draft already, or a draft lacks a file | `gh release delete v1.0.0` without `--cleanup-tag`, which would delete the tag; then run the job again. Look first that it is a draft and no public release |
+| `tools/sign-release.py` was interrupted, or GitHub did not answer | Run it again. It looks at what the draft holds, repeats every check and goes on from there |
+| It says that a file does not fit: another checksum, no attestation, a file that does not belong there, a signed APK of unknown origin | Do not sign by hand. Find out where the file comes from. Then delete the draft and let the workflow build again |
+| It lacks the unsigned APK, which an earlier run on another computer removed | Go on where `build/signing/v1.0.0` is, or delete the draft and let the workflow build again |
+| It says that HEAD has no good signature | Read what the commits changed, the script first. If they are what you want, put a signed commit of your own on top of `main` |
+| The draft was published by hand, so the release is public without the signed APK, and the script says that it does not hold exactly its files | `gh release edit v1.0.0 --draft=true`, then run the script: it goes on with the draft. No phone installs the unsigned APK, so nobody has it on one |
+| It says that something else is wrong with a public release, such as another signature or checksum | `gh release edit v1.0.0 --draft=true` first, so that nobody else gets it. Then find out where the file comes from. If anybody may have fetched it, say so in a new version and do not use this one again |
+| It has a fault itself | Mend it on `main`. The script of a later commit of `main` signs an older tag too |
+| The code has a fault | Delete the draft and release a new version; a tag is never moved |
+| GitHub cannot build | Wait. An APK of a local Gradle build is not published in its place |
 
 ### The SBOM
 
@@ -288,20 +338,27 @@ licences screen names them without a text of their own.
 
 ### What is attested
 
-`release.yml` builds the published APK, so GitHub can say, signed, which workflow built it from which commit. The job
-`attest` does that for the APK and the SBOM after the release is published. It is the only job that may sign such a
-statement, and it runs nothing of this repository. GitHub attests for a private repository only in its Enterprise plan, so
-the job is skipped in a private copy. It has not run yet: releases up to 0.4.0 have no attestation. For a later one anybody
-can check a download:
+`release.yml` builds the APK, so GitHub can say, signed, which workflow built it from which commit. The job `attest` does that for the
+unsigned APK and the SBOM, before the draft is made. It is the only job that may sign such a statement, and it runs nothing of this
+repository. GitHub attests for a private repository only in its Enterprise plan, so the workflow stops in a private copy before it
+builds. It has not run yet: releases up to 0.4.0 have no attestation.
+
+What it says is limited to the workflow, the tag, the commit, and that the job `attest` ran on a runner of GitHub's. The files come from the
+job `build`, and the statement says nothing of the runner of that one: somebody with admin rights on the repository who got `build` onto a
+runner of their own would get their file attested too. Against that stand the setting "no self-hosted runner", and your own build
+of the tag before publication ("Sign and publish").
+
+`tools/sign-release.py` signs only an APK with this attestation. The published APK has another checksum, because of its signature, so
+`gh attestation verify` does not know it. For the SBOM anybody can ask:
 
 ```
-gh attestation verify pock8s-1.0.0.apk --repo johnnycube/pock8s \
+gh attestation verify pock8s-1.0.0.cdx.json --repo johnnycube/pock8s \
   --signer-workflow johnnycube/pock8s/.github/workflows/release.yml --source-ref refs/tags/v1.0.0
 ```
 
 `--source-ref` belongs to it: whoever can write to the repository could change the workflow on a branch and let it attest any file,
-but only the maintainer can make the tag. The check that counts stays the certificate of the signature ("Verify"). The
-statement says where the APK was built, not that it holds what the source gives; for that see "Reproduce a release".
+but only the maintainer can make the tag. For the APK the check that counts is the certificate of the signature ("Verify"), and that it
+holds what the source gives is shown by building it again ("Reproduce a release").
 
 ### Verify
 
@@ -400,7 +457,7 @@ APKs, or a checkout with one release APK built in it, and otherwise names each f
 compression, time, mode, order or alignment. It leaves out the signing block, the zeros that align it and the offset it
 moves, and refuses a signing block that holds anything but signatures. It does not check who signed: that is
 `apksigner verify` under "Verify". Compare the unsigned APK as the build wrote it: `apksigner sign` aligns every file
-anew, unless `--alignment-preserved true` is given, as the workflow does.
+anew, unless `--alignment-preserved true` is given, as `tools/sign-release.py` does.
 
 What must be the same, beside the source:
 
@@ -408,6 +465,8 @@ What must be the same, beside the source:
   Temurin brings the classic one; Homebrew's and others take the system's, often zlib-ng, which packs the same bytes another
   way. `JAVA_HOME` must be the Temurin of the table: `mise exec -- ./gradlew ...` sees to it.
 - The packages of the Android SDK in the table, which Gradle does not check.
+- No build cache. It can hold files that another JDK compressed on the same computer: on 25 December 2026 the sibling app poctos
+  published an APK with such files, which a build of its tag does not give. Hence `--no-build-cache` above and in the workflows.
 
 With another zlib `compare-apks.py` names `assets/dexopt/baseline.prof` and `.profm` as different in content, as they are
 compressed inside, and other files as compressed differently, which can move the alignment of those behind them. The code and
@@ -426,7 +485,8 @@ APK against one built from its tag.
 `.github/workflows/verify-release.yml` does the same on a runner, started by hand with the name of a tag: it builds the
 unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
 its checksum and that the release key alone signed it, and compares the two, and then the published SBOM with the one it
-writes. It may only read, signs nothing and publishes nothing. It has not run yet.
+writes. It may only read, signs nothing and publishes nothing. It does not see a draft, so it runs after the release is public; before that, compare by hand ("Sign and publish"). It
+has not run yet.
 
 The workflow refuses releases up to 0.4.0: they were built with kube-kmp from a checkout beside pock8s. By hand they also need
 that checkout, made after the first clone above and before `cd pock8s`:
@@ -437,26 +497,6 @@ git clone --branch "v$V" https://github.com/johnnycube/kube-kmp                 
 ```
 
 They were built with the Temurin 27 that `setup-java` chose that day and have no SBOM; whether they can be matched was not tried.
-
-### Fallback: build and publish locally
-
-If CI cannot release, the machine of whoever holds the key can, once `tools/check-release.py --tagged` passes for the tag, with
-the tag checked out, the JDK of `mise.toml` and the Android SDK (platform 37.2, build tools 37.0.0).
-Such a release has no attestation, as no workflow built it; say so in its notes:
-
-```
-git checkout --detach v1.0.0
-tools/check-library-signatures.py       # go on only if it says OK
-./gradlew clean build :app-android:releaseApk
-cd app-android/build/outputs/release    # then run the commands of "Verify"
-gh release create v1.0.0 --repo johnnycube/pock8s --title "pock8s 1.0.0" --verify-tag \
-  --notes-file ../../../../docs/releases/v1.0.0.md pock8s-1.0.0.apk pock8s-1.0.0.apk.sha256 pock8s-1.0.0.cdx.json
-```
-
-`POCK8S_RELEASE_KEYSTORE` names the key, and its password file lies beside it or is named by
-`POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE`; without them `releaseApk` stops before its first task. Name the task in full, as above:
-`build` alone signs nothing, and an abbreviation of `releaseApk` is refused. So is `-Pkubekmp.local`: a release takes kube-kmp from
-Maven Central.
 
 ## Versions
 
@@ -483,8 +523,8 @@ read them.
 `vulnerabilities.yml` looks up what the app ships and what its build uses, on pull requests and each week
 (`CONTRIBUTING.md`, "Dependencies"). `codeql.yml` reads the workflows and scripts; it is skipped in a private copy.
 
-All workflows run on Linux only. Their permissions are `contents: read`; the release's publish job alone gets
-`contents: write`, its sign job none, its attest job the two of an attestation, and CodeQL the one to write its results. Every action is pinned to a commit with its release in a comment, checkouts do not persist
+All workflows run on Linux only. Their permissions are `contents: read`; the release's draft job alone gets
+`contents: write`, its attest job the two of an attestation, and CodeQL the one to write its results. Every action is pinned to a commit with its release in a comment, checkouts do not persist
 credentials, and `setup-gradle` validates the wrapper jar. Gradle checks every dependency against
 `gradle/verification-metadata.xml` (see `CONTRIBUTING.md`,
 "Dependencies"). On failure, test reports, lint reports and the screenshot

@@ -245,6 +245,18 @@ class CheckReleaseTest(unittest.TestCase):
             self.commit(self.repo, {path: f"In small letters {PRINT.lower()}.\n"})
             self.assertEqual([], self.wrong())
 
+    def test_the_fingerprint_without_colons_is_the_same_too(self):
+        """As apksigner prints it and F-Droid wants it, beside the form with colons or alone."""
+        plain = PRINT.replace(":", "").lower()
+        for path in check.FINGERPRINT_FILES:
+            for text in (f"AllowedAPKSigningKeys: cd{plain[2:]}\n", f"{PRINT}, or `cd{plain[2:]}`\n"):
+                self.commit(self.repo, {path: text})
+                self.assert_wrong("not the same everywhere: AB:AB:AB:AB... in")
+            for text in (f"AllowedAPKSigningKeys: {plain} # a comment\n", f"sha256: cd{plain[2:]}\ncertificate: {PRINT}\n"):
+                self.commit(self.repo, {path: text})
+                self.assertEqual([], self.wrong(), text)
+        self.assertIn("docs/fdroid/io.github.johnnycube.pock8s.yml", check.FINGERPRINT_FILES)
+
     def test_the_changelog_of_the_code_is_written(self):
         changelog = "fastlane/metadata/android/en-US/changelogs/10.txt"
         for text, part in ((" \n", "is missing or empty"), ("PLACEHOLDER for 1.0.0\n", "is still the placeholder"),

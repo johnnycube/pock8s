@@ -12,5 +12,6 @@ that changes gets a new record, and the old one says which. The decisions about 
 | [0005](0005-tools-without-plugins.md) | Checks run from pinned artifacts, not from Gradle plugins |
 | [0006](0006-typed-answer-to-a-hold.md) | A typed text can answer a hold, chosen per cluster and never the weaker answer |
 | [0007](0007-time-limits-follow-the-phone.md) | A login and a request to open a cluster wait as long as the phone's time to take action asks, within bounds |
+| [0008](0008-releases-signed-locally.md) | GitHub builds a release, the maintainer signs it on their own computer |
 
 There is no 0002. The number was not used, and the others keep theirs because the code cites them.

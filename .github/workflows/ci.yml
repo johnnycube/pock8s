@@ -6,8 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# The job only reads, and it never signs: its release APK is unsigned. release.yml builds, signs and publishes tagged
-# versions (docs/RELEASING.md).
+# The jobs only read, and no workflow signs: the release APK built here is unsigned, as is the one that release.yml builds of a
+# tag (docs/RELEASING.md).
 permissions:
   contents: read
 
@@ -25,8 +25,8 @@ defaults:
 # resolve the new release tag to its commit, dereference an annotated tag, and run actionlint and zizmor on this file.
 #
 # The client library, kube-kmp, comes from Maven Central at the version in gradle/libs.versions.toml, checked against its sums in
-# gradle/verification-metadata.xml. No job needs a secret, also not for a pull request from a fork. The signing key is in the
-# environment `release`, which no job here names.
+# gradle/verification-metadata.xml. No job needs a secret, also not for a pull request from a fork, and the
+# signing key is not on GitHub.
 #
 # Caches: only a push to main writes them, from main's own commit. Pull requests, other branches and runs by hand only read them.
 # Linux only: the app ships for Android, and the shared modules' iOS klibs compile on Linux.
@@ -37,14 +37,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      # No job here names the environment `release`. If this one can read the signing secrets, so can every workflow on every branch.
-      # Never so in the pull request of a fork, which gets no secret at all.
-      - name: Check that the signing secrets are in the environment alone
+      # The key that signs the app is on no server (docs/RELEASING.md, "No secret").
+      - name: Check that no signing secret is on GitHub
         env:
           LEAKED: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' || secrets.RELEASE_KEYSTORE_PASSWORD != '' }}
         run: |
           if [[ "$LEAKED" != false ]]; then
-            echo "::error::The signing secrets are repository secrets. Delete them there; they belong to the environment release alone (docs/RELEASING.md)."
+            echo "::error::A signing secret is on GitHub. Delete it: the maintainer signs on their own computer (docs/RELEASING.md)."
             exit 1
           fi
 
@@ -111,6 +110,10 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" | tail -n 5
+
+      # Signs a small APK with a key made for the test, so it needs the JDK and the build tools above.
+      - name: Test the signing of a release
+        run: python3 tools/sign_release_test.py
 
       # Validates the gradle-wrapper.jar against the checksums Gradle publishes. The basic cache
       # provider is the open-source one.
