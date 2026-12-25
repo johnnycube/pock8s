@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -65,7 +63,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -190,8 +187,10 @@ import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
+import io.github.johnnycube.pock8s.ui.action.ActionStep
 import io.github.johnnycube.pock8s.ui.action.PackActionHost
 import io.github.johnnycube.pock8s.ui.action.PackEvent
+import io.github.johnnycube.pock8s.ui.action.PackStep
 import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
@@ -211,12 +210,15 @@ import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.denseRow
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
 import io.github.johnnycube.pock8s.ui.metrics.UsageSection
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
+import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.sentences
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
@@ -317,13 +319,7 @@ fun DetailScreen(
     val origin = remember { FieldOrigin() }
     LaunchedEffect(open) { if (!open) origin.restore() }
     Box(modifier.fillMaxSize().testTag(DETAIL_TAG).then(closesField)) {
-        Box(
-            Modifier
-                // While a description is open, what is behind it is neither traversed nor announced.
-                .focusProperties { if (open) onEnter = { cancelFocusChange() } }
-                .then(if (open) Modifier.clearAndSetSemantics {} else Modifier)
-                .focusGroup(),
-        ) {
+        SheetRegion {
             CompositionLocalProvider(LocalFieldOrigin provides origin) {
                 DetailContent(state, onIntent, onCopy, onCopySensitive, onCopySecret, onBack, onClose, view)
             }
@@ -331,6 +327,8 @@ fun DetailScreen(
         state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
         ActionFlowHost(state.action, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Action(it)) })
         PackActionHost(state.packAction, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Pack(it)) })
+        // Also under a sheet of the list beside the detail.
+        StaysInReach(state.action.step is ActionStep.Counting || state.packAction.step is PackStep.Counting)
     }
 }
 
@@ -458,7 +456,7 @@ private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Un
                 state.ref.label,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = if (stacked) 2 else 1,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.screenTitle(),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UntrustedText(
@@ -1084,7 +1082,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                     blocked = logs.missing?.let { ActionBlock(it) },
                     onClick = { onIntent(DetailIntent.OpenLogs()) },
                     onExplain = { onIntent(DetailIntent.Explain(HintedAction.Logs)) },
-                    modifier = Modifier.testTag(LOGS_ACTION_TAG),
+                    modifier = Modifier.focusReturnsHere(LOGS_ACTION_TAG).testTag(LOGS_ACTION_TAG),
                 )
             }
             state.actions.shell?.let { shell ->
@@ -1095,7 +1093,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                         blocked = shell.missing?.let { ActionBlock(it) },
                         onClick = { onIntent(DetailIntent.OpenShell()) },
                         onExplain = { onIntent(DetailIntent.Explain(HintedAction.Shell)) },
-                        modifier = Modifier.testTag(SHELL_ACTION_TAG),
+                        modifier = Modifier.focusReturnsHere(SHELL_ACTION_TAG).testTag(SHELL_ACTION_TAG),
                     )
                 }
             }
@@ -1105,7 +1103,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                     blocked = forward.missing?.let { ActionBlock(it) },
                     onClick = { onIntent(DetailIntent.OpenPortForward) },
                     onExplain = { onIntent(DetailIntent.Explain(HintedAction.PortForward)) },
-                    modifier = Modifier.testTag(PORT_FORWARD_ACTION_TAG),
+                    modifier = Modifier.focusReturnsHere(PORT_FORWARD_ACTION_TAG).testTag(PORT_FORWARD_ACTION_TAG),
                 )
             }
             OutlinedButton(onClick = {
@@ -1390,6 +1388,7 @@ private fun ContainersTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
+                    .focusReturnsHere(containerTag(container.name))
                     .clickable(enabled = opens, onClickLabel = openLogs, role = Role.Button) {
                         onIntent(DetailIntent.OpenLogs(container.name))
                     }
@@ -1414,13 +1413,14 @@ private fun ContainersTab(
                     }
                     if (shell != null && container.kind != ContainerKind.INIT) {
                         val label = stringResource(Res.string.container_shell, container.name)
+                        val shellTag = containerShellTag(container.name)
                         // The line that names the missing permission is on the Overview tab; a screen reader hears it here.
                         val denied = shell.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
                         ObscuredTouchGuard {
                             OutlinedButton(
                                 onClick = { onIntent(DetailIntent.OpenShell(container.name)) },
                                 enabled = shell.enabled,
-                                modifier = Modifier.testTag(containerShellTag(container.name)).semantics {
+                                modifier = Modifier.focusReturnsHere(shellTag).testTag(shellTag).semantics {
                                     contentDescription = label
                                     denied?.let { stateDescription = it }
                                 },
@@ -1571,7 +1571,10 @@ private fun YamlTab(
 @Composable
 private fun YamlEditRow(edit: WriteActionModel, onIntent: (DetailIntent) -> Unit) {
     val label = stringResource(Res.string.action_edit)
-    val button = @Composable { WriteButton(edit, onIntent, Modifier.testTag(YAML_EDIT_TAG).semantics { contentDescription = label }) }
+    val button = @Composable {
+        val place = Modifier.focusReturnsHere(YAML_EDIT_TAG).testTag(YAML_EDIT_TAG)
+        WriteButton(edit, onIntent, place.semantics { contentDescription = label })
+    }
     // The namespace is the cluster's text. Never cut: this line is what the user sends to an admin.
     val reason = edit.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp).testTag(YAML_EDIT_ROW_TAG)) {

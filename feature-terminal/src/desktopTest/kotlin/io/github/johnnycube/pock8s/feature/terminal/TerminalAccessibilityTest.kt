@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.terminal
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,11 +24,16 @@ import androidx.compose.ui.unit.width
 import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
 import io.github.johnnycube.pock8s.ui.keys.ReaderPlace
 import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
+import io.github.johnnycube.pock8s.ui.overlay.Overlay
+import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.overlay.ProvideSheetCover
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -195,6 +201,31 @@ class TerminalAccessibilityTest {
             assertEquals(listOf("Full-screen program. Read the screen line by line."), heard(4_000))
             frame = output("$ vi\r\n$ ")
             assertEquals(listOf("Back at the shell."), heard(4_000))
+        }
+    }
+
+    /** The palette, for one, over a terminal whose shell goes on: what it prints meanwhile is not said, also not afterwards. */
+    @Test
+    fun nothingIsAnnouncedWhileASheetCoversTheTerminal() {
+        var open by mutableStateOf(false)
+        frame = output("$ ")
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+            ProvideSheetCover {
+                SheetRegion { TerminalScreen(state, frame, onIntent = {}) }
+                if (open) Overlay("Command palette", OverlayPlacement.BOTTOM_SHEET, onDismiss = { open = false }) { Text("Rows") }
+            }
+        }) {
+            mainClock.autoAdvance = false
+            heard(1_500)
+            open = true
+            heard(500)
+            frame = output("$ \r\nhello\r\n$ ")
+            assertEquals(emptyList(), heard(6_000))
+            assertOnlyTheSheetIsInReach()
+            open = false
+            assertEquals(emptyList(), heard(2_000))
+            frame = output("$ \r\nhello\r\n$ \r\nagain\r\n$ ")
+            assertEquals(listOf("Output: again, $"), heard(6_000))
         }
     }
 

@@ -35,8 +35,8 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * What a screen is called when it comes on the display: a screen reader announces it as the title of its pane. The names in
- * it are the cluster's, so they are escaped and cut as on screen.
+ * What a screen is called when it comes on the display: the title a screen reader is brought to, unless the screen shows one
+ * of its own. The names in it are the cluster's, so they are escaped and cut as on screen.
  */
 @Composable
 internal fun spokenRouteTitle(route: Route, bar: ContextBarState): String = UntrustedString.of(
@@ -59,9 +59,13 @@ internal fun spokenRouteTitle(route: Route, bar: ContextBarState): String = Untr
 @Composable
 internal fun routeTitle(route: Route, bar: ContextBarState): String = when (route) {
     is Route.ResourceList -> {
-        val plural = bar.kind?.takeIf { it.kind == route.kind }?.plural ?: route.kind.kind.lowercase()
-        // The bar knows the scope once the server's kinds are read; until then it has the chosen namespace.
-        if (bar.namespace == NamespaceScope.ClusterWide || route.kind in GroupKind.CLUSTER_KINDS) {
+        val kind = bar.kind?.takeIf { it.kind == route.kind }
+        val plural = kind?.plural ?: route.kind.kind.lowercase()
+        // The bar knows the scope of its own kind once the server's kinds are read; until then it has the chosen namespace.
+        // The pods of a node, opened from the list of nodes, are in all namespaces although the nodes are in none.
+        val clusterScoped = route.scope == NamespaceScope.ClusterWide || route.kind in GroupKind.CLUSTER_KINDS ||
+            (kind != null && bar.namespace == NamespaceScope.ClusterWide)
+        if (clusterScoped) {
             stringResource(Res.string.pending_list_cluster_scoped, plural)
         } else {
             stringResource(Res.string.pending_list, plural, namespaceLabel(route.scope))

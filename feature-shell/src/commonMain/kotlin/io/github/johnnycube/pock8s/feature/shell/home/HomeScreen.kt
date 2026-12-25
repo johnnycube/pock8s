@@ -150,9 +150,11 @@ import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenLatency
@@ -183,7 +185,9 @@ object HomeTags {
     fun check(code: String): String = "home-check-$code"
     fun resolve(code: String): String = "home-resolve-$code"
     fun health(code: String): String = "home-health-$code"
-    fun attention(index: Int): String = "home-attention-$index"
+
+    /** One for each row of the [feed], by its object: another one may take its place while the object is open. */
+    fun attention(feed: List<FeedRow>): List<String> = lazyKeys("home-attention", feed.map { "${it.item.cluster.value}:${it.item.ref}" })
 }
 
 /**
@@ -248,10 +252,16 @@ private fun LazyListScope.attention(
     } else {
         val shown = if (home.feedExpanded) feed else feed.take(FEED_COLLAPSED_ROWS)
         val codes = clusters.associate { it.badge.id to it.badge }
-        val keys = lazyKeys("attention", shown.map { "${it.item.cluster.value}:${it.item.ref}" })
-        items(shown.size, key = { index -> keys[index] }) { index ->
+        val tags = HomeTags.attention(shown)
+        items(shown.size, key = { index -> tags[index] }) { index ->
             val row = shown[index]
-            FeedLine(row, codes[row.item.cluster], wide, home.now, Modifier.testTag(HomeTags.attention(index))) {
+            FeedLine(
+                row,
+                codes[row.item.cluster],
+                wide,
+                home.now,
+                Modifier.focusReturnsHere(tags[index]).testTag(tags[index]),
+            ) {
                 onIntent(ShellIntent.OpenObject(row.item.cluster, row.item.ref))
             }
         }
@@ -432,7 +442,7 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
         Text(
             stringResource(Res.string.home_title),
             style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.screenTitle(),
         )
         // A flow as well: at twice the font on a narrow phone, Add moves to the next line as a whole button. The gear
         // stays first, on Manage's line, so it is in the same place at every width and font size.
@@ -440,11 +450,11 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
             SettingsGear(onClick = { onIntent(ShellIntent.Navigate(Route.Settings)) })
             TextAction(
                 onClick = { onIntent(ShellIntent.Navigate(Route.Clusters)) },
-                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.MANAGE),
+                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).focusReturnsHere(HomeTags.MANAGE).testTag(HomeTags.MANAGE),
             ) { Text(stringResource(Res.string.home_manage)) }
             TextAction(
                 onClick = { onIntent(ShellIntent.Navigate(Route.ImportCluster)) },
-                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.ADD),
+                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).focusReturnsHere(HomeTags.ADD).testTag(HomeTags.ADD),
             ) {
                 Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp.scaledLikeText()))
                 Text(stringResource(Res.string.home_add_cluster), modifier = Modifier.padding(start = 6.dp))
@@ -464,6 +474,7 @@ private fun SettingsGear(onClick: () -> Unit, tint: Color = Pock8sTheme.colors.t
         Modifier
             .size(Dimensions.MinTouchTarget)
             .clip(CircleShape)
+            .focusReturnsHere(HomeTags.SETTINGS)
             .clickable(interactionSource = null, indication = shapedIndication(CircleShape), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .testTag(HomeTags.SETTINGS),
@@ -546,6 +557,7 @@ private fun ClusterLine(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .testTag(HomeTags.cluster(badge.code))
+            .focusReturnsHere(HomeTags.cluster(badge.code))
             // Its health is no state description: the row's own text says it already (HealthLine).
             .semantics(mergeDescendants = true) { selected = row.active }
             .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_switch_cluster)) {

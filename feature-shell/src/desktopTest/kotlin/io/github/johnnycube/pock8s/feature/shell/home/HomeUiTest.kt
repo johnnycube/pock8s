@@ -17,9 +17,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -91,10 +93,25 @@ class HomeUiTest {
     @Test
     fun `a row of the feed opens its object in its cluster at every width`() = ScreenshotSize.entries.forEach { size ->
         home(HomeSamples.mixed, size) { shell, _ ->
-            onNodeWithTag(HomeTags.attention(0)).assertIsDisplayed().performClick()
+            onNodeWithTag(HomeTags.attention(HomeSamples.mixed.feed).first()).assertIsDisplayed().performClick()
             val first = HomeSamples.mixed.feed.first().item
             assertEquals(listOf<ShellIntent>(ShellIntent.OpenObject(first.cluster, first.ref)), shell, "$size")
         }
+    }
+
+    /** Back from an object gives the focus to the control with the tag it was opened by. */
+    @Test
+    fun `a row of the feed keeps its tag when another object comes before it`() {
+        val feed = HomeSamples.mixed.feed
+        val moved = feed[1].item.ref.label
+        fun tag(state: HomeState): String {
+            var tag = ""
+            home(state) { _, _ ->
+                tag = onAllNodes(hasText(moved) and hasClickAction()).onFirst().fetchSemanticsNode().config[SemanticsProperties.TestTag]
+            }
+            return tag
+        }
+        assertEquals(tag(HomeSamples.mixed), tag(HomeSamples.mixed.copy(feed = listOf(feed[1], feed[0]))))
     }
 
     /** A faulty or hostile server, or a gateway before it, may give one object twice: Home is the first screen and must open. */
@@ -102,8 +119,9 @@ class HomeUiTest {
     fun `an object that a cluster reports twice does not crash Home`() {
         val first = HomeSamples.mixed.feed.first()
         home(HomeSamples.mixed.copy(feed = listOf(first, first))) { shell, _ ->
-            onNodeWithTag(HomeTags.attention(0)).assertIsDisplayed()
-            onNodeWithTag(HomeTags.attention(1)).assertIsDisplayed().performClick()
+            val (one, other) = HomeTags.attention(listOf(first, first))
+            onNodeWithTag(one).assertIsDisplayed()
+            onNodeWithTag(other).assertIsDisplayed().performClick()
             assertEquals(listOf<ShellIntent>(ShellIntent.OpenObject(first.item.cluster, first.item.ref)), shell)
         }
     }
@@ -163,7 +181,7 @@ class HomeUiTest {
     @Test
     fun `an object that needs attention says since when and its state only beside a reason`() = home(HomeSamples.mixed) { _, _ ->
         val item = HomeSamples.mixed.feed.first().item
-        val row = onNodeWithTag(HomeTags.attention(0)).fetchSemanticsNode().config
+        val row = onNodeWithTag(HomeTags.attention(HomeSamples.mixed.feed).first()).fetchSemanticsNode().config
         val spoken = row.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(", ")
         assertTrue(Regex("for [0-9]+ (second|minute|hour|day)s?").containsMatchIn(spoken), spoken)
         val word = row.getOrNull(SemanticsProperties.StateDescription)
@@ -174,7 +192,7 @@ class HomeUiTest {
     @Test
     fun `show all expands the feed and nothing on screen asks a cluster by itself`() = home(HomeSamples.mixed) { _, home ->
         assertEquals(emptyList(), home, "rendering Home asks nobody")
-        onNodeWithTag(HomeTags.attention(FEED_COLLAPSED_ROWS)).assertDoesNotExist()
+        onNodeWithTag(HomeTags.attention(HomeSamples.mixed.feed)[FEED_COLLAPSED_ROWS]).assertDoesNotExist()
         onNodeWithTag(HomeTags.SHOW_ALL).performClick()
         assertEquals(listOf<HomeIntent>(HomeIntent.ShowAll(true)), home)
     }

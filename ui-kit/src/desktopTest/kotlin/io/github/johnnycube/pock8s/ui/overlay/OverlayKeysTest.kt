@@ -17,23 +17,32 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.keys.LocalScreenReader
+import io.github.johnnycube.pock8s.ui.keys.ReaderPlace
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
@@ -86,13 +95,36 @@ class OverlayKeysTest {
     }
 
     @Test
-    fun tabStaysInTheSheet() = runDesktopComposeUiTest {
+    fun tabGoesRoundInTheSheet() = runDesktopComposeUiTest {
         setContent { Screen(open = true) }
         waitForIdle()
-        repeat(8) {
+        val stops = List(6) {
             press(Key.Tab)
-            repeat(3) { index -> onNodeWithTag("behind-$index").assertIsNotFocused() }
+            focusedControl()
         }
+        assertEquals(listOf("Close", "cancel", "confirm", "Close", "cancel", "confirm"), stops)
+        val back = List(3) {
+            onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            waitForIdle()
+            focusedControl()
+        }
+        assertEquals(listOf("cancel", "Close", "confirm"), back)
+    }
+
+    @Test
+    fun anArrowStopsAtTheEdgeOfTheSheet() = runDesktopComposeUiTest {
+        setContent { Screen(open = true) }
+        waitForIdle()
+        onNodeWithTag("confirm").requestFocus()
+        repeat(2) {
+            press(Key.DirectionDown)
+            onNodeWithTag("confirm").assertIsFocused()
+        }
+    }
+
+    /** The one control with the focus, by its tag or its name. */
+    private fun ComposeUiTest.focusedControl(): String? = onAllNodes(isFocused()).fetchSemanticsNodes().single().config.run {
+        getOrNull(SemanticsProperties.TestTag) ?: getOrNull(SemanticsProperties.ContentDescription)?.single()
     }
 
     @Test
@@ -183,5 +215,106 @@ class OverlayKeysTest {
         open = false
         waitForIdle()
         onNodeWithTag("root").assertIsFocused()
+    }
+
+    /** A screen reader does not know where the keyboard starts in a sheet; it gets the title, in touch mode too. */
+    @Test
+    fun aScreenReaderIsBroughtToTheTitle() = runDesktopComposeUiTest {
+        var own by mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalScreenReader provides true) {
+                Pock8sTheme(ThemeVariant.DARK) {
+                    key(own) {
+                        Overlay("Delete", OverlayPlacement.DIALOG, onDismiss = {}, showTitle = !own) {
+                            if (own) Text("Remove it?", Modifier.sheetTitle())
+                            TextAction(onClick = {}, modifier = Modifier.testTag("in")) { Text("Next") }
+                        }
+                    }
+                }
+            }
+        }
+        for ((ownTitle, title) in listOf(false to "Delete", true to "Remove it?")) {
+            own = ownTitle
+            settle()
+            onNode(hasText(title) and isHeading()).assertIsFocused()
+            repeat(4) {
+                press(Key.Tab)
+                onNode(hasText(title) and isHeading()).assertIsNotFocused()
+            }
+        }
+    }
+
+    @Test
+    fun aScreenReaderLeavesAFieldThatTookTheFocusAlone() = runDesktopComposeUiTest {
+        setContent { CompositionLocalProvider(LocalScreenReader provides true) { Screen(open = true, field = true) } }
+        settle()
+        onNodeWithTag("field").assertIsFocused()
+    }
+
+    /** The reader's own place, which Compose's focus says nothing of: a double tap opens a sheet without any focus. */
+    private fun reader(there: () -> Set<String>, block: ComposeUiTest.(sheets: (List<String>) -> Unit, went: List<String>) -> Unit) =
+        runDesktopComposeUiTest {
+            val went = mutableListOf<String>()
+            var sheets by mutableStateOf(emptyList<String>())
+            val place = ReaderPlace().apply {
+                mark = {
+                    if ("First" in sheets && sheets.size > 1) {
+                        "in-First"
+                    } else if (sheets.lastOrNull() == "First") {
+                        "opener"
+                    } else {
+                        null
+                    }
+                }
+                bring = { mark -> (mark in there()).also { if (it) went += mark as String } }
+            }
+            setContent {
+                val scope = rememberCoroutineScope()
+                val after = remember { FocusAfterOverlay(scope, place, toTitle = { went += "title" }, toShell = {}) }
+                CompositionLocalProvider(LocalFocusAfterOverlay provides after) {
+                    Pock8sTheme(ThemeVariant.DARK) {
+                        for (title in sheets) key(title) { Overlay(title, OverlayPlacement.DIALOG, onDismiss = {}) { Text("Text") } }
+                    }
+                }
+            }
+            block({ open ->
+                sheets = open
+                waitForIdle()
+            }, went)
+        }
+
+    @Test
+    fun theReaderIsBackWhereItWasAfterASheet() = reader({ setOf("opener") }) { show, went ->
+        show(listOf("First"))
+        assertEquals(emptyList(), went)
+        show(emptyList())
+        assertEquals(listOf("opener"), went)
+    }
+
+    @Test
+    fun theReaderIsBackOnItsRowAfterASheetThatFollowedAnother() {
+        for (between in listOf(listOf("Second"), listOf("First", "Second"))) {
+            reader({ setOf("opener") }) { show, went ->
+                show(listOf("First"))
+                show(between)
+                show(listOf("Second"))
+                assertEquals(emptyList(), went)
+                show(emptyList())
+                assertEquals(listOf("opener"), went, "$between")
+            }
+        }
+    }
+
+    @Test
+    fun theReaderGoesToTheTitleWhenItsControlIsGone() = reader({ emptySet() }) { show, went ->
+        show(listOf("First"))
+        show(emptyList())
+        assertEquals(listOf("title"), went)
+    }
+
+    private fun ComposeUiTest.settle() {
+        waitForIdle()
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
     }
 }

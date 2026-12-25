@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -64,6 +65,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -339,13 +341,13 @@ class ClustersUiTest {
             onNodeWithTag(SettingsTags.REMOVE).performScrollTo().performClick()
             onNodeWithTag(SettingsTags.KEEP).performClick()
             assertTrue(lab.id in harness.clusters.clusters.value)
+            // The section on the page and the question both say what goes and what stays (RemoveCluster).
+            val consequence = "Removes the cluster, its settings and its credentials from this device. Its lines in the action log " +
+                "and the security log stay. Nothing changes on the cluster itself."
+            onNodeWithText(consequence).assertExists()
             onNodeWithTag(SettingsTags.REMOVE).performScrollTo().performClick()
             onNodeWithText("Remove homelab").assertExists()
-            // The section on the page and the question both say what goes and what stays (RemoveCluster).
-            onAllNodesWithText(
-                "Removes the cluster, its settings and its credentials from this device. Its lines in the action log and the " +
-                    "security log stay. Nothing changes on the cluster itself.",
-            ).assertCountEquals(2)
+            onNodeWithText(consequence).assertExists()
             onNodeWithTag(SettingsTags.CONFIRM_REMOVE).performClick()
         }
         assertTrue(harness.clusters.clusters.value.isEmpty())
@@ -483,6 +485,15 @@ class ClustersUiTest {
             assertEquals(ClusterSettingsIntent.CancelRemove, sent.last())
         }
     }
+
+    @Test
+    fun `the question to remove a cluster closes off the settings and has one title`() =
+        ScreenshotMatrix.render(compact, content = {
+            ClusterSettingsScreen(ClustersSamples.settings(confirmRemove = true), onIntent = {})
+        }) {
+            assertOnlyTheSheetIsInReach()
+            onAllNodes(isHeading()).assertCountEquals(1)
+        }
 
     /** A form's field takes what its ViewModel takes, also between two answers: capitals, lengths, and no letter lost. */
     @Test

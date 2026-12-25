@@ -79,8 +79,10 @@ import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenTimes
@@ -227,7 +229,7 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
             Text(
                 stringResource(Res.string.title),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.screenTitle(),
             )
         }
         val place = @Composable { modifier: Modifier ->
@@ -314,6 +316,7 @@ internal fun Rows(
                 val open = stringResource(Res.string.open_object, row.involved.label)
                 val modifier = Modifier
                     .fillMaxWidth()
+                    .focusReturnsHere(eventRowTag(row.key))
                     .clickable(onClickLabel = open) { onIntent(EventsIntent.OpenInvolved(row.involved)) }
                     .testTag(eventRowTag(row.key))
                 if (table) TableRow(row, state.now, modifier, horizontal) else TwoLineRow(row, state.now, modifier, horizontal)

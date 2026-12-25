@@ -64,6 +64,7 @@ import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureAdvice
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -159,7 +160,7 @@ private fun Header(
             Text(
                 stringResource(Res.string.title),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.screenTitle(),
             )
         }
         val place = @Composable { modifier: Modifier ->

@@ -38,6 +38,7 @@ import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
@@ -101,6 +102,7 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .testTag(ListTags.row(cluster.code))
+            .focusReturnsHere(ListTags.row(cluster.code))
             .semantics(mergeDescendants = true) {}
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),

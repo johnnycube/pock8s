@@ -59,6 +59,9 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.overlay.ProvideSheetCover
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
+import io.github.johnnycube.pock8s.ui.overlay.sheetTitle
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.delay
@@ -138,25 +141,33 @@ object DatabaseTags {
  */
 @Composable
 fun DatabaseScreen(state: DatabaseScreenState, onIntent: (DatabaseIntent) -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(Pock8sTheme.colors.canvas).testTag(DatabaseTags.SCREEN)) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier
-                    .widthIn(max = 400.dp)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 32.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                val failure = state.failure
-                when {
-                    failure != null -> Failed(failure, state, onIntent)
-                    state.listLost -> ListLost(onIntent)
-                    else -> Opening()
-                }
+    // Before the shell, which provides it for every other screen.
+    ProvideSheetCover {
+        Box(modifier.fillMaxSize().background(Pock8sTheme.colors.canvas).testTag(DatabaseTags.SCREEN)) {
+            SheetRegion(Modifier.fillMaxSize()) { Content(state, onIntent) }
+            if (state.asking && state.failure?.offersReset == true && !state.trying) ResetQuestion(onIntent)
+        }
+    }
+}
+
+@Composable
+private fun Content(state: DatabaseScreenState, onIntent: (DatabaseIntent) -> Unit) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .widthIn(max = 400.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            val failure = state.failure
+            when {
+                failure != null -> Failed(failure, state, onIntent)
+                state.listLost -> ListLost(onIntent)
+                else -> Opening()
             }
         }
-        if (state.asking && state.failure?.offersReset == true && !state.trying) ResetQuestion(onIntent)
     }
 }
 
@@ -261,7 +272,7 @@ private fun ResetQuestion(onIntent: (DatabaseIntent) -> Unit) {
             Text(
                 stringResource(Res.string.database_reset_title),
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.sheetTitle(),
             )
             Text(stringResource(Res.string.database_reset_body), style = MaterialTheme.typography.bodyMedium)
             // Below each other when both do not fit, as at a large font size on a phone.

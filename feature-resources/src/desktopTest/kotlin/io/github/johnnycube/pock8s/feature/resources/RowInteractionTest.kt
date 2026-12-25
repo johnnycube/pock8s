@@ -2,7 +2,13 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,11 +32,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,12 +46,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.rightClick
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -53,16 +61,28 @@ import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.ValueProblem
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
+import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import io.github.johnnycube.pock8s.ui.action.ActionStep
 import io.github.johnnycube.pock8s.ui.failure.kubectl
+import io.github.johnnycube.pock8s.ui.guard.WriteTarget
+import io.github.johnnycube.pock8s.ui.keys.LocalPaneTitles
+import io.github.johnnycube.pock8s.ui.keys.PaneTitles
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.overlay.FocusAfterOverlay
 import io.github.johnnycube.pock8s.ui.overlay.LocalFocusAfterOverlay
+import io.github.johnnycube.pock8s.ui.overlay.Overlay
+import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The two targets of a row (spec, "Row interaction"): body drills, the trailing 48dp zone opens the detail, long press
@@ -336,7 +356,8 @@ class RowInteractionTest {
             state = state.copy(sheet = ListFixtures.withSheet(state).sheet?.copy(row = row))
             waitForIdle()
             onNodeWithTag(ACTION_SHEET_TAG).assertIsDisplayed()
-            onNodeWithTag(rowTag(row.key)).assertIsNotFocused()
+            // Under the sheet the row is out of reach.
+            onNodeWithTag(rowTag(row.key)).assertDoesNotExist()
             onRoot().performKeyInput { pressKey(Key.Escape) }
             waitForIdle()
             onNodeWithTag(ACTION_SHEET_TAG).assertDoesNotExist()
@@ -344,22 +365,161 @@ class RowInteractionTest {
         }
     }
 
-    /** The table gives way to the phone's rows beside the object that opens, and comes back when it closes. The focus stays. */
+    /** The info zone is a stop of its own for Tab, and nothing a screen reader or Back could name: it counts as its row. */
+    @Test
+    fun aRowLeftByItsInfoZoneIsTheOneToComeBackTo() = uiTest(compactLight) {
+        val state = ListFixtures.ready()
+        val (first, second) = state.rows
+        val after = FocusAfterOverlay {}
+        setContent {
+            CompositionLocalProvider(LocalFocusAfterOverlay provides after) {
+                Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) }
+            }
+        }
+        onNodeWithTag(rowTag(first.key)).requestFocus()
+        onRoot().performKeyInput {
+            pressKey(Key.Tab)
+            pressKey(Key.Enter)
+        }
+        waitForIdle()
+        assertEquals(ListIntent.OpenDetail(first.key), intents.last(), "the info zone has the focus")
+        assertEquals(rowTag(first.key), after.leftBy())
+        onRoot().performKeyInput { pressKey(Key.Tab) }
+        waitForIdle()
+        onNodeWithTag(rowTag(second.key)).assertIsFocused()
+        assertEquals(rowTag(second.key), after.leftBy())
+        onNodeWithTag(FILTER_FIELD_TAG).requestFocus()
+        waitForIdle()
+        assertEquals(null, after.leftBy())
+    }
+
+    /** A detail in the list's own pane shows its title too; the shell goes by the list's, if it has one. */
+    @Test
+    fun theTitleOfTheDetailBesideTheListIsNotTheScreens() = uiTest(expandedLight) {
+        val state = ListFixtures.ready()
+        val titles = PaneTitles()
+        var inDetail: PaneTitles? = titles
+        setContent {
+            CompositionLocalProvider(LocalPaneTitles provides titles) {
+                Themed(expandedLight) {
+                    ResourceListScreen(state, onIntent = {}, selection = state.rows.first().ref, detailPane = { _, _ ->
+                        inDetail = LocalPaneTitles.current
+                        Text("Detail", Modifier.screenTitle())
+                    })
+                }
+            }
+        }
+        onNodeWithText("Detail").assertIsDisplayed()
+        assertEquals(null, inDetail)
+        runOnIdle { assertEquals(false, titles.request()) }
+    }
+
+    /** The time goes on and the columns change: a phone's row draws neither, and is left alone while it stays as it was. */
+    @OptIn(InternalComposeTracingApi::class)
+    @Test
+    fun aPhonesRowIsNotComposedAgainWhileItStaysAsItWas() {
+        var composed = 0
+        var count = true
+        Composer.setTracer(object : CompositionTracer {
+            override fun isTraceInProgress() = count
+
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                if (".ListRow " in info) composed++
+            }
+
+            override fun traceEventEnd() = Unit
+        })
+        try {
+            uiTest(compactLight) {
+                val state = ListFixtures.ready()
+                var shown by mutableStateOf(state)
+                setContent {
+                    Themed(compactLight) { Rows(shown, {}, Presentation.TwoLine, null, callbacks, rememberLazyListState()) }
+                }
+                waitForIdle()
+                assertEquals(state.rows.size, composed)
+                composed = 0
+                shown = state.copy(now = state.now + 1.seconds, columns = state.columns.map { it.copy(priority = it.priority + 1) })
+                waitForIdle()
+                assertEquals(0, composed)
+                shown = shown.copy(rows = state.rows.mapIndexed { index, row -> if (index == 0) row.copy(reason = "Changed") else row })
+                waitForIdle()
+                assertEquals(1, composed, "only the row that changed")
+            }
+        } finally {
+            count = false
+        }
+    }
+
+    private val callbacks = RowCallbacks({}, {}, {})
+
+    /** The list and the detail beside it are both behind the sheet, and come back with everything they had. */
+    @Test
+    fun theSheetClosesOffTheListAndTheDetailBesideIt() = listOf(compactLight, mediumLight, expandedLight).forEach { variant ->
+        uiTest(variant) {
+            val open = ListFixtures.withSheet()
+            var state by mutableStateOf(open.copy(sheet = null))
+            setContent { Themed(variant) { ListFixtures.Screen(state, withPane = variant != compactLight) } }
+            val key = rowTag(state.rows.first().key)
+            onNodeWithTag(key).assertExists()
+            state = open
+            waitForIdle()
+            assertOnlyTheSheetIsInReach()
+            onNodeWithTag(key).assertDoesNotExist()
+            state = open.copy(sheet = null)
+            waitForIdle()
+            onNodeWithTag(key).assertExists()
+        }
+    }
+
+    /** A sheet beside the list does not take its Cancel away while an action counts down, but the rows. */
+    @Test
+    fun aCountdownStaysInReachUnderTheSheetOfTheOtherPane() = uiTest(expandedLight) {
+        val ready = ListFixtures.ready()
+        val ref = ready.rows.first().ref
+        val target = WriteTarget("LAB", "homelab", Environment.LAB, "shop", "Pod", listOf(ref.name))
+        val facts = ActionFacts(StandardAction.DELETE)
+        var step by mutableStateOf<ActionStep?>(ActionStep.Counting(ref, StandardAction.DELETE, target, facts, 3.seconds, 5.seconds))
+        setContent {
+            Themed(expandedLight) {
+                Row {
+                    SheetRegion(Modifier.weight(1f)) {
+                        ResourceListScreen(ready.copy(action = ActionFlowState(step = step)), onIntent = {})
+                    }
+                    Box(Modifier.weight(1f)) { Overlay("Other", OverlayPlacement.DIALOG, onDismiss = {}) { Text("Sure?") } }
+                }
+            }
+        }
+        onNode(hasText("Cancel") and hasClickAction()).assertExists()
+        onNodeWithTag(rowTag(ready.rows.first().key)).assertDoesNotExist()
+        step = null
+        waitForIdle()
+        assertOnlyTheSheetIsInReach()
+    }
+
+    /**
+     * The table gives way to the phone's rows beside the object that opens, and comes back when it closes. The focus stays,
+     * and the row can be seen, also one far down the list.
+     */
     @Test
     fun aRowKeepsTheFocusWhenItsObjectOpensAndTheTableGoes() {
-        val state = ListFixtures.widePodsWithUsage()
-        val row = state.rows[1]
+        val state = ListFixtures.manyByName()
         var selection by mutableStateOf<ObjectRef?>(null)
-        ScreenshotMatrix.renderWindow(1192, 900, content = {
-            ResourceListScreen(state, onIntent = {}, selection = selection, detailPane = ListFixtures.stubDetail)
-        }) {
-            onNodeWithTag(rowTag(row.key)).requestFocus()
-            for (open in listOf(row.ref, null)) {
-                selection = open
-                waitForIdle()
-                val header = onNode(hasText("Restarts") and hasClickAction())
-                if (open == null) header.assertExists() else header.assertDoesNotExist()
-                onNodeWithTag(rowTag(row.key)).assertIsFocused()
+        for (index in listOf(1, 14, 50)) {
+            val row = state.rows[index]
+            selection = null
+            ScreenshotMatrix.renderWindow(1000, 900, content = {
+                ResourceListScreen(state, onIntent = {}, selection = selection, detailPane = ListFixtures.stubDetail)
+            }) {
+                onNodeWithTag(LIST_TAG).performScrollToNode(hasTestTag(rowTag(row.key)))
+                onNodeWithTag(rowTag(row.key)).requestFocus()
+                for (open in listOf(row.ref, null)) {
+                    selection = open
+                    waitForIdle()
+                    val header = onNode(hasText("Status") and hasClickAction())
+                    if (open == null) header.assertExists() else header.assertDoesNotExist()
+                    onNodeWithTag(rowTag(row.key)).assertIsFocused().assertIsDisplayed()
+                }
             }
         }
     }

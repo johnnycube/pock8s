@@ -82,7 +82,7 @@ internal fun ListSkeleton(table: Boolean, description: String, modifier: Modifie
     }
 }
 
-/** [TwoLineRow] without data: glyph, the name in mono, the status line in small text. */
+/** A phone's row ([ListRow]) without data: glyph, the name in mono, the status line in small text. */
 @Composable
 private fun TwoLineSkeletonRow(index: Int) {
     Row(Modifier.fillMaxWidth().heightIn(min = TwoLineRowHeight), verticalAlignment = Alignment.CenterVertically) {
@@ -100,7 +100,7 @@ private fun TwoLineSkeletonRow(index: Int) {
     }
 }
 
-/** [TableRow] without data: the status cell, then the name and the value cells of pods at the table's weights. */
+/** A table's row ([ListRow]) without data: the status cell, then the name and the value cells of pods at the table's weights. */
 @Composable
 private fun TableSkeletonRow(index: Int) {
     Row(

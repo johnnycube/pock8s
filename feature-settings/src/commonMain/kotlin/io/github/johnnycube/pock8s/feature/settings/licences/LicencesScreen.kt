@@ -43,6 +43,8 @@ import io.github.johnnycube.pock8s.feature.settings.generated.licences_unavailab
 import io.github.johnnycube.pock8s.feature.settings.generated.retry
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
@@ -75,7 +77,7 @@ fun LicencesScreen(state: LicencesState, onIntent: (LicencesIntent) -> Unit, mod
             Text(
                 stringResource(Res.string.licences_title),
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.screenTitle(),
             )
         }
         Box(
@@ -128,6 +130,7 @@ private fun EntryRow(entry: LicenceEntry, isSelected: Boolean, onIntent: (Licenc
             .background(if (isSelected) colors.raised else colors.canvas, MaterialTheme.shapes.medium)
             // Selected is also a bar at the leading edge and a state for a screen reader, never the tint alone.
             .drawBehind { if (isSelected) drawRect(colors.accent, size = Size(3.dp.toPx(), size.height)) }
+            .focusReturnsHere(LicencesTags.item(entry.id))
             .clickable(role = Role.Button) { onIntent(LicencesIntent.Open(entry.id)) }
             .semantics(mergeDescendants = true) { selected = isSelected }
             .testTag(LicencesTags.item(entry.id))

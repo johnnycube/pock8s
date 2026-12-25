@@ -131,6 +131,7 @@ import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.FilePickFailure
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -181,7 +182,7 @@ fun DescriptorsScreen(state: DescriptorsState, onIntent: (DescriptorsIntent) -> 
                     },
                 ),
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.screenTitle(),
             )
         }
         // The list keeps its place under a sheet; each sheet starts at its top.

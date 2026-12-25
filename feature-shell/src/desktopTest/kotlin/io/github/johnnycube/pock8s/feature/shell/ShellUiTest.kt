@@ -276,7 +276,8 @@ class ShellUiTest {
         ScreenshotMatrix.renderWindow(1280, 800, fontScale = fontScale, content = {
             ShellScreen(ShellSamples.namespacePickerOverCrumbs, onIntent = {})
         }) {
-            val chip = onNodeWithTag(ContextTags.NAMESPACE).getUnclippedBoundsInRoot()
+            // The open picker closes the breadcrumb off for a screen reader; the unmerged tree still has it.
+            val chip = onNodeWithTag(ContextTags.NAMESPACE, useUnmergedTree = true).getUnclippedBoundsInRoot()
             val crumb = onNodeWithText("gateway-7d9f8", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val search = onNodeWithTag(PickerTags.SEARCH).getUnclippedBoundsInRoot()
             assertTrue(search.top > chip.bottom, "at $fontScale the field begins at ${search.top}, the chip ends at ${chip.bottom}")

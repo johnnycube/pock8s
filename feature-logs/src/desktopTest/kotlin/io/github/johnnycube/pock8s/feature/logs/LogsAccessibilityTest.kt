@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.model.LogPhase
 import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
 import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -138,6 +139,23 @@ class LogsAccessibilityTest {
         )
     }
 
+    /** The sources sheet is where a phone's user meets the limit; what is around a sheet is closed off, what happens is not. */
+    @Test
+    fun theCapIsSaidInTheSourcesSheet() {
+        val open = LogsFixtures.sourcesSheet()
+        assertEquals(
+            listOf("At most 12 sources at once. Hide one to show another."),
+            said(open, open.copy(notice = LogsNotice.CapReached)).drop(1),
+        )
+    }
+
+    @Test
+    fun aFailedStreamIsSaidOverTheSheetOfALine() {
+        val open = LogsFixtures.lineSheet()
+        val failed = open.copy(phase = LogPhase.Failed(LogFailure.Other(KubeFailure.Server(500, "etcdserver: timed out"))))
+        assertEquals(listOf("The log stopped."), said(open, failed))
+    }
+
     /** One sentence is said at a time: what comes in one moment is one, in the order of the banners. */
     @Test
     fun whatHappensAtOnceIsSaidTogether() {
@@ -157,6 +175,15 @@ class LogsAccessibilityTest {
         setContent { Themed(compactLight) { LogsScreen(LogsFixtures.forbidden(), onIntent = {}) } }
         val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
         onNode(hasText("No permission", substring = true) and heading).assertExists()
+    }
+
+    @Test
+    fun theSheetsOfTheLogCloseItOff() = listOf(LogsFixtures.sourcesSheet(), LogsFixtures.lineSheet()).forEach { state ->
+        uiTest(compactLight) {
+            setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}) } }
+            // And what is said once as the log opens, "Following 12 of 15 sources."
+            assertOnlyTheSheetIsInReach(alsoInReach = setOf(ANNOUNCEMENT_TAG))
+        }
     }
 
     private companion object {

@@ -93,8 +93,10 @@ import io.github.johnnycube.pock8s.feature.settings.generated.theme_true_black_m
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -137,7 +139,7 @@ fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, mod
             Text(
                 stringResource(Res.string.settings_title),
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.screenTitle(),
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
@@ -249,6 +251,7 @@ private fun OpenRow(label: String, meaning: String, tag: String, onClick: () -> 
             .fillMaxWidth()
             .heightIn(min = Dimensions.MinTouchTarget)
             .clip(RoundedCornerShape(8.dp))
+            .focusReturnsHere(tag)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .testTag(tag)

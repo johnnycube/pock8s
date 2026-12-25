@@ -9,13 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_body
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextBarState
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -34,7 +33,7 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
         UntrustedText(
             routeTitle(route, bar),
             style = MaterialTheme.typography.titleLarge.merge(Pock8sTheme.type.mono),
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.screenTitle(),
         )
         Text(stringResource(Res.string.pending_body), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
     }

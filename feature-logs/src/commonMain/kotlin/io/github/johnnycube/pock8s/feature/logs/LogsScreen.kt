@@ -119,6 +119,7 @@ import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.speech.Announcer
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
@@ -182,31 +183,34 @@ fun LogsScreen(
     val announcer = rememberAnnouncer()
     BannerSpeech(state, announcer)
     Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Header(state, horizontal)
-            Toolbar(state, onIntent, filter, setFilter, wrap, layout, horizontal, onCopySensitive)
-            if (state.multiSource && !pane) SourceChips(state, onIntent, horizontal)
-            // On the hairline under the header, taking no height. Placeholder lines carry the description themselves.
-            ActivityBar(activity != null, if (skeleton) null else description, shown = shown)
-            HorizontalDivider(color = Pock8sTheme.colors.line)
-            Row(Modifier.fillMaxSize()) {
-                if (pane) {
-                    SourcePane(state, onIntent, Modifier.width(SourcePaneWidth).fillMaxHeight())
-                    VerticalDivider(color = Pock8sTheme.colors.line)
-                }
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    AnnouncerHost(announcer)
-                    Banners(state, onIntent, pane, horizontal)
-                    if (state.content == LogsContent.LOADING) {
-                        if (skeleton) LogsSkeleton(state.multiSource, horizontal, description.orEmpty())
-                    } else {
-                        Body(state, onIntent, wrap, listState, horizontal, onCopy, clearFilter = { setFilter("") }, pane = pane)
+        SheetRegion {
+            Column(Modifier.fillMaxSize()) {
+                Header(state, horizontal)
+                Toolbar(state, onIntent, filter, setFilter, wrap, layout, horizontal, onCopySensitive)
+                if (state.multiSource && !pane) SourceChips(state, onIntent, horizontal)
+                // On the hairline under the header, taking no height. Placeholder lines carry the description themselves.
+                ActivityBar(activity != null, if (skeleton) null else description, shown = shown)
+                HorizontalDivider(color = Pock8sTheme.colors.line)
+                Row(Modifier.fillMaxSize()) {
+                    if (pane) {
+                        SourcePane(state, onIntent, Modifier.width(SourcePaneWidth).fillMaxHeight())
+                        VerticalDivider(color = Pock8sTheme.colors.line)
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Banners(state, onIntent, pane, horizontal)
+                        if (state.content == LogsContent.LOADING) {
+                            if (skeleton) LogsSkeleton(state.multiSource, horizontal, description.orEmpty())
+                        } else {
+                            Body(state, onIntent, wrap, listState, horizontal, onCopy, clearFilter = { setFilter("") }, pane = pane)
+                        }
                     }
                 }
             }
         }
         if (state.sourcesOpen && state.multiSource && !pane) SourcesSheet(state, onIntent)
         state.selected?.let { LineSheet(it, onIntent, onCopySensitive) }
+        // Beside the region and in front of the sheets: what happens to the log is said while one of them is open too.
+        AnnouncerHost(announcer)
     }
 }
 

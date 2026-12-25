@@ -57,6 +57,8 @@ internal fun RowTargets(
     onInfo: () -> Unit,
     onActions: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The row's test tag, by which Back finds it again. */
+    place: String? = null,
     body: @Composable RowScope.() -> Unit,
 ) {
     val currentActions by rememberUpdatedState(onActions)
@@ -79,7 +81,7 @@ internal fun RowTargets(
                     },
                 )
             }
-            .focusReturnsHere()
+            .focusReturnsHere(place)
             // The whole row is the body's target; the info zone below sits on top and takes its own taps first.
             .combinedClickable(
                 onClickLabel = if (drills) drillLabel else detailsLabel,
@@ -105,6 +107,8 @@ internal fun RowTargets(
                         .width(InfoZoneWidth)
                         .fillMaxHeight()
                         .clearAndSetSemantics { }
+                        // A stop of its own for Tab. Without a name: Back finds the row, which holds it.
+                        .focusReturnsHere()
                         .clickable(onClick = onInfo),
                     contentAlignment = Alignment.Center,
                 ) {

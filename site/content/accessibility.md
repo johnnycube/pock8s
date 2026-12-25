@@ -23,13 +23,16 @@ This is about pock8s {{< version >}}.
   A row of a resource list has named actions for its details and its action sheet. The sort menu says which key the
   list is sorted by and in which direction, and a CPU or memory header without values says why it does not sort. Loading
   indicators have a description. The environment of a cluster is named wherever the screen shows only its coloured
-  square: Home, the terminal, Activity and a delete that still waits.
+  square: Home, the terminal, Activity and a delete that still waits. While a sheet, a picker, the command palette or a
+  question is open, nothing behind or beside it is read, and a sheet is read from its title. A write that still waits to
+  be sent can be cancelled beside a screen's own sheet, such as the actions of a row, by touch and with a screen reader.
+  With a keyboard, or under a picker, the palette or a question, close that first.
 - **Values in words.** A screen reader says "17 restarts, last 5 minutes ago", "0 of 1 ready", "age 63 minutes",
   "250 millicores" and "980 mebibytes" where the screen shows `17 (5m31s ago)`, `0/1`, `63m`, `250m` and `980Mi`. The
   same holds for the time left of a write window, how long a cluster takes to answer, and how often an event was seen.
-- **Moving between screens.** Each screen has a title that Android can announce when it opens, and the keyboard's
-  focus goes to the screen that opened. After a sheet closes, the focus goes back to the control that opened it. The
-  titles of lists, confirmations and failures are headings.
+- **Moving between screens.** A screen that opens gets the focus on its title, with a keyboard and with a screen reader,
+  and Back returns it to the row or button you came from. After a sheet closes, the focus and the screen reader are back
+  on the control that opened it. The titles of screens, lists, confirmations and failures are headings.
 - **Forms.** The search and filter fields keep their name while they hold text, a choice of one among several is spoken as
   radio buttons, an error of a field in a cluster's forms or of a forward's port is announced, and a text that is too long is
   brought into view with its message.
@@ -38,10 +41,12 @@ This is about pock8s {{< version >}}.
   Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
   editor's conflict and problem parts are headings.
 - **Terminal.** New output is announced once it stands still, after the word "Output": at most four lines, and how many
-  there were. Output that keeps coming is said to be still coming, once. A program that fills the screen, such as `vi`, is
-  not read out by itself; each line in view can be read by itself. A double tap on the terminal, or **Show keyboard**
-  under **Actions**, opens the keyboard, and Ctrl+Shift+Tab or Ctrl+Tab leaves the terminal. Two things hold output
-  still: scrolling back keeps the view where it is, and the line a screen reader is on keeps its text.
+  there were. Output that keeps coming is said to be still coming, once. What is printed while a picker, the command
+  palette or a question is open is not announced, also not afterwards; its lines can be read. A program that fills the
+  screen, such as `vi`, is not read out by itself; each line in view can be read by itself. A double tap on the
+  terminal, or **Show keyboard** under **Actions**, opens the keyboard, and Ctrl+Shift+Tab or Ctrl+Tab leaves the
+  terminal. Two things hold output still: scrolling back keeps the view where it is, and the line a screen reader is on
+  keeps its text.
 - **Logs.** **Follow** is a chip that pauses and follows. A line that the keyboard or a screen reader is on pauses the log
   and stays in place while new lines arrive. The log is one stop for the Tab key. A source that stopped, a log that failed
   and the limit of sources are announced when they happen.
@@ -71,7 +76,7 @@ This is about pock8s {{< version >}}.
 - **Typeface.** Atkinson Hyperlegible Next and Mono keep `0` and `O`, and `1`, `l` and `I`, apart.
 - **Keyboard.** The focused control has a ring around it of at least 3:1 in every theme. With a hardware keyboard a few
   keys work outside text fields: `:` opens the command palette, `/` opens it with `/` to filter the list, `0` shows all
-  namespaces, `l` opens the logs and Esc goes back.
+  namespaces, `l` opens the logs and Esc goes back. In a sheet Tab goes round, and Esc closes it.
   [Navigate](/docs/navigate/#keyboard) lists all of them.
 
 ### Known not to work yet
@@ -80,8 +85,6 @@ These are known from reading the code and from measuring the colours. Contrast i
 4.5:1 for text and 3:1 for the parts of a control. Repairs are planned. No version is set for them; the
 [Roadmap](/docs/roadmap/) lists the full accessibility pass for 1.0.
 
-- **Sheets and pickers are not closed off for a screen reader.** The command palette, the pickers and the sheets
-  are drawn over the screen, but TalkBack can still reach what lies behind them.
 - **The environment of a cluster is not written out on Home** on a phone held upright: it is a small patterned square
   without a word there. A screen reader is told the name.
 - **Small touch targets.** With **Rows and keys** on Compact, which is the default, the rows of a detail and the lines of a

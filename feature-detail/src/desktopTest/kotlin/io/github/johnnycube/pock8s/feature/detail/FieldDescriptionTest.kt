@@ -46,6 +46,7 @@ import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
 import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -170,6 +171,17 @@ class FieldDescriptionTest {
         waitForIdle()
         assertTrue(!sheetShown())
         onNodeWithTag(selector).assertIsFocused()
+    }
+
+    @Test
+    fun theSheetClosesOffTheDetail() = listOf(compactLight, expandedLight).forEach { variant ->
+        uiTest(variant) {
+            val live = DetailFixtures.describedDeployment()
+            live.viewModel.onIntent(DetailIntent.DescribeField(path("spec.replicas")))
+            setContent { Themed(variant) { live.Screen(variant.size) } }
+            waitForIdle()
+            assertOnlyTheSheetIsInReach()
+        }
     }
 
     @Test

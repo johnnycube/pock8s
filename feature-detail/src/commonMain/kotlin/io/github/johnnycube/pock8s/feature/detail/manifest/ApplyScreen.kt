@@ -239,6 +239,7 @@ import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
@@ -399,7 +400,7 @@ private fun TopBar(
         Text(
             stringResource(Res.string.apply_title),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            modifier = Modifier.weight(1f).screenTitle(),
         )
         if (state.step == ApplyStep.Objects) ReplaceMenu(editor, onIntent, onPaste, onOpenFile)
     }

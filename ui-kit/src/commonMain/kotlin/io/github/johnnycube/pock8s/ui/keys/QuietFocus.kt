@@ -61,7 +61,7 @@ class QuietFocus {
     private val focus = AskedFocus(only = true)
 
     /** The focus is here itself, not on a control inside. */
-    internal val active: Boolean get() = focus.active
+    val active: Boolean get() = focus.active
 
     fun request(): Boolean = focus.request()
 

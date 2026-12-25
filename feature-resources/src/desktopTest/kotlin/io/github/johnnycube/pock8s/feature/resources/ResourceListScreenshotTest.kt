@@ -97,7 +97,18 @@ class ResourceListScreenshotTest {
         }
     }
 
-    /** The same pods on a tablet of 1280 dp without its rail, with an object open: a phone's rows, for the table needs more. */
+    /** Pods with their usage beside an open object: a table where the detail keeps enough, else a phone's rows. */
+    @Test
+    fun podsWithUsageBesideAnOpenObject() =
+        ScreenshotMatrix.capture("list-pods-usage-detail") { ListFixtures.Screen(ListFixtures.widePodsWithUsage()) }
+
+    @Test
+    fun podsWithUsageBesideAnOpenObjectInLargeText() =
+        ScreenshotMatrix.captureWindow("list-pods-usage-detail", "large-font", 1192, height = 560, fontScale = 2f) {
+            ListFixtures.Screen(ListFixtures.widePodsWithUsage())
+        }
+
+    /** The same pods on a tablet of 1280 dp without its rail, with an object open: the table has what it needs, the detail the rest. */
     @Test
     fun widePodsBesideAnOpenObject() = ScreenshotMatrix.captureWindow("list-pods-wide", "1192-open", 1192, height = 560) {
         ListFixtures.Screen(ListFixtures.widePodsWithUsage())
@@ -309,6 +320,12 @@ class ResourceListScreenshotTest {
     @Test
     fun syncingLargeFont() = ScreenshotMatrix.captureLargeFont("list-syncing", height = 1400) {
         ListFixtures.Screen(ResourceListState(kindLabel = "pods", scope = ListFixtures.ready().scope), withPane = false)
+    }
+
+    /** Every action in full, with what it needs under it. */
+    @Test
+    fun sheetLargeFont() = ScreenshotMatrix.captureLargeFont("list-sheet", height = 2200) {
+        ListFixtures.Screen(ListFixtures.withSheet(), withPane = false)
     }
 
     /** Which of two pods of one name is which. */

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
 import io.github.johnnycube.pock8s.feature.resources.generated.action_apply_here
@@ -109,15 +110,21 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Beside the status, large text broke the name within its words although it fits on a line of its own.
+                val stacked = largeFont()
+                val status = @Composable {
+                    sheet.row.health?.let { StatusBadge(it, reason = sheet.row.reason, style = MaterialTheme.typography.bodySmall) }
+                }
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(ref.label, style = Pock8sTheme.type.mono, maxLines = if (largeFont()) NAME_LINES else 1)
+                    UntrustedText(ref.label, style = Pock8sTheme.type.mono, maxLines = if (stacked) NAME_LINES else 1)
                     UntrustedText(
                         listOfNotNull(ref.namespace, sheet.cluster).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = Pock8sTheme.colors.textMuted,
                     )
+                    if (stacked) status()
                 }
-                sheet.row.health?.let { StatusBadge(it, reason = sheet.row.reason, style = MaterialTheme.typography.bodySmall) }
+                if (!stacked) status()
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
             SheetItem(Res.string.details) { onIntent(ListIntent.Read(key, ReadAction.DETAILS)) }
@@ -215,9 +222,16 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
             )
             // Never cut: this line is what the user sends to an admin.
             WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+            if (largeFont()) CopyCheck(permission, copy)
         }
-        permission.kubectl()?.let { command -> RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true) } }
+        if (!largeFont()) CopyCheck(permission, copy)
     }
+}
+
+/** Beside the line it copies the check of, and in large text under it: beside it, the line would break within its words. */
+@Composable
+private fun CopyCheck(missing: MissingPermission?, copy: (String) -> Unit) {
+    missing?.kubectl()?.let { command -> RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true) } }
 }
 
 /**
@@ -256,9 +270,8 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
             missing?.let {
                 WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             }
+            if (largeFont()) CopyCheck(action.missing, copy)
         }
-        action.missing?.kubectl()?.let { command ->
-            RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true) }
-        }
+        if (!largeFont()) CopyCheck(action.missing, copy)
     }
 }

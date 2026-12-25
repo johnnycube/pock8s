@@ -185,6 +185,18 @@ With a hardware keyboard, outside text fields:
 The terminal keeps Tab and Esc for the program in the shell. Ctrl+Shift+Tab and Ctrl+Tab leave it; see
 [Terminal](../terminal/#the-terminal).
 
+While a sheet, a picker or a question is open, only these work, and the screen behind it takes no keys:
+
+| Key | Does |
+| --- | --- |
+| Tab, Shift Tab | go round through its controls |
+| Esc | close it; the focus goes back to the control that opened it |
+
+To cancel a write that is still waiting to be sent, press Esc first. By touch and with a screen reader you can cancel it
+beside a screen's own sheet, such as the actions of a row, but not under a picker, the command palette or a question.
+
+After Esc or Back from a screen, the focus is on the row or button you opened it from.
+
 In the palette:
 
 | Key | Does |

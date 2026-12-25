@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import io.github.johnnycube.pock8s.domain.model.DatabaseState
@@ -13,6 +15,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -100,5 +103,15 @@ class DatabaseScreenTest {
         ) {
             onNodeWithTag(DatabaseTags.CONFIRM_RESET).assertDoesNotExist()
         }
+    }
+
+    /** This screen comes before the shell, and closes itself off. */
+    @Test
+    fun `the question closes off the screen behind it and has one title`() = ScreenshotMatrix.render(
+        ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+        content = { DatabaseScreen(DatabaseScreenState(failure = DatabaseFailure.LASTING, asking = true), onIntent = {}) },
+    ) {
+        assertOnlyTheSheetIsInReach()
+        onAllNodes(isHeading()).assertCountEquals(1)
     }
 }

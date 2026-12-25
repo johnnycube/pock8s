@@ -87,6 +87,9 @@ internal class RowCallbacks(
     val onActions: (RowModel) -> Unit,
 )
 
+/** For a row that draws no running time. One object: [Instant.DISTANT_PAST] is a new one each time, for which no row was skipped. */
+internal val NoTick: Instant = Instant.DISTANT_PAST
+
 internal fun rowTag(key: String): String = "row:$key"
 
 /** Spoken and shown names of where a body tap leads, per kind (spec, "Row interaction" table). */
@@ -120,7 +123,7 @@ internal fun ListRow(
     selected: Boolean,
     callbacks: RowCallbacks,
     modifier: Modifier = Modifier,
-    now: Instant = Instant.DISTANT_PAST,
+    now: Instant = NoTick,
     usageColumn: Boolean = false,
     usage: Usage? = null,
     health: Boolean = true,
@@ -137,6 +140,7 @@ internal fun ListRow(
         onInfo = { callbacks.onInfo(row) },
         onActions = { callbacks.onActions(row) },
         modifier = modifier.testTag(rowTag(row.key)),
+        place = rowTag(row.key),
     ) {
         when (presentation) {
             Presentation.TwoLine -> TwoLineCells(row, selected, usage, health)

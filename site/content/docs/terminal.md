@@ -81,7 +81,8 @@ A double tap on the terminal opens the keyboard, and each line in view can be re
 says so. New output is announced once it stands still, after the word "Output": up to four lines, and of more the last
 four with how many there were. Output that keeps coming is said to be still coming, once. A program that fills the
 screen, such as `vi`, is not read out; read its screen line by line. The line you are on keeps its text while new output
-arrives. This has not been heard with TalkBack on a phone yet.
+arrives. What the shell prints while a picker, the command palette or a question is open is not announced, also not
+afterwards; read its lines when you are back. This has not been heard with TalkBack on a phone yet.
 
 ## Copy and paste
 

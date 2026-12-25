@@ -18,8 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
@@ -87,7 +85,9 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.overlay.sheetTitle
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -131,7 +131,7 @@ fun ClusterSettingsScreen(
     section: ClusterSettingsSection? = null,
 ) {
     Box(modifier.fillMaxSize()) {
-        SettingsPage(state, section, onIntent)
+        SheetRegion { SettingsPage(state, section, onIntent) }
         val cluster = state.cluster
         if (state.confirmRemove && cluster != null) RemoveConfirmation(cluster, state.busy, onIntent)
     }
@@ -318,7 +318,7 @@ private fun RemoveConfirmation(cluster: ClusterSummary, busy: Boolean, onIntent:
                 stringResource(Res.string.settings_remove_title, cluster.name),
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.sheetTitle(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(cluster.code, style = Pock8sTheme.type.code)

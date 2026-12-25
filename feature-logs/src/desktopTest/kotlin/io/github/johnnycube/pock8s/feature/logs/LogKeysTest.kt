@@ -255,6 +255,47 @@ class LogKeysTest {
         onNodeWithTag(line).assertDoesNotExist()
     }
 
+    /** The keys that move in the log do nothing to it from the sheet of a line. */
+    @Test
+    fun theKeysOfTheLogLeaveItAloneWhileALinesSheetIsOpen() = render {
+        longLog()
+        tabToTheLog()
+        press(Key.Enter)
+        val selected = checkNotNull(state.selected) { "Enter opens the line" }
+        listOf(Key.PageDown, Key.MoveEnd, Key.PageUp, Key.MoveHome, Key.DirectionDown).forEach { key ->
+            press(key)
+            assertEquals(1L, topLine(), "$key")
+            assertEquals(selected, state.selected, "$key")
+        }
+        press(Key.Escape)
+        assertEquals(logRowTag(selected.key), focusedTag())
+    }
+
+    /** While its sheet is open nothing of the log is in reach: the line stays all the same, until the reader goes on from it. */
+    @Test
+    fun aLineOpenedByTheReaderStaysUntilTheReaderGoesOn() = render {
+        val row = state.rows.filterIsInstance<LogRow.Line>()[3]
+        val read = logRowTag(row.key)
+        runOnIdle {
+            state = state.copy(following = false)
+            list.requestScrollToItem(0)
+        }
+        readerAt(read)
+        runOnIdle { onIntent(LogsIntent.OpenLine(row)) }
+        waitForIdle()
+        onNodeWithTag(read).assertDoesNotExist()
+        readerAt(null)
+        dropOldest(10)
+        runOnIdle { onIntent(LogsIntent.CloseLine) }
+        waitForIdle()
+        onNodeWithTag(read).assertIsDisplayed()
+        readerAt(read)
+        dropOldest(5)
+        onNodeWithTag(read).assertIsDisplayed()
+        readerAt(logRowTag(state.rows.first().key))
+        onNodeWithTag(read).assertDoesNotExist()
+    }
+
     @Test
     fun aLineTheReaderLeftMovesNothing() = render {
         longLog()

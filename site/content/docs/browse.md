@@ -24,7 +24,8 @@ but not watched, such as the metrics of pods and nodes: their list says **This k
 - **Tablets** show a table. Tap a column header to sort by it. The columns follow the width: the wide ones, which
   `kubectl get -o wide` adds, stand there while there is room, and a window too narrow for the main columns, such as a
   small foldable's, shows the phone's rows. While no object is open, a list that needs it also takes the room of the
-  detail pane; beside an open object a list with many columns can change to the phone's rows until you close it.
+  detail pane. Beside an open object the list takes the room its main columns need; on a narrower tablet or with large
+  text it changes to the phone's rows until you close the object.
 
 Across all namespaces each row also names its namespace: first on the second line on a phone, in its own column on a
 tablet, where you can sort by it. The text filter finds it too.

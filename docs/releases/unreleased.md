@@ -172,7 +172,7 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Screen readers.** The YAML editor and the port forward announce their outcome, Home the result of a check, and a form an
   error under a field, a forward's ports included. Ages,
   restarts, ready counts, CPU, memory and times left are spoken in words, such as "17 restarts, last 5 minutes ago" for
-  `17 (5m31s ago)`. Each screen has a title Android can announce, titles are headings, the search fields keep their name
+  `17 (5m31s ago)`. Titles are headings, the search fields keep their name
   while they hold text, and the environment is named wherever the screen shows only its coloured square. States are no
   longer said twice.
 - **Text in the terminal** is always readable on its background: a colour a program chose that falls short of 4.5:1 is made
@@ -183,6 +183,19 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   and stays on a list's row when its object opens beside the list.
 - **The environment of a cluster is written out** in the cluster picker, in the palette and in the cluster list on a phone, and the
   squares and marks beside the names grow with the font size.
+- **An open sheet has the screen to itself.** While a sheet, a picker, the command palette or a question is open, a
+  screen reader and the keyboard no longer reach what is behind or beside it, Tab goes round in it, and of the app's keys
+  only Esc acts. A write that still waits to be sent can be cancelled beside a screen's own sheet by touch and with a
+  screen reader; with a keyboard, or under a picker, the palette or a question, close that first. Not yet tried with
+  TalkBack on a device.
+- **A screen that opens is read from its title**, and the keyboard's focus is there too. Back returns to the row or the
+  button you came from, and after a sheet or the command palette a screen reader is back where it was. Not yet tried with
+  TalkBack on a device.
+- **A table stays a table beside an open object.** On a tablet of 1280 dp a list of pods with their usage takes the room
+  its main columns need, and the detail keeps at least 360 dp. On a narrower one or with large text the list still changes
+  to the phone's rows, and the row you opened stays in view.
+- **A row's actions in large text.** The state stands under the object's name, which no longer breaks within its words
+  beside it.
 - **Remove cluster** stands at the end of a cluster's settings.
 - **The QR scanner** has a **Close** button and says what helps when nothing was read.
 - **What to do next.** A screen that shows only a failed connection or refused credentials says what to do, and a new
@@ -454,7 +467,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Large text in the pickers, the palette and the cluster list.** Names and recent commands wrap instead of losing their
   middle, and a cluster's code stays on one line, with its server's address under it. The name you type to confirm a
   delete is always shown whole.
-- **The list of nodes** no longer names a namespace beside its title.
+- **The list of nodes** no longer names a namespace beside its title, and the pods opened from it are
+  announced as those of all namespaces.
 - **Table headers and the button that removes a scope** are 48 dp high.
 - **Screen readers.** The sort menu says the current key and its direction, a CPU or memory header without values says why
   it does not sort, and the head of a row's action sheet is a button that says what it opens. A list or a log that

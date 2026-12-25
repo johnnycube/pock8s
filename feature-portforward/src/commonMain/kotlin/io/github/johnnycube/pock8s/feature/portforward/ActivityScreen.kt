@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
@@ -44,6 +43,7 @@ import io.github.johnnycube.pock8s.feature.portforward.generated.tray_title
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_via
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
@@ -77,7 +77,7 @@ fun ActivityScreen(
         Text(
             stringResource(Res.string.tray_title),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = horizontal, vertical = 12.dp).semantics { heading() },
+            modifier = Modifier.padding(horizontal = horizontal, vertical = 12.dp).screenTitle(),
         )
         HorizontalDivider(color = Pock8sTheme.colors.line)
         LazyColumn(

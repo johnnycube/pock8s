@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
 import io.github.johnnycube.pock8s.ui.layout.ProvideLayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.ProvideSheetCover
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import io.github.takahirom.roborazzi.captureRoboImage
@@ -239,7 +240,8 @@ fun Themed(variant: ScreenshotVariant, content: @Composable () -> Unit) {
         ProvideLayoutClass(variant.layoutClass) {
             CompositionLocalProvider(LocalActivityTiming provides ActivityTiming.Still) {
                 Surface(Modifier.fillMaxSize(), color = Pock8sTheme.colors.canvas, contentColor = Pock8sTheme.colors.text) {
-                    content()
+                    // As in the shell: what an open sheet covers is out of reach for a test too.
+                    ProvideSheetCover(content)
                 }
             }
         }

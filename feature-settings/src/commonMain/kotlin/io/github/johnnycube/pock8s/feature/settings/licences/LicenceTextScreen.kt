@@ -30,6 +30,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.licences_text_unkn
 import io.github.johnnycube.pock8s.feature.settings.generated.licences_title
 import io.github.johnnycube.pock8s.feature.settings.generated.licences_unavailable
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -48,7 +49,7 @@ fun LicenceTextScreen(state: LicenceTextState, onIntent: (LicenceTextIntent) -> 
                 onClick = { onIntent(LicenceTextIntent.Back) },
                 modifier = Modifier.size(Dimensions.MinTouchTarget).testTag(LicencesTags.BACK),
             ) { Icon(Pock8sIcons.Back, contentDescription = stringResource(Res.string.back)) }
-            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.screenTitle())
         }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(

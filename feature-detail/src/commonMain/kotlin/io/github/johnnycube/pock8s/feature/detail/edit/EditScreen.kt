@@ -160,6 +160,7 @@ import io.github.johnnycube.pock8s.ui.guard.DiffConfirmation
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteTargetHeader
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
@@ -311,7 +312,7 @@ private fun TopBar(state: EditState, typing: Boolean, onIntent: (EditIntent) -> 
             UntrustedText(
                 stringResource(Res.string.edit_title, "${state.ref.kind.kind.lowercase()}/${state.ref.name}"),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f).semantics { heading() },
+                modifier = Modifier.weight(1f).screenTitle(),
             )
         }
         // The confirmation and the window's notice name the target themselves; twice would push the diff down.

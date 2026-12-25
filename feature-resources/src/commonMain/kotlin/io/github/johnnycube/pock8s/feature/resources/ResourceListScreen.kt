@@ -29,17 +29,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -101,6 +107,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
 import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
+import io.github.johnnycube.pock8s.ui.action.ActionStep
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
@@ -117,10 +124,16 @@ import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.LocalPaneTitles
 import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalPaneWish
+import io.github.johnnycube.pock8s.ui.layout.PaneSplit
 import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
+import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
+import io.github.johnnycube.pock8s.ui.overlay.outOfReachUnderSheets
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -179,7 +192,9 @@ typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
  * - expanded: a table with sortable headers and as many of the wide columns as fit; the detail opens beside it.
  *
  * A table stands only where its columns can be read ([TableColumns]); a narrower list has the phone's rows. While no object
- * is open, a list whose table does not fit whole beside the empty pane takes the pane's room, as a table or as rows.
+ * is open, a list whose table does not fit whole beside the empty pane takes the pane's room, as a table or as rows. Beside
+ * an open object an expanded window gives the list the width its table needs, where the detail can spare it ([PaneSplit]);
+ * the shell does the same for a detail it shows beside the list, which asks for it with [LocalPaneWish].
  *
  * With a [detailPane] the info zone selects the row and the pane follows the selection; a tap on the body still
  * drills. [selection] and [listState] are hoisted so the caller can save them across rotation and resizing.
@@ -217,26 +232,31 @@ fun ResourceListScreen(
             onActions = { row -> currentIntent(ListIntent.ShowActions(row.key)) },
         )
     }
+    WishForWidth(state, previous, layout)
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val arrangement = arrange(state, previous, layout, paneAvailable, paneOpen, maxWidth)
+            val arrangement = arrange(state, previous, layout, paneAvailable, paneOpen, constraints.maxWidth)
             Row(Modifier.fillMaxSize()) {
-                ListPane(
-                    state = state,
-                    onIntent = send,
-                    presentation = arrangement.presentation,
-                    selection = selection,
-                    callbacks = callbacks,
-                    listState = listState,
-                    headerPlace = header,
-                    modifier = Modifier.weight(listShare(layout)).testTag(LIST_PANE_TAG),
-                    previous = previous,
-                )
+                val width = arrangement.listWidth?.let { Modifier.width(it) } ?: Modifier.weight(listShare(layout))
+                SheetRegion(width) {
+                    ListPane(
+                        state = state,
+                        onIntent = send,
+                        presentation = arrangement.presentation,
+                        selection = selection,
+                        callbacks = callbacks,
+                        listState = listState,
+                        headerPlace = header,
+                        modifier = Modifier.testTag(LIST_PANE_TAG),
+                        previous = previous,
+                    )
+                }
                 if (arrangement.pane) {
                     VerticalDivider(color = Pock8sTheme.colors.line)
-                    Box(Modifier.weight(1f).fillMaxSize().testTag(DETAIL_PANE_TAG)) {
+                    SheetRegion(Modifier.weight(1f).fillMaxSize().testTag(DETAIL_PANE_TAG)) {
                         if (selection != null) {
-                            detailPane?.invoke(selection) { onSelect(null) }
+                            // The screen here is the list: the focus is not to go to the title of a detail in it.
+                            CompositionLocalProvider(LocalPaneTitles provides null) { detailPane?.invoke(selection) { onSelect(null) } }
                         } else {
                             DetailPlaceholder(state.content)
                         }
@@ -244,9 +264,11 @@ fun ResourceListScreen(
                 }
             }
         }
-        state.message?.let { MessageBar(it, onIntent, Modifier.align(Alignment.BottomCenter)) }
+        state.message?.let { MessageBar(it, onIntent, Modifier.align(Alignment.BottomCenter).outOfReachUnderSheets()) }
         state.sheet?.let { ActionSheet(it, layout, onIntent) }
         ActionFlowHost(state.action, layout, onEvent = { onIntent(ListIntent.Action(it)) })
+        // Also under a sheet of the detail beside the list.
+        StaysInReach(state.action.step is ActionStep.Counting)
     }
 }
 
@@ -256,7 +278,8 @@ internal sealed interface Presentation {
     data class Table(val fit: TableFit) : Presentation
 }
 
-private class ListArrangement(val presentation: Presentation, val pane: Boolean)
+/** [listWidth] is set where the table takes more than its share beside the open object. */
+private class ListArrangement(val presentation: Presentation, val pane: Boolean, val listWidth: Dp? = null)
 
 /** The list's part of the width beside the detail pane's one. */
 private fun listShare(layout: LayoutClass): Float = if (layout == LayoutClass.EXPANDED) 1.4f else 1f
@@ -265,7 +288,41 @@ private fun listShare(layout: LayoutClass): Float = if (layout == LayoutClass.EX
 private fun staleOf(state: ResourceListState, previous: ResourceListState?): ResourceListState? =
     previous?.takeIf { state.content == ListContent.Syncing && it.totalRows > 0 && it.columns.isNotEmpty() }
 
-/** Table or two-line rows, and whether the pane stands beside them, for a list and its pane that share [width]. */
+/** What the table has to show: the columns that are there, or the ones it is taken to have while it syncs. */
+private fun tableContent(state: ResourceListState, previous: ResourceListState?): TableContent {
+    val shown = staleOf(state, previous) ?: state
+    return TableContent(
+        columns = shown.columns.ifEmpty { AssumedColumns },
+        health = shown.health,
+        usage = shown.usage != null,
+        drills = shown.drills,
+    )
+}
+
+/** Rows that are there or on their way: a list without any has its reason to say, and needs no table's width for it. */
+private val ResourceListState.hasRows: Boolean get() = content == ListContent.Rows || content == ListContent.Syncing
+
+/** What the body text grows by: less than the setting says for large text on Android 14 and later. */
+@Composable
+private fun textScale(): Float = 14.dp.scaledLikeText() / 14.dp
+
+/**
+ * Tells the shell what the table needs, for the detail it may show beside this list. In a snapshot of its own, which is
+ * applied at once: the shell measures the two later in the same frame.
+ */
+@Composable
+private fun WishForWidth(state: ResourceListState, previous: ResourceListState?, layout: LayoutClass) {
+    val wish = LocalPaneWish.current ?: return
+    val need = if (layout == LayoutClass.EXPANDED && state.hasRows) {
+        TableColumns.wholeWidth(tableContent(state, previous), textScale(), wide = false)
+    } else {
+        null
+    }
+    SideEffect { Snapshot.withMutableSnapshot { wish.listLeast = need } }
+    DisposableEffect(wish) { onDispose { wish.listLeast = null } }
+}
+
+/** Table or two-line rows, and whether the pane stands beside them, for a list and its pane that share [width] pixels. */
 @Composable
 private fun arrange(
     state: ResourceListState,
@@ -273,29 +330,25 @@ private fun arrange(
     layout: LayoutClass,
     paneAvailable: Boolean,
     paneOpen: Boolean,
-    width: Dp,
+    width: Int,
 ): ListArrangement {
     if (layout == LayoutClass.COMPACT || (layout == LayoutClass.MEDIUM && paneOpen)) {
         return ListArrangement(Presentation.TwoLine, pane = paneAvailable)
     }
-    val shown = staleOf(state, previous) ?: state
-    val content = TableContent(
-        columns = shown.columns.ifEmpty { AssumedColumns },
-        health = shown.health,
-        usage = shown.usage != null,
-        drills = shown.drills,
-    )
-    // What the body text grows by: less than the setting says for large text on Android 14 and later.
-    val fontScale = 14.dp.scaledLikeText() / 14.dp
-    return remember(content, layout, paneAvailable, paneOpen, width, fontScale, state.content) {
+    val content = tableContent(state, previous)
+    val fontScale = textScale()
+    val density = LocalDensity.current
+    return remember(content, layout, paneAvailable, paneOpen, width, density, fontScale, state.content) {
         val wide = layout == LayoutClass.EXPANDED && !paneOpen
-        val share = listShare(layout)
-        val beside = (width - 1.dp) * (share / (share + 1f))
-        // Only for rows that are there or on their way: a list without any has its reason to say, and the pane its own.
-        val rows = state.content == ListContent.Rows || state.content == ListContent.Syncing
-        val alone = !paneAvailable || (!paneOpen && rows && TableColumns.wholeWidth(content, fontScale, wide) > beside)
-        val fit = TableColumns.fit(content, if (alone) width else beside, fontScale, wide)
-        ListArrangement(fit?.let(Presentation::Table) ?: Presentation.TwoLine, pane = paneAvailable && !alone)
+        val share = listShare(layout).let { it / (it + 1f) }
+        val whole = with(density) { width.toDp() }
+        val beside = PaneSplit.listWidth(whole, share, need = null)
+        val need = TableColumns.wholeWidth(content, fontScale, wide)
+        val alone = !paneAvailable || (!paneOpen && state.hasRows && need > beside)
+        val more = layout == LayoutClass.EXPANDED && paneOpen && state.hasRows && PaneSplit.listWidth(whole, share, need) > beside
+        val widened = if (more) with(density) { PaneSplit.listPixels(this, width, share, need).toDp() } else null
+        val fit = TableColumns.fit(content, if (alone) whole else widened ?: beside, fontScale, wide)
+        ListArrangement(fit?.let(Presentation::Table) ?: Presentation.TwoLine, pane = paneAvailable && !alone, listWidth = widened)
     }
 }
 
@@ -542,6 +595,39 @@ private fun sortName(key: SortKey, columns: List<ColumnModel>): String = when (k
     is SortKey.Column -> columns.firstOrNull { it.key == key.name }?.name ?: TableColumn.nameOf(key.name)
 }
 
+/**
+ * The rows of a table are lower than a phone's: when one gives way to the other, the row whose object opened or closed could
+ * leave the window. It stays, unless the user had scrolled it away before.
+ */
+@Composable
+private fun KeepOpenedInView(rows: List<RowModel>, selection: ObjectRef?, table: Boolean, listState: LazyListState) {
+    val last = remember { arrayOfNulls<ObjectRef>(1) }
+    val opened = selection ?: last[0]
+    SideEffect { last[0] = selection }
+    val index = rows.indexOfFirst { it.ref == opened }
+    // Read as the change is composed, when the list still has its old heights.
+    val before = remember(table) { Snapshot.withoutReadObservation { listState.layoutInfo.visibleItemsInfo.map { it.key } } }
+    LaunchedEffect(table) {
+        val key = rows.getOrNull(index)?.key
+        if (key == null || key !in before) return@LaunchedEffect
+        withFrameNanos { }
+        val layout = listState.layoutInfo
+        val shown = layout.visibleItemsInfo
+        val row = shown.firstOrNull { it.key == key }
+        if (row != null && row.offset >= layout.viewportStartOffset &&
+            row.offset + row.size <= layout.viewportEndOffset
+        ) {
+            return@LaunchedEffect
+        }
+        // Other items may stand above the rows.
+        val item = row?.index ?: shown.firstNotNullOfOrNull { other ->
+            rows.indexOfFirst { it.key == other.key }.takeIf { it >= 0 }?.let { index + other.index - it }
+        } ?: return@LaunchedEffect
+        val height = row?.size ?: shown.maxOf { it.size }
+        listState.scrollToItem(item, scrollOffset = -(layout.viewportSize.height - height).coerceAtLeast(0))
+    }
+}
+
 @Composable
 internal fun Rows(
     state: ResourceListState,
@@ -555,6 +641,9 @@ internal fun Rows(
     old: Boolean = false,
 ) {
     val currentIntent by rememberUpdatedState(onIntent)
+    // Only a table's row draws them. A phone's row that stayed as it was is not composed again when they change.
+    val columns = if (presentation is Presentation.Table) state.columns else emptyList()
+    KeepOpenedInView(state.rows, selection, presentation is Presentation.Table, listState)
     Column(Modifier.fillMaxSize()) {
         if (presentation is Presentation.Table) {
             TableHeader(
@@ -594,13 +683,13 @@ internal fun Rows(
                 val selected = row.ref == selection
                 ListRow(
                     row,
-                    state.columns,
+                    columns,
                     presentation,
                     state.drills,
                     selected,
                     callbacks,
                     // Only a table's row with an age cell of a descriptor follows the clock; the others skip the tick.
-                    now = if (presentation is Presentation.Table && row.times.isNotEmpty()) state.now else Instant.DISTANT_PAST,
+                    now = if (presentation is Presentation.Table && row.times.isNotEmpty()) state.now else NoTick,
                     usageColumn = state.usage != null,
                     usage = state.usageOf(row.ref),
                     health = state.health,

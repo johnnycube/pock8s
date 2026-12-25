@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.ui.overlay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,22 +26,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusTarget
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -50,12 +42,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selectableGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.PANE_FIRST
+import io.github.johnnycube.pock8s.ui.keys.quietFocus
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.clearOfEdges
@@ -105,9 +100,14 @@ val LocalSystemBack = staticCompositionLocalOf<@Composable (() -> Unit) -> Unit>
 /**
  * A sheet, popover or dialog drawn in the window's own layout instead of a platform popup. That keeps one focus and
  * semantics tree (screen readers announce [title] as a pane) and makes every state screenshot-testable. The system's Back
- * and the keyboard's Esc close it before they reach the screen below, the focus moves into it when it opens (unless a
- * field in it takes it), Tab and the arrows stay in it, and the control that opened it has the focus again when it closes
- * ([FocusAfterOverlay]). The scrim closes it on tap; it is invisible to screen readers, which use the close button.
+ * and the keyboard's Esc close it before they reach the screen below. The scrim closes it on tap; it is invisible to
+ * screen readers, which use the close button.
+ *
+ * While it is open nothing around it is in reach of a screen reader or the keyboard ([SheetCover]), and of several only the
+ * one opened last is. The focus moves into it when it opens, without a ring on any of its buttons, so the first Tab goes to
+ * the first of them, unless a field in it takes it. Tab goes round in it and the arrows stop at its edge. A screen reader is
+ * brought to its title; content that shows the title itself marks it with [sheetTitle]. When it closes, the control that
+ * opened it has the focus again, and the screen reader is back where it was ([FocusAfterOverlay]).
  *
  * [bottomInset] keeps an anchored sheet above the dock; [popoverOffset] places a popover under the breadcrumb. A sheet stands
  * on the [keyboard], the platform's by default, and not a dock's height above it; it ends below the status bar, and what is
@@ -128,13 +128,21 @@ fun Overlay(
 ) {
     val colors = Pock8sTheme.colors
     val focusAfter = LocalFocusAfterOverlay.current
-    val panelFocus = remember { FocusRequester() }
-    var focusInside by remember { mutableStateOf(false) }
+    val focus = rememberOverlayFocus()
+    val titleFocus = remember(focus) { focus.title.modifier() }
+    val cover = LocalSheetCover.current
+    val region = LocalSheetRegion.current ?: cover?.root
+    val covered = remember(cover, region) { region?.let(SheetCover::OpenPanel) }
     LocalSystemBack.current(onDismiss)
-    DisposableEffect(focusAfter) {
+    DisposableEffect(focusAfter, cover, covered) {
         // The focus moves into the panel a frame from now, so this is still the control that opened it.
         val sheet = focusAfter?.opened()
-        onDispose { if (sheet != null) focusAfter.closed(sheet) }
+        if (covered != null) cover?.opened(covered)
+        onDispose {
+            // First: what is around the sheet takes no focus before.
+            if (covered != null) cover?.closed(covered)
+            if (sheet != null) focusAfter.closed(sheet)
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(
@@ -143,8 +151,8 @@ fun Overlay(
                 .background(colors.scrim)
                 // A tap outside dismisses; the keyboard has Esc and the close button, so Tab does not stop on the dim.
                 .focusProperties { canFocus = false }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-                .clearAndSetSemantics {},
+                .coversWithoutAName()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
         )
         val maxPanelHeight = maxHeight * heightFraction
         val shape = if (placement.growsUpward) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RoundedCornerShape(16.dp)
@@ -196,44 +204,46 @@ fun Overlay(
                     if (esc) onDismiss()
                     esc
                 }
-                .onFocusChanged { focusInside = it.hasFocus }
-                .focusRequester(panelFocus)
-                // Only the keys that walk the focus are kept in: the palette or another sheet may still take it.
-                .focusProperties { onExit = { if (requestedFocusDirection in WALKING) cancelFocusChange() } }
-                .focusTarget()
+                .overlayFocus(focus)
+                .stepsBack { covered != null && cover?.covers(covered) == true }
                 .semantics {
+                    this[SheetPanel] = Unit
                     paneTitle = title
                     isTraversalGroup = true
-                    traversalIndex = -1f
+                    traversalIndex = OVERLAY_FIRST
                 },
         ) {
             Column(inside) {
+                Box(Modifier.quietFocus(focus.start))
                 if (showTitle) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f).semantics { heading() }.then(titleFocus).focusable(),
+                        )
                         IconAction(Pock8sIcons.Close, stringResource(Res.string.overlay_close), onDismiss, tint = colors.textMuted)
                     }
                 }
-                content()
+                CompositionLocalProvider(LocalOverlayFocus provides focus) { content() }
+                Box(Modifier.quietFocus(focus.end))
             }
         }
         // Here and not above: the panel is composed with the box's constraints, after the effects outside it.
-        LaunchedEffect(Unit) {
-            // A field of the content that asked for the focus as it appeared keeps it.
-            withFrameNanos { }
-            if (!focusInside) panelFocus.requestFocus()
-        }
+        ComesInto(focus)
     }
 }
 
-private val WALKING = setOf(
-    FocusDirection.Next,
-    FocusDirection.Previous,
-    FocusDirection.Up,
-    FocusDirection.Down,
-    FocusDirection.Left,
-    FocusDirection.Right,
-)
+/** Before the panes, which a screen reader goes through in their own order ([PANE_FIRST]). */
+private const val OVERLAY_FIRST = 2 * PANE_FIRST
+
+/**
+ * The scrim is in front of everything, so a screen reader cannot get behind it, and says nothing itself. First in the
+ * chain, as it takes away only the semantics of what comes after it: behind `clickable`, its tap stayed and was read as
+ * an unnamed button. Without any semantics the scrim would cover nothing for a screen reader, and what is behind the
+ * sheet would be read; an empty group counts as something and has nothing to say.
+ */
+private fun Modifier.coversWithoutAName(): Modifier = clearAndSetSemantics { selectableGroup() }

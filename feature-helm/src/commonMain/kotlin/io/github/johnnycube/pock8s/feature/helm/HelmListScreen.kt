@@ -68,8 +68,10 @@ import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -153,9 +155,7 @@ private fun Header(state: HelmListState, where: String, horizontal: Dp, onIntent
             Text(
                 stringResource(Res.string.list_title),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f).semantics {
-                    heading()
-                },
+                modifier = Modifier.weight(1f).screenTitle(),
             )
             OutlinedButton(
                 onClick = { if (!state.loading) onIntent(HelmListIntent.Refresh) },
@@ -256,6 +256,7 @@ private fun ReleaseRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(helmRowTag(release.namespace, release.name))
+            .focusReturnsHere(helmRowTag(release.namespace, release.name))
             .semantics(mergeDescendants = true) {}
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(horizontal = horizontal, vertical = 8.dp),
