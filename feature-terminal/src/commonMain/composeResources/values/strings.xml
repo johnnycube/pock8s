@@ -75,6 +75,8 @@
     <string name="output_still_coming">Output is still coming.</string>
     <string name="output_full_screen">Full-screen program. Read the screen line by line.</string>
     <string name="output_back">Back at the shell.</string>
+    <!-- Once, when a picker, the command palette or a question has closed that output came under. -->
+    <string name="output_missed">New output in the terminal.</string>
 
     <string name="keys_more">More keys</string>
     <string name="keys_back">First keys</string>

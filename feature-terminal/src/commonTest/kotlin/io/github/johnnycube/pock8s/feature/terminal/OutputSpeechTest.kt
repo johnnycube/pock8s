@@ -1,7 +1,13 @@
 package io.github.johnnycube.pock8s.feature.terminal
 
+import io.github.johnnycube.pock8s.ui.speech.Announcer
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,6 +16,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** What a screen reader hears of a program's output, on real frames of the terminal. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class OutputSpeechTest {
     private class Session(scope: TestScope, columns: Int = 40, rows: Int = 10) {
         val engine = TerminalEngine(columns, rows, UnconfinedTestDispatcher(scope.testScheduler))
@@ -193,6 +200,114 @@ class OutputSpeechTest {
     fun theCountIsRightWhenTheScrollbackIsFull() = session {
         printed((1..5_500).joinToString("") { "$it\r\n" })
         assertEquals(Said.Lines(50, listOf("47", "48", "49", "50")), printed((1..50).joinToString("\r\n")))
+    }
+
+    /** The sheet's keyboard makes the terminal shorter, and at its end taller again. What came before and between is not lost. */
+    @Test
+    fun outputUnderASheetIsNotedOverAResize() = listOf(true, false).forEach { before ->
+        session {
+            printed("ls", typed = true)
+            speech.typed()
+            speech.unheard(engine.frame.value)
+            if (before) engine.feed("\r\na.txt\r\n$ ".encodeToByteArray())
+            speech.unheard(engine.frame.value)
+            engine.resize(40, 5)
+            speech.unheard(engine.frame.value)
+            if (!before) engine.feed("\r\na.txt\r\n$ ".encodeToByteArray())
+            speech.uncovered(engine.frame.value)
+            assertEquals(Said.Missed, speech.missed())
+            assertNull(speech.missed(), "once")
+            engine.resize(40, 10)
+            assertNull(rested())
+        }
+    }
+
+    /** Each step of the keyboard's way in or out can come in one picture with output. */
+    @Test
+    fun outputInOnePictureWithAnotherHeightIsNoted() = listOf(10 to 5, 5 to 10).forEach { (from, to) ->
+        session(rows = from) {
+            printed("\r\n" + (1..30).joinToString("\r\n"))
+            speech.unheard(engine.frame.value)
+            engine.feed("\r\na.txt".encodeToByteArray())
+            engine.resize(40, to)
+            speech.unheard(engine.frame.value)
+            speech.uncovered(engine.frame.value)
+            assertEquals(Said.Missed, speech.missed(), "from $from rows to $to")
+        }
+    }
+
+    /** A taller terminal takes lines back from the scrollback, a shorter one gives them up: neither is output. */
+    @Test
+    fun anotherHeightAloneNotesNothing() = session {
+        printed("\r\n" + (1..30).joinToString("\r\n") + "\r\n$ ")
+        speech.unheard(engine.frame.value)
+        for (rows in listOf(8, 5, 7, 12, 10, 4, 10)) {
+            engine.resize(40, rows)
+            engine.feed("\r\u001b[K$ ".encodeToByteArray())
+            speech.unheard(engine.frame.value)
+        }
+        speech.uncovered(engine.frame.value)
+        assertNull(speech.missed())
+    }
+
+    /** Another width wraps the lines anew, so none can be told from before. */
+    @Test
+    fun outputInOnePictureWithAnotherWidthStartsOver() = session {
+        speech.unheard(engine.frame.value)
+        engine.feed("\r\na.txt".encodeToByteArray())
+        engine.resize(20, 10)
+        speech.unheard(engine.frame.value)
+        speech.uncovered(engine.frame.value)
+        assertNull(speech.missed())
+        engine.feed("\r\nb.txt".encodeToByteArray())
+        assertEquals(Said.Lines(1, listOf("b.txt")), rested())
+    }
+
+    /** A sheet opens between the decision to say something and its words: it was never heard, so it is noticed. */
+    @Test
+    fun aSentenceThatASheetCutsOffBeforeItsWordsIsNoted() = runTest {
+        val session = Session(this)
+        session.printed("$ ")
+        session.engine.feed("\r\nhello\r\n$ ".encodeToByteArray())
+        val asked = mutableListOf<Said>()
+        val speaking = launch {
+            announceOutput({ session.engine.frame.value }, session.speech, Announcer()) {
+                asked += it
+                awaitCancellation()
+            }
+        }
+        advanceTimeBy(1_000)
+        assertEquals(listOf<Said>(Said.Lines(2, listOf("hello", "$"))), asked)
+        speaking.cancelAndJoin()
+        assertEquals(Said.Missed, session.speech.missed())
+    }
+
+    /** Scrolled back nothing is said anyway, and the return says it: a notice would be one too many. */
+    @Test
+    fun outputUnderASheetWhileScrolledBackIsSaidAtTheReturn() = session {
+        printed("\r\n" + (1..30).joinToString("\r\n"))
+        engine.scrollBy(5)
+        speech.unheard(engine.frame.value)
+        engine.feed("\r\nnew".encodeToByteArray())
+        speech.uncovered(engine.frame.value)
+        assertNull(speech.missed())
+        engine.scrollToBottom()
+        assertEquals(Said.Lines(1, listOf("new")), rested())
+    }
+
+    /** Neither the echo of what was typed right before nor a prompt that the shell draws anew for the new size is output. */
+    @Test
+    fun aSheetWithoutOutputNotesNothing() = session {
+        speech.typed()
+        speech.unheard(engine.frame.value)
+        engine.feed("l".encodeToByteArray())
+        speech.unheard(engine.frame.value)
+        engine.resize(40, 5)
+        speech.unheard(engine.frame.value)
+        engine.feed("\r\u001b[K$ l".encodeToByteArray())
+        speech.uncovered(engine.frame.value)
+        assertNull(speech.missed())
+        assertNull(rested())
     }
 
     /** Nothing in an announcement turns its direction, hides, or is a control character: only words the program printed. */

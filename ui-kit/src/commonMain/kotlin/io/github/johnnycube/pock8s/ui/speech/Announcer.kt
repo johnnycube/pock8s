@@ -40,6 +40,11 @@ class Announcer {
     fun say(sentence: String) {
         said = Said(sentence)
     }
+
+    /** Takes back what is still being said: a sheet covers it, and it would be said again when the sheet closes. */
+    fun hush() {
+        said = null
+    }
 }
 
 /** Each time it is said another one, also with the same words. */

@@ -67,6 +67,11 @@ import io.github.johnnycube.pock8s.feature.shell.picker.PickerSection
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerTags
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
+import io.github.johnnycube.pock8s.feature.terminal.TerminalEngine
+import io.github.johnnycube.pock8s.feature.terminal.TerminalIdentity
+import io.github.johnnycube.pock8s.feature.terminal.TerminalPhase
+import io.github.johnnycube.pock8s.feature.terminal.TerminalScreen
+import io.github.johnnycube.pock8s.feature.terminal.TerminalScreenState
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
@@ -85,6 +90,8 @@ import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.speech.Announcer
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -136,6 +143,16 @@ class SpokenShellTest {
     private val announcer = Announcer()
     private var logs by mutableStateOf(logOf(1L..40L))
 
+    private val shell = TerminalScreenState(TerminalIdentity("LAB", Environment.LAB, "shop", "api-1", "api"), TerminalPhase.Running)
+    private val engine = TerminalEngine(40, 10, Dispatchers.Unconfined)
+    private var printed by mutableStateOf(engine.frame.value)
+
+    private fun print(text: String) {
+        runBlocking { engine.feed(text.encodeToByteArray()) }
+        printed = engine.frame.value
+        settle()
+    }
+
     private fun onLogs(intent: LogsIntent) {
         logs = when (intent) {
             is LogsIntent.OpenLine -> logs.copy(selected = intent.row)
@@ -165,6 +182,7 @@ class SpokenShellTest {
     @Composable
     private fun Screen(route: Route) = Box {
         if (route is Route.Logs) return@Box LogsScreen(logs, ::onLogs)
+        if (route is Route.Terminal) return@Box TerminalScreen(shell, printed, onIntent = {})
         SheetRegion {
             Column {
                 AnnouncerHost(announcer)
@@ -395,6 +413,31 @@ class SpokenShellTest {
         repeat(4) { settle() }
         logs = logs.copy(phase = failed)
         compose.waitForIdle()
+        assertEquals(emptyList(), told())
+    }
+
+    /** One sentence for all that came under the picker and then under the palette, once the reader is back at the terminal. */
+    @Test
+    fun `output under a picker and the palette is noticed when the reader is back`() {
+        val stack = DrillStack(Route.Home, listOf(Route.Terminal(lab, ObjectRef(GroupKind.POD, "shop", "api-1"), "api")))
+        show(both.copy(stack = stack))
+        print("$ ")
+        readAt("terminal-surface")
+        state = both.copy(stack = stack, picker = picker)
+        settle()
+        print("\r\nhello\r\n$ ")
+        assertEquals(emptyList(), told())
+        state = both.copy(stack = stack, palette = PaletteRequest(1))
+        settle()
+        print("\r\nand more\r\n$ ")
+        assertEquals(emptyList(), told())
+        state = both.copy(stack = stack)
+        compose.waitForIdle()
+        assertEquals(emptyList(), told())
+        assertEquals("terminal-surface", readerIsOn)
+        settle()
+        assertEquals(listOf("New output in the terminal."), told())
+        repeat(3) { settle() }
         assertEquals(emptyList(), told())
     }
 

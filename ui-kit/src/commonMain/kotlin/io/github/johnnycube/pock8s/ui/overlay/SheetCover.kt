@@ -97,6 +97,17 @@ fun SheetRegion(modifier: Modifier = Modifier, content: @Composable BoxScope.() 
     }
 }
 
+/**
+ * Whether the region around this place steps back now, for what speaks by itself and has to wait until it is heard. It
+ * reads state, so a snapshot flow can follow it. False where nothing provides a [SheetCover].
+ */
+@Composable
+fun rememberSteppedBack(): () -> Boolean {
+    val cover = LocalSheetCover.current
+    val region = LocalSheetRegion.current
+    return remember(cover, region) { { cover != null && region != null && cover.covers(region) } }
+}
+
 /** For a part of the window that never holds a sheet, as the dock: it steps back while any sheet is open. */
 @Composable
 fun Modifier.outOfReachUnderSheets(): Modifier {

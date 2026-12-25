@@ -42,11 +42,11 @@ This is about pock8s {{< version >}}.
   editor's conflict and problem parts are headings.
 - **Terminal.** New output is announced once it stands still, after the word "Output": at most four lines, and how many
   there were. Output that keeps coming is said to be still coming, once. What is printed while a picker, the command
-  palette or a question is open is not announced, also not afterwards; its lines can be read. A program that fills the
-  screen, such as `vi`, is not read out by itself; each line in view can be read by itself. A double tap on the
-  terminal, or **Show keyboard** under **Actions**, opens the keyboard, and Ctrl+Shift+Tab or Ctrl+Tab leaves the
-  terminal. Two things hold output still: scrolling back keeps the view where it is, and the line a screen reader is on
-  keeps its text.
+  palette or a question is open is not read out; when that has closed, one sentence says that there is new output, and its
+  lines can be read. A program that fills the screen, such as `vi`, is not read out by itself; each line in view can be
+  read by itself. A double tap on the terminal, or **Show keyboard** under **Actions**, opens the keyboard, and
+  Ctrl+Shift+Tab or Ctrl+Tab leaves the terminal. Two things hold output still: scrolling back keeps the view where it is,
+  and the line a screen reader is on keeps its text.
 - **Logs.** **Follow** is a chip that pauses and follows. A line that the keyboard or a screen reader is on pauses the log
   and stays in place while new lines arrive. The log is one stop for the Tab key. A source that stopped, a log that failed
   and the limit of sources are announced when they happen.

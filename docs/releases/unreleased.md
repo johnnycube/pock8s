@@ -137,8 +137,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Rows and keys.** **Settings > Rows and keys** has two sizes. Compact, the default, is what you know; Large makes every row
   of a detail, foldable YAML line, log line and terminal key at least 48 dp high.
 - **The terminal with a screen reader or a keyboard.** New output is announced once it stands still, each line can be read by
-  itself, and a double tap or **Show keyboard** under **Actions** opens the keyboard. Ctrl+Shift+Tab and Ctrl+Tab leave the
-  terminal; Tab still goes to the shell. Not yet heard with TalkBack on a device.
+  itself, and a double tap or **Show keyboard** under **Actions** opens the keyboard. Output that came while a picker, the
+  command palette or a question was open is not read out; one sentence says so when that has closed. Ctrl+Shift+Tab and
+  Ctrl+Tab leave the terminal; Tab still goes to the shell. Not yet heard with TalkBack on a device.
 - **Follow** is a chip in the toolbar of a log that pauses and follows. A line the keyboard or a screen reader is on pauses the
   log and stays in place. The log is one stop for Tab, and the arrows, Page up, Page down, Home and End move in it. A source
   that stopped is announced.

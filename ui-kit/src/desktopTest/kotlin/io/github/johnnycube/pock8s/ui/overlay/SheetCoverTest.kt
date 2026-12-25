@@ -46,6 +46,7 @@ class SheetCoverTest {
     private var waits by mutableStateOf(false)
     private var dismissed = 0
     private val beside = FocusRequester()
+    private var contentSteppedBack: () -> Boolean = { false }
 
     @Composable
     private fun Control(tag: String, modifier: Modifier = Modifier) =
@@ -65,7 +66,10 @@ class SheetCoverTest {
             Box(Modifier.fillMaxSize()) {
                 Column {
                     SheetRegion {
-                        SheetRegion { Control("content") }
+                        SheetRegion {
+                            Control("content")
+                            contentSteppedBack = rememberSteppedBack()
+                        }
                         Sheet("first")
                         Sheet("second")
                     }
@@ -94,12 +98,15 @@ class SheetCoverTest {
     fun aSheetCoversEveryRegionButItsOwn() = runDesktopComposeUiTest {
         setContent { Window() }
         assertEquals(behind, inReach())
-        sheets = setOf("first")
-        assertEquals(setOf("in-first"), inReach())
-        sheets = setOf("window")
-        assertEquals(setOf("in-window"), inReach())
+        assertFalse(contentSteppedBack())
+        for (sheet in listOf("first", "window")) {
+            sheets = setOf(sheet)
+            assertEquals(setOf("in-$sheet"), inReach())
+            assertTrue(contentSteppedBack(), "what is in it can tell")
+        }
         sheets = emptySet()
         assertEquals(behind, inReach())
+        assertFalse(contentSteppedBack())
     }
 
     @Test

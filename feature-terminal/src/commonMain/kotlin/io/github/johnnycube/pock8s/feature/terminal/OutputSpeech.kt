@@ -14,6 +14,9 @@ internal sealed interface Said {
     data object FullScreen : Said
 
     data object BackAtShell : Said
+
+    /** Output came while a sheet covered the terminal. */
+    data object Missed : Said
 }
 
 /**
@@ -24,11 +27,12 @@ internal sealed interface Said {
  *
  * At most [maxLines] lines and [maxCharacters] characters, the newest. Nothing of a full-screen program, whose screen is
  * read line by line, and nothing while the user has scrolled back. A first picture, another size and a cleared screen
- * start over without a word. What it answers is output of the pod: it is cleaned here, and the app's word goes first.
+ * start over without a word. Of what came while a sheet covered the terminal it says only that there is some, once
+ * ([missed]). What it answers is output of the pod: it is cleaned here, and the app's word goes first.
  */
 internal class OutputSpeech(private val maxLines: Int = 4, private val maxCharacters: Int = 300) {
     /** Where the cursor was when something was last looked at: its line counted from the start, and what stood on it. */
-    private class Mark(val line: Long, val text: String, val columns: Int, val rows: Int)
+    private class Mark(val line: Long, val text: String, val columns: Int, val rows: Int, val firstKept: Long)
 
     private var mark: Mark? = null
     private var fullScreen = false
@@ -37,6 +41,10 @@ internal class OutputSpeech(private val maxLines: Int = 4, private val maxCharac
     private var typed = 0L
     private var typedBefore = 0L
     private var typedAndLeft = 0L
+
+    /** The newest picture that came while a sheet covered the terminal, and whether output came with one of them. */
+    private var unheard: TerminalFrame? = null
+    private var missed = false
 
     /** The user sent something to the shell. */
     fun typed() {
@@ -86,6 +94,53 @@ internal class OutputSpeech(private val maxLines: Int = 4, private val maxCharac
     fun flooding(frame: TerminalFrame): Said? =
         changedScreen(frame) ?: Said.StillComing.takeUnless { fullScreen || frame.scrolledBack > 0 }
 
+    /** [frame] is there while a sheet covers the terminal, so nothing can be said of it. */
+    fun unheard(frame: TerminalFrame) {
+        val last = unheard
+        unheard = frame
+        // Another width starts over, so what came before it is looked at first.
+        if (last != null && (last.columns != frame.columns || last.rows != frame.rows)) {
+            note(last)
+            note(frame)
+        }
+    }
+
+    /** The sheet is gone, and [frame] is the last picture that came under it: only what comes from now on is said. */
+    fun uncovered(frame: TerminalFrame) {
+        if (unheard == null) return
+        unheard(frame)
+        note(frame)
+        unheard = null
+    }
+
+    /** That output came under a sheet, once for all of it. */
+    fun missed(): Said? = Said.Missed.takeIf { missed }.also { missed = false }
+
+    /** What this said last never got its words, as a sheet opened: it counts as what came under the sheet. */
+    fun unsaid() {
+        missed = true
+    }
+
+    private fun note(frame: TerminalFrame) {
+        arrived()
+        mark = mark?.atHeightOf(frame)
+        if (rested(frame) != null) missed = true
+    }
+
+    /**
+     * The same line in a [frame] of another height, which the keyboard of the sheet makes, maybe in one picture with output.
+     * A taller terminal takes lines back from the scrollback, and that moves the count of all lines. What stands on the line
+     * now is taken as known: a shell draws its prompt anew for the new size.
+     */
+    private fun Mark.atHeightOf(frame: TerminalFrame): Mark {
+        if (columns != frame.columns || rows == frame.rows || frame.alternateScreen || frame.scrolledBack > 0) return this
+        val moved = line + frame.firstKept - firstKept
+        return Mark(moved, spoken(frame, (moved - frame.scrolledOff).toInt()), columns, frame.rows, frame.firstKept)
+    }
+
+    /** The oldest line of the scrollback, counted as [Mark.line] is. */
+    private val TerminalFrame.firstKept: Long get() = scrolledOff - scrollback
+
     /** Another screen than before: said once, and what stood on the shell's meanwhile is not new. */
     private fun changedScreen(frame: TerminalFrame): Said? {
         if (frame.alternateScreen == fullScreen) return null
@@ -96,7 +151,7 @@ internal class OutputSpeech(private val maxLines: Int = 4, private val maxCharac
     }
 
     private fun markOf(frame: TerminalFrame) =
-        Mark(frame.scrolledOff + frame.cursorRow, spoken(frame, frame.cursorRow), frame.columns, frame.rows)
+        Mark(frame.scrolledOff + frame.cursorRow, spoken(frame, frame.cursorRow), frame.columns, frame.rows, frame.firstKept)
 
     /** The newest of [lines] that fit; [more] came before them and left the screen. */
     private fun said(more: Int, lines: List<String>): Said.Lines {

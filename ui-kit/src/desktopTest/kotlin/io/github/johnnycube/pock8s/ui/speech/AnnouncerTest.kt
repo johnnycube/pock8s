@@ -73,6 +73,18 @@ class AnnouncerTest {
         assertEquals(emptyList(), said())
     }
 
+    /** For what a sheet covers: the sentence would come back when the sheet closes. */
+    @Test
+    fun aHushedSentenceIsGoneAndTheNextOneIsSaid() = runComposeUiTest {
+        show()
+        say("Refreshed")
+        runOnIdle { announcer.hush() }
+        mainClock.advanceTimeBy(100)
+        assertEquals(emptyList(), said())
+        say("Refreshed again")
+        assertEquals(listOf("Refreshed again"), said())
+    }
+
     @Test
     fun aSentenceMovesNothing() = runComposeUiTest {
         show()

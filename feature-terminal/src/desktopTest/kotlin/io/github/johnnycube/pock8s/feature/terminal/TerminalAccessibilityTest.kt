@@ -204,29 +204,115 @@ class TerminalAccessibilityTest {
         }
     }
 
-    /** The palette, for one, over a terminal whose shell goes on: what it prints meanwhile is not said, also not afterwards. */
-    @Test
-    fun nothingIsAnnouncedWhileASheetCoversTheTerminal() {
-        var open by mutableStateOf(false)
+    /** The terminal in a pane of the shell, under a sheet of the shell while [sheet] names one. */
+    private fun covered(block: DesktopComposeUiTest.() -> Unit) {
         frame = output("$ ")
         ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
             ProvideSheetCover {
-                SheetRegion { TerminalScreen(state, frame, onIntent = {}) }
-                if (open) Overlay("Command palette", OverlayPlacement.BOTTOM_SHEET, onDismiss = { open = false }) { Text("Rows") }
+                if (onScreen) SheetRegion { TerminalScreen(state, frame, onIntent = {}) }
+                sheet?.let { Overlay(it, OverlayPlacement.BOTTOM_SHEET, onDismiss = { sheet = null }) { Text("Rows") } }
             }
         }) {
             mainClock.autoAdvance = false
             heard(1_500)
-            open = true
-            heard(500)
-            frame = output("$ \r\nhello\r\n$ ")
-            assertEquals(emptyList(), heard(6_000))
-            assertOnlyTheSheetIsInReach()
-            open = false
-            assertEquals(emptyList(), heard(2_000))
-            frame = output("$ \r\nhello\r\n$ \r\nagain\r\n$ ")
-            assertEquals(listOf("Output: again, $"), heard(6_000))
+            sheet = "Command palette"
+            assertEquals(emptyList(), heard(1_000))
+            block()
         }
+    }
+
+    private var sheet by mutableStateOf<String?>(null)
+    private var onScreen by mutableStateOf(true)
+
+    /** The palette, for one, over a terminal whose shell goes on. The notice waits until the focus is back. */
+    @Test
+    fun outputUnderASheetIsNoticedOnceWhenTheSheetCloses() = covered {
+        frame = output("$ \r\nhello\r\n$ ")
+        assertEquals(emptyList(), heard(2_000))
+        frame = output("$ \r\nhello\r\n$ \r\nand more\r\n$ ")
+        assertEquals(emptyList(), heard(6_000))
+        assertOnlyTheSheetIsInReach()
+        sheet = null
+        assertEquals(emptyList(), heard(600), "the reader is on its way back")
+        assertEquals(listOf(NOTICE), heard(6_000))
+    }
+
+    @Test
+    fun nothingIsNoticedWhenNoOutputCameUnderTheSheet() = covered {
+        sheet = null
+        assertEquals(emptyList(), heard(6_000))
+    }
+
+    /** As ever: what comes after the sheet closed is said, and only that. */
+    @Test
+    fun outputAfterTheSheetClosedIsAnnouncedAndNotWhatCameBefore() = covered {
+        frame = output("$ \r\nhello\r\n$ ")
+        heard(6_000)
+        sheet = null
+        heard(300)
+        frame = output("$ \r\nhello\r\n$ \r\nagain\r\n$ ")
+        assertEquals(listOf(NOTICE, "Output: again, $"), heard(6_000))
+        frame = output("$ \r\nhello\r\n$ \r\nagain\r\n$ \r\nlast\r\n$ ")
+        assertEquals(listOf("Output: last, $"), heard(6_000))
+    }
+
+    /** It had not stood still yet: it is noticed like the rest and not read out. */
+    @Test
+    fun outputRightBeforeTheSheetClosesIsNoticed() = covered {
+        frame = output("$ \r\nhello\r\n$ ")
+        heard(200)
+        sheet = null
+        assertEquals(listOf(NOTICE), heard(6_000))
+    }
+
+    @Test
+    fun aQuestionRightAfterThePaletteGivesOneNoticeAtTheEnd() = covered {
+        frame = output("$ \r\nhello\r\n$ ")
+        heard(2_000)
+        sheet = null
+        assertEquals(emptyList(), heard(300))
+        sheet = "Open this cluster?"
+        assertEquals(emptyList(), heard(6_000))
+        sheet = null
+        assertEquals(listOf(NOTICE), heard(6_000))
+    }
+
+    /** Said is said: a sheet over an output that is being announced gives no notice, as nothing came under it. */
+    @Test
+    fun anAnnouncedOutputIsNotNoticedAfterASheet() = covered {
+        sheet = null
+        heard(1_500)
+        frame = output("$ \r\nhello\r\n$ ")
+        assertEquals(listOf("Output: hello, $"), heard(1_000))
+        sheet = "Namespaces"
+        heard(500)
+        sheet = null
+        assertEquals(emptyList(), heard(6_000))
+    }
+
+    /** Nor does a sheet over the notice bring the notice back. */
+    @Test
+    fun whatWasSaidIsNotSaidAgainAfterAnotherSheet() = covered {
+        frame = output("$ \r\nhello\r\n$ ")
+        heard(2_000)
+        sheet = null
+        assertEquals(listOf(NOTICE), heard(1_000))
+        sheet = "Namespaces"
+        heard(500)
+        sheet = null
+        assertEquals(emptyList(), heard(6_000))
+    }
+
+    @Test
+    fun nothingIsNoticedWhenTheTerminalWasLeft() = covered {
+        frame = output("$ \r\nhello\r\n$ ")
+        heard(2_000)
+        onScreen = false
+        heard(200)
+        sheet = null
+        assertEquals(emptyList(), heard(3_000))
+        onScreen = true
+        assertEquals(emptyList(), heard(6_000))
     }
 
     private fun DesktopComposeUiTest.keys(): Map<String, DpRect> {
@@ -262,5 +348,6 @@ class TerminalAccessibilityTest {
         const val COLUMNS = 44
         const val ROWS = 20
         const val STEP = 100L
+        const val NOTICE = "New output in the terminal."
     }
 }

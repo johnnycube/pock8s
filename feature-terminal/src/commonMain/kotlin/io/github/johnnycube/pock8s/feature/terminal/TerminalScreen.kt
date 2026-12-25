@@ -103,6 +103,7 @@ import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.rememberSteppedBack
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -177,7 +178,7 @@ fun TerminalScreen(
         onIntent(intent)
         if (latched && intent.reachesShell) input.lineChanged()
     }
-    if (running) OutputAnnouncements(frame, speech, announcer)
+    if (running) OutputAnnouncements(frame, rememberSteppedBack(), speech, announcer)
     Column(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         IdentityStrip(
             state,

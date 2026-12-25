@@ -21,12 +21,14 @@ import androidx.compose.ui.unit.Constraints
 import io.github.johnnycube.pock8s.feature.terminal.generated.Res
 import io.github.johnnycube.pock8s.feature.terminal.generated.output_back
 import io.github.johnnycube.pock8s.feature.terminal.generated.output_full_screen
+import io.github.johnnycube.pock8s.feature.terminal.generated.output_missed
 import io.github.johnnycube.pock8s.feature.terminal.generated.output_said
 import io.github.johnnycube.pock8s.feature.terminal.generated.output_said_last
 import io.github.johnnycube.pock8s.feature.terminal.generated.output_still_coming
 import io.github.johnnycube.pock8s.feature.terminal.generated.row_cursor
 import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
 import io.github.johnnycube.pock8s.ui.speech.Announcer
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -42,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
 /** How long the output stands still before the lines a screen reader reads follow it. */
 private val ROWS_REST = 250.milliseconds
 
-/** How long it stands still before it is announced. */
+/** How long it stands still before it is announced, and how long after a sheet closed the notice of what came under it waits. */
 private val ANNOUNCED_REST = 700.milliseconds
 
 /** After this long without a rest the user hears that output is still coming. */
@@ -122,35 +124,68 @@ private fun TerminalFrame.sameView(other: TerminalFrame): Boolean = columns == o
 /** The first line in view, counted from the first one the terminal showed. */
 private val TerminalFrame.topLine: Long get() = scrolledOff - scrolledBack
 
-/** Tells [announcer] what [speech] makes of the output while the shell runs; a new shell starts over. */
+/**
+ * Tells [announcer] what [speech] makes of the output while the shell runs; a new shell starts over. While the terminal is
+ * [covered] by a sheet nothing is said. When the sheet has closed and output came meanwhile, that is said in one sentence.
+ */
 @Composable
-internal fun OutputAnnouncements(frame: TerminalFrame, speech: OutputSpeech, announcer: Announcer) {
+internal fun OutputAnnouncements(frame: TerminalFrame, covered: () -> Boolean, speech: OutputSpeech, announcer: Announcer) {
     val newest by rememberUpdatedState(frame)
-    LaunchedEffect(speech, announcer) {
-        coroutineScope {
-            var flood: Job? = null
-            var gap: Job? = null
-            fun say(said: Said?) {
-                if (said == null) return
-                // Beside the pictures: the next one must not take back what is already counted as said.
-                launch { announcer.say(sentence(said)) }
-                gap = launch { delay(ANNOUNCEMENT_GAP) }
-            }
-            snapshotFlow { newest }.collectLatest { picture ->
-                speech.arrived()
-                if (flood == null) {
-                    flood = launch {
-                        delay(FLOOD)
-                        say(speech.flooding(newest))
-                    }
-                }
-                delay(ANNOUNCED_REST)
-                gap?.join()
-                flood?.cancel()
-                flood = null
-                say(speech.rested(picture))
+    LaunchedEffect(covered, speech, announcer) {
+        snapshotFlow { covered() }.collectLatest { silent ->
+            if (silent) {
+                announcer.hush()
+                snapshotFlow { newest }.collect { speech.unheard(it) }
+            } else {
+                speech.uncovered(newest)
+                announceOutput({ newest }, speech, announcer)
             }
         }
+    }
+}
+
+internal suspend fun announceOutput(
+    newest: () -> TerminalFrame,
+    speech: OutputSpeech,
+    announcer: Announcer,
+    words: suspend (Said) -> String = ::sentence,
+) = coroutineScope {
+    var flood: Job? = null
+    var gap: Job? = null
+    fun say(said: Said?) {
+        if (said == null) return
+        // Beside the pictures: the next one must not take back what is already counted as said.
+        // Its words may take a moment to load. A sheet that opens in it ends this scope, and nothing was heard yet.
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            var heard = false
+            try {
+                announcer.say(words(said))
+                heard = true
+            } finally {
+                if (!heard) speech.unsaid()
+            }
+        }
+        gap = launch { delay(ANNOUNCEMENT_GAP) }
+    }
+    launch {
+        // The focus returns within a few frames of the closing, and a screen reader breaks off for it: the notice comes after.
+        // Another sheet within this time ends the wait, and its closing starts it again.
+        delay(ANNOUNCED_REST)
+        say(speech.missed())
+    }
+    snapshotFlow { newest() }.collectLatest { picture ->
+        speech.arrived()
+        if (flood == null) {
+            flood = launch {
+                delay(FLOOD)
+                say(speech.flooding(newest()))
+            }
+        }
+        delay(ANNOUNCED_REST)
+        gap?.join()
+        flood?.cancel()
+        flood = null
+        say(speech.rested(picture))
     }
 }
 
@@ -166,4 +201,5 @@ private suspend fun sentence(said: Said): String = when (said) {
     Said.StillComing -> getString(Res.string.output_still_coming)
     Said.FullScreen -> getString(Res.string.output_full_screen)
     Said.BackAtShell -> getString(Res.string.output_back)
+    Said.Missed -> getString(Res.string.output_missed)
 }
