@@ -22,7 +22,7 @@ This is about pock8s {{< version >}}.
   A row of a resource list has named actions for its details and its action sheet. The sort menu says which key the
   list is sorted by and in which direction, and a CPU or memory header without values says why it does not sort. Loading
   indicators have a description. The environment of a cluster is named wherever the screen shows only its coloured
-  square: Home, the cluster picker, the palette, the terminal, Activity and a delete that still waits.
+  square: Home, the terminal, Activity and a delete that still waits.
 - **Values in words.** A screen reader says "17 restarts, last 5 minutes ago", "0 of 1 ready", "age 63 minutes",
   "250 millicores" and "980 mebibytes" where the screen shows `17 (5m31s ago)`, `0/1`, `63m`, `250m` and `980Mi`. The
   same holds for the time left of a write window, how long a cluster takes to answer, and how often an event was seen.
@@ -36,6 +36,14 @@ This is about pock8s {{< version >}}.
   The YAML tab's search says how many matches there are.
   Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
   editor's conflict and problem parts are headings.
+- **Confirming without holding.** Many writes on a production cluster, or behind a write window, ask you to hold a button for
+  a second. In the settings of a cluster you can choose to [type the object's name](/docs/write-safety/#hold-or-type)
+  instead. A screen reader's long press confirms a hold as before.
+- **Time to act.** The wait before a delete, a [login in the browser](/docs/sign-in/#how-long-a-login-has), a request of
+  another app to open a cluster and the messages with **Undo** follow **Time to take action** in Android's accessibility
+  settings.
+- **The environment in words.** The cluster picker, the palette and the cluster list write Production, Staging,
+  Development or Lab beside the patterned square.
 - **Touch targets.** The design system sets 48 dp as the smallest touch target.
 - **Contrast.** Text has at least 4.5:1 against its background, also on a selected row, a selected chip and the tinted
   lines of a diff, and the edge of a chip, a text field or an outlined button at least 3:1. A test measures a list of
@@ -63,20 +71,17 @@ These are known from reading the code and from measuring the colours. Contrast i
   are drawn over the screen, but TalkBack can still reach what lies behind them.
 - **Fixed heights.** The breadcrumb and the tiles of the rail (56 dp for a cluster, 44 dp for a kind) on a tablet have a
   fixed height. They do not grow with the font size, so large text can be cut off.
-- **The environment of a cluster is not always written out.** In the cluster picker and in the palette it is a small
-  patterned square without a word. Home shows only the square on a phone held upright, and the cluster list writes the
-  name only in the widest layout, a tablet held sideways. A screen reader is told the name everywhere.
+- **The environment of a cluster is not written out on Home** on a phone held upright: it is a small patterned square
+  without a word there. A screen reader is told the name.
 - **Terminal and followed log.** New output is not announced, and the terminal cannot be paused. A screen reader can
   read the lines in view.
 - **Small touch targets.** The dense rows of a detail, of its YAML and of a log are lower than 48 dp.
 - **Terminal colours.** Some of the 16 colours a program can choose have less than 4.5:1 against the terminal's
   ground.
-- **Fixed times.** A write window, the time a Secret's values stay shown, the longest port-forward, a login in the
-  browser (5 minutes), a request of another app to open a cluster that waits for the unlock (60 seconds) and the lock
-  while in the background end after a fixed or chosen time and cannot be extended while they run. The wait before a
-  delete is sent follows Android's setting for the time to take action.
-- **Holding a button.** Some writes are confirmed by holding a button for a second. With a screen reader, its long
-  press confirms. Without one there is no other way yet for someone who cannot keep a finger or a key still.
+- **Fixed times.** A write window, the time a Secret's values stay shown, the longest port-forward and the lock while in
+  the background end after a fixed or chosen time and cannot be extended while they run. The first three can be started again.
+- **Holding a button to reset the vault.** The reset after a lost key asks you to hold its button for a second. With a
+  screen reader, its long press confirms. Without one there is no other way.
 - **The production band.** Its stripes have 2.9:1 against their own ground.
 - **The hint on a button you hold.** The small line under the action's name has between 3.7:1 and 4.4:1 in the dark and
   the light theme. The name itself has more than 7:1 until the fill runs under it.

@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeEditPort
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
@@ -42,7 +43,7 @@ internal class EditHarness {
 
     val open = authority.openEdit(sessions)
     val prepare = authority.prepareEdit(sessions)
-    val preview = PreviewEdit(previewWrite, PlanWrite(clusters, authority.guard), authority.editFloors)
+    val preview = PreviewEdit(previewWrite, PlanWrite(clusters, authority.guard, FakeClusterSettingsStore()), authority.editFloors)
     val apply = ApplyEdit(gate)
     val readConflict = authority.readEditConflict(sessions)
     val rebase = authority.rebaseEdit(sessions)

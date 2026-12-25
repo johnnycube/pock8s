@@ -36,6 +36,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityAuditLog
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -68,6 +69,7 @@ import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObserveClusterSetti
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusDetection
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.PrometheusDetections
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.SavePrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.usecase.write.ChangeHoldAnswer
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialViewModel
 import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityViewModel
@@ -152,7 +154,15 @@ class ClustersHarness(
         acceptCaChange = AcceptCaChange(clusters, authorize, FakeSha256, consent, sessions),
         observeClusterIdentity = ObserveClusterIdentity(clusters, identities, consent, oidc),
         grantServerConsent = GrantServerConsent(clusters, consent, time, log, sessions),
-        loginIdentity = LoginIdentity(identities, clusters, vault, oidc, sessions, PendingLogins(), CheckLocalNetwork(localNetwork)),
+        loginIdentity = LoginIdentity(
+            identities,
+            clusters,
+            vault,
+            oidc,
+            sessions,
+            PendingLogins(FakeTimeToAct()),
+            CheckLocalNetwork(localNetwork),
+        ),
         renameCluster = RenameCluster(storedClusters),
         changeClusterSafety = ChangeClusterSafety(clusters, authorize, FakeSha256, sessions),
         reauthenticate = Reauthenticate(prompt),
@@ -170,6 +180,7 @@ class ClustersHarness(
             DismissPrometheusWarning(clusterSettings, detections),
             DetectPrometheus(sessions, clusterSettings, detections),
         ),
+        confirmation = ConfirmationSettingUseCases(ObserveClusterSettings(clusterSettings), ChangeHoldAnswer(clusterSettings)),
     )
 
     val pickers = FakePickers()

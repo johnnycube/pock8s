@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
@@ -71,6 +72,7 @@ import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** The cluster screens driven by touch, over live ViewModels and the domain-testing fakes. */
 @OptIn(ExperimentalTestApi::class)
@@ -309,6 +311,22 @@ class ClustersUiTest {
             onNodeWithTag(LoginTags.LOG_IN).performScrollTo().performClick()
         }
         assertEquals(setOf(ClustersSamples.oidcCluster.endpoint.origin), harness.consent.origins(ClustersSamples.identity.id))
+    }
+
+    /** Android's setting can make the login's time longer: the message says the time this login had. */
+    @Test
+    fun `a login that nobody finished says how long it waited`() {
+        for (stage in listOf(LoginStage.NOT_RETURNED, LoginStage.NO_REDIRECT, LoginStage.NO_APP_LINK)) {
+            for ((limit, minutes) in listOf(8.minutes to 8, null to 5)) {
+                val failure = KubeFailure.LoginFailed(stage, limit = limit)
+                val state = ClustersSamples.loginFailed(failure)
+                ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+                    ClusterLoginScreen(state, onIntent = {})
+                }) {
+                    onNodeWithText("within $minutes minutes", substring = true).assertExists("$stage, $limit")
+                }
+            }
+        }
     }
 
     @Test

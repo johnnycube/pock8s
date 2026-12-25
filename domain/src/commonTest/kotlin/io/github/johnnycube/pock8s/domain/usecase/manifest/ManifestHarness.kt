@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeManifestPort
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
@@ -40,7 +41,7 @@ internal class ManifestHarness {
     val sessions = FakeClusterSessions(time)
     val log = FakeActionLogStore()
     private val previewWrite = authority.previewWrite(clusters, sessions, log, time, SequentialIds())
-    private val plan = PlanWrite(clusters, authority.guard)
+    private val plan = PlanWrite(clusters, authority.guard, FakeClusterSettingsStore())
     val gate = authority.writeGate(clusters, sessions, log, time, SequentialIds())
 
     val read = authority.readManifest(sessions)

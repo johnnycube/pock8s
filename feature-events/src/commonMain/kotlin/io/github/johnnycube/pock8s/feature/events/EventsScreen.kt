@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.events
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -88,8 +89,10 @@ import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
+import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
@@ -219,18 +222,24 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
         is NamespaceScope.Named -> scope.name
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val large = largeFont()
+        val title = @Composable {
             Text(
                 stringResource(Res.string.title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
+        }
+        val place = @Composable { modifier: Modifier ->
             UntrustedText(
-                "  $scope · ${state.cluster}",
-                Modifier.weight(1f),
+                if (large) "$scope · ${state.cluster}" else "  $scope · ${state.cluster}",
+                modifier,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Pock8sTheme.colors.textMuted,
+                maxLines = if (large) NAME_LINES else 1,
             )
+        }
+        val count = @Composable {
             if (state.content == EventsContent.Rows) {
                 Text(
                     pluralStringResource(Res.plurals.shown, state.rows.size, state.rows.size),
@@ -239,7 +248,19 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (large) {
+            // Beside the title and the count, the namespace had room for one word.
+            title()
+            place(Modifier)
+            count()
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                title()
+                place(Modifier.weight(1f))
+                count()
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ToggleChip(
                 selected = state.warningsOnly,
                 onClick = { onIntent(EventsIntent.ToggleWarnings) },
@@ -334,12 +355,16 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
         val word = row.type.word()
         StatusGlyph(row.type.health(), Modifier.semantics { contentDescription = word }, size = 20.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val large = largeFont()
+            val reason = @Composable { modifier: Modifier ->
                 UntrustedText(
                     row.reason,
-                    Modifier.weight(1f, fill = false),
+                    modifier,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    maxLines = if (large) NAME_LINES else 1,
                 )
+            }
+            val countAndAge = @Composable {
                 if (row.count > 1) {
                     Text(
                         stringResource(Res.string.count, row.count),
@@ -353,6 +378,16 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
                     style = MaterialTheme.typography.labelMedium,
                     color = Pock8sTheme.colors.textMuted,
                 )
+            }
+            if (large) {
+                // The reason has the line to itself; beside the count and the age it kept three letters.
+                reason(Modifier)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { countAndAge() }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    reason(Modifier.weight(1f, fill = false))
+                    countAndAge()
+                }
             }
             UntrustedText(row.involved.label, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             ExpandableUntrustedText(

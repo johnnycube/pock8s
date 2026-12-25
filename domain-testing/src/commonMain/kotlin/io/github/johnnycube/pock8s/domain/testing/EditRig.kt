@@ -34,7 +34,7 @@ class EditRig(val time: TestTime = TestTime()) {
     val prepareEdit = authority.prepareEdit(sessions)
     val previewEdit: PreviewEdit = PreviewEdit(
         authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
-        PlanWrite(clusters, authority.guard),
+        PlanWrite(clusters, authority.guard, FakeClusterSettingsStore()),
         authority.editFloors,
     )
     val applyEdit: ApplyEdit = ApplyEdit(authority.writeGate(clusters, sessions, log, time, SequentialIds()))

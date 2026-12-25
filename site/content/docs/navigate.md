@@ -111,7 +111,8 @@ rollout** there. `reconcile` does not run from the palette either. For a Flux ki
 alone opens your port-forwards.
 
 On a touch screen a row of tokens above the field, or beside it on a phone held sideways, inserts `@`, `ns`, `-A`, `/`
-and `-l`. With an empty line the
+and `-l`. **Close** at the end of
+the field closes the palette, as Esc, Back and a tap beside it do. With an empty line the
 palette shows your pinned and recent commands. Tap the star of a suggestion to pin it. The keyboard is asked not to
 learn from the line, to show no suggestions and to show keys only: the palette's own suggestions take the place of the
 keyboard's.

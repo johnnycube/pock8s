@@ -45,7 +45,8 @@ the request waits until you are back in pock8s, within its minute.
 
 ## Limits
 
-- A request waits for your unlock for one minute. A newer request replaces it. When pock8s locks after the request
+- A request waits for your unlock for one minute, or up to two when you set a longer **Time to take action** in
+  Android's accessibility settings. A newer request replaces it. When pock8s locks after the request
   came, for example because the screen turned off, the request is dropped; a lock that was already due when the
   request brought pock8s back, because pock8s had been in the background longer than your lock time, waits for your
   unlock instead. A lock also closes the question, the choice or the notice.

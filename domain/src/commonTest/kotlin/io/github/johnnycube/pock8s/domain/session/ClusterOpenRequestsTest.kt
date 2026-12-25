@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.session
 
 import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
+import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -11,13 +12,16 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** The one waiting request: newest wins, a minute at most, only after the unlock, dropped by a lock that begins after it. */
 class ClusterOpenRequestsTest {
     private val time = TestTime()
-    private val requests = ClusterOpenRequests(time)
+    private val timeToAct = FakeTimeToAct()
+    private val requests = ClusterOpenRequests(time, timeToAct)
 
     private fun request(server: String) = OpenClusterRequest.of(listOf(server))
 
@@ -211,10 +215,36 @@ class ClusterOpenRequestsTest {
     }
 
     @Test
+    fun aRequestWaitsTwoMinutesWhenTwoMinutesWereAsked() {
+        timeToAct.asked = 2.minutes
+        requests.offer(request("https://a.example"), inFront = false)
+        time.advanceBy(119.seconds)
+        requests.unlocked()
+        val pending = assertNotNull(requests.current(), "still waiting")
+        time.advanceBy(1.seconds)
+        assertNull(requests.current())
+        assertFalse(requests.claim(pending))
+    }
+
+    /** Through a lock and a trip to the background too: they make a new record of the same request. */
+    @Test
+    fun aRequestKeepsTheLimitItArrivedWith() {
+        timeToAct.asked = 2.minutes
+        requests.offer(request("https://a.example"), inFront = false)
+        timeToAct.asked = Duration.ZERO
+        requests.wentToBackground()
+        time.advanceBy(90.seconds)
+        requests.unlocked()
+        assertNotNull(requests.current(), "its two minutes are not over")
+        time.advanceBy(30.seconds)
+        assertNull(requests.current())
+    }
+
+    @Test
     fun aNewProcessKnowsNothing() {
         requests.unlocked()
         requests.offer(request("https://a.example"), inFront = true)
-        val afterProcessDeath = ClusterOpenRequests(time)
+        val afterProcessDeath = ClusterOpenRequests(time, FakeTimeToAct())
         afterProcessDeath.unlocked()
         assertNull(afterProcessDeath.current())
     }

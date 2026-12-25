@@ -101,6 +101,8 @@ object SettingsTags {
     const val OPEN_TRUST = "settings-open-trust"
     const val OPEN_LOGIN = "settings-open-login"
     const val APP_LINK = "settings-app-link"
+    const val CONFIRM_HOLD = "settings-confirm-hold"
+    const val CONFIRM_TYPE = "settings-confirm-type"
     const val CHARTS = "settings-prometheus"
     const val CHARTS_STATUS = "settings-prometheus-status"
     const val CHARTS_LOOK = "settings-prometheus-look"
@@ -206,6 +208,7 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
                         color = Pock8sTheme.colors.textMuted,
                     )
                 }
+                state.confirmation?.let { ConfirmationSection(it, state.busy, onIntent) }
             },
             second = {
                 ServerSection(cluster, onIntent)

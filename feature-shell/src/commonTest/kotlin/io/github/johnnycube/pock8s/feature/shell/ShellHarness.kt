@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
@@ -72,7 +73,7 @@ class ShellHarness(
     val forwards = PortForwards(TimeSource.Monotonic, forwardsContext)
 
     /** Another app's requests; locked until a test calls `unlocked()`, as the app lock reports it. */
-    val clusterOpens = ClusterOpenRequests(time)
+    val clusterOpens = ClusterOpenRequests(time, FakeTimeToAct())
 
     val useCases = ShellUseCases(
         observeBrowseContext = ObserveBrowseContext(repository, navigation),

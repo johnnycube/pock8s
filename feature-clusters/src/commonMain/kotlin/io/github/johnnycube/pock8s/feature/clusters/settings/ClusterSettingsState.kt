@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.PrometheusDetection
 import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
@@ -40,6 +41,8 @@ data class ClusterSettingsState(
     val loginRedirect: RedirectStyle? = null,
     /** Where the Prometheus charts come from; null where none is wired. */
     val charts: ChartsState? = null,
+    /** How a write that asks for a hold is confirmed; null where none is wired. */
+    val confirmation: ConfirmationState? = null,
     val busy: Boolean = false,
     val notice: SettingsNotice? = null,
     /** The removal confirmation is open. Removal is never a swipe and never unconfirmed. */
@@ -49,6 +52,10 @@ data class ClusterSettingsState(
 ) {
     val nameChanged: Boolean get() = cluster != null && (nameDraft != cluster.name || codeDraft != cluster.code)
 }
+
+/** The section on confirming a write. [damaged]: the cluster's saved settings cannot be read, so no change can be saved. */
+@Immutable
+data class ConfirmationState(val answer: HoldAnswer = HoldAnswer.HOLD, val damaged: Boolean = false)
 
 /** The section on the Prometheus charts. */
 @Immutable
@@ -105,6 +112,9 @@ sealed interface ClusterSettingsIntent {
 
     /** "Sign in through the pock8s link": the app link redirect for this cluster's logins, or back to loopback. */
     data class SetAppLink(val enabled: Boolean) : ClusterSettingsIntent
+
+    /** The guard takes both answers whatever is chosen, so neither way asks for re-authentication. */
+    data class SetHoldAnswer(val answer: HoldAnswer) : ClusterSettingsIntent
 
     /** Where the Prometheus charts come from. They only read, so no re-authentication. */
     data class SetChartsMode(val mode: PrometheusMode) : ClusterSettingsIntent

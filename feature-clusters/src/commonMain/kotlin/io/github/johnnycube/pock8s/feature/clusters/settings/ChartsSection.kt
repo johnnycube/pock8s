@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,14 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -91,7 +86,6 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusWarningText
-import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -221,25 +215,8 @@ private fun ModeChoice(selected: PrometheusMode, enabled: Boolean, onSelect: (Pr
                 PrometheusMode.CUSTOM -> Res.string.settings_charts_custom to Res.string.settings_charts_custom_meaning
                 else -> Res.string.settings_charts_off to Res.string.settings_charts_off_meaning
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Dimensions.MinTouchTarget)
-                    .selectable(selected = mode == selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(mode) })
-                    .testTag(SettingsTags.charts(mode))
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = mode == selected, onClick = null, enabled = enabled)
-                Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(meaning),
-                        Modifier.spokenInRow(stringResource(meaning)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Pock8sTheme.colors.textMuted,
-                    )
-                }
+            SettingChoiceRow(mode == selected, stringResource(label), stringResource(meaning), SettingsTags.charts(mode), enabled) {
+                onSelect(mode)
             }
         }
     }

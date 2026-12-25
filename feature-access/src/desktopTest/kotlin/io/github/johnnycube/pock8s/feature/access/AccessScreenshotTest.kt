@@ -1,9 +1,13 @@
 package io.github.johnnycube.pock8s.feature.access
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithText
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * My Access for the three test roles and its other states, at compact, medium and expanded width in light and dark
@@ -20,6 +24,23 @@ class AccessScreenshotTest {
     @Test
     fun namespaceViewer() = ScreenshotMatrix.capture("access-namespace-viewer") {
         AccessScreen(AccessFixtures.of(AccessRoles.namespaceViewer), onIntent = {})
+    }
+
+    @Test
+    fun namespaceViewerLargeFont() = ScreenshotMatrix.captureLargeFont("access-namespace-viewer", height = 3600) {
+        AccessScreen(AccessFixtures.of(AccessRoles.namespaceViewer), onIntent = {})
+    }
+
+    /** Beside the title and the count it had room for one letter. */
+    @Test
+    fun theNamespaceHasItsOwnLineInLargeText() {
+        val state = AccessFixtures.of(AccessRoles.namespaceViewer)
+        ScreenshotMatrix.renderWindow(320, 1700, fontScale = 2f, content = { AccessScreen(state, onIntent = {}) }) {
+            val title = onNodeWithText("My access").getUnclippedBoundsInRoot()
+            val place = onNodeWithText("${state.namespace} · ${state.cluster}").getUnclippedBoundsInRoot()
+            assertEquals(title.left, place.left)
+            assertTrue(place.top >= title.bottom)
+        }
     }
 
     @Test

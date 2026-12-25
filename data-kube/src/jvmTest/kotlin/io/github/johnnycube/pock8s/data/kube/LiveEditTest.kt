@@ -49,6 +49,7 @@ import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.testing.EditRequests
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
@@ -216,7 +217,8 @@ class LiveEditTest {
         private val previewWrite = authority.previewWrite(authority.clusters, sessions, log, Clock.System, SequentialIds())
         val openEdit = authority.openEdit(sessions)
         val prepareEdit = authority.prepareEdit(sessions)
-        val previewEdit = PreviewEdit(previewWrite, PlanWrite(authority.clusters, authority.guard), authority.editFloors)
+        val previewEdit =
+            PreviewEdit(previewWrite, PlanWrite(authority.clusters, authority.guard, FakeClusterSettingsStore()), authority.editFloors)
         val applyEdit = ApplyEdit(gate)
         val readConflict = authority.readEditConflict(sessions)
         val rebase = authority.rebaseEdit(sessions)

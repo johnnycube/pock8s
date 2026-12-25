@@ -300,6 +300,19 @@ class WriteGateArchitectureTest {
 
     // The rules both apps share.
 
+    /**
+     * How a hold is answered is a choice of the user, stored in a document that can be damaged or written by a newer app.
+     * The guard takes both answers and never sees it, so nothing in that document can weaken a confirmation.
+     */
+    @Test
+    fun theGuardNeverReadsTheSettingsDocument() {
+        val settings = Regex("""\b(ClusterSettings\w*|ConfirmationSetting|HoldAnswer)\b""")
+        assertEquals(emptySet(), sources.filterKeys { it.startsWith("guard/") }.filterValues { settings.containsMatchIn(it) }.keys)
+        // The other half: the plan reads it, and only the plan asks the guard for the text in place of a hold.
+        assertTrue(settings.containsMatchIn(sources.getValue("usecase/write/PlanWrite.kt")))
+        assertEquals(setOf("guard/ActionGuard.kt", "usecase/write/PlanWrite.kt"), filesMatching(Regex("""\btypedInstead\b""")))
+    }
+
     @Test
     fun onlyOpenWriteWindowOpensAWindow() {
         // A window holder that names `open` in any form: a call, a reference, an alias's call.
@@ -460,6 +473,20 @@ class WriteGateArchitectureTest {
             .map { it.relativeTo(repository).invariantSeparatorsPath }
             .toSet()
         assertEquals(GATE_HOLDERS, holders)
+    }
+
+    /**
+     * A login that waits holds off the app lock, for as long as `PendingLogins` gives it. The graph hands the holder out
+     * for the lock and for its own test, so this keeps the one use that starts such a wait: the login itself.
+     */
+    @Test
+    fun onlyALoginHoldsOffTheLock() {
+        val repository = module.canonicalFile.parentFile
+        val callers = mainSources(repository, except = emptySet())
+            .filter { LOGIN_WAIT.containsMatchIn(code(it.readText())) }
+            .map { it.name }
+            .toSet()
+        assertEquals(setOf("PendingLogins.kt", "LoginIdentity.kt"), callers)
     }
 
     /**
@@ -1840,6 +1867,9 @@ class WriteGateArchitectureTest {
 
         /** The gate by its type's name, or through the domain's package, which could reach it without. */
         val GATE_NAMED = Regex("""\bWriteGate\b|\busecase\s*\.\s*write\s*\.\s*\*""")
+
+        /** `PendingLogins.during` declared, called or referenced, in any form. */
+        val LOGIN_WAIT = Regex("""\bduring\b""")
 
         /** The owner of confirmed writes made; its declaration and its type do not count. */
         val OWNER_MADE = Regex("""(?<!class )\bConfirmedWrites\s*\(|\bConfirmedWrites\s*::|\bConfirmedWrites\s+as\s""")

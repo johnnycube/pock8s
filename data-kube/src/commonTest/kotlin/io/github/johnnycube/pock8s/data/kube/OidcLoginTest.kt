@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -28,6 +29,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.headersOf
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -39,6 +41,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -77,7 +80,8 @@ class OidcLoginTest {
         redirect: RedirectStyle = RedirectStyle.LOOPBACK,
         gateway: KubeGateway = gateway(receivers),
         identity: OidcIdentity = this@OidcLoginTest.identity,
-    ) = async { gateway.oidcLogin.login(identity, redirect) }
+        limit: Duration = PendingLogins.LONGEST,
+    ) = async { gateway.oidcLogin.login(identity, redirect, limit) }
 
     private fun TestScope.gateway(receivers: RedirectReceiverFactory): KubeGateway {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -118,11 +122,13 @@ class OidcLoginTest {
     }
 
     /** The browser handing the login back over loopback, which stays open while the app is in the background. */
-    private inner class BrowserRedirect : RedirectReceiver {
+    private inner class BrowserRedirect(private val after: Duration = Duration.ZERO) : RedirectReceiver {
         override val redirectUri: String = "http://localhost:8000"
 
-        override suspend fun awaitCallback(validate: (callbackUri: String) -> CallbackResult): CallbackResult =
-            validate(redirect(Url(browser.opened.last())))
+        override suspend fun awaitCallback(validate: (callbackUri: String) -> CallbackResult): CallbackResult {
+            delay(after)
+            return validate(redirect(Url(browser.opened.last())))
+        }
 
         override fun close() = Unit
     }
@@ -195,9 +201,39 @@ class OidcLoginTest {
     fun aUserWhoIsNotBackInTimeEndsTheLoginWithoutAnExchange() = runTest {
         val login = login()
         advanceTimeBy(5.minutes + 1.seconds)
-        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NOT_RETURNED)), login.await())
+        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NOT_RETURNED, limit = 5.minutes)), login.await())
         assertEquals(emptyList(), exchanges)
         assertEquals(null, storedTokens())
+    }
+
+    /** Each wait of a login ends at the limit it was given, whichever comes: no redirect, no app link, no user. */
+    @Test
+    fun aLoginEndsAtItsOwnLimitAndSaysSoInMinutes() = runTest {
+        val never = RedirectReceiverFactory { BrowserRedirect(after = Duration.INFINITE) }
+        for (limit in listOf(5.minutes, 8.minutes)) {
+            val waits = mapOf(
+                LoginStage.NO_REDIRECT to login(receivers = never, limit = limit),
+                LoginStage.NO_APP_LINK to login(redirect = RedirectStyle.APP_LINK, limit = limit),
+                LoginStage.NOT_RETURNED to login(limit = limit),
+            )
+            advanceTimeBy(limit - 1.seconds)
+            runCurrent()
+            for ((stage, login) in waits) assertTrue(login.isActive, "$stage, $limit")
+            advanceTimeBy(2.seconds)
+            for ((stage, login) in waits) assertEquals(Outcome.Failure(KubeFailure.LoginFailed(stage, limit = limit)), login.await())
+        }
+        assertEquals(emptyList(), exchanges)
+    }
+
+    /** The limit is one for the whole login: what the redirect took, the return no longer has. */
+    @Test
+    fun theWaitForTheReturnHasOnlyWhatTheRedirectLeft() = runTest {
+        val login = login(receivers = { BrowserRedirect(after = 7.minutes) }, limit = 8.minutes)
+        advanceTimeBy(8.minutes - 1.seconds)
+        runCurrent()
+        assertTrue(login.isActive)
+        advanceTimeBy(2.seconds)
+        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NOT_RETURNED, limit = 8.minutes)), login.await())
     }
 
     @Test
@@ -252,10 +288,10 @@ class OidcLoginTest {
         val busy = login(receivers = { throw RedirectPortUnavailableException(listOf(8000, 18000)) })
         assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.LISTENER)), busy.await())
         val late = login(receivers = { throw RedirectTimeoutException(5.minutes) })
-        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_REDIRECT)), late.await())
+        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_REDIRECT, limit = 5.minutes)), late.await())
         assertEquals(
-            KubeFailure.LoginFailed(LoginStage.NO_APP_LINK),
-            OidcRuntime.loginFailure(RedirectTimeoutException(5.minutes), RedirectStyle.APP_LINK),
+            KubeFailure.LoginFailed(LoginStage.NO_APP_LINK, limit = 8.minutes),
+            OidcRuntime.loginFailure(RedirectTimeoutException(8.minutes), RedirectStyle.APP_LINK, limit = 8.minutes),
         )
     }
 
@@ -319,7 +355,7 @@ class OidcLoginTest {
         assertEquals(emptyList(), exchanges)
 
         advanceTimeBy(5.minutes + 1.seconds)
-        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_APP_LINK)), login.await())
+        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_APP_LINK, limit = 5.minutes)), login.await())
         assertEquals(emptyList(), exchanges, "no forged code ever reached the provider")
         assertEquals(null, storedTokens())
     }

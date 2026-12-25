@@ -2,6 +2,7 @@
 <resources>
     <string name="palette_title">Command palette</string>
     <string name="palette_hint">Kind, namespace, object or command</string>
+    <string name="palette_close">Close</string>
     <string name="palette_empty">Type a kind such as po or deploy, ns to change namespace, @ for a cluster, or / to filter the list.</string>
     <string name="palette_kinds_loading">The kinds of this cluster are still loading. Kind names work once they are known.</string>
 

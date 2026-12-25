@@ -31,6 +31,7 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.testing.EditRig
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
@@ -105,7 +106,7 @@ class ApplyRouteTest {
     private val editors = DraftEditor.Factory()
     private val session = rig.sessions.session(cluster)
     private val previewWrite = rig.authority.previewWrite(rig.clusters, rig.sessions, rig.log, rig.time, SequentialIds("dry"))
-    private val plan = PlanWrite(rig.clusters, rig.authority.guard)
+    private val plan = PlanWrite(rig.clusters, rig.authority.guard, FakeClusterSettingsStore())
     private val useCases = ApplyUseCases(
         rig.authority.readManifest(rig.sessions),
         RemoveServerFields(rig.sessions),

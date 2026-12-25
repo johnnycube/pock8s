@@ -29,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -186,6 +185,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_working
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.shownFor
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -320,10 +320,9 @@ internal fun ActionOutcomes(
  */
 @Composable
 internal fun timeToCancel(): Duration {
-    val guards = ActionGuard.DELETE_CANCEL_DELAY.inWholeMilliseconds
-    val asked = LocalAccessibilityManager.current
-        ?.calculateRecommendedTimeoutMillis(guards, containsIcons = false, containsText = true, containsControls = true) ?: guards
-    return if (asked > guards) asked.milliseconds else Duration.ZERO
+    val guards = ActionGuard.DELETE_CANCEL_DELAY
+    val asked = shownFor(guards, controls = true)
+    return if (asked > guards) asked else Duration.ZERO
 }
 
 @Composable
@@ -524,15 +523,8 @@ private fun NoticeContent(
     val dismiss = { onEvent(ActionEvent.DismissNotice) }
     when (notice) {
         is ActionNotice.Done -> {
-            // As long as the platform's accessibility settings ask for an action's notice.
-            val accessibility = LocalAccessibilityManager.current
-            LaunchedEffect(notice, accessibility) {
-                val shown = accessibility?.calculateRecommendedTimeoutMillis(
-                    DONE_NOTICE_SHOWN.inWholeMilliseconds,
-                    containsIcons = false,
-                    containsText = true,
-                    containsControls = notice.undo != null,
-                ) ?: DONE_NOTICE_SHOWN.inWholeMilliseconds
+            val shown = shownFor(DONE_NOTICE_SHOWN, controls = notice.undo != null)
+            LaunchedEffect(notice, shown) {
                 delay(shown)
                 onEvent(ActionEvent.NoticeExpired)
             }

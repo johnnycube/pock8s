@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
@@ -29,6 +30,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import io.github.johnnycube.kubekmp.core.ServerOrigin as LibraryOrigin
 
@@ -252,7 +254,13 @@ class OidcAdaptersTest {
     fun aLoginFailureIsNamedForTheScreen() {
         assertEquals(KubeFailure.AuthenticationCancelled, OidcRuntime.providerError("access_denied"))
         assertEquals(KubeFailure.LoginFailed(LoginStage.PROVIDER_REFUSED, "invalid_scope"), OidcRuntime.providerError("invalid_scope"))
-        assertEquals(KubeFailure.VaultLocked, OidcRuntime.loginFailure(KubeFailureException(KubeFailure.VaultLocked)))
-        assertEquals(KubeFailure.Unexpected("The login failed"), OidcRuntime.loginFailure(IllegalStateException("x")))
+        assertEquals(
+            KubeFailure.VaultLocked,
+            OidcRuntime.loginFailure(KubeFailureException(KubeFailure.VaultLocked), RedirectStyle.LOOPBACK, 5.minutes),
+        )
+        assertEquals(
+            KubeFailure.Unexpected("The login failed"),
+            OidcRuntime.loginFailure(IllegalStateException("x"), RedirectStyle.LOOPBACK, 5.minutes),
+        )
     }
 }

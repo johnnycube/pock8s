@@ -44,7 +44,7 @@ class LoginIdentity(
         if (vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
         val provider = identity.provider
         provider?.let { beyondStorage(StepSentences.LOGIN) { checkLocalNetwork(it) } }?.let { return Outcome.Failure(it) }
-        val outcome = beyondStorage(StepSentences.LOGIN) { pending.during { oidc.login(identity, redirect) } }
+        val outcome = beyondStorage(StepSentences.LOGIN) { pending.during { limit -> oidc.login(identity, redirect, limit) } }
         // Its last cluster was removed while the browser was open. The tokens must not outlive it.
         if (outcome is Outcome.Success && identities.find(id) == null) {
             beyondStorage(StepSentences.LOGIN) { oidc.logout(id) }

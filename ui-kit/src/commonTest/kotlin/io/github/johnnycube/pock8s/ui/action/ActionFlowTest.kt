@@ -226,6 +226,25 @@ class ActionFlowTest {
         assertNull(assertIs<ActionNotice.Done>(flow.state.value.notice).undo)
     }
 
+    /** The setting changes how the hold is answered, not the tier: no dry run comes before it, as none does for the hold. */
+    @Test
+    fun aTypedHoldRunsNoDryRunAndSendsWithTheTypedText() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
+        steps.preparation = { action, _ -> ready(cordon, action, InverseAction(StandardAction.UNCORDON, ActionInput.None)) }
+        val name = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, node.name, showOwnedObjectCounts = true)
+        steps.plans += plan(cordon, Friction.ConfirmSheet(holdToConfirm = true, typed = name))
+        steps.progress = finished(WriteResult.Accepted())
+        val flow = flowOf(steps)
+
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertNull(assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun, "no dry run")
+        flow.onEvent(ActionEvent.Confirmed(Confirmation.Typed(node.name)))
+        runCurrent()
+        assertEquals(listOf<Confirmation>(Confirmation.Typed(node.name)), steps.confirmations)
+        assertIs<ActionNotice.Done>(flow.state.value.notice)
+    }
+
     @Test
     fun aT3ActionOpensItsTypedNameOnlyAfterTheServerAcceptedTheDryRun() = runTest(timeout = 10.seconds) {
         val steps = fakeSteps()

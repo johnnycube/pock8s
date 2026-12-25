@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.PortForwardLimits
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.time.LONGEST_ASKED
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,14 +36,19 @@ sealed interface Friction {
     /** Run at once and offer undo where an inverse action exists. */
     data object UndoSnackbar : Friction
 
-    /** A sheet that names cluster, namespace, object and consequence, with outcome labels. */
-    data class ConfirmSheet(val holdToConfirm: Boolean) : Friction
+    /**
+     * A sheet that names cluster, namespace, object and consequence, with outcome labels. [typed] is the text the sheet
+     * asks for in place of the hold, where the cluster's settings say so ([ActionGuard.typedInstead]); the guard's own
+     * decisions never carry one, and take either answer to a hold.
+     */
+    data class ConfirmSheet(val holdToConfirm: Boolean, val typed: TypedConfirmation? = null) : Friction
 
     /**
      * The diff against the live object is the confirmation, held for a second on production or behind a write window as
-     * a T2 sheet is. For an edit or an apply the diff is that of an accepted dry run ([DryRunReceipt]).
+     * a T2 sheet is. For an edit or an apply the diff is that of an accepted dry run ([DryRunReceipt]). [typed] is as in
+     * [ConfirmSheet].
      */
-    data class DiffConfirm(val holdToConfirm: Boolean) : Friction
+    data class DiffConfirm(val holdToConfirm: Boolean, val typed: TypedConfirmation? = null) : Friction
 
     /**
      * The user types [text]: the object name, the object count for a bulk action, the container of a shell, or the pod's
@@ -337,19 +343,33 @@ class ActionGuard private constructor(
                 ActionVerb.APPLY, ActionVerb.CREATE, ActionVerb.UPDATE -> Friction.DiffConfirm(holdToConfirm = production)
                 else -> Friction.ConfirmSheet(holdToConfirm = production)
             }
-            RiskTier.T3_DESTRUCTIVE_WIDE -> when {
-                // [malformed] refused an exec without a valid container above, so the text is never blank.
-                request.verb == ActionVerb.EXEC ->
-                    Friction.TypedConfirmation(Expected.CONTAINER_NAME, execContainer(request).orEmpty(), production)
-                // The pod's port. A request whose body names no port falls back to the pod's name.
-                request.verb == ActionVerb.PORT_FORWARD && forwardedPort(request) != null ->
-                    Friction.TypedConfirmation(Expected.PORT, forwardedPort(request).toString(), production)
-                request.names.size == 1 -> Friction.TypedConfirmation(Expected.OBJECT_NAME, request.names.single(), production)
-                else -> Friction.TypedConfirmation(Expected.OBJECT_COUNT, request.names.size.toString(), production)
-            }
+            RiskTier.T3_DESTRUCTIVE_WIDE -> typedFor(request, production)
         }
         val delay = if (request.verb == ActionVerb.DELETE) DELETE_CANCEL_DELAY else Duration.ZERO
         return GuardDecision.Proceed(tier, friction, delay)
+    }
+
+    /** The text that stands for [request], read from the request alone: what T3 asks for, and what may be typed for a hold. */
+    private fun typedFor(request: ActionRequest, production: Boolean): Friction.TypedConfirmation = when {
+        // [malformed] refused an exec without a valid container, so the text is never blank.
+        request.verb == ActionVerb.EXEC ->
+            Friction.TypedConfirmation(Expected.CONTAINER_NAME, execContainer(request).orEmpty(), production)
+        // The pod's port. A request whose body names no port falls back to the pod's name.
+        request.verb == ActionVerb.PORT_FORWARD && forwardedPort(request) != null ->
+            Friction.TypedConfirmation(Expected.PORT, forwardedPort(request).toString(), production)
+        request.names.size == 1 -> Friction.TypedConfirmation(Expected.OBJECT_NAME, request.names.single(), production)
+        else -> Friction.TypedConfirmation(Expected.OBJECT_COUNT, request.names.size.toString(), production)
+    }
+
+    /**
+     * [friction] with the text the sheet asks for in place of its hold; one without a hold is returned as it is. It only
+     * picks which of the two answers the sheet asks for, both of which [confirm] takes: the guard does not know the
+     * cluster's setting, so nothing that goes wrong with it can weaken a confirmation (decision 0006).
+     */
+    internal fun typedInstead(request: ActionRequest, friction: Friction): Friction = when {
+        friction is Friction.ConfirmSheet && friction.holdToConfirm -> friction.copy(typed = typedFor(request, production = true))
+        friction is Friction.DiffConfirm && friction.holdToConfirm -> friction.copy(typed = typedFor(request, production = true))
+        else -> friction
     }
 
     /**
@@ -386,7 +406,7 @@ class ActionGuard private constructor(
         // Exec and port-forward on a cluster where they do not count as writes are T0 and still need a permit: the port
         // that opens them takes a ticket like every other port that can change something.
         if (decision.tier == RiskTier.T0_READ && request.verb.isRead) return ConfirmOutcome.Rejected("Reads need no permit")
-        if (!confirmation.answers(decision.friction)) {
+        if (!confirmation.answers(decision.friction, request)) {
             return ConfirmOutcome.Rejected("The confirmation does not match ${decision.friction}")
         }
         // An edit, an apply or a create is confirmed on the diff of an accepted dry run of exactly these bytes, on this
@@ -678,12 +698,27 @@ class ActionGuard private constructor(
             force == request.force &&
             expectedUid == request.expectedUid
 
-    private fun Confirmation.answers(friction: Friction): Boolean = when (friction) {
+    /**
+     * Whether this is what [friction] asks for. A hold is also answered by the text of [request], typed: the guard reads the
+     * text from the request itself, never from the friction a sheet was drawn with.
+     */
+    private fun Confirmation.answers(friction: Friction, request: ActionRequest): Boolean = when (friction) {
         Friction.None, Friction.UndoSnackbar -> this is Confirmation.Implicit
-        is Friction.ConfirmSheet -> this is Confirmation.Sheet && (held || !friction.holdToConfirm)
-        is Friction.DiffConfirm -> this is Confirmation.DiffAccepted && (held || !friction.holdToConfirm)
-        is Friction.TypedConfirmation -> this is Confirmation.Typed && friction.text.isNotBlank() && text.trim() == friction.text
+        is Friction.ConfirmSheet -> if (friction.holdToConfirm) {
+            (this is Confirmation.Sheet && held) || types(typedFor(request, production = true))
+        } else {
+            this is Confirmation.Sheet
+        }
+        is Friction.DiffConfirm -> if (friction.holdToConfirm) {
+            (this is Confirmation.DiffAccepted && held) || types(typedFor(request, production = true))
+        } else {
+            this is Confirmation.DiffAccepted
+        }
+        is Friction.TypedConfirmation -> types(friction)
     }
+
+    private fun Confirmation.types(asked: Friction.TypedConfirmation): Boolean =
+        this is Confirmation.Typed && asked.text.isNotBlank() && text.trim() == asked.text
 
     private fun digest(body: String?): String? = body?.let { text ->
         sha256.digest(text.encodeToByteArray()).joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
@@ -696,8 +731,8 @@ class ActionGuard private constructor(
         /** Every delete waits this long in a cancellable snackbar. */
         val DELETE_CANCEL_DELAY: Duration = 5.seconds
 
-        /** The longest wait a person's own setting can ask for: Android's longest "time to take action" is two minutes. */
-        val LONGEST_CANCEL_DELAY: Duration = 2.minutes
+        /** The longest wait a person's own setting can ask for. */
+        val LONGEST_CANCEL_DELAY: Duration = LONGEST_ASKED
 
         /** Long enough to send right after the confirmation, too short to keep a permit around for later. */
         val DEFAULT_PERMIT_LIFETIME: Duration = 15.seconds

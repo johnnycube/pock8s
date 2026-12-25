@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.data.db
 import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterSettingsRead
+import io.github.johnnycube.pock8s.domain.model.ConfirmationSetting
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
 import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
@@ -65,6 +67,20 @@ class ClusterSettingsStoreTest {
         write("{broken")
         assertEquals(ClusterSettingsRead.Damaged, store.observe(lab.id).first())
         assertEquals(SettingsWrite.DAMAGED, change { it.copy(mode = PrometheusMode.AUTOMATIC) })
+        assertEquals("{broken", stored())
+    }
+
+    @Test
+    fun `the hold answer is stored beside the charts and a damaged document reads as unreadable and takes no change`() = runTest {
+        clusters.save(lab)
+        change { it.copy(mode = PrometheusMode.OFF) }
+        val type = ConfirmationSetting(HoldAnswer.TYPE)
+        assertEquals(SettingsWrite.SAVED, store.update(lab.id) { it.copy(confirmation = type) })
+        assertEquals("""{"confirmation":{"hold":"type"},"metrics":{"mode":"off"},"version":1}""", stored())
+        assertEquals(type, store.observe(lab.id).first().settings.confirmation)
+        write("{broken")
+        assertEquals(HoldAnswer.UNREADABLE, store.observe(lab.id).first().settings.confirmation.hold)
+        assertEquals(SettingsWrite.DAMAGED, store.update(lab.id) { it.copy(confirmation = type) })
         assertEquals("{broken", stored())
     }
 

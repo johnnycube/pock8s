@@ -26,6 +26,7 @@ import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -137,7 +138,7 @@ class SameSettingsLoginsTest {
             browser = browser,
             checkLocalNetwork = CheckLocalNetwork(localNetwork),
             receivers = RedirectReceiverFactory { BrowserRedirect() },
-            appLinks = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
+            appLinks = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LONGEST_WAIT),
             clock = object : Clock {
                 override fun now(): Instant = Instant.fromEpochSeconds(NOW)
             },
@@ -197,7 +198,7 @@ class SameSettingsLoginsTest {
     fun aLoginLandsAtItsOwnIdentityWhenTheOtherClusterOpensWhileTheBrowserIsOpen() = runTest {
         providerAnswers.complete(Unit)
         val oidc = runtime()
-        val login = async { oidc.login.login(prod.identity, RedirectStyle.LOOPBACK) }
+        val login = async { oidc.login.login(prod.identity, RedirectStyle.LOOPBACK, PendingLogins.LONGEST) }
         runCurrent()
 
         val stagingSource = oidc.open(staging)
@@ -259,7 +260,7 @@ class SameSettingsLoginsTest {
         val denied = blocks(lan)
         val oidc = runtime()
         suspend fun login(): Outcome<Unit> {
-            val login = async { oidc.login.login(prod.identity, RedirectStyle.LOOPBACK) }
+            val login = async { oidc.login.login(prod.identity, RedirectStyle.LOOPBACK, PendingLogins.LONGEST) }
             runCurrent()
             browser.comeBack()
             return login.await()

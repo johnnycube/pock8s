@@ -42,6 +42,13 @@ class WriteConfirmationScreenshotTest {
     @Test
     fun typedLongNameLargeFont() = ScreenshotMatrix.captureLargeFont("write-confirmation-typed-long", height = 3000) { Typed(LONG_NAME) }
 
+    /** A restart on production where the cluster's settings ask for the text in place of the hold: the name is typed. */
+    @Test
+    fun typedHold() = ScreenshotMatrix.capture("write-confirmation-typed-hold", height = 480) { TypedHold() }
+
+    @Test
+    fun typedHoldLargeFont() = ScreenshotMatrix.captureLargeFont("write-confirmation-typed-hold", height = 1200) { TypedHold() }
+
     @Test
     fun snackbars() = ScreenshotMatrix.capture("write-snackbars", height = 860) { Snackbars() }
 
@@ -118,6 +125,21 @@ class WriteConfirmationScreenshotTest {
             destructive = true,
             dryRun = DryRunState.Refused("You may not delete config maps in shop."),
             onDryRun = {},
+        )
+    }
+
+    @Composable
+    private fun TypedHold() = Column(Modifier.widthIn(max = 560.dp)) {
+        WriteConfirmation(
+            target = SCALE.copy(clusterCode = "PRD", clusterName = "prod-eu-1", environment = Environment.PRODUCTION),
+            consequence = "The pods are replaced one after another.",
+            action = "Restart deployment",
+            friction = Friction.ConfirmSheet(
+                holdToConfirm = true,
+                typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", true),
+            ),
+            onConfirm = {},
+            onCancel = {},
         )
     }
 

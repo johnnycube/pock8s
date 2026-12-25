@@ -129,7 +129,7 @@ class LockDuringRefreshTest {
             browser = FakeLoginBrowser(),
             checkLocalNetwork = CheckLocalNetwork(FakeLocalNetworkAccess()),
             receivers = RedirectReceiverFactory { error("no interactive login in this test") },
-            appLinks = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
+            appLinks = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LONGEST_WAIT),
             clock = object : Clock {
                 override fun now(): Instant = Instant.fromEpochSeconds(NOW)
             },

@@ -25,7 +25,10 @@ class ClusterSettingsArchitectureTest {
     @Test
     fun `the members of the document are these and none names a secret or an address`() {
         val names = Regex("""const val [A-Z_]+ = "([^"]+)"""").findAll(codec).map { it.groupValues[1] }.toList()
-        val expected = listOf("version", "metrics", "mode", "endpoint", "namespace", "service", "port", "pathPrefix", "dismissedWarning")
+        val expected = listOf(
+            "version", "metrics", "mode", "endpoint", "namespace", "service", "port", "pathPrefix", "dismissedWarning",
+            "confirmation", "hold",
+        )
         assertEquals(expected, names)
         val secret = listOf("token", "password", "secret", "credential", "bearer", "cert", "key", "auth", "header", "url", "host")
         assertEquals(emptyList(), names.filter { name -> secret.any { it in name.lowercase() } })
@@ -43,7 +46,7 @@ class ClusterSettingsArchitectureTest {
     }
 
     @Test
-    fun `only the use cases of the charts change the document`() {
+    fun `only these use cases change the document`() {
         val holders = sources.filterValues { Regex("""\bClusterSettingsStore\b""").containsMatchIn(it) }.keys
         assertEquals(WRITERS + READERS + setOf("$DOMAIN/port/PrometheusPorts.kt", "$DB/SqlClusterSettingsStore.kt", APP), holders)
         for (path in READERS + APP) assertTrue(Regex("""\b(settings|store)\w*\.update\b""").find(sources.getValue(path)) == null, path)
@@ -54,10 +57,14 @@ class ClusterSettingsArchitectureTest {
         const val DB = "data-db/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/db"
         const val DOMAIN = "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain"
         const val APP = "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/AppGraph.kt"
-        val WRITERS = setOf("$DOMAIN/usecase/prometheus/PrometheusSettings.kt")
+        val WRITERS = setOf(
+            "$DOMAIN/usecase/prometheus/PrometheusSettings.kt",
+            "$DOMAIN/usecase/write/ConfirmationSettings.kt",
+        )
         val READERS = setOf(
             "$DOMAIN/usecase/prometheus/ObservePrometheus.kt",
             "$DOMAIN/usecase/prometheus/PrometheusDetections.kt",
+            "$DOMAIN/usecase/write/PlanWrite.kt",
         )
     }
 }

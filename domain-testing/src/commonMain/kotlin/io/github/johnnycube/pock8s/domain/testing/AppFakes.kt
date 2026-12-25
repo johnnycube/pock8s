@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 
 class FakeClusterRepository(initial: List<ClusterConfig> = emptyList()) : ClusterRepository {
     val clusters: MutableStateFlow<Map<ClusterId, ClusterConfig>> = MutableStateFlow(initial.associateBy { it.id })
@@ -257,6 +258,9 @@ class FakeOidcLogin : OidcLogin {
 
     /** The redirect of each login in [logins], in the same order. */
     val redirects: MutableList<RedirectStyle> = mutableListOf()
+
+    /** The time each login in [logins] was given. */
+    val limits: MutableList<Duration> = mutableListOf()
     val logouts: MutableList<IdentityId> = mutableListOf()
 
     fun sessionOf(identity: IdentityId): MutableStateFlow<IdentitySession> =
@@ -264,9 +268,10 @@ class FakeOidcLogin : OidcLogin {
 
     override fun session(identity: IdentityId): Flow<IdentitySession> = sessionOf(identity)
 
-    override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
+    override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> {
         logins += identity.id
         redirects += redirect
+        limits += limit
         if (loginResult is Outcome.Success) sessionOf(identity.id).value = IdentitySession.Active(expiresAt = null)
         return loginResult
     }

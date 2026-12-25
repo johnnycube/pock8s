@@ -34,6 +34,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakePortForwardPort
@@ -101,7 +102,7 @@ class StartPortForwardTest {
         val gate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
         val forwards = PortForwards(time, scope.backgroundScope.coroutineContext)
         val start = StartPortForward(gate, forwards)
-        val plan = PlanWrite(clusters, guard)
+        val plan = PlanWrite(clusters, guard, FakeClusterSettingsStore())
         val vault = FakeCredentialVault()
         val lock = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window, FakeTokenRefreshes())
 

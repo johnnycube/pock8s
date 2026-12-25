@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.PrometheusWarning
 import io.github.johnnycube.pock8s.domain.model.SettingsWrite
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.ClusterSettingsStore
+import io.github.johnnycube.pock8s.domain.usecase.cluster.asOutcome
 import io.github.johnnycube.pock8s.domain.usecase.cluster.caught
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -97,15 +98,6 @@ private suspend fun ClusterSettingsStore.change(
         changed = PrometheusChoice.of(prometheus) != PrometheusChoice.of(settings.prometheus)
         settings.copy(prometheus = prometheus)
     }
-    return when (write) {
-        SettingsWrite.SAVED -> {
-            if (changed) detections.forget(cluster)
-            Outcome.Success(Unit)
-        }
-        SettingsWrite.DAMAGED ->
-            Outcome.Failure(KubeFailure.Unexpected("The saved settings of this cluster cannot be read, so nothing was changed"))
-        SettingsWrite.TOO_LARGE ->
-            Outcome.Failure(KubeFailure.Unexpected("The saved settings of this cluster have no room for this, so nothing was changed"))
-        SettingsWrite.CLUSTER_GONE -> Outcome.Failure(KubeFailure.Unexpected("This cluster was removed"))
-    }
+    if (write == SettingsWrite.SAVED && changed) detections.forget(cluster)
+    write.asOutcome()
 }

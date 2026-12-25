@@ -131,11 +131,13 @@ fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction
  * names the cluster with its colour and code, the namespace, the object and the [consequence], and labels the button
  * with the outcome ([action], for example "Delete pod"), never "OK".
  *
- * [friction] is the guard's, from `PlanWrite`: a sheet, a sheet held for a second, or the object's name typed. The
+ * [friction] is the guard's, from `PlanWrite`: a sheet, a sheet held for a second, or the object's name typed. A sheet
+ * that carries a text in place of its hold (the cluster's settings ask for it) shows the same field and no hold. The
  * typed field takes the exact text only, so a name that differs by case or a trailing space does not confirm, and a
  * blank name (which the guard refuses anyway) is never confirmed by an empty field. A [dryRun] preview with its counts
  * shows when the screen asked the server first ([onDryRun]). With [typingOpen] false the typed field stays closed: a
- * standard action at T3 opens it only once the server accepted the dry run (spec, "The standard actions").
+ * standard action at T3 opens it only once the server accepted the dry run (spec, "The standard actions"). A text typed
+ * for a hold waits for no dry run, as the hold does not.
  *
  * [action] and [consequence] may carry the cluster's names ("Delete pod web-1"), and the dry run's kinds and reasons
  * come from the server: all of them are drawn as untrusted text, on the buttons and in what a screen reader hears too,
@@ -172,15 +174,17 @@ fun WriteConfirmation(
         if (call != null) CallBlock(call)
         if (dryRun != null) DryRunPreview(dryRun)
         val dryRunButton = dryRunLabel ?: stringResource(Res.string.guard_dry_run)
-        if (friction is Friction.TypedConfirmation) {
+        val forHold = friction.typedInstead()
+        val asked = forHold ?: friction as? Friction.TypedConfirmation
+        if (asked != null) {
             TypedConfirmation(
-                friction,
+                asked,
                 action,
                 destructive,
                 onConfirm,
                 onCancel,
                 onDryRun,
-                typingOpen && confirmOpen,
+                open = confirmOpen && (forHold != null || typingOpen),
                 receipt,
                 dryRunLabel = dryRunButton,
                 keyboard = keyboard,
@@ -226,9 +230,9 @@ fun WriteConfirmation(
  *
  * [friction] is the guard's for the edit: the diff with a plain button, the button held for a second on production or
  * behind a window ([Friction.DiffConfirm]), or, at T3, the object's name typed below the diff
- * ([Friction.TypedConfirmation]); the dry run has already happened, so the field is open. The guard asks no other
- * friction of an edit; for one it shows Cancel only. [action] names the outcome ("Save deployment web") and is drawn as
- * untrusted text, as in [WriteConfirmation].
+ * ([Friction.TypedConfirmation]) or where the cluster's settings ask for the text in place of the hold; the dry run has
+ * already happened, so the field is open. The guard asks no other friction of an edit; for one it shows Cancel only.
+ * [action] names the outcome ("Save deployment web") and is drawn as untrusted text, as in [WriteConfirmation].
  *
  * The diff can be long, so the confirmation takes the height it is given: [lead], the target and the diff scroll, and
  * the buttons, with the typed name where one is asked, stay at the bottom (Save stays in reach). Where they would take
@@ -265,9 +269,10 @@ fun DiffConfirmation(
     val footer: @Composable () -> Unit = {
         HorizontalDivider(color = Pock8sTheme.colors.line)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (friction is Friction.TypedConfirmation) {
+            val asked = friction.typedInstead() ?: friction as? Friction.TypedConfirmation
+            if (asked != null) {
                 TypedConfirmation(
-                    friction,
+                    asked,
                     action,
                     destructive,
                     onConfirm,
@@ -324,6 +329,17 @@ fun DiffConfirmation(
             Column(Modifier.fillMaxWidth().onSizeChanged { footerHeight = it.height }) { footer() }
         }
     }
+}
+
+/**
+ * The text that is typed here in place of the hold, or null where the button is held or only pressed. Drawn with the guard's
+ * friction as the plan returned it; one that carries a text without asking for a hold is a plain button, as the guard takes
+ * no text for it.
+ */
+private fun Friction.typedInstead(): Friction.TypedConfirmation? = when (this) {
+    is Friction.ConfirmSheet -> typed.takeIf { holdToConfirm }
+    is Friction.DiffConfirm -> typed.takeIf { holdToConfirm }
+    Friction.None, Friction.UndoSnackbar, is Friction.TypedConfirmation -> null
 }
 
 /** The share of the height above which the pinned footer of [DiffConfirmation] would leave its diff too little. */

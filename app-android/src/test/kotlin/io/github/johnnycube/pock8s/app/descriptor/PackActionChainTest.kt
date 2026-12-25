@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
@@ -81,7 +82,7 @@ class PackActionChainTest {
         val prepare = PrepareDescriptorAction(sessions, runtime, time, BuiltInPacks(), sha256)
         val preview = PreviewDescriptorAction(
             authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
-            PlanWrite(clusters, authority.guard),
+            PlanWrite(clusters, authority.guard, FakeClusterSettingsStore()),
             authority.guard,
         )
         val run = RunDescriptorAction(authority.writeGate(clusters, sessions, log, time, SequentialIds()), authority.guard)

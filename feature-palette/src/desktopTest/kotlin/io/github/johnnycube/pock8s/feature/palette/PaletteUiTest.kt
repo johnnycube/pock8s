@@ -6,20 +6,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,6 +34,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -166,6 +172,40 @@ class PaletteUiTest {
             onAllNodesWithText("yet", substring = true).assertCountEquals(0)
             onAllNodesWithText("release", substring = true).assertCountEquals(0)
         }
+    }
+
+    /** Esc, Back and a tap beside the palette close it too; a screen reader and a switch need something to press. */
+    @Test
+    fun `the palette has a Close button at every width`() = ScreenshotSize.entries.forEach { size ->
+        val sent = mutableListOf<PaletteIntent>()
+        ScreenshotMatrix.render(
+            ScreenshotVariant(size, ScreenshotTheme.DARK),
+            content = { PaletteScreen(PaletteState(), onIntent = { sent += it }) },
+        ) {
+            onNodeWithContentDescription("Close")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+        }
+        assertEquals(1, sent.count { it == PaletteIntent.Close }, "$size: $sent")
+    }
+
+    /** A screen reader goes through a line from left to right: field, Close, and nothing between them. */
+    @Test
+    fun `Close stands right after the field for a screen reader`() = palette(ScreenshotSize.COMPACT) { _, _ ->
+        val field = onNodeWithTag(PaletteTags.INPUT).fetchSemanticsNode().boundsInRoot
+        val close = onNodeWithContentDescription("Close").fetchSemanticsNode().boundsInRoot
+        assertTrue(close.left >= field.right, "$close after $field")
+        assertTrue(close.top < field.bottom && field.top < close.bottom, "$close on the line of $field")
+        val between = onAllNodes(
+            SemanticsMatcher("stands between them") { node ->
+                val at = node.boundsInRoot
+                at.left >= field.right && at.right <= close.left && at.top < field.bottom && at.bottom > field.top
+            },
+        )
+        between.assertCountEquals(0)
     }
 
     @Test

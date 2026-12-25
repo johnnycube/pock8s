@@ -137,6 +137,13 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Confirm it is you.** The key of a client certificate works for 15 minutes after you unlock pock8s or the phone.
   After that a new connection failed as if the server were not trusted. Now pock8s says that the phone must confirm
   that it is you, and connects again after the prompt.
+- **Type the name instead of holding.** In a cluster's settings, **Confirming a write** offers **Type the name** for the
+  writes that ask you to hold a button for a second. You then type the object's name, or the number of objects. Holding
+  stays the default, on production clusters too, and what always asked for the typed name still does.
+- **More time where you need it.** A login in the browser and a request of another app to open a cluster now follow
+  **Time to take action** in Android's accessibility settings: a login has 5 minutes and up to 8, a request one minute
+  and up to two. The lock waits exactly as long as the login. Not yet tried with the setting on a device.
+- **Close in the command palette**, at the end of its field, for a screen reader or a switch.
 
 ## Changed
 
@@ -162,6 +169,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   longer said twice.
 - **Keyboard focus** has a ring that is easy to see, also on the button you hold, returns to the control that opened a sheet,
   and stays on a list's row when its object opens beside the list.
+- **The environment of a cluster is written out** in the cluster picker, in the palette and in the cluster list on a phone, and the
+  squares and marks beside the names grow with the font size.
 - **Remove cluster** stands at the end of a cluster's settings.
 - **The QR scanner** has a **Close** button and says what helps when nothing was read.
 - **What to do next.** A screen that shows only a failed connection or refused credentials says what to do, and a new
@@ -233,6 +242,7 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   an HTTP 404 points at the path prefix.
 - **Large text in lists.** The rows of a list, the dock and the chips grow instead of cutting their text off, and the dock
   keeps the namespace. On Home a phone no longer cuts the age of old news or a long cluster name.
+  The events list and **My access** give the reason, the namespace and their switches lines of their own.
 - **No health where there is none.** A kind without health, such as a ConfigMap, no longer says Unknown. An object's
   detail shows the same health as its row in the list.
 - **An unreachable cluster.** Its list keeps its rows and offers **Retry** once pock8s stopped trying by itself. A detail that

@@ -8,16 +8,39 @@ package io.github.johnnycube.pock8s.domain.model
  * Only settings that may change without re-authentication belong here, and nothing secret: a setting that needs a proof
  * stays a column of the cluster behind its own use case.
  */
-data class ClusterSettings(val prometheus: PrometheusSetting = PrometheusSetting())
+data class ClusterSettings(
+    val prometheus: PrometheusSetting = PrometheusSetting(),
+    val confirmation: ConfirmationSetting = ConfirmationSetting(),
+)
+
+/** How the user answers a write of this cluster that asks for a hold. The guard takes both answers and never reads this. */
+data class ConfirmationSetting(val hold: HoldAnswer = HoldAnswer.HOLD)
+
+enum class HoldAnswer {
+    /** The button is held for a second. */
+    HOLD,
+
+    /** The object's name is typed, or the number of objects. */
+    TYPE,
+
+    /** The document says something this version does not know. It asks for the text, the slower of the two. */
+    UNREADABLE,
+    ;
+
+    val types: Boolean get() = this != HOLD
+}
 
 /**
  * What the store read. [damaged] is a document that is none: [settings] then sends nothing for any feature, as the document
- * may have said so, and no change is stored.
+ * may have said so, asks for the typed text in place of a hold, and no change is stored.
  */
 data class ClusterSettingsRead(val settings: ClusterSettings = ClusterSettings(), val damaged: Boolean = false) {
     companion object {
         val Damaged: ClusterSettingsRead =
-            ClusterSettingsRead(ClusterSettings(PrometheusSetting(PrometheusMode.UNREADABLE)), damaged = true)
+            ClusterSettingsRead(
+                ClusterSettings(PrometheusSetting(PrometheusMode.UNREADABLE), ConfirmationSetting(HoldAnswer.UNREADABLE)),
+                damaged = true,
+            )
     }
 }
 

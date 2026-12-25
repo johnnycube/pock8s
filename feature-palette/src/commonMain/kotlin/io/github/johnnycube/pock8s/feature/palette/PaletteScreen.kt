@@ -72,12 +72,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.SearchScope
 import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.feature.palette.resources.Res
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_add_credential
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_all_namespaces
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_close
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_confirm_identity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_current
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_empty
@@ -145,6 +147,7 @@ import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.chips.TokenKey
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.FieldText
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
@@ -161,6 +164,7 @@ import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
@@ -176,6 +180,7 @@ private const val TOKENS_SHARE = 0.45f
 
 object PaletteTags {
     const val INPUT = "palette-input"
+    const val CLOSE = "palette-close"
     const val LIST = "palette-list"
     const val NOTICE = "palette-notice"
     const val COPY = "palette-copy-command"
@@ -634,17 +639,20 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 Text(stringResource(Res.string.palette_namespace_picker), style = MaterialTheme.typography.bodyMedium)
             }
             is PaletteRow.Cluster -> {
-                EnvironmentSwatch(row.cluster.environment, size = 10.dp)
-                Text(
-                    highlighted(row.cluster.code, row.codeMatch?.ranges.orEmpty()),
-                    style = type.code,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.widthIn(min = 44.dp),
-                )
-                NameAndCurrent(row.cluster.name, row.nameMatch?.ranges.orEmpty(), row.active) {
+                EnvironmentSwatch(row.cluster.environment, size = 10.dp.scaledLikeText(), named = false)
+                val code = @Composable { ClusterCode(highlighted(row.cluster.code, row.codeMatch?.ranges.orEmpty())) }
+                val large = largeFont()
+                if (!large) code()
+                NameAndCurrent(
+                    row.cluster.name,
+                    row.nameMatch?.ranges.orEmpty(),
+                    row.active,
+                    above = if (large) code else null,
+                    below = { EnvironmentWord(row.cluster.environment) },
+                ) {
                     if (row.cluster.readOnly) {
-                        Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                        val size = Modifier.size(16.dp.scaledLikeText())
+                        Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.textMuted, modifier = size)
                     }
                 }
             }
@@ -690,10 +698,13 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 }
             }
             is PaletteRow.ClusterResult -> {
-                EnvironmentSwatch(row.cluster.environment, size = 10.dp)
-                Text(row.cluster.code, style = type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
+                EnvironmentSwatch(row.cluster.environment, size = 10.dp.scaledLikeText(), named = false)
+                val large = largeFont()
+                if (!large) ClusterCode(AnnotatedString(row.cluster.code))
                 Column(Modifier.weight(1f)) {
+                    if (large) ClusterCode(AnnotatedString(row.cluster.code))
                     UntrustedText(row.cluster.name, style = type.mono, maxLines = lines)
+                    EnvironmentWord(row.cluster.environment)
                     Text(resultText(row), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                 }
             }
@@ -712,18 +723,49 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
 }
 
 /**
- * A name of the user's context, with the mark of the current one after it. At a large font size the mark stands under the
- * name, which keeps the line and wraps.
+ * A name of the user's context, with its [sign] and the mark of the current one after it. At a large font size both stand
+ * under the name, which keeps the line and wraps. [above] and [below] stand over and under the name at every size; the sign
+ * stands beside what is above.
  */
 @Composable
-private fun RowScope.NameAndCurrent(name: String, highlights: List<IntRange>, current: Boolean, sign: @Composable () -> Unit = {}) {
+private fun RowScope.NameAndCurrent(
+    name: String,
+    highlights: List<IntRange>,
+    current: Boolean,
+    above: (@Composable () -> Unit)? = null,
+    below: @Composable () -> Unit = {},
+    sign: @Composable () -> Unit = {},
+) {
     val large = largeFont()
     Column(Modifier.weight(1f, fill = false)) {
+        if (above != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                above()
+                sign()
+            }
+        }
         UntrustedText(name, style = Pock8sTheme.type.mono, highlights = highlights, maxLines = if (large) NAME_LINES else 1)
+        below()
+        if (large && above == null) sign()
         if (large && current) CurrentTag()
     }
-    sign()
+    if (!large && above == null) sign()
     if (!large && current) CurrentTag()
+}
+
+/**
+ * A cluster's code beside its name. At a large font size it stands over the name: beside it, the name and the word of the
+ * environment broke in the middle on a narrow phone.
+ */
+@Composable
+private fun ClusterCode(code: AnnotatedString) {
+    Text(code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
+}
+
+/** The environment in words beside its square, whose pattern not everybody can tell; the square then says nothing itself. */
+@Composable
+private fun EnvironmentWord(environment: Environment) {
+    Text(environmentName(environment), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.text)
 }
 
 /** How far the search got in one cluster, and how much it found there. */
@@ -809,7 +851,7 @@ private fun CommandInput(
     val ghostStyle = SpanStyle(color = colors.textMuted)
     val hint = stringResource(Res.string.palette_hint)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -849,6 +891,14 @@ private fun CommandInput(
                 )
             }
         }
+        // Esc, Back and a tap beside the palette close it as well; a screen reader and a switch need something to press.
+        IconAction(
+            Pock8sIcons.Close,
+            stringResource(Res.string.palette_close),
+            onClose,
+            Modifier.testTag(PaletteTags.CLOSE),
+            tint = colors.textMuted,
+        )
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
 }

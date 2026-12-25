@@ -1,16 +1,32 @@
 package io.github.johnnycube.pock8s.feature.events
 
+import androidx.compose.ui.test.onNodeWithText
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.standsOnOneLine
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** Every event stream state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
 class EventsScreenshotTest {
     @Test
     fun grouped() = ScreenshotMatrix.capture("events-grouped") { EventsScreen(EventsFixtures.ready(), onIntent = {}) }
+
+    /** At twice the font a group keeps its reason, its object and its count, and nothing is cut. */
+    @Test
+    fun groupedLargeFont() = ScreenshotMatrix.captureLargeFont("events-grouped", height = 1700) {
+        EventsScreen(EventsFixtures.ready(), onIntent = {})
+    }
+
+    /** The switch was drawn one letter under the other beside the first one. */
+    @Test
+    fun theSwitchesKeepTheirWordsInLargeText() =
+        ScreenshotMatrix.renderWindow(320, 1700, fontScale = 2f, content = { EventsScreen(EventsFixtures.ready(), onIntent = {}) }) {
+            assertTrue(onNodeWithText("Grouped", useUnmergedTree = true).fetchSemanticsNode().standsOnOneLine())
+        }
 
     @Test
     fun ungrouped() = ScreenshotMatrix.capture("events-stream") { EventsScreen(EventsFixtures.ready(grouped = false), onIntent = {}) }

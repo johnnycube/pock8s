@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -281,6 +282,44 @@ class DiffConfirmationTest {
             assertSame(receipt, typed.receipt)
         }
 
+    /** The cluster's settings ask for the text in place of the hold: the guard still gets the receipt of the dry run. */
+    @Test
+    fun aHoldAskedByTextIsTypedAndCarriesTheReceipt() = test(TYPED_HOLD) {
+        onNodeWithText("Hold", substring = true).assertDoesNotExist()
+        val button = onNode(hasText("Save config map") and hasClickAction())
+        button.assertIsNotEnabled()
+        onNode(hasSetTextAction()).performTextInput("settings")
+        mainClock.advanceTimeBy(1_000)
+        button.assertIsEnabled().performClick()
+        val typed = confirmed.single() as Confirmation.Typed
+        assertEquals("settings", typed.text)
+        assertSame(receipt, typed.receipt)
+    }
+
+    @Test
+    fun aTextOnADiffWithoutAHoldIsIgnored() = test(TYPED_HOLD.copy(holdToConfirm = false)) {
+        onNode(hasSetTextAction()).assertDoesNotExist()
+        onNode(hasText("Save config map") and hasClickAction()).performClick()
+        assertTrue(confirmed.single() is Confirmation.DiffAccepted)
+    }
+
+    @Test
+    fun typedHoldScreenshots() = ScreenshotMatrix.capture("diff-confirmation-typed-hold", height = 560) { TypedHold() }
+
+    @Test
+    fun typedHoldLargeFont() = ScreenshotMatrix.captureLargeFont("diff-confirmation-typed-hold", height = 1300) { TypedHold() }
+
+    @Composable
+    private fun TypedHold() = DiffConfirmation(
+        TARGET.copy(clusterCode = "PRD", clusterName = "prod-eu-1", environment = Environment.PRODUCTION),
+        "Save config map",
+        TYPED_HOLD,
+        receipt,
+        onConfirm = {},
+        onCancel = {},
+        modifier = Modifier.widthIn(max = 560.dp),
+    ) { Text("data.mode: on -> off") }
+
     /** The name typed may be a Secret's: its field asks the platform's keyboard for privacy. */
     @Test
     fun theTypedNameIsAPrivateField() =
@@ -324,6 +363,10 @@ class DiffConfirmationTest {
     }
 
     private companion object {
+        val TYPED_HOLD = Friction.DiffConfirm(
+            holdToConfirm = true,
+            typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", true),
+        )
         val TARGET = WriteTarget("LAB", "homelab", Environment.LAB, "shop", "ConfigMap", listOf("settings"))
     }
 }

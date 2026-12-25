@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescriptorActionPreparation
@@ -221,7 +222,7 @@ class LiveCertManagerPackTest {
         val prepare = PrepareDescriptorAction(sessions, rig.runtime, Clock.System, BuiltInPacks(), cluster.sha256)
         val preview = PreviewDescriptorAction(
             authority.previewWrite(authority.clusters, sessions, log, Clock.System, SequentialIds()),
-            PlanWrite(authority.clusters, authority.guard),
+            PlanWrite(authority.clusters, authority.guard, FakeClusterSettingsStore()),
             authority.guard,
         )
         val run =

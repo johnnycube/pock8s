@@ -44,6 +44,7 @@ import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.testing.EditRequests
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
@@ -175,7 +176,7 @@ class LiveManifestTest {
         val log = FakeActionLogStore()
         val gate = authority.writeGate(authority.clusters, sessions, log, Clock.System, SequentialIds())
         val previewWrite = authority.previewWrite(authority.clusters, sessions, log, Clock.System, SequentialIds())
-        private val plan = PlanWrite(authority.clusters, authority.guard)
+        private val plan = PlanWrite(authority.clusters, authority.guard, FakeClusterSettingsStore())
         private val readManifest = authority.readManifest(sessions)
         private val sealManifest = authority.sealManifest(sessions)
         private val prepareManifest = authority.prepareManifest(sessions)
@@ -786,7 +787,10 @@ class LiveManifestTest {
             return failure.query.verb
         }
         suspend fun sent(request: ActionRequest): WriteResult {
-            val plan = assertIs<WritePlan.Ready>(PlanWrite(rig.authority.clusters, rig.authority.guard)(reader.id, request))
+            val plan =
+                assertIs<WritePlan.Ready>(
+                    PlanWrite(rig.authority.clusters, rig.authority.guard, FakeClusterSettingsStore())(reader.id, request),
+                )
             val confirmation = when (val friction = plan.friction) {
                 is Friction.ConfirmSheet -> Confirmation.Sheet(held = friction.holdToConfirm)
                 is Friction.TypedConfirmation -> Confirmation.Typed(friction.text)

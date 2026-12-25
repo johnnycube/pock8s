@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
@@ -80,7 +81,7 @@ class LiveConfirmedWritesTest {
             ObserveObject(sessions, Clock.System),
             ReadRolloutHistory(sessions),
             PrepareAction(sessions, Clock.System, SequentialIds()),
-            PlanWrite(clusters, authority.guard),
+            PlanWrite(clusters, authority.guard, FakeClusterSettingsStore()),
             authority.previewWrite(clusters, sessions, log, Clock.System, SequentialIds()),
             authority.writeGate(clusters, sessions, log, Clock.System, SequentialIds()),
             RequestWriteWindow(clusters, FakeReauthPrompt(FakeReauthProofVerifier()), authority.openWriteWindow),

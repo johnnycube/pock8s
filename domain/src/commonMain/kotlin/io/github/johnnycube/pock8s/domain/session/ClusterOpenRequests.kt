@@ -4,6 +4,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
+import io.github.johnnycube.pock8s.domain.port.TimeToAct
+import io.github.johnnycube.pock8s.domain.time.waitLimit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -20,7 +22,8 @@ import kotlin.time.TimeSource
  *
  * - One request at a time; a newer one replaces it, an empty one (no valid server) clears it.
  * - It is handed out only while the app is unlocked, and for [MAX_AGE] after it arrived, on the clock that counts deep
- *   sleep (the app's `TimeSource` is `elapsedRealtime`).
+ *   sleep (the app's `TimeSource` is `elapsedRealtime`). For a person who set a longer time to act on the phone it waits
+ *   that long, two minutes at most; the time is read as it arrives and stays with it.
  * - A lock that begins after it arrived drops it. A lock that was due before it arrived does not: the request itself
  *   brings the app to the front, and a background timeout found overdue there, or a sleep of the device while the app
  *   was away, locks on that return; so does a lock that began while the app was away and still holds. Such a request
@@ -36,7 +39,7 @@ import kotlin.time.TimeSource
  */
 @SingleIn(AppScope::class)
 @Inject
-class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks) {
+class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks, private val timeToAct: TimeToAct) {
     /** A request as it waits. Compared by identity, so a claim takes exactly the request it matched. */
     class Pending internal constructor(
         val request: OpenClusterRequest,
@@ -47,9 +50,13 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
          */
         val askFirst: Boolean,
         internal val arrival: ComparableTimeMark,
+        /** How long it waits for the unlock, from its [arrival]. */
+        internal val waits: Duration,
         /** The app went to the background after it arrived. Kept for good: no later lock makes it open unasked again. */
         internal val left: Boolean = false,
     ) {
+        internal val over: Boolean get() = arrival.elapsedNow() >= waits
+
         override fun toString(): String = "Pending(${request.servers.size} servers)"
     }
 
@@ -63,8 +70,10 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
 
     /** [inFront]: an activity of the app is on the screen, so the user may be working in it, or looks at its lock screen. */
     fun offer(request: OpenClusterRequest, inFront: Boolean) {
+        val waits = waitLimit(MAX_AGE, timeToAct.asked())
         state.update { current ->
-            val pending = if (request.isEmpty) null else Pending(request, askFirst = current.unlocked || inFront, timeSource.markNow())
+            val pending =
+                if (request.isEmpty) null else Pending(request, askFirst = current.unlocked || inFront, timeSource.markNow(), waits)
             State(pending, current.unlocked, current.version + 1)
         }
     }
@@ -75,7 +84,7 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
             val pending = current.pending?.let { waiting ->
                 when {
                     dueAt >= waiting.arrival -> null
-                    else -> Pending(waiting.request, askFirst = waiting.left, arrival = waiting.arrival, left = waiting.left)
+                    else -> Pending(waiting.request, askFirst = waiting.left, waiting.arrival, waiting.waits, left = waiting.left)
                 }
             }
             State(pending, unlocked = false, version = current.version + 1)
@@ -94,7 +103,7 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
             if (waiting == null || waiting.left) {
                 current
             } else {
-                val asking = Pending(waiting.request, askFirst = true, arrival = waiting.arrival, left = true)
+                val asking = Pending(waiting.request, askFirst = true, waiting.arrival, waiting.waits, left = true)
                 State(asking, current.unlocked, current.version + 1)
             }
         }
@@ -104,12 +113,12 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
         state.update { State(it.pending, unlocked = true, version = it.version + 1) }
     }
 
-    /** The waiting request, null while the app is locked or when none is younger than [MAX_AGE]. */
+    /** The waiting request, null while the app is locked or when its time is over. */
     fun current(): Pending? {
         val now = state.value
         val pending = now.pending ?: return null
         if (!now.unlocked) return null
-        if (pending.arrival.elapsedNow() >= MAX_AGE) {
+        if (pending.over) {
             state.update { if (it.pending === pending) State(null, it.unlocked, it.version) else it }
             return null
         }
@@ -120,14 +129,14 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
     fun claim(pending: Pending): Boolean {
         var taken = false
         state.update { now ->
-            taken = now.pending === pending && now.unlocked && pending.arrival.elapsedNow() < MAX_AGE
+            taken = now.pending === pending && now.unlocked && !pending.over
             if (taken) State(null, now.unlocked, now.version) else now
         }
         return taken
     }
 
     companion object {
-        /** How long a request waits for the unlock. */
+        /** How long a request waits for the unlock unless the person asked for more time. */
         val MAX_AGE: Duration = 60.seconds
     }
 }

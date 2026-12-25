@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterOpenMatch
 import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
 import io.github.johnnycube.pock8s.domain.session.ClusterOpenRequests
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlinx.coroutines.test.runTest
@@ -14,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class OpenRequestedClusterTest {
     private val time = TestTime()
-    private val requests = ClusterOpenRequests(time)
+    private val requests = ClusterOpenRequests(time, FakeTimeToAct())
     private val lab = Fixtures.cluster()
     private val open = OpenRequestedCluster(requests, FindClustersByServer(FakeClusterRepository(listOf(lab))))
 

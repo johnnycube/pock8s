@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
 import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
 import io.github.johnnycube.pock8s.app.platform.AndroidNotificationAccess
 import io.github.johnnycube.pock8s.app.platform.AndroidTextFilePicker
+import io.github.johnnycube.pock8s.app.platform.AndroidTimeToAct
 import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
 import io.github.johnnycube.pock8s.app.platform.DocumentReader
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
@@ -111,6 +112,7 @@ import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.PrometheusDecoder
 import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import io.github.johnnycube.pock8s.domain.port.TimeToAct
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
 import io.github.johnnycube.pock8s.domain.session.ClusterOpenRequests
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
@@ -234,6 +236,7 @@ import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.domain.usecase.settings.ReadLicenceFile
+import io.github.johnnycube.pock8s.domain.usecase.write.ChangeHoldAnswer
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveActionLogSize
@@ -246,6 +249,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
+import io.github.johnnycube.pock8s.feature.clusters.ConfirmationSettingUseCases
 import io.github.johnnycube.pock8s.feature.clusters.PrometheusSettingUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.detail.edit.EditUseCases
@@ -315,6 +319,12 @@ interface AppGraph {
 
     /** Another app's request to open a cluster, waiting for the shell after the unlock (`OpenClusterActivity`). */
     val clusterOpenRequests: ClusterOpenRequests
+
+    /**
+     * For the test that the lock holds itself off for as long as the login has. Only the login itself starts such a wait
+     * (`WriteGateArchitectureTest`).
+     */
+    val pendingLogins: PendingLogins
     val clipboard: SensitiveClipboard
     val credentialVault: KeystoreCredentialVault
     val reauthVerifier: KeystoreReauthVerifier
@@ -496,6 +506,7 @@ interface AppGraph {
         savePrometheusEndpoint: SavePrometheusEndpoint,
         dismissPrometheusWarning: DismissPrometheusWarning,
         detectPrometheus: DetectPrometheus,
+        changeHoldAnswer: ChangeHoldAnswer,
     ): ClustersUseCases = ClustersUseCases(
         observeClusters, previewKubeconfig, importKubeconfig, addCluster, probeServer, pinServerCa, acceptCaChange,
         observeClusterIdentity, grantServerConsent, loginIdentity, renameCluster, changeClusterSafety, reauthenticate,
@@ -509,6 +520,7 @@ interface AppGraph {
             dismissPrometheusWarning,
             detectPrometheus,
         ),
+        confirmation = ConfirmationSettingUseCases(observeClusterSettings, changeHoldAnswer),
     )
 
     /** Android 17's local network permission; app-scoped so an answer that arrives after a rotation finds its waiter. */
@@ -859,6 +871,9 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideTimeSource(): TimeSource.WithComparableMarks = ElapsedRealtimeTimeSource
 
+    @Provides
+    fun provideTimeToAct(application: Application): TimeToAct = AndroidTimeToAct(application)
+
     /** Main-thread scope for the app lock, whose state must change before the next frame. */
     @Provides
     @SingleIn(AppScope::class)
@@ -1162,6 +1177,7 @@ interface AppGraph {
         afterUnlock = sweepAfterUnlock::invoke,
         onDeviceLocked = database::deviceLocked,
         resetVaultUseCase = resetVault::invoke,
+        loginTimeout = pendingLogins::newestLimit,
     )
 }
 

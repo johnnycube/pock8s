@@ -1,10 +1,17 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
@@ -22,6 +29,7 @@ import io.github.johnnycube.pock8s.feature.clusters.list.ListTags
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.LoginPhase
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsScreen
+import io.github.johnnycube.pock8s.feature.clusters.settings.ConfirmationState
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustScreen
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustPhase
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -294,7 +302,7 @@ class ClustersScreenshotTest {
     fun settings() {
         val state = ClustersSamples.settings()
         // Tall enough for the whole page, the login section and the redirect URI of the pock8s link included.
-        ScreenshotMatrix.capture("cluster-settings", height = 1900) { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.capture("cluster-settings", height = 2700) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     /**
@@ -304,35 +312,57 @@ class ClustersScreenshotTest {
     @Test
     fun settingsAppLink() {
         val state = ClustersSamples.settings(redirect = RedirectStyle.APP_LINK)
-        ScreenshotMatrix.capture("cluster-settings-app-link", height = 1900) { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.capture("cluster-settings-app-link", height = 2700) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     /** At twice the font size the setting, its explanation and the address wrap and nothing is cut. */
     @Test
     fun settingsAppLinkLargeFont() {
         val state = ClustersSamples.settings(redirect = RedirectStyle.APP_LINK)
-        ScreenshotMatrix.captureLargeFont("cluster-settings-app-link", height = 3500) { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.captureLargeFont("cluster-settings-app-link", height = 4600) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** The typed answer chosen instead of the hold. */
+    @Test
+    fun settingsConfirm() {
+        val state = ClustersSamples.settings(confirmation = ConfirmationState(HoldAnswer.TYPE))
+        ScreenshotMatrix.capture("cluster-settings-confirm", height = 2700) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun settingsConfirmLargeFont() {
+        val state = ClustersSamples.settings(confirmation = ConfirmationState(HoldAnswer.TYPE))
+        ScreenshotMatrix.captureLargeFont("cluster-settings-confirm", height = 6000) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** Settings that cannot be read: the name is typed, and no choice can be made, nor one about the charts. */
+    @Test
+    fun settingsConfirmDamaged() {
+        val state = ClustersSamples.settings(damaged = true)
+        ScreenshotMatrix.capture("cluster-settings-confirm-damaged", sizes = listOf(ScreenshotSize.COMPACT), height = 2700) {
+            ClusterSettingsScreen(state, onIntent = {})
+        }
     }
 
     /** The charts' section with a Prometheus found by itself, and the three choices. */
     @Test
     fun settingsPrometheus() {
         val state = ClustersSamples.settings(charts = ClustersSamples.chartsFound)
-        ScreenshotMatrix.capture("cluster-settings-prometheus", height = 2300) { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.capture("cluster-settings-prometheus", height = 2700) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     /** At twice the font size the choices, the status and the hint wrap and nothing is cut. */
     @Test
     fun settingsPrometheusLargeFont() {
         val state = ClustersSamples.settings(charts = ClustersSamples.chartsFound)
-        ScreenshotMatrix.captureLargeFont("cluster-settings-prometheus", height = 5600) { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.captureLargeFont("cluster-settings-prometheus", height = 6700) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     /** The user's own endpoint, which does not answer, and a port that is none. */
     @Test
     fun settingsPrometheusCustom() {
         val state = ClustersSamples.settings(charts = ClustersSamples.chartsCustom)
-        ScreenshotMatrix.capture("cluster-settings-prometheus-custom", height = 2900) { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.capture("cluster-settings-prometheus-custom", height = 3300) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     /** Custom was just chosen: the section says what is missing, and there is nothing to check yet. */
@@ -340,14 +370,14 @@ class ClustersScreenshotTest {
     fun settingsPrometheusNoService() = ScreenshotMatrix.capture(
         "cluster-settings-prometheus-no-service",
         sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.MEDIUM),
-        height = 2700,
+        height = 3100,
     ) {
         ClusterSettingsScreen(ClustersSamples.settings(charts = ClustersSamples.chartsNoService), onIntent = {})
     }
 
     @Test
     fun settingsPrometheusNoServiceLargeFont() =
-        ScreenshotMatrix.captureLargeFont("cluster-settings-prometheus-no-service", height = 7000) {
+        ScreenshotMatrix.captureLargeFont("cluster-settings-prometheus-no-service", height = 8100) {
             ClusterSettingsScreen(ClustersSamples.settings(charts = ClustersSamples.chartsNoService), onIntent = {})
         }
 
@@ -355,7 +385,7 @@ class ClustersScreenshotTest {
     @Test
     fun settingsPrometheusSeveral() {
         val state = ClustersSamples.settings(charts = ClustersSamples.chartsSeveral)
-        ScreenshotMatrix.capture("cluster-settings-prometheus-several", height = 2700) { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.capture("cluster-settings-prometheus-several", height = 3100) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     @Test
@@ -384,6 +414,47 @@ class ClustersScreenshotTest {
             state.clusters.forEach { cluster ->
                 val node = onAllNodes(hasText(cluster.code), useUnmergedTree = true).onFirst().fetchSemanticsNode()
                 assertTrue(node.standsOnOneLine(), cluster.code)
+            }
+        }
+    }
+
+    /** Beside the square's pattern, at every width: before, only a wide window wrote the word. */
+    @Test
+    fun aClusterInTheListHasItsEnvironmentInWordsOnce() {
+        val state = ClustersSamples.list()
+        val cells = ScreenshotSize.entries.map { Triple(it.width, 1300, 1f) } + Triple(320, 1300, 2f)
+        for ((width, height, fontScale) in cells) {
+            ScreenshotMatrix.renderWindow(width, height, fontScale = fontScale, content = {
+                ClusterListScreen(state, onIntent = {}, onBack = {})
+            }) {
+                state.clusters.forEach { cluster ->
+                    val word = cluster.environment.name.lowercase().replaceFirstChar { it.uppercase() }
+                    val row = hasTestTag(ListTags.row(cluster.code))
+                    val drawn = onNode(hasText(word) and hasAnyAncestor(row), useUnmergedTree = true).fetchSemanticsNode()
+                    assertTrue(drawn.standsOnOneLine(), "$word at $width, $fontScale")
+                    // The word beside the row on a wide window is a stop of its own.
+                    val heard = onAllNodes(row or hasAnyAncestor(row)).fetchSemanticsNodes().map { it.config }.flatMap { said ->
+                        said.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                            said.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    }
+                    assertEquals(1, heard.count { it == word }, "$width: $heard")
+                }
+            }
+        }
+    }
+
+    /** How the server is checked is an icon alone on a phone, so it grows as the words around it do. */
+    @Test
+    fun theMarksInTheListGrowWithTheText() {
+        val state = ClustersSamples.list()
+        for ((fontScale, size) in listOf(1f to 16.dp, 2f to 32.dp)) {
+            ScreenshotMatrix.renderWindow(320, 1300, fontScale = fontScale, content = {
+                ClusterListScreen(state, onIntent = {}, onBack = {})
+            }) {
+                for (mark in listOf("CA pinned", "CA not confirmed", "Insecure")) {
+                    val drawn = onNode(hasContentDescription(mark), useUnmergedTree = true).getUnclippedBoundsInRoot()
+                    assertEquals(size, drawn.right - drawn.left, "$mark at $fontScale")
+                }
             }
         }
     }

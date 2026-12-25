@@ -41,6 +41,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
@@ -51,6 +52,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.time.Duration
 
 /**
  * A local database that cannot be read or written (full, damaged, its file gone) never ends the app: each use case a screen
@@ -110,7 +112,7 @@ class DatabaseFailuresTest {
             FakeCredentialVault(),
             FakeOidcLogin(),
             sessions,
-            PendingLogins(),
+            PendingLogins(FakeTimeToAct()),
             allowed,
         )
         assertShown("The login", login(identity.id, RedirectStyle.LOOPBACK))
@@ -197,10 +199,10 @@ class DatabaseFailuresTest {
     @Test
     fun aLoginThatThrowsNamesTheLogin() = runTest {
         val throwing = object : OidcLogin by FakeOidcLogin() {
-            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = throw Unforeseen()
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> = throw Unforeseen()
         }
         val identities = FakeIdentityRepository(listOf(identity))
-        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), throwing, sessions, PendingLogins(), allowed)
+        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), throwing, sessions, PendingLogins(FakeTimeToAct()), allowed)
         assertStep(StepSentences.LOGIN, login(identity.id, RedirectStyle.LOOPBACK))
     }
 
@@ -234,7 +236,7 @@ class DatabaseFailuresTest {
         }
         val oidcLogin = FakeOidcLogin()
         val identities = FakeIdentityRepository(listOf(identity))
-        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), oidcLogin, throwing, PendingLogins(), allowed)
+        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), oidcLogin, throwing, PendingLogins(FakeTimeToAct()), allowed)
         assertStep(StepSentences.RECONNECT_AFTER_LOGIN, login(identity.id, RedirectStyle.LOOPBACK))
         assertEquals(IdentitySession.Active(expiresAt = null), oidcLogin.sessionOf(identity.id).value)
     }

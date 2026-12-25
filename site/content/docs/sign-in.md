@@ -73,10 +73,11 @@ the browser kept the link instead of handing it to the app, for example when the
 anything. The page sends the address nowhere. The browser's request for the page did reach this website's server,
 though, and its log keeps the address with the login's code for 30 days. If your identity provider checks PKCE, as
 current ones do, that code alone logs nobody in; [Privacy](/privacy/#logins-through-the-pock8s-link) says more. If
-tapping does nothing, switch back to pock8s; the login then ends after its 5 minutes.
+tapping does nothing, switch back to pock8s; the login then ends when its [time](#how-long-a-login-has) is up.
 
 If the provider does not allow the address, it shows its own error page in the browser, usually "Invalid parameter:
-redirect_uri", and pock8s says after 5 minutes that it was not opened through the link. Allow the address, or turn
+redirect_uri", and pock8s says when the login's time is up, after 5 minutes unless you set a longer one, that it was not opened
+through the link. Allow the address, or turn
 the setting off, and log in again.
 
 pock8s takes a login from the link only while it waits for one, and only when the link carries that login's state,
@@ -104,8 +105,16 @@ Tap **Log in**. The browser opens at your identity provider. While pock8s waits 
 with **Cancel**. Finish the login in the browser until it says "Login received", then return to pock8s: close the
 browser tab, or switch back to the app. pock8s completes the login once you are back, because Android does not let an
 app in the background reach the network. A login through a session your provider still has can come back within a
-moment, before pock8s counts as left; it then completes at once. The whole login, until you are back, has 5 minutes;
-return soon after "Login received", because many identity providers accept the login for only a minute or so.
+moment, before pock8s counts as left; it then completes at once. Return soon after "Login received",
+because many identity providers accept the login for only a minute or so.
+
+### How long a login has
+
+The whole login, until you are back in pock8s, has 5 minutes. If you need longer, set **Time to take action** in
+Android's accessibility settings: pock8s gives a login four times that, up to 8 minutes with the longest choice, 2
+minutes. Choices of a minute or less change nothing. The setting counts for logins you start after the change.
+
+### When Android pauses pock8s
 
 If the login in the browser took longer than about a minute, Android has paused pock8s in the meantime. The browser
 then keeps loading after you sign in instead of showing "Login received". Return to pock8s anyway: it receives the
@@ -120,11 +129,11 @@ The login screen says "Login failed", where the login stopped, and what to do:
 | The client secret of this login is missing | Remove the cluster and import it again. An earlier version of pock8s could lose the secret when an import failed. |
 | pock8s could not reach the identity provider, or its configuration is not valid | The browser did not open. Check the network and the issuer URL. |
 | Ports 8000 and 18000 are both in use | Close the app that uses them, then log in again. |
-| The browser did not hand the login back within 5 minutes | Log in again and finish the login in the browser. |
+| The browser did not hand the login back within 5 minutes (or the longer time your login had) | Log in again and finish the login in the browser. |
 | The browser handed back an answer that does not belong to this login | Log in again. Nothing was stored. |
 | The identity provider refused the login | Check your account and the client settings at the provider. The provider's error code is shown in brackets. |
-| pock8s was not opened again within 5 minutes | Log in again, and return to pock8s when the browser says "Login received". |
-| pock8s was not opened through the pock8s link within 5 minutes | Allow the link at the identity provider, or turn it off in the cluster's settings, then log in again. See [Sign in through the pock8s link](#sign-in-through-the-pock8s-link). |
+| pock8s was not opened again within 5 minutes (or longer) | Log in again, and return to pock8s when the browser says "Login received". |
+| pock8s was not opened through the pock8s link within 5 minutes (or longer) | Allow the link at the identity provider, or turn it off in the cluster's settings, then log in again. See [Sign in through the pock8s link](#sign-in-through-the-pock8s-link). |
 | pock8s could not reach the identity provider to complete it | Check the network, then log in again. |
 | The identity provider refused to complete the login | Log in again. Usually pock8s was opened again too late: many providers accept the login for only a minute or so. |
 | The identity provider's answer failed a security check | Log in again. If it keeps failing, check the client settings at the provider. Nothing was stored. |
@@ -140,7 +149,7 @@ logging in, the screen offers **Log in** instead of a retry.
 
 Turning the screen off or locking the device also locks pock8s during a login, at the latest when you return to it
 (see the [app lock](../app-lock/#when-android-pauses-pock8s)). A login that was in the browser then completes after
-you unlock pock8s, if that is within its 5 minutes; otherwise the login screen says "The app locked before the login
+you unlock pock8s, if that is within its [time](#how-long-a-login-has); otherwise the login screen says "The app locked before the login
 finished. Log in again."
 
 If Android ends pock8s while the browser is open, for example when memory runs low, the login is lost. When you return

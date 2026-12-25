@@ -73,6 +73,10 @@ the background confirms nothing, and you start again. A screen reader confirms a
 holds Enter or Space the same way and confirms when you let go; a key held down since before the button had the focus
 confirms nothing, and neither does a key you keep down after its hold ended: let it go and press it again.
 
+If holding a button is hard for you, choose **Type the name** under **Confirming a write** in the
+[cluster's settings](../add-cluster/#cluster-settings). Every write of that cluster that asks for a hold then asks you to
+type the object's name instead, or the number of objects when there are several.
+
 A delete then waits five seconds in a snackbar, **Deleting web**, in which **Cancel** stops it, longer if your phone's
 accessibility settings ask for more time. Nothing has been sent until that time is over. Leaving the screen does not
 cancel it: the countdown and its **Cancel** move to the bottom of whatever screen you open next, and later it says there
@@ -159,7 +163,8 @@ confirmation: the verb, the kind with its group, the object, the namespace or **
 content type and the body exactly as it will be sent, including the object's uid, so the call reaches only this object
 and not one created again under its name. The server then tries the call as a dry run. The button stays disabled until
 the server accepted it; a refused dry run says why, and nothing is sent. Flux's **Reconcile**, **Suspend** and **Resume**
-confirm with the button on the sheet, which you hold for a second on a production cluster or one behind a write window,
+confirm with the button on the sheet, which you hold for a second (or the name you type instead, where the cluster's
+settings say so) on a production cluster or one behind a write window,
 like a patch of a common kind. pock8s checks the call byte for byte against the one that was reviewed for each of them;
 a call that differs in anything asks you to type the object's name. Other packs' actions ask as their call does: a patch
 of a custom kind asks for the typed name, and so does **Renew** of the cert-manager pack, which changes a certificate's

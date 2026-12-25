@@ -40,6 +40,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
@@ -55,6 +56,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private val login = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
@@ -326,7 +328,7 @@ class LoginIdentityTest {
     private val vault = FakeCredentialVault()
     private val oidc = FakeOidcLogin()
     private val sessions = FakeClusterSessions()
-    private val pending = PendingLogins()
+    private val pending = PendingLogins(FakeTimeToAct())
     private val network = FakeLocalNetworkAccess()
     private val loginIdentity = login(oidc)
 
@@ -363,7 +365,7 @@ class LoginIdentityTest {
     fun theLoginIsPendingWhileTheBrowserIsOpen() = runTest {
         var pendingDuringLogin = -1
         val watching = object : OidcLogin by oidc {
-            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> {
                 pendingDuringLogin = pending.count.value
                 return Outcome.Failure(KubeFailure.AuthenticationCancelled)
             }
@@ -378,7 +380,7 @@ class LoginIdentityTest {
     fun aLoginOfAnIdentityThatIsGoneMeanwhileLeavesNoTokens() = runTest {
         val tokens = VaultRef.forIdentity(login.id, VaultRef.Purpose.OIDC_TOKENS)
         val slow = object : OidcLogin by oidc {
-            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> {
                 clusters.remove(lab.id)
                 ClusterStore(clusters, identities, FakeIdentityConsentStore(), vault).removeLeftBehind()
                 return vault.put(tokens, VaultSecret.OidcTokens(SecretValue("r"), null))
@@ -429,7 +431,7 @@ class LoginIdentityTest {
         )) {
             network.localNames.clear()
             val failing = object : OidcLogin by oidc {
-                override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
+                override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> {
                     network.localNames += "login.example.com"
                     return Outcome.Failure(failure)
                 }

@@ -55,6 +55,7 @@ import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ChartsState
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsIntent
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsState
+import io.github.johnnycube.pock8s.feature.clusters.settings.ConfirmationState
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustState
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
@@ -248,8 +249,8 @@ object ClustersSamples {
         onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
     }
 
-    fun loginFailed(): ClusterLoginState =
-        login(allowed = true, loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NOT_RETURNED)))
+    fun loginFailed(failure: KubeFailure = KubeFailure.LoginFailed(LoginStage.NOT_RETURNED)): ClusterLoginState =
+        login(allowed = true, loginResult = Outcome.Failure(failure))
 
     /** The app link login of a cluster that opted in, while the browser is open. */
     fun loginWaitingAppLink(): ClusterLoginState =
@@ -297,16 +298,19 @@ object ClustersSamples {
         confirmRemove: Boolean = false,
         redirect: RedirectStyle = RedirectStyle.LOOPBACK,
         charts: ChartsState? = null,
+        confirmation: ConfirmationState? = null,
+        damaged: Boolean = false,
     ): ClusterSettingsState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
         val harness = ClustersHarness(oidc, root = Route.Clusters)
         harness.seed(oidcCluster.copy(loginRedirect = redirect))
         harness.seed(identity)
+        if (damaged) harness.clusterSettings.damage(oidcCluster.id)
         return drive { scope ->
             val viewModel = harness.settings(scope, oidcCluster.id)
             viewModel.state to { if (confirmRemove) viewModel.onIntent(ClusterSettingsIntent.AskRemove) }
-        }.let { state -> if (charts != null) state.copy(charts = charts) else state }
+        }.let { state -> state.copy(charts = charts ?: state.charts, confirmation = confirmation ?: state.confirmation) }
     }
 
     private val certificateCluster = Fixtures.cluster(

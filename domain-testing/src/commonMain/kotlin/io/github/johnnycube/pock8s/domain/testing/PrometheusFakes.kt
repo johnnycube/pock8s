@@ -3,7 +3,9 @@ package io.github.johnnycube.pock8s.domain.testing
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterSettings
 import io.github.johnnycube.pock8s.domain.model.ClusterSettingsRead
+import io.github.johnnycube.pock8s.domain.model.ConfirmationSetting
 import io.github.johnnycube.pock8s.domain.model.DetectedService
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PrometheusAnswer
 import io.github.johnnycube.pock8s.domain.model.PrometheusDecoding
@@ -19,9 +21,11 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.port.PrometheusDecoder
 import io.github.johnnycube.pock8s.domain.port.PrometheusPort
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlin.time.Duration
@@ -120,7 +124,17 @@ class FakeClusterSettingsStore : ClusterSettingsStore {
     var refuse: SettingsWrite? = null
     var failure: Exception? = null
 
-    override fun observe(cluster: ClusterId): Flow<ClusterSettingsRead> = reads.map { it[cluster] ?: ClusterSettingsRead() }
+    /** What every read throws, and a store that never answers one. */
+    var readFailure: Exception? = null
+    var silent: Boolean = false
+
+    override fun observe(cluster: ClusterId): Flow<ClusterSettingsRead> = when {
+        silent -> flow { awaitCancellation() }
+        else -> reads.map { all ->
+            readFailure?.let { throw it }
+            all[cluster] ?: ClusterSettingsRead()
+        }
+    }
 
     override suspend fun update(cluster: ClusterId, change: (ClusterSettings) -> ClusterSettings): SettingsWrite {
         failure?.let { throw it }
@@ -133,7 +147,15 @@ class FakeClusterSettingsStore : ClusterSettingsStore {
     fun prometheus(cluster: ClusterId): PrometheusSetting = reads.value[cluster]?.settings?.prometheus ?: PrometheusSetting()
 
     fun setPrometheus(cluster: ClusterId, setting: PrometheusSetting) =
-        reads.update { it + (cluster to ClusterSettingsRead(ClusterSettings(setting))) }
+        reads.update { it + (cluster to ClusterSettingsRead(stored(it, cluster).copy(prometheus = setting))) }
+
+    fun holdAnswer(cluster: ClusterId): HoldAnswer = stored(reads.value, cluster).confirmation.hold
+
+    fun setHoldAnswer(cluster: ClusterId, answer: HoldAnswer) =
+        reads.update { it + (cluster to ClusterSettingsRead(stored(it, cluster).copy(confirmation = ConfirmationSetting(answer)))) }
+
+    private fun stored(all: Map<ClusterId, ClusterSettingsRead>, cluster: ClusterId): ClusterSettings =
+        all[cluster]?.settings ?: ClusterSettings()
 
     fun damage(cluster: ClusterId) = reads.update { it + (cluster to ClusterSettingsRead.Damaged) }
 }

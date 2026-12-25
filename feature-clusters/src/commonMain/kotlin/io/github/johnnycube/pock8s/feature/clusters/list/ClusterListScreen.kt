@@ -36,10 +36,12 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.list_pinned
 import io.github.johnnycube.pock8s.feature.clusters.resources.list_title
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -86,6 +88,14 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
             softBreakAfter = if (large) "." else "",
         )
     }
+    val name = @Composable {
+        UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium, maxLines = lines)
+    }
+    val environment = @Composable {
+        Text(environmentName(cluster.environment), style = MaterialTheme.typography.labelMedium, color = colors.text)
+    }
+    // On a phone in large text the name has a line of its own, and the mark stands beside the environment.
+    val stacked = large && !wide
     Column(
         Modifier
             .fillMaxWidth()
@@ -97,17 +107,33 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            EnvironmentSwatch(cluster.environment, size = 12.dp, named = !wide)
+            // Named by the word: under the name, or beside it where the window is wide.
+            EnvironmentSwatch(cluster.environment, size = 12.dp.scaledLikeText(), named = false)
             Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
             Column(Modifier.weight(1f)) {
-                UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium, maxLines = lines)
-                if (!large) server()
+                if (!stacked) name()
+                if (!large) {
+                    if (!wide) environment()
+                    server()
+                }
             }
             if (wide) EnvironmentTag(cluster.environment)
-            ConnectionMark(cluster, wide)
-            Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+            if (!stacked) ConnectionMark(cluster, wide)
+            Icon(
+                Pock8sIcons.ChevronRight,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(18.dp.scaledLikeText()),
+            )
         }
-        // Beside the code and the icons it would break after every eight characters.
+        // Beside the code and the icons they would break, a server after every eight characters.
+        if (stacked) {
+            name()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                environment()
+                ConnectionMark(cluster, wide)
+            }
+        }
         if (large) server()
     }
 }
@@ -126,7 +152,7 @@ private fun ConnectionMark(cluster: ClusterSummary, wide: Boolean) {
 @Composable
 private fun Mark(icon: ImageVector, tint: Color, text: String, withText: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(icon, contentDescription = if (withText) null else text, tint = tint, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = if (withText) null else text, tint = tint, modifier = Modifier.size(16.dp.scaledLikeText()))
         if (withText) Text(text, style = MaterialTheme.typography.bodySmall)
     }
 }

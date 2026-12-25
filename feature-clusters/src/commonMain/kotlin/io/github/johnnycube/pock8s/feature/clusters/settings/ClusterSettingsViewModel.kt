@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterSettingsRead
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.DetectionStatus
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -41,7 +42,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings of one cluster: name and dock code, environment, server and TLS with the pin, the OIDC identity with the
- * redirect of its logins, where the Prometheus charts come from, and removal.
+ * redirect of its logins, how a write is confirmed, where the Prometheus charts come from, and removal.
  *
  * The environment changes through `ChangeClusterSafety` with the two-step re-authentication; server and trust are shown
  * here and changed on the trust screen. Removal always asks first, with the cluster's name and environment on the
@@ -97,8 +98,10 @@ class ClusterSettingsViewModel(
         combine(
             useCases.observeClusterIdentity(cluster).onStart { emit(null) },
             useCases.prometheus?.let { combine(it.observeSettings(cluster), it.observeDetection(cluster), ::Charts) } ?: flowOf(null),
-        ) { identity, charts -> identity to charts },
-    ) { local, (drafts, confirm), (summary, loaded), (identity, charts) ->
+            useCases.confirmation?.observeSettings?.invoke(cluster) ?: flowOf(null),
+            ::Triple,
+        ),
+    ) { local, (drafts, confirm), (summary, loaded), (identity, charts, confirmation) ->
         ClusterSettingsState(
             cluster = summary,
             loaded = loaded,
@@ -123,6 +126,7 @@ class ClusterSettingsViewModel(
                     endpointErrors = local.endpointErrors,
                 )
             },
+            confirmation = confirmation?.let { ConfirmationState(it.settings.confirmation.hold, it.damaged) },
             busy = local.busy,
             notice = local.notice,
             confirmRemove = confirm && summary != null,
@@ -146,6 +150,7 @@ class ClusterSettingsViewModel(
             ClusterSettingsIntent.OpenTrust -> navigator.drill(Route.ServerTrust(cluster))
             ClusterSettingsIntent.OpenLogin -> navigator.drill(Route.ClusterLogin(cluster))
             is ClusterSettingsIntent.SetAppLink -> changeRedirect(if (intent.enabled) RedirectStyle.APP_LINK else RedirectStyle.LOOPBACK)
+            is ClusterSettingsIntent.SetHoldAnswer -> changeHoldAnswer(intent.answer)
             is ClusterSettingsIntent.SetChartsMode -> changeMode(intent.mode)
             is ClusterSettingsIntent.EditEndpoint -> {
                 edit(intent.edit) { it.copy(endpoint = it.endpoint + (intent.field to intent.field.clean(intent.text))) }
@@ -255,6 +260,19 @@ class ClusterSettingsViewModel(
         local.update { it.copy(busy = true, notice = null) }
         viewModelScope.launch {
             val notice = when (val outcome = useCases.changeLoginRedirect(cluster, redirect)) {
+                is Outcome.Success -> SettingsNotice.Saved
+                is Outcome.Failure -> SettingsNotice.Failed(outcome.failure)
+            }
+            local.update { it.copy(busy = false, notice = notice) }
+        }
+    }
+
+    private fun changeHoldAnswer(answer: HoldAnswer) {
+        val confirmation = useCases.confirmation ?: return
+        if (local.value.busy || state.value.confirmation?.answer == answer) return
+        local.update { it.copy(busy = true, notice = null) }
+        viewModelScope.launch {
+            val notice = when (val outcome = confirmation.changeHoldAnswer(cluster, answer)) {
                 is Outcome.Success -> SettingsNotice.Saved
                 is Outcome.Failure -> SettingsNotice.Failed(outcome.failure)
             }

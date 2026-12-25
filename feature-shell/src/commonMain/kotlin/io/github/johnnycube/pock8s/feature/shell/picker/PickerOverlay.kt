@@ -95,6 +95,7 @@ import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.countdown
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
@@ -107,6 +108,7 @@ import io.github.johnnycube.pock8s.ui.speech.spokenCountdown
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.flow.first
@@ -197,7 +199,7 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
                         Icon(
                             Pock8sIcons.Add,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(18.dp.scaledLikeText()),
                             tint = Pock8sTheme.colors.textMuted,
                         )
                         Text(
@@ -318,7 +320,7 @@ private fun PickerSkeletonRow(index: Int, visible: Boolean) {
         SkeletonLine(Pock8sTheme.type.mono, Modifier.padding(start = 20.dp).fillMaxWidth(SKELETON_WIDTHS[index % SKELETON_WIDTHS.size]))
         Spacer(Modifier.weight(1f))
         Box(Modifier.size(Dimensions.MinTouchTarget), contentAlignment = Alignment.Center) {
-            SkeletonBlock(CircleShape, Modifier.size(18.dp))
+            SkeletonBlock(CircleShape, Modifier.size(18.dp.scaledLikeText()))
         }
     }
 }
@@ -338,7 +340,12 @@ private fun AddClusterRow(onClick: () -> Unit) {
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
+        Icon(
+            Pock8sIcons.Add,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp.scaledLikeText()),
+            tint = Pock8sTheme.colors.textMuted,
+        )
         Text(
             stringResource(Res.string.picker_add_cluster),
             style = MaterialTheme.typography.bodyLarge,
@@ -361,7 +368,12 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
+        Icon(
+            Pock8sIcons.Key,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp.scaledLikeText()),
+            tint = Pock8sTheme.colors.textMuted,
+        )
         val label = @Composable { Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge) }
         val style = Pock8sTheme.type.monoSmall
         if (largeFont()) {
@@ -392,7 +404,12 @@ private fun HelmReleasesRow(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Pock8sIcons.Kind, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
+        Icon(
+            Pock8sIcons.Kind,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp.scaledLikeText()),
+            tint = Pock8sTheme.colors.textMuted,
+        )
         Text(stringResource(Res.string.picker_helm), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
     }
@@ -419,7 +436,7 @@ private fun WriteWindowItem(window: WriteWindowRow, onClick: () -> Unit) {
         Icon(
             if (open == null) Pock8sIcons.Lock else Pock8sIcons.LockOpen,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(18.dp.scaledLikeText()),
             tint = Pock8sTheme.colors.textMuted,
         )
         Column(Modifier.weight(1f)) {
@@ -559,9 +576,10 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val large = largeFont()
             row.cluster?.let { cluster ->
-                EnvironmentSwatch(cluster.environment, size = 10.dp)
-                Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
+                EnvironmentSwatch(cluster.environment, size = 10.dp.scaledLikeText(), named = false)
+                if (!large) ClusterCode(cluster.code)
             }
             // Spec, "RBAC-aware UI": a restricted kind is dimmed with a lock.
             if (row.restricted) {
@@ -569,12 +587,13 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                     Pock8sIcons.Lock,
                     contentDescription = stringResource(Res.string.picker_not_allowed),
                     tint = colors.textMuted,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(16.dp.scaledLikeText()),
                 )
             }
             // At a large font size a line holds too little to tell two names apart, so they wrap, as in the lists.
-            val lines = if (largeFont()) NAME_LINES else 1
+            val lines = if (large) NAME_LINES else 1
             Column(Modifier.weight(1f)) {
+                if (large) row.cluster?.let { ClusterCode(it.code) }
                 if (allNamespaces) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.text)
                 } else {
@@ -584,6 +603,10 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                         color = if (row.restricted) colors.textMuted else colors.text,
                         maxLines = lines,
                     )
+                }
+                // The word beside the square, whose pattern not everybody can tell; the square then says nothing itself.
+                row.cluster?.let {
+                    Text(environmentName(it.environment), style = MaterialTheme.typography.labelMedium, color = colors.text)
                 }
                 row.detail?.let { UntrustedText(it, style = Pock8sTheme.type.monoSmall, color = colors.textMuted, maxLines = lines) }
             }
@@ -605,6 +628,15 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
             }
         }
     }
+}
+
+/**
+ * A cluster's code beside its name. At a large font size it stands over the name: beside it, the word of the environment
+ * lost its end on a narrow phone.
+ */
+@Composable
+private fun ClusterCode(code: String) {
+    Text(code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
 }
 
 @Composable
@@ -663,7 +695,12 @@ private fun RestrictedCounter(count: Int, expanded: Boolean, opensUpward: Boolea
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Pock8sIcons.Lock, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(18.dp))
+        Icon(
+            Pock8sIcons.Lock,
+            contentDescription = null,
+            tint = Pock8sTheme.colors.textMuted,
+            modifier = Modifier.size(18.dp.scaledLikeText()),
+        )
         Text(
             pluralStringResource(Res.plurals.picker_restricted, count, count),
             style = MaterialTheme.typography.bodyMedium,

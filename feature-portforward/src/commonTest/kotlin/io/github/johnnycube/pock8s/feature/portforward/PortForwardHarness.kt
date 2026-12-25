@@ -20,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeNotificationAccess
 import io.github.johnnycube.pock8s.domain.testing.FakePortForwardPort
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
@@ -77,7 +78,7 @@ class PortForwardHarness(time: TimeSource.WithComparableMarks, context: Coroutin
     val gate: WriteGate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
     val useCases: PortForwardUseCases = PortForwardUseCases(
         ResolvePortForwardChoices(sessions),
-        PlanWrite(clusters, guard),
+        PlanWrite(clusters, guard, FakeClusterSettingsStore()),
         RequestWriteWindow(clusters, prompt, authority.openWriteWindow),
         StartPortForward(gate, forwards),
         ObservePortForwards(forwards),

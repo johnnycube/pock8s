@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.usecase.prometheus.DismissPrometheusWa
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObserveClusterSettings
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusDetection
 import io.github.johnnycube.pock8s.domain.usecase.prometheus.SavePrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.usecase.write.ChangeHoldAnswer
 
 /**
  * The use cases behind adding, trusting, signing in to and configuring clusters (contracts, "Screens of v0.1": import
@@ -53,6 +54,8 @@ class ClustersUseCases(
     val restoreCredential: RestoreCredential,
     /** Where the Prometheus charts come from; null where none is wired, and then no section shows. */
     val prometheus: PrometheusSettingUseCases? = null,
+    /** How a hold is answered on a cluster; null where nothing confirms writes, and then no section shows. */
+    val confirmation: ConfirmationSettingUseCases? = null,
 )
 
 /** The cluster settings' section on the Prometheus charts. Only [detect] sends requests. */
@@ -63,4 +66,10 @@ class PrometheusSettingUseCases(
     val saveEndpoint: SavePrometheusEndpoint,
     val dismissWarning: DismissPrometheusWarning,
     val detect: DetectPrometheus,
+)
+
+/** The cluster settings' section on confirming a write. */
+class ConfirmationSettingUseCases(
+    val observeSettings: ObserveClusterSettings,
+    val changeHoldAnswer: ChangeHoldAnswer,
 )

@@ -114,7 +114,8 @@ What limits the harm:
   a secret that pock8s made up for this one login. That secret is never in the address; pock8s keeps it in memory only
   and sends it only to your identity provider. pock8s refuses a provider that says it cannot do this (method S256),
   but it cannot tell with a provider that says nothing about it.
-- pock8s takes an answer only while it waits for a login, for 5 minutes at most, only with the `state` of that login,
+- pock8s takes an answer only while it waits for a login, for 5 minutes at most (8 when you set
+  Android's longest time to take action), only with the `state` of that login,
   and only once. A code is meant to work once and for a short time; your identity provider enforces that, not pock8s.
 - The page itself sends nothing anywhere and loads nothing from another server. It says that pock8s did not open. Its
   one script copies the login's answer from the address into the **Return to pock8s** link, in your browser.

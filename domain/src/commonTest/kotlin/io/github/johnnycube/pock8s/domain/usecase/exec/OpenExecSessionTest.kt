@@ -28,6 +28,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -83,7 +84,7 @@ class OpenExecSessionTest {
         val log = FakeActionLogStore()
         val gate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
         val open = OpenExecSession(gate)
-        val plan = PlanWrite(clusters, guard)
+        val plan = PlanWrite(clusters, guard, FakeClusterSettingsStore())
 
         /** The shell's own scope, as the screen's ViewModel holds it. */
         val shellScope = CoroutineScope(scope.backgroundScope.coroutineContext + Job(scope.backgroundScope.coroutineContext[Job]))

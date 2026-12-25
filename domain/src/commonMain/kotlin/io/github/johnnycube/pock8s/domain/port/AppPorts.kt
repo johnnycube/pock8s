@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.Duration
 
 // App-scoped outbound ports. One instance each in AppGraph. Adapters implement them; tests use the hand-written
 // fakes of `domain-testing`, never mocks. No port of v0.1 writes to a cluster.
@@ -276,8 +277,8 @@ fun interface LoginBrowser {
 /**
  * OIDC login with PKCE in the system browser. The adapter stores tokens in the vault itself.
  *
- * [login] suspends while the user is in the browser and until the user is back in the app (five minutes at most in
- * all), so call it from a scope that survives a configuration change. The code is exchanged only once the user is
+ * [login] suspends while the user is in the browser and until the user is back in the app, within the limit it is
+ * given, so call it from a scope that survives a configuration change. The code is exchanged only once the user is
  * back in the app, or has not left it yet, and the vault is unlocked, because the tokens go straight into it.
  * Failures: `AuthenticationCancelled` when the user cancels at the provider, `LoginFailed` with the stage where the
  * login stopped, `VaultLocked` when the vault stayed locked, and `Unexpected` with a short reason for everything else.
@@ -285,8 +286,11 @@ fun interface LoginBrowser {
 interface OidcLogin {
     fun session(identity: IdentityId): Flow<IdentitySession>
 
-    /** Logs [identity] in, with the browser sent back to the [redirect] of the cluster the login started from. */
-    suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit>
+    /**
+     * Logs [identity] in, with the browser sent back to the [redirect] of the cluster the login started from. [limit] is the
+     * time from the start to the code exchange (`PendingLogins`); past it nothing is exchanged.
+     */
+    suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit>
 
     /** Revokes the refresh token where the provider supports RFC 7009, then deletes the tokens. */
     suspend fun logout(identity: IdentityId): Outcome<Unit>

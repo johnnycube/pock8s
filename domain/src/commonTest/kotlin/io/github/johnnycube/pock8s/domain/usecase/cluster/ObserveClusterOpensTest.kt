@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
 import io.github.johnnycube.pock8s.domain.session.ClusterOpenRequests
+import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -14,7 +15,7 @@ class ObserveClusterOpensTest {
     @Test
     fun movesWithEveryArrivalLockAndUnlock() = runTest {
         val time = TestTime()
-        val requests = ClusterOpenRequests(time)
+        val requests = ClusterOpenRequests(time, FakeTimeToAct())
         val observe = ObserveClusterOpens(requests)
         val start = observe().first()
         assertTrue(start.locked)

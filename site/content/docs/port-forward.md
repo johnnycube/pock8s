@@ -84,7 +84,8 @@ A forward ends:
 - when you tap **Stop** in pock8s or in the notification;
 - when pock8s locks, on every cluster, or when it has been in the background as long as your lock timeout, even if
   the phone was asleep meanwhile; so also when the screen turns off. While a browser login is pending, the lock timeout
-  waits until the login ends, for at most 5 minutes, for the forward as for the lock itself;
+  waits until the login ends, for at most the [login's own time](../sign-in/#how-long-a-login-has), for the forward as
+  for the lock itself;
 - after 30 minutes, the longest a forward runs;
 - when you remove its cluster, or the connection to the cluster closes, for example after a new login;
 - when you work in another cluster and have not opened a screen of the forward's cluster for five minutes, or when you

@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
  *
  * Cluster screens open this one when they need a login or a consent. Once the identity is logged in and the server
  * allowed, it returns to that screen, which reconnects by itself (the use cases renew the cluster's session). A login
- * that a lock interrupted (the vault stayed locked until the login's five minutes ran out) says so after the unlock and
+ * that a lock interrupted (the vault stayed locked until the login's time ran out) says so after the unlock and
  * offers the login again, instead of a "vault locked" failure that no longer applies.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

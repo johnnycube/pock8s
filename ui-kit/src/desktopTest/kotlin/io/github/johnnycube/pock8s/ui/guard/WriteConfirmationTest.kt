@@ -28,6 +28,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -76,6 +77,62 @@ class WriteConfirmationTest {
             }
         }
         block()
+    }
+
+    private val name = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web-1", true)
+
+    /** The cluster's settings ask for the text in place of the hold. */
+    @Test
+    fun aHoldAskedByTextShowsNoHoldButtonAndConfirmsOnlyWithTheExactText() =
+        test(Friction.ConfirmSheet(holdToConfirm = true, typed = name)) {
+            onNodeWithText("Hold", substring = true).assertDoesNotExist()
+            val button = onNode(hasText("Delete pod") and hasClickAction())
+            button.assertIsNotEnabled()
+            val field = onNode(hasSetTextAction())
+            for (wrong in listOf("web", "Web-1", "web-1 ")) {
+                field.performTextReplacement(wrong)
+                button.assertIsNotEnabled()
+            }
+            field.performTextReplacement("web-1")
+            mainClock.advanceTimeBy(1_000)
+            button.assertIsEnabled().performClick()
+            assertEquals(listOf<Confirmation>(Confirmation.Typed("web-1")), confirmed)
+        }
+
+    /** The guard takes no text for a sheet that is only pressed, so none is asked. */
+    @Test
+    fun aTextOnASheetWithoutAHoldIsIgnored() = test(Friction.ConfirmSheet(holdToConfirm = false, typed = name)) {
+        onNode(hasSetTextAction()).assertDoesNotExist()
+        onNode(hasText("Delete pod") and hasClickAction()).performClick()
+        assertEquals(listOf<Confirmation>(Confirmation.Sheet(held = false)), confirmed)
+    }
+
+    /** A pack's action confirms only once the server accepted its dry run, held or typed. */
+    @Test
+    fun theTypedHoldKeepsItsButtonOffUntilTheDryRunOfAPackActionIsAccepted() = runDesktopComposeUiTest(width = 400, height = 900) {
+        var accepted by mutableStateOf(false)
+        setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                WriteConfirmation(
+                    TARGET,
+                    "The pod is deleted.",
+                    "Delete pod",
+                    Friction.ConfirmSheet(holdToConfirm = true, typed = name),
+                    onConfirm = { confirmed += it },
+                    onCancel = {},
+                    // Only a text typed at T3 waits for this one.
+                    typingOpen = false,
+                    confirmOpen = accepted,
+                )
+            }
+        }
+        onNodeWithTag(TYPED_CONFIRMATION_TAG).assertIsNotEnabled()
+        onNode(hasText("Delete pod") and hasClickAction()).assertIsNotEnabled()
+        accepted = true
+        onNodeWithTag(TYPED_CONFIRMATION_TAG).assertIsEnabled().performTextInput("web-1")
+        mainClock.advanceTimeBy(1_000)
+        onNode(hasText("Delete pod") and hasClickAction()).performClick()
+        assertEquals(listOf<Confirmation>(Confirmation.Typed("web-1")), confirmed)
     }
 
     @Test

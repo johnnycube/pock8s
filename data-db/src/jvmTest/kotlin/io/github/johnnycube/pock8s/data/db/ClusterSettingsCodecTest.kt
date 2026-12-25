@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.data.db
 
 import io.github.johnnycube.pock8s.domain.model.ClusterSettings
+import io.github.johnnycube.pock8s.domain.model.ConfirmationSetting
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
 import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
@@ -18,11 +20,20 @@ class ClusterSettingsCodecTest {
     private fun read(text: String) = ClusterSettingsCodec.read(assertNotNull(ClusterSettingsCodec.parse(text), text)).prometheus
 
     /** [text] after [change], as the store writes it. */
-    private fun changed(text: String, change: (PrometheusSetting) -> PrometheusSetting): String {
+    private fun changed(text: String, change: (PrometheusSetting) -> PrometheusSetting): String =
+        rewritten(text) { it.copy(prometheus = change(it.prometheus)) }
+
+    private fun answered(text: String, answer: HoldAnswer): String =
+        rewritten(text) { it.copy(confirmation = ConfirmationSetting(answer)) }
+
+    private fun rewritten(text: String, change: (ClusterSettings) -> ClusterSettings): String {
         val root = assertNotNull(ClusterSettingsCodec.parse(text), text)
         val before = ClusterSettingsCodec.read(root)
-        return ClusterSettingsCodec.encode(ClusterSettingsCodec.merge(root, before, ClusterSettings(change(before.prometheus))))
+        return ClusterSettingsCodec.encode(ClusterSettingsCodec.merge(root, before, change(before)))
     }
+
+    private fun hold(text: String) =
+        ClusterSettingsCodec.read(assertNotNull(ClusterSettingsCodec.parse(text), text)).confirmation.hold
 
     @Test
     fun `what is missing is the default`() {
@@ -112,6 +123,61 @@ class ClusterSettingsCodecTest {
             assertEquals(false, "dismissedWarning" in entered, entered)
             assertEquals(stored, changed(stored) { it }, "no change, nothing removed")
         }
+    }
+
+    @Test
+    fun `the hold answer is written in its word and read back`() {
+        val typed = """{"confirmation":{"hold":"type"},"version":1}"""
+        assertEquals(typed, answered("{}", HoldAnswer.TYPE))
+        assertEquals(HoldAnswer.TYPE, hold(typed))
+        // Going back was a choice too: it stays Hold also when the default changes one day.
+        val held = """{"confirmation":{"hold":"hold"},"version":1}"""
+        assertEquals(held, answered(typed, HoldAnswer.HOLD))
+        assertEquals(HoldAnswer.HOLD, hold(held))
+    }
+
+    @Test
+    fun `a missing section or member is hold`() {
+        for (text in listOf(
+            "{}",
+            """{"version":1}""",
+            """{"confirmation":{}}""",
+            """{"confirmation":{"later":1}}""",
+            """{"hold":"type"}""",
+        )) {
+            assertEquals(HoldAnswer.HOLD, hold(text), text)
+        }
+    }
+
+    /** It may have been a newer app's stricter way to confirm: what is there and not understood asks for the text. */
+    @Test
+    fun `a word that is not understood asks for the text and stays until the user chooses`() {
+        for (value in listOf("\"both\"", "\"HOLD\"", "\"Type\"", "false", "0", "null", "[]", "{}")) {
+            val text = """{"confirmation":{"hold":$value,"later":[1.50]},"version":1}"""
+            assertEquals(HoldAnswer.UNREADABLE, hold(text), text)
+            val charts = """{"confirmation":{"hold":$value,"later":[1.50]},"metrics":{"mode":"off"},"version":1}"""
+            assertEquals(charts, changed(text) { it.copy(mode = PrometheusMode.OFF) })
+            assertEquals("""{"confirmation":{"hold":"hold","later":[1.50]},"version":1}""", answered(text, HoldAnswer.HOLD))
+        }
+        for (section in listOf("null", "[]", "\"hold\"")) {
+            assertEquals(HoldAnswer.UNREADABLE, hold("""{"confirmation":$section}"""), section)
+            val chosen = answered("""{"confirmation":$section,"version":1}""", HoldAnswer.TYPE)
+            assertEquals("""{"confirmation":{"hold":"type"},"version":1}""", chosen)
+        }
+    }
+
+    @Test
+    fun `a broken metrics section leaves the confirmation as it is and the reverse`() {
+        val metrics = """{"confirmation":{"hold":"type"},"metrics":[],"version":1}"""
+        assertEquals(HoldAnswer.TYPE, hold(metrics))
+        assertEquals(PrometheusMode.UNREADABLE, read(metrics).mode)
+        assertEquals("""{"confirmation":{"hold":"hold"},"metrics":[],"version":1}""", answered(metrics, HoldAnswer.HOLD))
+        val confirmation = """{"confirmation":7,"metrics":{"mode":"off"},"version":1}"""
+        assertEquals(PrometheusMode.OFF, read(confirmation).mode)
+        assertEquals(
+            """{"confirmation":7,"metrics":{"mode":"automatic"},"version":1}""",
+            changed(confirmation) { it.copy(mode = PrometheusMode.AUTOMATIC) },
+        )
     }
 
     @Test

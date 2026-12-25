@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
@@ -126,7 +127,7 @@ class StrictestFrictionTest {
     @Test
     fun thePlanNamesTheRegistrationAndAsksForTheStrictestFriction() = runTest {
         twoRegistrationsOfOneServer()
-        val plan = PlanWrite(authority.clusters, guard)
+        val plan = PlanWrite(authority.clusters, guard, FakeClusterSettingsStore())
         val needs = assertIs<WritePlan.NeedsWriteWindow>(plan(view, scale))
         assertEquals(Environment.LAB, needs.cluster.environment)
         assertEquals(view, needs.cluster.id)

@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -74,6 +73,7 @@ import io.github.johnnycube.pock8s.ui.resources.pack_action_working
 import io.github.johnnycube.pock8s.ui.resources.std_start_again
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.shownFor
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
@@ -277,14 +277,8 @@ private fun PackNoticeContent(
     val name = notice.ref.name
     when (notice) {
         is PackNotice.Done -> {
-            val accessibility = LocalAccessibilityManager.current
-            LaunchedEffect(notice, accessibility) {
-                val shown = accessibility?.calculateRecommendedTimeoutMillis(
-                    DONE_NOTICE_SHOWN.inWholeMilliseconds,
-                    containsIcons = false,
-                    containsText = true,
-                    containsControls = false,
-                ) ?: DONE_NOTICE_SHOWN.inWholeMilliseconds
+            val shown = shownFor(DONE_NOTICE_SHOWN, controls = false)
+            LaunchedEffect(notice, shown) {
                 delay(shown)
                 dismiss()
             }

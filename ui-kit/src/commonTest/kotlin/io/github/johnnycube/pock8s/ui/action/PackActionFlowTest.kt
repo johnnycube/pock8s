@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
@@ -114,7 +115,7 @@ class PackActionFlowTest {
         ),
         PreviewDescriptorAction(
             authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
-            PlanWrite(clusters, authority.guard),
+            PlanWrite(clusters, authority.guard, FakeClusterSettingsStore()),
             authority.guard,
         ),
         RunDescriptorAction(authority.writeGate(clusters, sessions, log, time, SequentialIds()), authority.guard),

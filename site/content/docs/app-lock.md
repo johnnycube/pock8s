@@ -129,11 +129,12 @@ your finger.
 ## Logins and the lock
 
 An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser or for
-your return to pock8s, the lock time does not run, for up to the login's own 5 minutes, whichever time you chose,
-Immediately included; it counts from the end of the login, at the latest from the end of those 5 minutes, also when
+your return to pock8s, the lock time does not run, for up to the login's own 5 minutes (up to 8 when you set a longer
+[time to take action](../sign-in/#how-long-a-login-has) in Android), whichever time you chose, Immediately included; it
+counts from the end of the login, at the latest from the end of that time, also when
 Android had paused pock8s meanwhile. Turning the screen off or locking the device still locks
 pock8s, at the latest when you return to it ([when Android pauses pock8s](#when-android-pauses-pock8s)). The login
-then waits: pock8s completes it, and stores the tokens, only after you unlock pock8s. If the 5 minutes run out first,
+then waits: pock8s completes it, and stores the tokens, only after you unlock pock8s. If its time runs out first,
 the login screen says "The app locked before the login finished. Log in again."
 
 ## When you remove the screen lock

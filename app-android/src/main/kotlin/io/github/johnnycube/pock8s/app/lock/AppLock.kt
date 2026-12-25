@@ -86,10 +86,11 @@ interface LockSignals {
  * - One exception: while an interactive login waits for the browser ([pendingLogins], the identity provider's page in
  *   a Custom Tab of the app's own task), the background timeout does not run, because locking would lock the vault
  *   before the tokens arrive and lose the login. The login ends with the tokens stored, a cancel, a failure or its own
- *   five minutes, and the timeout counts from then if the app is still in the background. The lock keeps those five
- *   minutes itself ([loginTimeout]) on the clock that counts deep sleep: in a frozen process the login's own timer does
- *   not run, so it may still count as waiting hours later. Screen off and device lock still lock at once; the login then
- *   holds its code and exchanges it only after the unlock, and one whose five minutes run out first fails with
+ *   time limit (five minutes, up to eight with a longer time to act set on the phone: decision 0007), and the timeout
+ *   counts from then if the app is still in the background. The lock keeps that limit itself ([loginTimeout]) on the
+ *   clock that counts deep sleep: in a frozen process the login's own timer does not run, so it may still count as
+ *   waiting hours later. Screen off and device lock still lock at once; the login then
+ *   holds its code and exchanges it only after the unlock, and one whose time runs out first fails with
  *   `VaultLocked`, which the login screen shows after the unlock.
  * - Going to the background closes every write window at once, before any timeout, so a window opened for one task
  *   never waits for whoever picks the phone up next. A port-forward started in a window runs on until the lock, and
@@ -143,14 +144,20 @@ class AppLock(
     private val onDeviceLocked: () -> Unit = {},
     /** Starts the vault over (`ResetVault`), for [resetVault]. */
     private val resetVaultUseCase: suspend () -> Outcome<Unit> = { Outcome.Failure(KubeFailure.Unexpected("no reset wired")) },
-    /** The longest a login of [pendingLogins] may hold off the background timeout: the login's own time limit. */
-    private val loginTimeout: Duration = PendingLogins.LONGEST,
+    /**
+     * How long the login that started last may hold off the background timeout: its own time limit, asked as [pendingLogins]
+     * rises (`PendingLogins.newestLimit`), so the lock and the login can never count different times.
+     */
+    private val loginTimeout: () -> Duration = { PendingLogins.LONGEST },
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
 
     /** Whether [action], a function of one certain object, is what follows an unlock; for the app's graph test. */
     internal fun runsAfterUnlock(action: suspend () -> Unit): Boolean = afterUnlock == action
+
+    /** The time the login that started last has, as the lock counts it; for the app's graph test. */
+    internal val loginLimit: Duration get() = loginTimeout()
 
     override val unlocked: Boolean get() = mutableState.value == LockState.Unlocked
 
@@ -163,7 +170,7 @@ class AppLock(
     private var backgroundSince: ComparableTimeMark? = null
     private var backgroundTimer: Job? = null
 
-    /** The logins that waited when last looked, and when the newest of them is over by its own time limit. */
+    /** The logins that waited when last looked, and when the last of them is over by its own time limit. */
     private var loginsSeen = 0
     private var loginDeadline: ComparableTimeMark? = null
 
@@ -320,7 +327,11 @@ class AppLock(
         if (before > 0 && deadline != null && (logins == 0 || deadline <= now)) {
             backgroundSince = backgroundSince?.let { maxOf(it, minOf(deadline, now)) }
         }
-        if (logins > before) loginDeadline = now + loginTimeout
+        if (logins > before) {
+            // A login that waits already may have the longer time: it keeps it.
+            val own = now + loginTimeout()
+            loginDeadline = if (before > 0 && deadline != null) maxOf(deadline, own) else own
+        }
         loginsSeen = logins
         return logins != before
     }

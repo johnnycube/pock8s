@@ -31,6 +31,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 /** Consent before a token goes to a new server, the login wait, and the identity's three states. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -255,7 +256,7 @@ class ClusterLoginViewModelTest {
         val pending = CompletableDeferred<Outcome<Unit>>()
         val fake = FakeOidcLogin()
         val slow = object : OidcLogin by fake {
-            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = pending.await()
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> = pending.await()
         }
         val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
         harness.clusters.save(lab)
@@ -296,7 +297,7 @@ class ClusterLoginViewModelTest {
         val pending = CompletableDeferred<Outcome<Unit>>()
         val fake = FakeOidcLogin()
         val slow = object : OidcLogin by fake {
-            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = pending.await()
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> = pending.await()
         }
         val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
         harness.clusters.save(lab)
@@ -322,7 +323,7 @@ class ClusterLoginViewModelTest {
         val pending = CompletableDeferred<Outcome<Unit>>()
         val fake = FakeOidcLogin()
         val slow = object : OidcLogin by fake {
-            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = pending.await()
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> = pending.await()
         }
         val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
         harness.clusters.save(lab)

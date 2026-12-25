@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.testing.EditRig
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeManifestPort
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
@@ -143,7 +144,7 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
     }
 
     private val previewWrite = rig.authority.previewWrite(rig.clusters, rig.sessions, rig.log, rig.time, SequentialIds("dry"))
-    private val plan = PlanWrite(rig.clusters, rig.authority.guard)
+    private val plan = PlanWrite(rig.clusters, rig.authority.guard, FakeClusterSettingsStore())
 
     val useCases = ApplyUseCases(
         rig.authority.readManifest(rig.sessions),

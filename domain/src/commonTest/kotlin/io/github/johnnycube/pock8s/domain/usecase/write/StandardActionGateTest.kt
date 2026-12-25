@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
@@ -55,7 +56,7 @@ class StandardActionGateTest {
         val sessions = FakeClusterSessions(time)
         val log = FakeActionLogStore()
         val prepare = PrepareAction(sessions, clock, SequentialIds())
-        val plan = PlanWrite(clusters, guard)
+        val plan = PlanWrite(clusters, guard, FakeClusterSettingsStore())
         val gate = authority.writeGate(clusters, sessions, log, clock, SequentialIds())
         val port get() = sessions.session(lab.id).writes
 

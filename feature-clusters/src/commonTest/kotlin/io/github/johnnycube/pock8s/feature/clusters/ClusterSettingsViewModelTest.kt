@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.FoundBy
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
@@ -30,6 +31,7 @@ import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListIntent
 import io.github.johnnycube.pock8s.feature.clusters.settings.ChartsState
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsIntent
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
+import io.github.johnnycube.pock8s.feature.clusters.settings.ConfirmationState
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsNotice
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred
@@ -230,6 +232,26 @@ class ClusterSettingsViewModelTest {
         assertEquals(Route.ClusterSettings(lab.id), harness.navigator.stack.value.top)
         list.onIntent(ClusterListIntent.Add)
         assertEquals(Route.ImportCluster, harness.navigator.stack.value.top)
+    }
+
+    @Test
+    fun `choosing Type is saved and shown without re-authentication`() = settingsTest { harness, viewModel ->
+        assertEquals(ConfirmationState(HoldAnswer.HOLD), viewModel.state.value.confirmation)
+        viewModel.onIntent(ClusterSettingsIntent.SetHoldAnswer(HoldAnswer.TYPE))
+        assertEquals(HoldAnswer.TYPE, harness.clusterSettings.holdAnswer(lab.id))
+        assertEquals(ConfirmationState(HoldAnswer.TYPE), viewModel.state.value.confirmation)
+        assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
+        assertFalse(viewModel.state.value.busy)
+        assertEquals(emptyList(), harness.prompt.asked, "neither way is the weaker one")
+    }
+
+    @Test
+    fun `a damaged document shows Type and takes no choice`() = settingsTest { harness, viewModel ->
+        harness.clusterSettings.damage(lab.id)
+        assertEquals(ConfirmationState(HoldAnswer.UNREADABLE, damaged = true), viewModel.state.value.confirmation)
+        viewModel.onIntent(ClusterSettingsIntent.SetHoldAnswer(HoldAnswer.HOLD))
+        assertIs<SettingsNotice.Failed>(viewModel.state.value.notice)
+        assertEquals(HoldAnswer.UNREADABLE, viewModel.state.value.confirmation?.answer)
     }
 
     private fun ClusterSettingsViewModel.charts() = assertNotNull(state.value.charts)

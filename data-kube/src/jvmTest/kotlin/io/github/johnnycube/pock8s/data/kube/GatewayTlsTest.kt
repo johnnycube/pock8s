@@ -387,7 +387,7 @@ class GatewayTlsTest {
 
     @Test
     fun aLoginWhoseProviderCannotBeReachedFailsBeforeTheBrowserOpens() = runBlocking<Unit> {
-        val failure = gateway.oidcLogin.login(identity, RedirectStyle.LOOPBACK).failureOrNull()
+        val failure = gateway.oidcLogin.login(identity, RedirectStyle.LOOPBACK, OidcRuntime.LONGEST_WAIT).failureOrNull()
         assertEquals(KubeFailure.LoginFailed(LoginStage.PROVIDER), failure)
         assertEquals(emptyList(), browser.opened)
     }
@@ -441,7 +441,7 @@ class GatewayTlsTest {
             engines = engines,
             ports = GatewayPorts(vault, identities, consent, clusters, browser),
             identities = ClientIdentitySource.None,
-            receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LOGIN_TIMEOUT),
+            receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LONGEST_WAIT),
             clock = Clock.System,
             context = Dispatchers.Default,
             channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),

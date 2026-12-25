@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -56,6 +58,7 @@ import io.github.johnnycube.pock8s.ui.testing.TextRoom
 import io.github.johnnycube.pock8s.ui.testing.standsOnOneLine
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -326,6 +329,39 @@ class PaletteScreenshotTest {
     @Test
     fun `kinds in large text`() = ScreenshotMatrix.captureLargeFont("palette-kinds-namespace-viewer", height = 1500) {
         PaletteScreen(state("s", role = AccessRoles.namespaceViewer), onIntent = {})
+    }
+
+    private val everyEnvironment = clusters + Fixtures.cluster(
+        id = "dev",
+        name = "dev-sandbox",
+        code = "DEV",
+        environment = Environment.DEVELOPMENT,
+    )
+    private val waiting = state(
+        "api",
+        scope = SearchScope.ALL_CLUSTERS,
+        hits = everyEnvironment.map { ClusterHits(it.id, SearchStatus.WAITING) },
+        clusters = everyEnvironment,
+    )
+
+    /** Both rows a cluster has: the one that switches to it and the one of a search in all clusters. */
+    @Test
+    fun `a cluster's rows write its environment once and whole in large text`() {
+        val words = mapOf("prod-eu-1" to "Production", "staging" to "Staging", "homelab" to "Lab", "dev-sandbox" to "Development")
+        for (state in listOf(state("po @", clusters = everyEnvironment), waiting)) {
+            for (scale in listOf(1f, 2f)) {
+                ScreenshotMatrix.renderWindow(320, 1500, fontScale = scale, content = { PaletteScreen(state, onIntent = {}) }) {
+                    for ((cluster, word) in words) {
+                        val row = onNode(hasText(cluster) and hasText(word)).fetchSemanticsNode().config
+                        val heard = row[SemanticsProperties.Text].map { it.text } +
+                            row.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                        assertEquals(1, heard.count { it == word }, "$heard")
+                        onAllNodes(hasText(word), useUnmergedTree = true).fetchSemanticsNodes()
+                            .forEach { assertTrue(it.standsOnOneLine(), "$word at $scale") }
+                    }
+                }
+            }
+        }
     }
 
     @Test

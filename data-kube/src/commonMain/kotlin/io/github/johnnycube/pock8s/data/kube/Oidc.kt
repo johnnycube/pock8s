@@ -10,9 +10,11 @@ import io.github.johnnycube.kubekmp.auth.http.OidcHttpProblem
 import io.github.johnnycube.kubekmp.auth.http.OidcLoginFlow
 import io.github.johnnycube.kubekmp.auth.http.OidcOperation
 import io.github.johnnycube.kubekmp.auth.http.RedirectPortUnavailableException
+import io.github.johnnycube.kubekmp.auth.http.RedirectReceiver
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
 import io.github.johnnycube.kubekmp.auth.http.RedirectTimeoutException
 import io.github.johnnycube.kubekmp.auth.http.ServerAllowListStore
+import io.github.johnnycube.kubekmp.auth.oidc.CallbackResult
 import io.github.johnnycube.kubekmp.auth.oidc.EpochClock
 import io.github.johnnycube.kubekmp.auth.oidc.IdTokenClaims
 import io.github.johnnycube.kubekmp.auth.oidc.OidcSessionRegistry
@@ -349,7 +351,7 @@ internal class OidcRuntime(
     private val appLinks: AppLinkRedirects,
     clock: Clock,
     scope: CoroutineScope,
-    /** Monotonic time for the login's five minutes. */
+    /** Monotonic time for a login's limit. */
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val keys = IdentityKeys()
@@ -367,10 +369,8 @@ internal class OidcRuntime(
             .mapNotNull { state -> if (state == VaultState.Locked) null else sessionOf(identity) }
             .distinctUntilChanged()
 
-        override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = this@OidcRuntime.login(
-            identity,
-            redirect,
-        )
+        override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> =
+            this@OidcRuntime.login(identity, redirect, limit)
 
         override suspend fun logout(identity: IdentityId): Outcome<Unit> = this@OidcRuntime.logout(identity)
     }
@@ -428,7 +428,7 @@ internal class OidcRuntime(
         return KubeFailure.ConsentRequired(id, config.endpoint.origin, others)
     }
 
-    private suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
+    private suspend fun login(identity: OidcIdentity, redirect: RedirectStyle, limit: Duration): Outcome<Unit> {
         val library = registered(identity) ?: return Outcome.Failure(KubeFailure.Unexpected("The identity's settings are not valid"))
         if (identity.hasClientSecret) {
             val secret = vault.get(VaultRef.forIdentity(identity.id, VaultRef.Purpose.CLIENT_SECRET))
@@ -438,14 +438,16 @@ internal class OidcRuntime(
             }
         }
         val started = timeSource.markNow()
+        val left = { limit - started.elapsedNow() }
+        val receiving = when (redirect) {
+            RedirectStyle.LOOPBACK -> receivers
+            RedirectStyle.APP_LINK -> appLinks
+        }
         return try {
             val result = flow.login(
                 library,
-                when (redirect) {
-                    RedirectStyle.LOOPBACK -> receivers
-                    RedirectStyle.APP_LINK -> appLinks
-                },
-                beforeExchange = { readyToExchange(LOGIN_TIMEOUT - started.elapsedNow()) },
+                RedirectReceiverFactory { LimitedReceiver(receiving.open(), limit, left) },
+                beforeExchange = { readyToExchange(left(), limit) },
                 openBrowser = { url ->
                     when (val opened = browser.open(url)) {
                         is Outcome.Success -> Unit
@@ -466,7 +468,7 @@ internal class OidcRuntime(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
-            Outcome.Failure(blockedProvider(library, error) ?: loginFailure(error, redirect))
+            Outcome.Failure(blockedProvider(library, error) ?: loginFailure(error, redirect, limit))
         }
     }
 
@@ -482,18 +484,20 @@ internal class OidcRuntime(
      * [LoginBrowser.awaitReturn] reports it, because Android blocks the app's network while the browser covers it (the
      * first login, typed at the provider, takes longer than the few seconds Android allows; the second, through the
      * provider's session, did not), and the vault is unlocked, because the tokens go
-     * straight into it and a lock while the user was away must keep them out until the unlock. Both within the login's
-     * five minutes, which also bound the app lock's exception for a pending login; after that nothing is exchanged.
+     * straight into it and a lock while the user was away must keep them out until the unlock. Both within what is [left] of
+     * the login's [limit], which also bounds the app lock's exception for a pending login; after that nothing is exchanged.
      * A lock that has begun counts as locked, though the vault may still wait for a refresh in flight ([RefreshGate]).
      */
-    private suspend fun readyToExchange(left: Duration) {
+    private suspend fun readyToExchange(left: Duration, limit: Duration) {
         val ready = withTimeoutOrNull(left) {
             browser.awaitReturn()
             combine(vault.state, gate.open) { state, open -> state != VaultState.Locked && open }.first { it }
         }
         if (ready == null) {
             val locked = vault.state.value == VaultState.Locked || gate.isStopped
-            throw KubeFailureException(if (locked) KubeFailure.VaultLocked else KubeFailure.LoginFailed(LoginStage.NOT_RETURNED))
+            throw KubeFailureException(
+                if (locked) KubeFailure.VaultLocked else KubeFailure.LoginFailed(LoginStage.NOT_RETURNED, limit = limit),
+            )
         }
     }
 
@@ -542,10 +546,10 @@ internal class OidcRuntime(
 
     companion object {
         /**
-         * How long an interactive login may take, from the start to the code exchange: the loopback receiver waits this
-         * long for the redirect, and the wait for the user's return counts against the same time.
+         * How long the receivers of the redirect wait at the most, whatever a login was given: their time is set when they
+         * are made, once for the process. The limit of the login itself ends the wait before ([LimitedReceiver]).
          */
-        val LOGIN_TIMEOUT: Duration = PendingLogins.LONGEST
+        val LONGEST_WAIT: Duration = PendingLogins.LONGEST_EVER
 
         fun providerError(error: String): KubeFailure = when (error) {
             "access_denied" -> KubeFailure.AuthenticationCancelled
@@ -554,10 +558,12 @@ internal class OidcRuntime(
         }
 
         /** The stage a thrown login failure stopped at. Discovery runs before the browser opens, the exchange after it. */
-        fun loginFailure(error: Exception, redirect: RedirectStyle = RedirectStyle.LOOPBACK): KubeFailure = when (error) {
+        fun loginFailure(error: Exception, redirect: RedirectStyle, limit: Duration): KubeFailure = when (error) {
             is KubeFailureException -> error.failure
-            is RedirectTimeoutException ->
-                KubeFailure.LoginFailed(if (redirect == RedirectStyle.APP_LINK) LoginStage.NO_APP_LINK else LoginStage.NO_REDIRECT)
+            is RedirectTimeoutException -> KubeFailure.LoginFailed(
+                if (redirect == RedirectStyle.APP_LINK) LoginStage.NO_APP_LINK else LoginStage.NO_REDIRECT,
+                limit = limit,
+            )
             is RedirectPortUnavailableException -> KubeFailure.LoginFailed(LoginStage.LISTENER)
             is OidcHttpException -> when {
                 error.operation == OidcOperation.DISCOVERY -> KubeFailure.LoginFailed(LoginStage.PROVIDER)
@@ -569,4 +575,17 @@ internal class OidcRuntime(
             else -> KubeFailure.Unexpected("The login failed")
         }
     }
+}
+
+/**
+ * A receiver that waits for the redirect only as long as the login has [left] of its [limit]. Only this wait is cut: the
+ * code exchange that may follow is never ended by the clock, since a provider's answer that is on its way would be lost.
+ */
+private class LimitedReceiver(
+    private val receiver: RedirectReceiver,
+    private val limit: Duration,
+    private val left: () -> Duration,
+) : RedirectReceiver by receiver {
+    override suspend fun awaitCallback(validate: (callbackUri: String) -> CallbackResult): CallbackResult =
+        withTimeoutOrNull(left()) { receiver.awaitCallback(validate) } ?: throw RedirectTimeoutException(limit)
 }

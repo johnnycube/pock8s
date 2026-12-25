@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeExecPort
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
@@ -60,7 +61,7 @@ class TerminalHarness(time: TimeSource.WithComparableMarks = TimeSource.Monotoni
     val prompt: FakeReauthPrompt = FakeReauthPrompt(verifier)
     val gate: WriteGate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
     val useCases: TerminalUseCases = TerminalUseCases(
-        PlanWrite(clusters, guard),
+        PlanWrite(clusters, guard, FakeClusterSettingsStore()),
         RequestWriteWindow(clusters, prompt, authority.openWriteWindow),
         OpenExecSession(gate),
     )

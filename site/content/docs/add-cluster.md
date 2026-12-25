@@ -156,7 +156,8 @@ In a cluster's settings you can rename it, change its code and environment, choo
 as writes ([Write window](../write-safety/#exec-and-port-forward)), check the server again, open its login, and remove
 it. Moving a cluster to a less protected environment asks for your fingerprint or screen lock. A cluster with an OIDC
 login can also [sign in through the pock8s link](../sign-in/#sign-in-through-the-pock8s-link) instead of the loopback
-address. **Prometheus charts** says where the [Prometheus charts](../prometheus/) of the cluster come from, and turns them
+address. **Confirming a write** says whether a write that asks you to hold its button asks for the
+[typed name](../write-safety/#hold-or-type) instead. **Prometheus charts** says where the [Prometheus charts](../prometheus/) of the cluster come from, and turns them
 off. To keep a read-only and an admin identity for one cluster, add it twice: see [Read-only and admin registrations](../registrations/).
 
 Removing a cluster deletes its settings and its credentials from this device. The lines about it in the [action

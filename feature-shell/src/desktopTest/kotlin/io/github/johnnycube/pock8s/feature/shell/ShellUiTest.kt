@@ -6,10 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.withKeyDown
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -41,6 +46,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.standsOnOneLine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -113,6 +119,49 @@ class ShellUiTest {
             tapRow(SectionKind.ALL, PickerValue.Cluster(ShellHarness.STAGING.id))
             waitForIdle()
             assertEquals(ShellHarness.STAGING.id, harness.navigation.selection.value.active, "$size")
+        }
+    }
+
+    private val environments = mapOf(ShellHarness.PROD to "Production", ShellHarness.STAGING to "Staging", ShellHarness.LAB to "Lab")
+
+    /** What a screen reader hears of the row [tag]: its texts and descriptions, merged into one stop. */
+    private fun DesktopComposeUiTest.heard(tag: String): List<String> = onNodeWithTag(tag).fetchSemanticsNode().config.let { row ->
+        row.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + row.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    }
+
+    /** The square's pattern alone is not readable for everybody: the word stands beside it, as it does in a wide list. */
+    @Test
+    fun `a cluster's row in the picker writes its environment`() = ScreenshotSize.entries.forEach { size ->
+        shell(size) {
+            onNodeWithTag(ContextTags.CLUSTER).performClick()
+            for ((cluster, word) in environments) {
+                val row = hasTestTag(PickerTags.row(SectionKind.ALL, PickerValue.Cluster(cluster.id)))
+                onNode(hasText(word) and hasAnyAncestor(row), useUnmergedTree = true).assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun `the environment is said once in a cluster's row`() = shell(ScreenshotSize.COMPACT) {
+        onNodeWithTag(ContextTags.CLUSTER).performClick()
+        for ((cluster, word) in environments) {
+            val heard = heard(PickerTags.row(SectionKind.ALL, PickerValue.Cluster(cluster.id)))
+            assertEquals(1, heard.count { it == word }, "$heard")
+        }
+    }
+
+    @Test
+    fun `no environment word is cut in large text`() {
+        val development = Fixtures.cluster(id = "dev", name = "dev-eu-1", code = "DEV", environment = Environment.DEVELOPMENT)
+        val picker = PickerContents.clusters(environments.keys.toList() + development, active = development.id, previous = null)
+        val state = ShellSamples.listShown.copy(picker = picker)
+        ScreenshotMatrix.renderWindow(320, 1900, fontScale = 2f, content = { ShellScreen(state, onIntent = {}) }) {
+            for (word in environments.values + "Development") {
+                val nodes = onAllNodes(hasText(word) and hasAnyAncestor(hasTestTag(PickerTags.LIST)), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                assertTrue(nodes.isNotEmpty(), word)
+                nodes.forEach { assertTrue(it.standsOnOneLine(), word) }
+            }
         }
     }
 

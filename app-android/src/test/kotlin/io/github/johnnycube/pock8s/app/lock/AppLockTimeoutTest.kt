@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -68,6 +69,9 @@ class AppLockTimeoutTest {
         val sessions = FakeClusterSessions()
         val pendingLogins = MutableStateFlow(0)
         val timeout = MutableStateFlow(choice)
+
+        /** What the login that started last was given (`PendingLogins.newestLimit`). */
+        var loginLimit = PendingLogins.LONGEST
         val lock = AppLock(
             unlockApp = UnlockApp(vault, sessions, FakeTokenRefreshes()),
             lockApp = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window, FakeTokenRefreshes()),
@@ -78,6 +82,7 @@ class AppLockTimeoutTest {
             onLock = {},
             pendingLogins = pendingLogins,
             lockTimeout = { timeout.value },
+            loginTimeout = { loginLimit },
         )
 
         fun assertUnlocked(message: String) {
@@ -333,6 +338,45 @@ class AppLockTimeoutTest {
         app.lock.onForeground()
         runCurrent()
         app.assertUnlocked("the second login has a minute left")
+    }
+
+    /** A person who set a longer time to act on the phone has up to eight minutes for a login, and the lock waits as long. */
+    @Test
+    fun `a login holds the lock off for its own limit and no longer`() = runTest {
+        val app = unlocked(LockTimeout.IMMEDIATELY)
+        app.loginLimit = 8.minutes
+        app.pendingLogins.value = 1
+        runCurrent()
+        // The setting changed while the login ran: it keeps what it was given.
+        app.loginLimit = 5.minutes
+        app.lock.onBackground()
+        app.time.advanceBy(8.minutes - 1.milliseconds)
+        app.lock.onForeground()
+        app.assertUnlocked("the login has a millisecond left")
+        app.lock.onBackground()
+        app.time.advanceBy(1.milliseconds)
+        app.lock.onForeground()
+        assertLocked(app, "at the login's limit")
+    }
+
+    @Test
+    fun `a shorter login that starts later takes nothing from the one that waits`() = runTest {
+        val app = unlocked(LockTimeout.IMMEDIATELY)
+        app.loginLimit = 8.minutes
+        app.pendingLogins.value = 1
+        runCurrent()
+        app.loginLimit = 5.minutes
+        app.time.advanceBy(1.minutes)
+        app.pendingLogins.value = 2
+        runCurrent()
+        app.lock.onBackground()
+        app.time.advanceBy(6.minutes)
+        app.lock.onForeground()
+        app.assertUnlocked("the first login has a minute left")
+        app.lock.onBackground()
+        app.time.advanceBy(1.minutes)
+        app.lock.onForeground()
+        assertLocked(app, "at the later of the two limits")
     }
 
     private class Owner : LifecycleOwner {

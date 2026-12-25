@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
@@ -151,7 +152,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
             ObserveObject(sessions, time),
             ReadRolloutHistory(sessions),
             PrepareAction(sessions, time, SequentialIds()),
-            PlanWrite(clusters, guard),
+            PlanWrite(clusters, guard, FakeClusterSettingsStore()),
             authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
             authority.writeGate(clusters, sessions, log, time, SequentialIds()),
             RequestWriteWindow(clusters, { purpose -> Outcome.Success(verifier.issue(purpose)) }, authority.openWriteWindow),
@@ -182,7 +183,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
             PrepareDescriptorAction(sessions, descriptors, time, packs, FakeSha256),
             PreviewDescriptorAction(
                 authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
-                PlanWrite(clusters, guard),
+                PlanWrite(clusters, guard, FakeClusterSettingsStore()),
                 guard,
             ),
             RunDescriptorAction(authority.writeGate(clusters, packGateSessions, log, time, SequentialIds()), guard),

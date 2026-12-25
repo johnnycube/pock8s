@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.model
 
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import kotlin.time.Duration
 
 /**
  * Everything that can go wrong between the app and a cluster, in words the UI can act on.
@@ -54,9 +55,10 @@ sealed interface KubeFailure {
     /**
      * An interactive OIDC login did not finish. [stage] says where it stopped, so the login screen can say what happened
      * and what to do. [providerError] is the provider's OAuth error code (a fixed token such as `invalid_grant`, never
-     * provider prose) when the provider refused. A login that the lock interrupted is [VaultLocked], not this.
+     * provider prose) when the provider refused. [limit] is the time the login had, where it ran out of it. A login that the
+     * lock interrupted is [VaultLocked], not this.
      */
-    data class LoginFailed(val stage: LoginStage, val providerError: String? = null) : KubeFailure
+    data class LoginFailed(val stage: LoginStage, val providerError: String? = null, val limit: Duration? = null) : KubeFailure
 
     /**
      * The key of the cluster's client certificate signs only for a while after the user proved who they are, and that time

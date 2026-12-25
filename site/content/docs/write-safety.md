@@ -53,6 +53,18 @@ other kind, every cluster-wide kind, Secrets, ServiceAccounts, Roles and RoleBin
 too, and their review says what they control. Taking fields over from other field managers (`force`) is only offered
 after the server named those fields in a conflict, as its own dry run, and always asks for the typed name.
 
+## Hold or type
+
+On a production cluster, and behind a write window, many writes ask you to hold their button for a second. In the
+[cluster's settings](../add-cluster/#cluster-settings), under **Confirming a write**, you choose what such a write asks for:
+
+- **Hold the button**, the default.
+- **Type the name**: you type the object's name, or the number of objects when there are several, and tap the button.
+
+Typing is not the weaker way, so the change asks for no fingerprint and applies at once. A write that asks for the typed
+name anyway, such as deleting a namespace, keeps asking for it. If pock8s cannot read the saved choice, it asks for the
+name.
+
 ## Exec and port-forward
 
 A shell in a container and a port-forward can change a cluster as much as an edit can, so pock8s counts them as

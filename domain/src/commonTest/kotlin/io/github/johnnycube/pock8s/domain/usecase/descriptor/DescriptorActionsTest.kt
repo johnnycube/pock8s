@@ -40,6 +40,7 @@ import io.github.johnnycube.pock8s.domain.rbac.CallPermission
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
@@ -81,7 +82,7 @@ class DescriptorActionsTest {
     private val prepare = PrepareDescriptorAction(sessions, runtime, time, packs, FakeSha256)
     private val preview = PreviewDescriptorAction(
         authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
-        PlanWrite(clusters, authority.guard),
+        PlanWrite(clusters, authority.guard, FakeClusterSettingsStore()),
         authority.guard,
     )
     private val run = RunDescriptorAction(authority.writeGate(clusters, sessions, log, time, SequentialIds()), authority.guard)

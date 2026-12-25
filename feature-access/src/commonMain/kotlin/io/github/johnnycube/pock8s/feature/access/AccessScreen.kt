@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.access
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,7 @@ import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -153,21 +155,25 @@ private fun Header(
     refreshing: Boolean,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val title = @Composable {
             Text(
                 stringResource(Res.string.title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
+        }
+        val place = @Composable { modifier: Modifier ->
             // Two lines before it cuts: which namespace this list is for is the one thing the header must say in full.
             UntrustedText(
                 "${state.namespace} · ${state.cluster}",
-                Modifier.weight(1f).padding(horizontal = 8.dp),
+                modifier,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Pock8sTheme.colors.textMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        val count = @Composable {
             // The count keeps its line from the start, so the rules that arrive move nothing.
             Text(
                 if (state.reviewed) pluralStringResource(Res.plurals.rules, state.rows.size, state.rows.size) else "",
@@ -175,7 +181,19 @@ private fun Header(
                 color = Pock8sTheme.colors.textMuted,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (largeFont()) {
+            // Beside the title and the count, the namespace had room for one letter.
+            title()
+            place(Modifier)
+            count()
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                title()
+                place(Modifier.weight(1f).padding(horizontal = 8.dp))
+                count()
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Only over rules already shown: the first load and a Retry have their own indicators.
             // While it refreshes it stays enabled, so a keyboard focus on it is kept; a tap then does nothing.
             val enabled = state.phase == AccessPhase.Ready || refreshing

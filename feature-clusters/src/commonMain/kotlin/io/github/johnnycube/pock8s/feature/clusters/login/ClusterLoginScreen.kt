@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterPage
 import io.github.johnnycube.pock8s.feature.clusters.common.Columns
@@ -320,15 +321,16 @@ private const val STAGE_TEXT_MAX_LENGTH = 600
 @Composable
 internal fun loginStageText(failure: KubeFailure.LoginFailed): String {
     val error = failure.providerError ?: "error"
+    val minutes = (failure.limit ?: PendingLogins.LONGEST).inWholeMinutes.toInt()
     return when (failure.stage) {
         LoginStage.NO_CLIENT_SECRET -> stringResource(Res.string.login_stage_no_client_secret)
         LoginStage.PROVIDER -> stringResource(Res.string.login_stage_provider)
         LoginStage.LISTENER -> stringResource(Res.string.login_stage_listener)
-        LoginStage.NO_REDIRECT -> stringResource(Res.string.login_stage_no_redirect)
-        LoginStage.NO_APP_LINK -> stringResource(Res.string.login_stage_no_app_link)
+        LoginStage.NO_REDIRECT -> stringResource(Res.string.login_stage_no_redirect, minutes)
+        LoginStage.NO_APP_LINK -> stringResource(Res.string.login_stage_no_app_link, minutes)
         LoginStage.REDIRECT_REJECTED -> stringResource(Res.string.login_stage_redirect_rejected)
         LoginStage.PROVIDER_REFUSED -> stringResource(Res.string.login_stage_provider_refused, error)
-        LoginStage.NOT_RETURNED -> stringResource(Res.string.login_stage_not_returned)
+        LoginStage.NOT_RETURNED -> stringResource(Res.string.login_stage_not_returned, minutes)
         LoginStage.EXCHANGE_UNREACHABLE -> stringResource(Res.string.login_stage_exchange_unreachable)
         LoginStage.EXCHANGE_REFUSED -> stringResource(Res.string.login_stage_exchange_refused, error)
         LoginStage.TOKENS_REJECTED -> stringResource(Res.string.login_stage_tokens_rejected)

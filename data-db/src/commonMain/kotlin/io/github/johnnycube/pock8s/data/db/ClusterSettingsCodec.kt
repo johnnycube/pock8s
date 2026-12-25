@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.data.db
 
 import io.github.johnnycube.pock8s.domain.model.ClusterSettings
+import io.github.johnnycube.pock8s.domain.model.ConfirmationSetting
+import io.github.johnnycube.pock8s.domain.model.HoldAnswer
 import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
 import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
@@ -34,6 +36,8 @@ internal object ClusterSettingsCodec {
     private const val PORT = "port"
     private const val PATH_PREFIX = "pathPrefix"
     private const val DISMISSED_WARNING = "dismissedWarning"
+    private const val CONFIRMATION = "confirmation"
+    private const val HOLD = "hold"
 
     private val MODES = mapOf(
         "automatic" to PrometheusMode.AUTOMATIC,
@@ -45,6 +49,10 @@ internal object ClusterSettingsCodec {
         "notAllowed" to PrometheusWarning.NOT_ALLOWED,
         "several" to PrometheusWarning.SEVERAL,
         "noAnswer" to PrometheusWarning.NO_ANSWER,
+    )
+    private val HOLD_ANSWERS = mapOf(
+        "hold" to HoldAnswer.HOLD,
+        "type" to HoldAnswer.TYPE,
     )
 
     val EMPTY: JsonObject = JsonObject(emptyMap())
@@ -63,21 +71,29 @@ internal object ClusterSettingsCodec {
     }
 
     /**
-     * What the app knows of [root]. A missing field is its default. A mode that is there and not understood is not: it may
-     * be a newer app's way to say Off, so it reads as [PrometheusMode.UNREADABLE], which sends nothing. An endpoint that is
-     * none is no endpoint.
+     * What the app knows of [root], each section on its own. A missing field is its default. A mode that is there and not
+     * understood is not: it may be a newer app's way to say Off, so it reads as [PrometheusMode.UNREADABLE], which sends
+     * nothing. In the same way a hold's answer that is not understood is [HoldAnswer.UNREADABLE], which asks for the text.
+     * An endpoint that is none is no endpoint.
      */
-    fun read(root: JsonObject): ClusterSettings {
-        val section = root[METRICS] ?: return ClusterSettings()
-        val metrics = section as? JsonObject ?: return ClusterSettings(PrometheusSetting(PrometheusMode.UNREADABLE))
+    fun read(root: JsonObject): ClusterSettings = ClusterSettings(prometheusOf(root[METRICS]), confirmationOf(root[CONFIRMATION]))
+
+    private fun prometheusOf(section: JsonElement?): PrometheusSetting {
+        if (section == null) return PrometheusSetting()
+        val metrics = section as? JsonObject ?: return PrometheusSetting(PrometheusMode.UNREADABLE)
         val mode = metrics[MODE]
-        return ClusterSettings(
-            PrometheusSetting(
-                mode = if (mode == null) PrometheusMode.AUTOMATIC else MODES[mode.text()] ?: PrometheusMode.UNREADABLE,
-                endpoint = (metrics[ENDPOINT] as? JsonObject)?.let(::endpointOf),
-                dismissed = WARNINGS[metrics[DISMISSED_WARNING]?.text()],
-            ),
+        return PrometheusSetting(
+            mode = if (mode == null) PrometheusMode.AUTOMATIC else MODES[mode.text()] ?: PrometheusMode.UNREADABLE,
+            endpoint = (metrics[ENDPOINT] as? JsonObject)?.let(::endpointOf),
+            dismissed = WARNINGS[metrics[DISMISSED_WARNING]?.text()],
         )
+    }
+
+    private fun confirmationOf(section: JsonElement?): ConfirmationSetting {
+        if (section == null) return ConfirmationSetting()
+        val confirmation = section as? JsonObject ?: return ConfirmationSetting(HoldAnswer.UNREADABLE)
+        val hold = confirmation[HOLD] ?: return ConfirmationSetting()
+        return ConfirmationSetting(HOLD_ANSWERS[hold.text()] ?: HoldAnswer.UNREADABLE)
     }
 
     /**
@@ -87,15 +103,24 @@ internal object ClusterSettingsCodec {
      * takes the warning put away along, also one whose word the app does not know and so never sees in [before].
      */
     fun merge(root: JsonObject, before: ClusterSettings, after: ClusterSettings): JsonObject {
-        val old = before.prometheus
-        val new = after.prometheus
-        if (new == old) return root
+        val changed = buildMap {
+            if (after.prometheus != before.prometheus) put(METRICS, metrics(root, before.prometheus, after.prometheus))
+            if (after.confirmation != before.confirmation) put(CONFIRMATION, confirmation(root, after.confirmation))
+        }
+        if (changed.isEmpty()) return root
+        return JsonObject(mapOf(VERSION to JsonPrimitive(VERSION_NUMBER)) + root + changed)
+    }
+
+    private fun metrics(root: JsonObject, old: PrometheusSetting, new: PrometheusSetting): JsonObject {
         val metrics = (root[METRICS] as? JsonObject).orEmpty().toMutableMap()
         if (new.mode != old.mode) metrics[MODE] = JsonPrimitive(MODES.wordOf(new.mode))
         if (new.endpoint != old.endpoint) metrics.putOrRemove(ENDPOINT, new.endpoint?.let(::objectOf))
         metrics.putOrRemove(DISMISSED_WARNING, new.dismissed?.let { JsonPrimitive(WARNINGS.wordOf(it)) })
-        return JsonObject(mapOf(VERSION to JsonPrimitive(VERSION_NUMBER)) + root + (METRICS to JsonObject(metrics)))
+        return JsonObject(metrics)
     }
+
+    private fun confirmation(root: JsonObject, new: ConfirmationSetting): JsonObject =
+        JsonObject((root[CONFIRMATION] as? JsonObject).orEmpty() + (HOLD to JsonPrimitive(HOLD_ANSWERS.wordOf(new.hold))))
 
     /** One text per content: members by name, no white space, numbers as they were written. */
     fun encode(root: JsonObject): String = sorted(root).toString()
