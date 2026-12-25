@@ -432,7 +432,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **The list of nodes** no longer names a namespace beside its title.
 - **Table headers and the button that removes a scope** are 48 dp high.
 - **Screen readers.** The sort menu says the current key and its direction, a CPU or memory header without values says why
-  it does not sort, and the head of a row's action sheet is a button that says what it opens.
+  it does not sort, and the head of a row's action sheet is a button that says what it opens. A list or a log that
+  scrolls no longer takes a screen reader away from where it reads; before, it did after a PIN was typed. Not yet tried
+  with TalkBack.
 
 ## Fixes found by the checks of 0.4.0
 

@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.app.clusters.QrScanHost
 import io.github.johnnycube.pock8s.app.lock.LockTriggers
 import io.github.johnnycube.pock8s.app.platform.PortForwardHost
 import io.github.johnnycube.pock8s.app.platform.clusterCodes
+import io.github.johnnycube.pock8s.app.platform.leaveScreenReaderInPlace
 import io.github.johnnycube.pock8s.app.security.SecureWindowPolicy
 import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,7 @@ class Pock8sApplication :
         registerActivityLifecycleCallbacks(SecureWindowPolicy())
         // Before the first composition, so no selection ever offers another app the text.
         keepSelectionsInTheApp()
+        leaveScreenReaderInPlace()
         // The vault's prompt needs the resumed activity; the lock needs to hear about background, screen off and keyguard.
         registerActivityLifecycleCallbacks(graph.foregroundActivities)
         // The clipboard hears the screen-off first: a copy of the app it knows to be its own goes before the lock begins.

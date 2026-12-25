@@ -309,6 +309,7 @@ A row has two targets and one accelerator: the body drills down, a trailing info
 - Teaching without a tutorial: one annotated example row after the first cluster connects, one hint line for long-press shown at most twice, and a `?` overlay with all gestures and keys.
 - Screen readers get one stop per row with named custom actions for detail, logs, YAML and select.
 - Screen readers hear words where the screen shows kubectl's short forms. `Spoken.kt` in `ui-kit` is the one place for them: ages, restarts, ready counts, CPU, memory, countdowns, latency. A short value is an age only in a column of ages: the server's own by name, a CRD's by its type `date`; `587m` in a column for CPU stays as written. The drawn text never changes; what is no such form is spoken as it stands, escaped as all text of a cluster.
+- Where a screen reader is, the app reads from the events it sends to the service itself, and of the control only its test tag (`ProvideScreenReader`, `ReaderPlace`): a screen reader gives a control a focus of its own, which Compose does not show. What scrolls leaves the reader where it is: in keyboard mode, which a typed PIN is enough for, Compose 1.13 reports after every scroll that the reader went to the control that has the keyboard's focus, and Android then takes its place away. The app turns that report off (`leaveScreenReaderInPlace`).
 
 ### Home across clusters
 

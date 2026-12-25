@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.app.navigation.RouteScope
 import io.github.johnnycube.pock8s.app.navigation.RouteViewModels
 import io.github.johnnycube.pock8s.app.navigation.rememberRouteViewModels
 import io.github.johnnycube.pock8s.app.platform.ProvideKeyboardPrivacy
+import io.github.johnnycube.pock8s.app.platform.ProvideScreenReader
 import io.github.johnnycube.pock8s.app.platform.ProvideTextFilePicker
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -123,23 +124,26 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                         val keyLevel by graph.credentialVault.securityLevel.collectAsStateWithLifecycle()
                         // Outside the lock, so a state saved while the app is locked still holds every route's.
                         val routes = rememberRouteViewModels()
-                        // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
-                        // Test tags double as resource ids so the instrumented tests can tell the lock screen from the shell.
-                        Surface(
-                            modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
-                            color = Pock8sTheme.colors.canvas,
-                            contentColor = Pock8sTheme.colors.text,
-                        ) {
-                            LockGate(
-                                state = state,
-                                softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
-                                onUnlock = lock::unlock,
-                                onFocused = lock::unlockOnResume,
-                                onResetVault = lock::resetVault,
+                        // The lock screen has it too.
+                        ProvideScreenReader {
+                            // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
+                            // Test tags double as resource ids so the instrumented tests can tell the lock screen from the shell.
+                            Surface(
+                                modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+                                color = Pock8sTheme.colors.canvas,
+                                contentColor = Pock8sTheme.colors.text,
                             ) {
-                                Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) {
-                                    DatabaseGate(graph.localDatabase, graph.localDataReset, graph.descriptorStartup.loadedFor) {
-                                        Unlocked(graph, routes)
+                                LockGate(
+                                    state = state,
+                                    softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
+                                    onUnlock = lock::unlock,
+                                    onFocused = lock::unlockOnResume,
+                                    onResetVault = lock::resetVault,
+                                ) {
+                                    Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) {
+                                        DatabaseGate(graph.localDatabase, graph.localDataReset, graph.descriptorStartup.loadedFor) {
+                                            Unlocked(graph, routes)
+                                        }
                                     }
                                 }
                             }
