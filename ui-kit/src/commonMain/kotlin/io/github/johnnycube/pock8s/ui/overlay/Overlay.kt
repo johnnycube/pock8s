@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -56,6 +58,8 @@ import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.layout.clearOfEdges
+import io.github.johnnycube.pock8s.ui.layout.screenEdges
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.overlay_close
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -112,7 +116,8 @@ val LocalSystemBack = staticCompositionLocalOf<@Composable (() -> Unit) -> Unit>
  * button.
  *
  * [bottomInset] keeps an anchored sheet above the dock; [popoverOffset] places a popover under the breadcrumb. A sheet stands
- * on the [keyboard], the platform's by default, and not a dock's height above it.
+ * on the [keyboard], the platform's by default, and not a dock's height above it; it ends below the status bar, and what is
+ * in it stays clear of the camera's cutout and the gesture bar ([clearOfEdges]).
  */
 @Composable
 fun Overlay(
@@ -145,22 +150,39 @@ fun Overlay(
         )
         val maxPanelHeight = maxHeight * heightFraction
         val shape = if (placement.growsUpward) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RoundedCornerShape(16.dp)
+        // The dock an anchored sheet stands on ends above the gesture bar.
+        val dock = if (bottomInset > 0.dp) bottomInset + screenEdges().asPaddingValues().calculateBottomPadding() else 0.dp
         val panel = when (placement) {
-            OverlayPlacement.BOTTOM_SHEET -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().aboveKeyboard(keyboard)
+            OverlayPlacement.BOTTOM_SHEET ->
+                Modifier.align(Alignment.BottomCenter).clearOfEdges(WindowInsetsSides.Top).fillMaxWidth().aboveKeyboard(keyboard)
             OverlayPlacement.ANCHORED_SHEET ->
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomInset)
+                    .clearOfEdges(WindowInsetsSides.Top)
+                    .padding(bottom = dock)
                     .widthIn(max = Dimensions.SheetMaxWidth)
                     .fillMaxWidth()
                     .aboveKeyboard(keyboard)
-            OverlayPlacement.POPOVER -> Modifier.align(Alignment.TopStart).padding(popoverOffset).width(Dimensions.PopoverWidth)
+            OverlayPlacement.POPOVER ->
+                Modifier
+                    .align(Alignment.TopStart)
+                    .clearOfEdges(WindowInsetsSides.Horizontal)
+                    .padding(popoverOffset)
+                    .width(Dimensions.PopoverWidth)
             OverlayPlacement.DIALOG ->
                 Modifier
                     .align(Alignment.TopCenter)
+                    .clearOfEdges(WindowInsetsSides.Horizontal)
                     .padding(top = maxHeight * 0.12f)
                     .widthIn(max = Dimensions.PaletteDialogWidth)
                     .fillMaxWidth()
+        }
+        // A sheet reaches the window's edges, and what is in it stands beside the camera and above the gesture bar. After
+        // aboveKeyboard: what the keyboard or the dock below the sheet covers has kept clear of the bar already.
+        val inside = when (placement) {
+            OverlayPlacement.BOTTOM_SHEET -> Modifier.clearOfEdges(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            OverlayPlacement.ANCHORED_SHEET -> Modifier.clearOfEdges(WindowInsetsSides.Bottom)
+            OverlayPlacement.POPOVER, OverlayPlacement.DIALOG -> Modifier
         }
         Surface(
             shape = shape,
@@ -187,7 +209,7 @@ fun Overlay(
                     traversalIndex = -1f
                 },
         ) {
-            Column {
+            Column(inside) {
                 if (showTitle) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp),

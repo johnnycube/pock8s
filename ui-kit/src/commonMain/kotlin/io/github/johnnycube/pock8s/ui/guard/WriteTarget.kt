@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.ui.resources.guard_target_cluster_wide
 import io.github.johnnycube.pock8s.ui.resources.guard_target_namespace
 import io.github.johnnycube.pock8s.ui.resources.guard_target_objects
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -90,17 +91,17 @@ fun WriteTargetHeader(target: WriteTarget, modifier: Modifier = Modifier) {
                 )
                 val namespace = target.namespace
                 if (namespace != null) {
-                    UntrustedText(namespace, style = Pock8sTheme.type.mono, maxLength = 63)
+                    WholeUntrustedText(namespace, style = Pock8sTheme.type.mono)
                 } else {
                     Text(stringResource(Res.string.guard_target_cluster_wide), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            // The name is what the user checks before confirming: it wraps below the kind rather than being cut.
+            // The name is what the user checks before confirming: it wraps below the kind and is never cut.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 UntrustedText(target.kind, style = MaterialTheme.typography.labelLarge, maxLength = 63)
                 when (target.names.size) {
                     0 -> Unit
-                    1 -> UntrustedText(target.names.single(), style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 4)
+                    1 -> WholeUntrustedText(target.names.single(), style = Pock8sTheme.type.mono)
                     else -> Text(
                         stringResource(Res.string.guard_target_objects, target.names.size),
                         style = MaterialTheme.typography.bodyMedium,
@@ -108,7 +109,7 @@ fun WriteTargetHeader(target: WriteTarget, modifier: Modifier = Modifier) {
                 }
             }
             if (target.names.size > 1) {
-                target.names.take(SHOWN_NAMES).forEach { UntrustedText(it, style = Pock8sTheme.type.monoSmall, maxLength = 253) }
+                target.names.take(SHOWN_NAMES).forEach { WholeUntrustedText(it, style = Pock8sTheme.type.monoSmall) }
             }
         }
     }

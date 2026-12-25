@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
@@ -55,6 +56,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.header_replaced
 import io.github.johnnycube.pock8s.feature.resources.generated.header_status
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_no_usage
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_not_sorted
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.metrics.UsageFormat
@@ -68,6 +70,7 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
+import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.StringResource
@@ -94,7 +97,7 @@ internal fun drillWords(kind: GroupKind): Pair<StringResource, StringResource> =
 /** Row heights at the normal font size; larger text makes a row taller. */
 internal val TwoLineRowHeight = 56.dp
 internal val TableRowHeight = 48.dp
-internal val TableHeaderHeight = 40.dp
+internal val TableHeaderHeight = Dimensions.MinTouchTarget
 
 /** Between a row's edge and its text, where the text decides the height. */
 internal val RowTextPadding = 4.dp
@@ -168,19 +171,21 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        row.health?.let { StatusLine(it, row.reason, selected) }
-        if (row.secondary.isNotEmpty()) {
-            RunningText(
-                runs = row.secondarySince.isNotEmpty(),
-                text = { tick ->
-                    val prefix = if (row.health == null) "" else " · "
-                    row.secondaryNow(tick != null).joinToString(prefix = prefix, separator = " · ")
-                },
-                // The cluster's words give way first, so the usage after them is never cut.
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.bodySmall,
-                color = Pock8sTheme.colors.textMuted,
-            )
+        // The cluster's words give way first, and the state before them only after that, so the usage is never cut.
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+            row.health?.let { StatusLine(it, row.reason, selected) }
+            if (row.secondary.isNotEmpty()) {
+                RunningText(
+                    runs = row.secondarySince.isNotEmpty(),
+                    text = { tick ->
+                        val prefix = if (row.health == null) "" else " · "
+                        row.secondaryNow(tick != null).joinToString(prefix = prefix, separator = " · ")
+                    },
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pock8sTheme.colors.textMuted,
+                )
+            }
         }
         usage?.let { UsageLine(it, prefix = if (row.health == null && row.secondary.isEmpty()) "" else " · ") }
     }
@@ -231,14 +236,6 @@ private fun StatusLine(health: HealthState, reason: String?, selected: Boolean, 
     )
 }
 
-/** Width weights of table columns: the name gets room, numbers stay narrow. */
-private fun weightOf(column: ColumnModel): Float = when {
-    column.name.equals("name", ignoreCase = true) -> 2.4f
-    column.key == SortKey.Namespace.name -> 1.6f
-    column.numeric -> 0.8f
-    else -> 1.2f
-}
-
 /**
  * The Age column from the server is text (`14d`); sorting it means sorting by creation time. A descriptor's column sorts
  * by its own typed cells, whatever its name.
@@ -250,36 +247,30 @@ internal fun sortKeyOf(column: ColumnModel): SortKey = when {
     else -> column.sortKey
 }
 
-private val StatusWeight = 1.6f
-private val CpuWeight = 0.9f
-
-/** Room for the word and the arrow of the sort on the narrowest table. */
-private val MemoryWeight = 1.3f
-
 internal const val USAGE_CELL_TAG = "usage-cell"
 
 /** Sortable headers (spec, "Adaptive layout": full table with sortable headers on expanded windows). */
 @Composable
 internal fun TableHeader(
     columns: List<ColumnModel>,
-    visible: List<Int>,
+    fit: TableFit,
     sort: SortOrder,
     drills: Boolean,
     onSort: (SortKey) -> Unit,
     modifier: Modifier = Modifier,
     usageColumn: Boolean = false,
-    /** False while there are no values to sort by: the usage headers are then plain words. */
+    /** False while there are no values to sort by: the usage headers then say so instead of sorting. */
     usageSorts: Boolean = true,
     health: Boolean = true,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = if (drills) InfoZoneWidth + 1.dp else 0.dp),
+        modifier.fillMaxWidth().padding(start = TableStart, end = if (drills) InfoZoneWidth + 1.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (health) {
-            HeaderCell(stringResource(Res.string.header_status), SortKey.Health, sort, onSort, Modifier.weight(StatusWeight))
+            HeaderCell(stringResource(Res.string.header_status), SortKey.Health, sort, onSort, Modifier.weight(fit.health))
         }
-        visible.forEach { index ->
+        fit.visible.forEachIndexed { place, index ->
             val column = columns[index]
             // By the column: the wide ones go when the detail opens, and what stands in a place is then another cell.
             key(index, column.key) {
@@ -293,7 +284,7 @@ internal fun TableHeader(
                     sortKeyOf(column),
                     sort,
                     onSort,
-                    Modifier.weight(weightOf(column)),
+                    Modifier.weight(fit.weights[place]),
                     column.numeric,
                     marker,
                     muted =
@@ -303,13 +294,13 @@ internal fun TableHeader(
         }
         if (usageColumn) {
             val onUsageSort = onSort.takeIf { usageSorts }
-            HeaderCell(stringResource(Res.string.header_cpu), SortKey.Cpu, sort, onUsageSort, Modifier.weight(CpuWeight), numeric = true)
+            HeaderCell(stringResource(Res.string.header_cpu), SortKey.Cpu, sort, onUsageSort, Modifier.weight(fit.cpu), numeric = true)
             HeaderCell(
                 stringResource(Res.string.header_memory),
                 SortKey.Memory,
                 sort,
                 onUsageSort,
-                Modifier.weight(MemoryWeight),
+                Modifier.weight(fit.memory),
                 numeric = true,
             )
         }
@@ -331,7 +322,7 @@ private fun RowScope.HeaderCell(
     name: String,
     key: SortKey,
     sort: SortOrder,
-    /** Null for a header that does not sort. */
+    /** Null for a usage header while there is nothing to sort by. */
     onSort: ((SortKey) -> Unit)?,
     modifier: Modifier,
     numeric: Boolean = false,
@@ -347,12 +338,16 @@ private fun RowScope.HeaderCell(
             else -> Res.string.sort_ascending
         },
     )
+    val cannotSort = stringResource(Res.string.sort_no_usage)
     Box(
         modifier
             .heightIn(min = TableHeaderHeight)
             .then(
                 if (onSort == null) {
-                    Modifier
+                    Modifier.semantics(mergeDescendants = true) {
+                        stateDescription = cannotSort
+                        disabled()
+                    }
                 } else {
                     Modifier
                         .clickable(role = Role.Button) { onSort(key) }
@@ -416,7 +411,7 @@ internal fun SortDirectionIcon(descending: Boolean, contentDescription: String?,
 internal fun TableRow(
     row: RowModel,
     columns: List<ColumnModel>,
-    visible: List<Int>,
+    fit: TableFit,
     drills: Boolean,
     selected: Boolean,
     callbacks: RowCallbacks,
@@ -439,18 +434,18 @@ internal fun TableRow(
         onActions = { callbacks.onActions(row) },
         modifier = modifier.testTag(rowTag(row.key)),
     ) {
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(TableStart))
         if (health) {
-            Box(Modifier.weight(StatusWeight).padding(horizontal = 6.dp)) {
+            Box(Modifier.weight(fit.health).padding(horizontal = 6.dp)) {
                 // The state's own word as a reason, which stays on one line and is cut: a wrapped word made its row taller.
                 row.health?.let { StatusBadge(it, reason = row.reason ?: statusWord(it), style = MaterialTheme.typography.bodySmall) }
             }
         }
-        visible.forEach { index ->
+        fit.visible.forEachIndexed { place, index ->
             val column = columns[index]
             val isName = !column.descriptor && column.name.equals("name", ignoreCase = true)
             Box(
-                Modifier.weight(weightOf(column)).padding(horizontal = 6.dp),
+                Modifier.weight(fit.weights[place]).padding(horizontal = 6.dp),
                 contentAlignment = if (column.numeric) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
                 val time = row.times[index]
@@ -472,8 +467,8 @@ internal fun TableRow(
         }
         if (usageColumn) {
             val cells = listOf(
-                CpuWeight to usage?.let { UsageFormat.cpu(it.cpuNanocores) },
-                MemoryWeight to usage?.let { UsageFormat.memory(it.memoryBytes) },
+                fit.cpu to usage?.let { UsageFormat.cpu(it.cpuNanocores) },
+                fit.memory to usage?.let { UsageFormat.memory(it.memoryBytes) },
             )
             cells.forEach { (weight, value) ->
                 Box(Modifier.weight(weight).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterEnd) {
@@ -483,6 +478,9 @@ internal fun TableRow(
                         modifier = Modifier.testTag(USAGE_CELL_TAG),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
+                        softWrap = false,
+                        // The column has room for it; a value longer than any seen shows that it was cut.
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

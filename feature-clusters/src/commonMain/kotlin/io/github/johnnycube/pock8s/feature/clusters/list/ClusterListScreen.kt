@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +37,9 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.list_title
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -72,7 +74,19 @@ fun ClusterListScreen(state: ClusterListState, onIntent: (ClusterListIntent) -> 
 private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
     val colors = Pock8sTheme.colors
     val wide = wideLayout()
-    Row(
+    val large = largeFont()
+    // At a large font size a line holds too little to tell two clusters apart, so both wrap, as names do in the lists.
+    val lines = if (large) NAME_LINES else 1
+    val server = @Composable {
+        UntrustedText(
+            cluster.server,
+            style = Pock8sTheme.type.monoSmall,
+            color = colors.textMuted,
+            maxLines = lines,
+            softBreakAfter = if (large) "." else "",
+        )
+    }
+    Column(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
@@ -80,22 +94,32 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
             .semantics(mergeDescendants = true) {}
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        EnvironmentSwatch(cluster.environment, size = 12.dp)
-        Text(cluster.code, style = Pock8sTheme.type.code, modifier = Modifier.width(48.dp))
-        Column(Modifier.weight(1f)) {
-            UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium)
-            UntrustedText(cluster.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            EnvironmentSwatch(cluster.environment, size = 12.dp)
+            Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
+            Column(Modifier.weight(1f)) {
+                UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium, maxLines = lines)
+                if (!large) server()
+            }
+            if (wide) EnvironmentTag(cluster.environment)
+            ConnectionMark(cluster, wide)
+            Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
         }
-        if (wide) EnvironmentTag(cluster.environment)
-        when {
-            cluster.insecure -> Mark(Pock8sIcons.Insecure, colors.status(HealthState.WARNING), stringResource(Res.string.insecure), wide)
-            cluster.pin != null -> Mark(Pock8sIcons.Lock, colors.status(HealthState.HEALTHY), stringResource(Res.string.list_pinned), wide)
-            else -> Mark(Pock8sIcons.LockOpen, colors.textMuted, stringResource(Res.string.list_not_pinned), wide)
-        }
-        Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+        // Beside the code and the icons it would break after every eight characters.
+        if (large) server()
+    }
+}
+
+/** How the server is checked, with words beside the icon where there is room. */
+@Composable
+private fun ConnectionMark(cluster: ClusterSummary, wide: Boolean) {
+    val colors = Pock8sTheme.colors
+    when {
+        cluster.insecure -> Mark(Pock8sIcons.Insecure, colors.status(HealthState.WARNING), stringResource(Res.string.insecure), wide)
+        cluster.pin != null -> Mark(Pock8sIcons.Lock, colors.status(HealthState.HEALTHY), stringResource(Res.string.list_pinned), wide)
+        else -> Mark(Pock8sIcons.LockOpen, colors.textMuted, stringResource(Res.string.list_not_pinned), wide)
     }
 }
 

@@ -79,7 +79,6 @@ import io.github.johnnycube.pock8s.ui.resources.guard_type_count
 import io.github.johnnycube.pock8s.ui.resources.guard_type_label
 import io.github.johnnycube.pock8s.ui.resources.guard_type_name
 import io.github.johnnycube.pock8s.ui.resources.guard_type_port
-import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.delay
@@ -424,7 +423,8 @@ private fun TypedConfirmation(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(prompt), style = MaterialTheme.typography.bodyMedium)
-        UntrustedText(friction.text, style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 3, allowLineBreaks = false)
+        // Whole on as many lines as it takes: what has to be typed is read from here.
+        WholeUntrustedText(friction.text, style = Pock8sTheme.type.mono)
         val confirm = @Composable {
             ActionButton(action, destructive, enabled = open && matches && settled == place) {
                 onConfirm(Confirmation.Typed(typed, receipt))

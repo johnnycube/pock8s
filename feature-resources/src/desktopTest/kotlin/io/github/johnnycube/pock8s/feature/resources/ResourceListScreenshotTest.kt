@@ -1,10 +1,15 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -25,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix.SIDEWAYS_WIDTH
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import kotlin.test.Test
@@ -32,6 +38,11 @@ import kotlin.test.Test
 /** Every list state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
 @OptIn(ExperimentalTestApi::class)
 class ResourceListScreenshotTest {
+    private companion object {
+        /** What the status bar and the dock leave of a phone held sideways. */
+        const val LOW_HEIGHT = 320
+    }
+
     @Test
     fun podsWithoutPane() = ScreenshotMatrix.capture("list-pods") { ListFixtures.Screen(ListFixtures.ready(), withPane = false) }
 
@@ -65,13 +76,48 @@ class ResourceListScreenshotTest {
     @Test
     fun podsWithDetailPane() = ScreenshotMatrix.capture("list-pods-detail") { ListFixtures.Screen(ListFixtures.ready()) }
 
-    /** The pane beside the list while no object is open: it says what opens there. */
+    /** The pane beside the list while no object is open: it says what opens there. A list of few columns fits beside it. */
     @Test
-    fun podsWithNoObjectOpen() = ScreenshotMatrix.capture(
+    fun configMapsWithNoObjectOpen() = ScreenshotMatrix.capture(
         "list-detail-placeholder",
         sizes = listOf(ScreenshotSize.MEDIUM, ScreenshotSize.EXPANDED),
     ) {
-        ResourceListScreen(ListFixtures.ready(), onIntent = {}, selection = null, detailPane = ListFixtures.stubDetail)
+        val state = ListFixtures.ready(ListFixtures.configMaps, drills = false)
+        ResourceListScreen(state, onIntent = {}, selection = null, detailPane = ListFixtures.stubDetail)
+    }
+
+    /**
+     * Pods with their usage and the columns of `-o wide` while no object is open: a phone's rows beside the pane where the
+     * table does not fit, then the table in place of the empty pane, then every column.
+     */
+    @Test
+    fun widePodsWithNoObjectOpen() = mapOf("640" to 640, "760" to 760, "1200" to 1200, "1512" to 1512).forEach { (file, width) ->
+        ScreenshotMatrix.captureWindow("list-pods-wide", file, width, height = 560) {
+            ResourceListScreen(ListFixtures.widePodsWithUsage(), onIntent = {}, detailPane = ListFixtures.stubDetail)
+        }
+    }
+
+    /** The same pods on a tablet of 1280 dp without its rail, with an object open: a phone's rows, for the table needs more. */
+    @Test
+    fun widePodsBesideAnOpenObject() = ScreenshotMatrix.captureWindow("list-pods-wide", "1192-open", 1192, height = 560) {
+        ListFixtures.Screen(ListFixtures.widePodsWithUsage())
+    }
+
+    /** On a phone held sideways, in large text: the header leaves with the first scroll, and the rows have the height. */
+    @Test
+    fun podsSidewaysInLargeText() = mapOf("sideways-1-3" to 1.3f, "sideways-2-0" to 2f).forEach { (file, fontScale) ->
+        val content = @Composable { ListFixtures.Screen(ListFixtures.podsWithUsage(), withPane = false) }
+        ScreenshotMatrix.captureWindow("list-low-window", file, SIDEWAYS_WIDTH, LOW_HEIGHT, fontScale = fontScale, content = content)
+        val scroll: DesktopComposeUiTest.() -> Unit = { onRoot().performTouchInput { swipeUp() } }
+        ScreenshotMatrix.captureWindow(
+            "list-low-window",
+            "$file-scrolled",
+            SIDEWAYS_WIDTH,
+            LOW_HEIGHT,
+            fontScale = fontScale,
+            interact = scroll,
+            content = content,
+        )
     }
 
     @Test

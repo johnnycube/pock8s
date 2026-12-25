@@ -165,6 +165,49 @@ object ScreenshotMatrix {
     }
 
     /**
+     * Renders [content] in a window of any size, in dp, at [fontScale], with the size class that the app's root
+     * ([AdaptiveLayout]) gives such a window: for widths between the cells of the matrix and for a phone held sideways with
+     * large text.
+     */
+    fun renderWindow(
+        width: Int,
+        height: Int,
+        theme: ScreenshotTheme = ScreenshotTheme.DARK,
+        fontScale: Float = 1f,
+        content: @Composable () -> Unit,
+        block: DesktopComposeUiTest.() -> Unit,
+    ) = runDesktopComposeUiTest(width = width, height = height, testTimeout = TEST_TIMEOUT) {
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                Themed(ScreenshotVariant(ScreenshotSize.COMPACT, theme)) { AdaptiveLayout { content() } }
+            }
+        }
+        waitForIdle()
+        block()
+    }
+
+    /** [renderWindow] as `screenshots/<name>/<file>-<theme>.png`, in every theme of [themes], after [interact]. */
+    fun captureWindow(
+        name: String,
+        file: String,
+        width: Int,
+        height: Int,
+        themes: List<ScreenshotTheme> = this.themes,
+        fontScale: Float = 1f,
+        interact: DesktopComposeUiTest.() -> Unit = {},
+        content: @Composable () -> Unit,
+    ) {
+        for (theme in themes) {
+            renderWindow(width, height, theme, fontScale, content) {
+                interact()
+                waitForIdle()
+                val image = "$file-${theme.name.lowercase().replace('_', '-')}.png"
+                onRoot().captureRoboImage("screenshots/$name/$image", roborazziOptions = options)
+            }
+        }
+    }
+
+    /**
      * Renders [content] in one cell without capturing, for Compose UI tests that need a forced size class and the real
      * theme (fonts included, so text measures as in the app).
      */

@@ -33,8 +33,9 @@ where the app has its dock, under it in the tablet's picker. It is there when th
 [write window](../write-safety/), and hides while you search and while the clusters load. The picker opens where the
 active cluster is in view.
 
-A phone held sideways keeps this layout: the dock, and lists with two-line rows. On medium windows, such as a
-foldable, the dock stays and the list and the detail sit side by side.
+A phone held sideways keeps this layout: the dock, and lists with two-line rows, all beside the camera. On medium
+windows, such as a foldable, the dock stays and the list and the detail sit side by side; until you open an object, a
+list with many columns takes the whole width.
 
 ## On a tablet: rail and breadcrumb
 
@@ -109,7 +110,8 @@ rollout** there. `reconcile` does not run from the palette either. For a Flux ki
 **Reconcile**, **Suspend** and **Resume** stand there under **From the Flux pack** ([Packs](../packs/#flux)). `pf`
 alone opens your port-forwards.
 
-On a touch screen a row of tokens above the field inserts `@`, `ns`, `-A`, `/` and `-l`. With an empty line the
+On a touch screen a row of tokens above the field, or beside it on a phone held sideways, inserts `@`, `ns`, `-A`, `/`
+and `-l`. With an empty line the
 palette shows your pinned and recent commands. Tap the star of a suggestion to pin it. The keyboard is asked not to
 learn from the line, to show no suggestions and to show keys only: the palette's own suggestions take the place of the
 keyboard's.

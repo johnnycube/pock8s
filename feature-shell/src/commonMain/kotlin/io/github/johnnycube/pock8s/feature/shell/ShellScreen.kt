@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +71,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.layout.clearOfEdges
 import io.github.johnnycube.pock8s.ui.overlay.LocalFocusAfterOverlay
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -142,10 +143,10 @@ fun ShellScreen(
             },
     ) {
         if (layoutClass == LayoutClass.EXPANDED) {
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().clearOfEdges(WindowInsetsSides.Horizontal)) {
                 ContextRail(state.bar, state.rail, actions)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    ContextBreadcrumb(state.bar, actions, Modifier.statusBarsPadding())
+                    ContextBreadcrumb(state.bar, actions, Modifier.clearOfEdges(WindowInsetsSides.Top))
                     NoticeBar(state.notice, onIntent)
                     OpenedByRequestBar(state.openedByRequest, onIntent)
                     PaneArea(state, layoutClass, screens, Modifier.weight(1f).then(aboveWrites))
@@ -155,10 +156,20 @@ fun ShellScreen(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                PaneArea(state, layoutClass, screens, Modifier.weight(1f).statusBarsPadding().then(aboveWrites))
-                LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
-                NoticeBar(state.notice, onIntent)
-                OpenedByRequestBar(state.openedByRequest, onIntent)
+                // On a phone held sideways the camera lies over the left or the right edge. The dock keeps clear of it by
+                // itself, so that its ground and the environment's band reach the edge.
+                val beside = Modifier.clearOfEdges(WindowInsetsSides.Horizontal)
+                PaneArea(
+                    state,
+                    layoutClass,
+                    screens,
+                    Modifier.weight(1f).then(beside).clearOfEdges(WindowInsetsSides.Top).then(aboveWrites),
+                )
+                Column(beside) {
+                    LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
+                    NoticeBar(state.notice, onIntent)
+                    OpenedByRequestBar(state.openedByRequest, onIntent)
+                }
                 ContextDock(state.bar, actions)
             }
         }

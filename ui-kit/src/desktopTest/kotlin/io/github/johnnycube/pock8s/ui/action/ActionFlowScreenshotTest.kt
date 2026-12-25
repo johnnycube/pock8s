@@ -1,12 +1,18 @@
 package io.github.johnnycube.pock8s.ui.action
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.MetadataEdit
@@ -25,7 +31,11 @@ import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.InverseAction
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalScreenEdges
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix.SIDEWAYS_HEIGHT
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix.SIDEWAYS_WIDTH
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -74,6 +84,18 @@ class ActionFlowScreenshotTest {
     fun deleteNamespace() = ScreenshotMatrix.capture("action-delete-namespace", height = 900) {
         Host(it.layoutClass, ActionFlowState(step = DELETE_NAMESPACE))
     }
+
+    /** On a phone held sideways, with the camera on the left (the grey box): nothing of the confirmation stands under it. */
+    @Test
+    fun deleteBesideTheCamera() =
+        ScreenshotMatrix.captureWindow("action-delete-namespace", "sideways-cutout", SIDEWAYS_WIDTH, SIDEWAYS_HEIGHT) {
+            CompositionLocalProvider(LocalScreenEdges provides WindowInsets(left = 44.dp, top = 24.dp, right = 0.dp, bottom = 20.dp)) {
+                Host(LocalLayoutClass.current, ActionFlowState(step = DELETE_NAMESPACE))
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.size(44.dp, 80.dp).background(Color.Gray))
+            }
+        }
 
     @Test
     fun stillOut() = ScreenshotMatrix.capture("action-still-out", height = 500) {

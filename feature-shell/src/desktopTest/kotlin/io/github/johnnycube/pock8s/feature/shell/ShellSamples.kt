@@ -1,5 +1,7 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -39,6 +41,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Fixed shell states for screenshots: production cluster in `payments`, looking at deployments. */
 internal object ShellSamples {
+    val LONG_NAMESPACES = listOf("payments-processing-production-eu-central-1", "payments-processing-staging-eu-central-1")
+
     private val configs = listOf(ShellHarness.PROD, ShellHarness.STAGING, ShellHarness.LAB)
     private val prod = ShellBadges.cluster(ShellHarness.PROD)
     private val kinds = listOf(Fixtures.pods, Fixtures.deployments, Fixtures.services, Fixtures.widgets, Fixtures.nodes)
@@ -143,6 +147,24 @@ internal object ShellSamples {
             ),
         ).copy(accessNamespace = "payments"),
     )
+
+    /** Two namespaces that differ only in the middle. */
+    val longNamespaces = listShown.copy(
+        picker = PickerContents.namespaces(
+            NamespaceChoices(
+                names = LONG_NAMESPACES,
+                source = NamespaceSource.LISTED,
+                current = NamespaceScope.Named("payments"),
+                previous = null,
+                favourites = emptyList(),
+                recents = emptyList(),
+                manualEntry = false,
+            ),
+        ).copy(accessNamespace = "payments"),
+    )
+
+    /** What covers a phone held sideways: the camera on the left, the status bar and the gesture bar. */
+    val SIDEWAYS_EDGES = WindowInsets(left = 44.dp, top = 24.dp, right = 0.dp, bottom = 20.dp)
 
     /** Production's delete still counting down, the lab's run on its way, staging's scale that the cluster refused. */
     val leftWrites: List<LeftWrites> = run {

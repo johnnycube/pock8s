@@ -19,8 +19,12 @@ but not watched, such as the metrics of pods and nodes: their list says **This k
 
 - **Phones** show two-line rows: a status glyph, the name, the main value such as the ready count, and below the
   status reason, restarts and age. With large text the name wraps, so that you can read all of it. A phone held
-  sideways shows the same rows.
-- **Tablets** show the full table. Tap a column header to sort by it.
+  sideways shows the same rows; where the header would leave little room for them, it scrolls away with the list and
+  comes back at the top.
+- **Tablets** show a table. Tap a column header to sort by it. The columns follow the width: the wide ones, which
+  `kubectl get -o wide` adds, stand there while there is room, and a window too narrow for the main columns, such as a
+  small foldable's, shows the phone's rows. While no object is open, a list that needs it also takes the room of the
+  detail pane; beside an open object a list with many columns can change to the phone's rows until you close it.
 
 Across all namespaces each row also names its namespace: first on the second line on a phone, in its own column on a
 tablet, where you can sort by it. The text filter finds it too.
@@ -54,7 +58,8 @@ the descriptors could not be loaded at all, a note there says so too, and lists 
 
 ### Sort
 
-On a phone the **Sort** control above the list sorts by name, age or status, and by a descriptor's main columns. Sort, the text filter and the **Failing**
+On a phone the **Sort** control above the list sorts by name, age or status, and by a descriptor's main columns; the
+menu marks the current one. A new sort shows the top of the list. Sort, the text filter and the **Failing**
 and **Warnings** chips are kept per kind and cluster, also after a restart.
 
 ### Filter

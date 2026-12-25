@@ -16,10 +16,12 @@ This is about pock8s {{< version >}}.
   and Unknown, has its own shape, and text stands beside it: the word of the state, or the reason the server gives,
   such as `CrashLoopBackOff`.
 - **Font size.** All text follows the font size you set in Android. Status glyphs and the icons beside text in the lists,
-  on Home, in the dock and on the cluster screens grow with it. Some parts around it do not grow yet; see below.
+  on Home, in the dock and on the cluster screens grow with it. With large text, names in lists, pickers and the command
+  palette wrap, and a name you must type to confirm is always shown whole. Some parts around it do not grow yet; see below.
 - **Screen readers.** A status badge announces the word of its state, also when it shows the server's reason.
-  A row of a resource list has named actions for its details and its action sheet. Loading indicators have a
-  description.
+  A row of a resource list has named actions for its details and its action sheet. The sort menu says which key the
+  list is sorted by and in which direction, and a CPU or memory header without values says why it does not sort. Loading
+  indicators have a description.
 - **Announcements.** The YAML editor and the port forward say by themselves what became of a check, a save or a forward.
   Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
   editor's conflict and problem parts are headings.

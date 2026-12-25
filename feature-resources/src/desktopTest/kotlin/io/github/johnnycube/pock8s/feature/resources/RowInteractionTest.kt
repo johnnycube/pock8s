@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -189,6 +190,18 @@ class RowInteractionTest {
         // Edit YAML is further down the sheet.
         onNodeWithText("Edit YAML").assertIsEnabled().performScrollTo().performTouchInput { click() }
         assertEquals(ListIntent.Act(key, null), intents.last())
+    }
+
+    @Test
+    fun theHeadOfTheSheetIsAButtonThatSaysWhatItOpens() = uiTest(compactLight) {
+        val sheet = ListFixtures.withSheet().sheet!!
+        setContent { Themed(compactLight) { ResourceListScreen(ListFixtures.withSheet(), onIntent = { intents += it }) } }
+
+        val head = onNode(hasText(sheet.row.ref.label) and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        assertEquals("Open details", head.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        head.performClick()
+        assertEquals(ListIntent.Read(sheet.row.key, ReadAction.DETAILS), intents.last())
     }
 
     private fun stateContains(text: String) = SemanticsMatcher("state description contains '$text'") { node ->

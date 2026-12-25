@@ -4,6 +4,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -78,6 +80,29 @@ class ListUsageUiTest {
             cells.forEach {
                 assertEquals(listOf(), it.config.getOrNull(SemanticsProperties.Text)?.map { text -> text.text }?.filter(String::isNotEmpty))
             }
+        }
+    }
+
+    /** A header that cannot sort says why to a screen reader. */
+    @Test
+    fun aUsageHeaderWithoutValuesSaysWhyItDoesNotSort() {
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = {
+            ListFixtures.Screen(ListFixtures.podsUsageUnavailable(), withPane = false)
+        }) {
+            for (header in listOf("CPU", "Memory")) {
+                onNode(hasText(header) and hasStateDescription("cannot sort, there are no usage values")).assertExists(header)
+            }
+        }
+    }
+
+    @Test
+    fun theSortMenuMarksTheCurrentKeyAndItsDirection() {
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+            ListFixtures.Screen(ListFixtures.podsByCpu(), withPane = false)
+        }) {
+            onNodeWithText("Sort: CPU").performClick()
+            onNode(hasText("CPU") and hasClickAction() and hasStateDescription("current sort, descending")).assertIsSelected()
+            onNode(hasText("Memory") and hasClickAction()).assertIsNotSelected()
         }
     }
 }

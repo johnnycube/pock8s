@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -100,7 +101,9 @@ import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.flow.first
@@ -356,8 +359,18 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
-        Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge)
-        UntrustedText(namespace, Modifier.weight(1f), style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
+        val label = @Composable { Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge) }
+        val style = Pock8sTheme.type.monoSmall
+        if (largeFont()) {
+            // Beside the label a large font leaves room for two letters of the namespace.
+            Column(Modifier.weight(1f)) {
+                label()
+                UntrustedText(namespace, style = style, color = Pock8sTheme.colors.textMuted, maxLines = NAME_LINES)
+            }
+        } else {
+            label()
+            UntrustedText(namespace, Modifier.weight(1f), style = style, color = Pock8sTheme.colors.textMuted)
+        }
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
     }
 }
@@ -544,7 +557,7 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
         ) {
             row.cluster?.let { cluster ->
                 EnvironmentSwatch(cluster.environment, size = 10.dp)
-                Text(cluster.code, style = Pock8sTheme.type.code, modifier = Modifier.width(44.dp))
+                Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
             }
             // Spec, "RBAC-aware UI": a restricted kind is dimmed with a lock.
             if (row.restricted) {
@@ -555,13 +568,20 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                     modifier = Modifier.size(16.dp),
                 )
             }
+            // At a large font size a line holds too little to tell two names apart, so they wrap, as in the lists.
+            val lines = if (largeFont()) NAME_LINES else 1
             Column(Modifier.weight(1f)) {
                 if (allNamespaces) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.text)
                 } else {
-                    UntrustedText(label, style = Pock8sTheme.type.mono, color = if (row.restricted) colors.textMuted else colors.text)
+                    UntrustedText(
+                        label,
+                        style = Pock8sTheme.type.mono,
+                        color = if (row.restricted) colors.textMuted else colors.text,
+                        maxLines = lines,
+                    )
                 }
-                row.detail?.let { UntrustedText(it, style = Pock8sTheme.type.monoSmall, color = colors.textMuted) }
+                row.detail?.let { UntrustedText(it, style = Pock8sTheme.type.monoSmall, color = colors.textMuted, maxLines = lines) }
             }
             row.shortNames?.let { Text(it, style = Pock8sTheme.type.monoSmall, color = colors.textMuted, maxLines = 1) }
         }

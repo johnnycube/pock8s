@@ -59,7 +59,7 @@ internal fun activityDescription(state: ResourceListState, activity: ListActivit
 internal fun checkingAccessDescription(): String = stringResource(Res.string.activity_checking_access)
 
 /**
- * Placeholder rows in the geometry of the real ones: two-line rows of 56dp on phones, the table's 40dp header and 48dp
+ * Placeholder rows in the geometry of the real ones: two-line rows of 56dp on phones, the table's 48dp header and 48dp
  * rows on wide windows. The rows that arrive take exactly their places. Static, and shown only after the activity delay
  * together with the bar, so a fast list goes from blank straight to rows.
  *

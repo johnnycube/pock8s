@@ -14,7 +14,7 @@ wide screen the table has a **CPU** and a **Memory** column. A pod without a val
 started, shows none.
 
 To see what uses most, tap **CPU** or **Memory** in the table's header, or choose it in the sort menu above the list on a
-narrower screen. The largest comes first; a second tap turns the order round. Rows without a value stay at the end. The rows
+narrower screen. The largest comes first, and the list shows its top; a second tap turns the order round. Rows without a value stay at the end. The rows
 follow each new read, about every 20 seconds, but not while your finger rests on the list. pock8s keeps the order for this
 kind and cluster, as with every other sort.
 

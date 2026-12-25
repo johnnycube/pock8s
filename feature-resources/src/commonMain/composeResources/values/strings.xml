@@ -23,6 +23,8 @@
     <string name="sort_ascending">ascending</string>
     <string name="sort_descending">descending</string>
     <string name="sort_not_sorted">not sorted</string>
+    <string name="sort_current">current sort, %1$s</string>
+    <string name="sort_no_usage">cannot sort, there are no usage values</string>
     <string name="header_status">Health</string>
     <!-- Activity: what the list does or waits for, for screen readers and the activity bar. -->
     <string name="activity_loading">Loading %1$s in %2$s</string>

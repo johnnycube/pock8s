@@ -1,5 +1,22 @@
 package io.github.johnnycube.pock8s.feature.palette
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterHits
@@ -33,8 +50,13 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.SuggestionRequest
+import io.github.johnnycube.pock8s.ui.layout.LocalScreenEdges
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.TextRoom
+import io.github.johnnycube.pock8s.ui.testing.standsOnOneLine
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /**
  * The palette in the matrix, with rows built by the real resolver and the domain's suggestions over the fixture catalog,
@@ -89,6 +111,7 @@ class PaletteScreenshotTest {
         scope: SearchScope = SearchScope.CLUSTER,
         hits: List<ClusterHits> = emptyList(),
         clusters: List<ClusterConfig> = this.clusters,
+        history: PickerHistory = this.history,
     ): PaletteState {
         // What `CheckPaletteVerb` and `ObserveKinds` make of the role's rules review in the namespace in view.
         val denied = if (role != null && selection != null && line == "logs") {
@@ -235,4 +258,94 @@ class PaletteScreenshotTest {
         "namespaces-loading",
         state("deploy ", namespaces = namespaces(NamespaceSource.FALLBACK, remembered), notice = PaletteNotice.LOADING),
     )
+
+    private val longLines = PickerHistory(
+        favourites = listOf("deploy shop -l app.kubernetes.io/part-of=checkout /api"),
+        recents = listOf("deploy shop kubernetes web", "ns payments-processing-production-eu-central-1"),
+    )
+
+    /** On a phone held sideways the keyboard leaves room for the input and what is suggested first. */
+    private fun sideways(state: PaletteState): @Composable () -> Unit = {
+        CompositionLocalProvider(LocalScreenEdges provides EDGES) {
+            PaletteScreen(state, onIntent = {}, keyboard = WindowInsets(bottom = KEYBOARD.dp))
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().height(KEYBOARD.dp).background(Color.Gray))
+        }
+    }
+
+    @Test
+    fun `a phone held sideways with the keyboard open`() =
+        ScreenshotMatrix.captureWindow("palette-resolved", "sideways-keyboard", 915, 412, content = sideways(state("deploy")))
+
+    @Test
+    fun `held sideways the input and the first suggestion are seen above the keyboard`() {
+        for (fontScale in listOf(1f, 1.3f)) {
+            ScreenshotMatrix.renderWindow(915, 412, fontScale = fontScale, content = sideways(state("deploy"))) {
+                val first = state("deploy").rows.first()
+                val row = onNodeWithTag(PaletteTags.row(first)).getUnclippedBoundsInRoot()
+                val input = onNodeWithTag(PaletteTags.INPUT).getUnclippedBoundsInRoot()
+                val list = onNodeWithTag(PaletteTags.LIST).getUnclippedBoundsInRoot()
+                assertTrue(list.top >= 24.dp, "under the status bar at $fontScale: ${list.top}")
+                assertTrue(row.top >= list.top, "the first suggestion is cut at $fontScale: ${row.top} above ${list.top}")
+                assertTrue(row.bottom <= list.bottom, "the first suggestion is cut at $fontScale: ${row.bottom} below ${list.bottom}")
+                assertTrue(list.bottom <= input.top, "the list is under the input at $fontScale: ${list.bottom} below ${input.top}")
+                assertTrue(input.bottom <= (412 - KEYBOARD).dp, "under the keyboard at $fontScale: ${input.bottom}")
+                assertTrue(input.left >= 44.dp, "under the camera")
+                onNodeWithTag(PaletteTags.token("-A")).assertExists()
+            }
+        }
+    }
+
+    /** At twice the font a line and a name wrap instead of losing their middle, and a cluster's code stays one word. */
+    @Test
+    fun `pinned and recent lines in large text`() = ScreenshotMatrix.captureLargeFont("palette-empty", height = 1500) {
+        PaletteScreen(state("", history = longLines), onIntent = {})
+    }
+
+    /** Beside its buttons a line had nine characters, and a word such as kubernetes broke. */
+    @Test
+    fun `a pinned or recent line has the width of its row in large text`() {
+        val state = state("", history = longLines)
+        ScreenshotMatrix.renderWindow(320, 1500, fontScale = 2f, content = { PaletteScreen(state, onIntent = {}) }) {
+            val lines = state.rows.filter { it is PaletteRow.Pin || it is PaletteRow.Recent }
+            assertTrue(lines.size >= 3, "${lines.size}")
+            lines.forEach { row ->
+                val whole = onNodeWithTag(PaletteTags.row(row)).getUnclippedBoundsInRoot()
+                val insert = onNodeWithTag(PaletteTags.insert(row)).getUnclippedBoundsInRoot()
+                assertTrue(insert.bottom >= whole.bottom - 7.dp, "the buttons of ${PaletteTags.row(row)} stand beside its line")
+            }
+        }
+    }
+
+    @Test
+    fun `clusters in large text`() = ScreenshotMatrix.captureLargeFont("palette-contexts", height = 1100) {
+        PaletteScreen(state("po @"), onIntent = {})
+    }
+
+    @Test
+    fun `kinds in large text`() = ScreenshotMatrix.captureLargeFont("palette-kinds-namespace-viewer", height = 1500) {
+        PaletteScreen(state("s", role = AccessRoles.namespaceViewer), onIntent = {})
+    }
+
+    @Test
+    fun `no line, name or code is cut in large text`() {
+        val room = TextRoom(2f) { Pock8sTheme.type.mono }
+        val largeText = { state: PaletteState, check: DesktopComposeUiTest.() -> Unit ->
+            ScreenshotMatrix.renderWindow(320, 1500, fontScale = 2f, content = { PaletteScreen(state, onIntent = {}) }, block = check)
+        }
+        largeText(state("", history = longLines)) { (longLines.favourites + longLines.recents).forEach { room.assertWhole(this, it) } }
+        largeText(state("po @")) {
+            listOf("prod-eu-1", "staging", "homelab").forEach { room.assertWhole(this, it) }
+            listOf("PRD", "STG").forEach { code ->
+                val node = onAllNodes(hasText(code), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+                assertTrue(node.standsOnOneLine(), code)
+            }
+        }
+    }
+
+    private companion object {
+        const val KEYBOARD = 236
+        val EDGES = WindowInsets(left = 44.dp, top = 24.dp, right = 0.dp, bottom = 20.dp)
+    }
 }

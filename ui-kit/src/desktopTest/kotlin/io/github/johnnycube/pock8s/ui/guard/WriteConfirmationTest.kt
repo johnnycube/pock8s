@@ -43,6 +43,8 @@ import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.TextRoom
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
@@ -191,6 +193,36 @@ class WriteConfirmationTest {
     fun theOutcomeButtonShowsHiddenCharactersAsCodePoints() = test(Friction.ConfirmSheet(holdToConfirm = false), action = TRICKY) {
         onNode(hasText(TRICKY_SHOWN) and hasClickAction()).assertIsEnabled()
         onAllNodes(hasText("\u202E", substring = true), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** The name to type is read from the screen, so all of it stands there, however long it is and however large the font. */
+    @Test
+    fun theNameToTypeIsNeverCut() {
+        val longest = "prometheus-kube-prometheus-stack-prometheus-node-exporter.".repeat(5).take(253)
+        val room = TextRoom(2f) { Pock8sTheme.type.mono }
+        for (name in listOf("prometheus-kube-prometheus-stack-prometheus-0", longest)) {
+            ScreenshotMatrix.renderWindow(320, 1600, fontScale = 2f, content = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    WriteConfirmation(
+                        TARGET.copy(names = listOf(name)),
+                        "The pod is deleted.",
+                        "Delete pod",
+                        Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, name, false),
+                        onConfirm = {},
+                        onCancel = {},
+                    )
+                }
+            }) { room.assertWhole(this, name) }
+        }
+    }
+
+    @Test
+    fun theNamesOfSeveralObjectsAreNeverCut() {
+        val room = TextRoom(2f) { Pock8sTheme.type.monoSmall }
+        val names = listOf("a", "b").map { "ingress-nginx-controller-admission-$it-7d9f8c6b5-m3n4p" }
+        ScreenshotMatrix.renderWindow(320, 1600, fontScale = 2f, content = {
+            WriteTargetHeader(TARGET.copy(names = names))
+        }) { names.forEach { room.assertWhole(this, it) } }
     }
 
     private fun container(name: String) = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, name, true)

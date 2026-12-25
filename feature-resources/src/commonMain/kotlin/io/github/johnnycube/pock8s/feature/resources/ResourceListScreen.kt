@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +44,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -83,6 +88,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.row_count
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count_of
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_age
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_current
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_health
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_label
@@ -118,6 +124,7 @@ import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
@@ -166,7 +173,10 @@ typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
  * Per window size class (spec, "Adaptive layout" and "Tablet requirements"):
  * - compact: two-line rows; the info zone opens the detail full screen through the navigator.
  * - medium: list and detail side by side; two-line rows while the detail is open, a table while it is closed.
- * - expanded: a full table with sortable headers and the wide columns; the detail opens beside it.
+ * - expanded: a table with sortable headers and as many of the wide columns as fit; the detail opens beside it.
+ *
+ * A table stands only where its columns can be read ([TableColumns]); a narrower list has the phone's rows. While no object
+ * is open, a list whose table does not fit whole beside the empty pane takes the pane's room, as a table or as rows.
  *
  * With a [detailPane] the info zone selects the row and the pane follows the selection; a tap on the body still
  * drills. [selection] and [listState] are hoisted so the caller can save them across rotation and resizing.
@@ -188,6 +198,13 @@ fun ResourceListScreen(
     val layout = LocalLayoutClass.current
     val paneAvailable = detailPane != null && layout != LayoutClass.COMPACT
     val paneOpen = paneAvailable && selection != null
+    val order = remember(listState) { ListOrder() }
+    val header = rememberSaveable(saver = HeaderPlace.Saver) { HeaderPlace() }
+    KeepTop(state, listState, order, header)
+    val send = { intent: ListIntent ->
+        if (intent is ListIntent.SortBy) order.asked = intent.key
+        onIntent(intent)
+    }
     val currentIntent by rememberUpdatedState(onIntent)
     val currentSelect by rememberUpdatedState(onSelect)
     val callbacks = remember(paneAvailable) {
@@ -197,31 +214,29 @@ fun ResourceListScreen(
             onActions = { row -> currentIntent(ListIntent.ShowActions(row.key)) },
         )
     }
-    val presentation = when {
-        layout == LayoutClass.COMPACT -> Presentation.TwoLine
-        layout == LayoutClass.MEDIUM && paneOpen -> Presentation.TwoLine
-        layout == LayoutClass.EXPANDED && !paneOpen -> Presentation.Table(wide = true)
-        else -> Presentation.Table(wide = false)
-    }
     Box(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize()) {
-            ListPane(
-                state = state,
-                onIntent = onIntent,
-                presentation = presentation,
-                selection = selection,
-                callbacks = callbacks,
-                listState = listState,
-                modifier = Modifier.weight(if (layout == LayoutClass.EXPANDED) 1.4f else 1f).testTag(LIST_PANE_TAG),
-                previous = previous,
-            )
-            if (paneAvailable) {
-                VerticalDivider(color = Pock8sTheme.colors.line)
-                Box(Modifier.weight(1f).fillMaxSize().testTag(DETAIL_PANE_TAG)) {
-                    if (selection != null) {
-                        detailPane(selection) { onSelect(null) }
-                    } else {
-                        DetailPlaceholder(state.content)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val arrangement = arrange(state, previous, layout, paneAvailable, paneOpen, maxWidth)
+            Row(Modifier.fillMaxSize()) {
+                ListPane(
+                    state = state,
+                    onIntent = send,
+                    presentation = arrangement.presentation,
+                    selection = selection,
+                    callbacks = callbacks,
+                    listState = listState,
+                    headerPlace = header,
+                    modifier = Modifier.weight(listShare(layout)).testTag(LIST_PANE_TAG),
+                    previous = previous,
+                )
+                if (arrangement.pane) {
+                    VerticalDivider(color = Pock8sTheme.colors.line)
+                    Box(Modifier.weight(1f).fillMaxSize().testTag(DETAIL_PANE_TAG)) {
+                        if (selection != null) {
+                            detailPane?.invoke(selection) { onSelect(null) }
+                        } else {
+                            DetailPlaceholder(state.content)
+                        }
                     }
                 }
             }
@@ -235,7 +250,50 @@ fun ResourceListScreen(
 internal sealed interface Presentation {
     data object TwoLine : Presentation
 
-    data class Table(val wide: Boolean) : Presentation
+    data class Table(val fit: TableFit) : Presentation
+}
+
+private class ListArrangement(val presentation: Presentation, val pane: Boolean)
+
+/** The list's part of the width beside the detail pane's one. */
+private fun listShare(layout: LayoutClass): Float = if (layout == LayoutClass.EXPANDED) 1.4f else 1f
+
+/** The rows of the replaced list, while the new one has nothing of its own; only when it had rows. */
+private fun staleOf(state: ResourceListState, previous: ResourceListState?): ResourceListState? =
+    previous?.takeIf { state.content == ListContent.Syncing && it.totalRows > 0 && it.columns.isNotEmpty() }
+
+/** Table or two-line rows, and whether the pane stands beside them, for a list and its pane that share [width]. */
+@Composable
+private fun arrange(
+    state: ResourceListState,
+    previous: ResourceListState?,
+    layout: LayoutClass,
+    paneAvailable: Boolean,
+    paneOpen: Boolean,
+    width: Dp,
+): ListArrangement {
+    if (layout == LayoutClass.COMPACT || (layout == LayoutClass.MEDIUM && paneOpen)) {
+        return ListArrangement(Presentation.TwoLine, pane = paneAvailable)
+    }
+    val shown = staleOf(state, previous) ?: state
+    val content = TableContent(
+        columns = shown.columns.ifEmpty { AssumedColumns },
+        health = shown.health,
+        usage = shown.usage != null,
+        drills = shown.drills,
+    )
+    // What the body text grows by: less than the setting says for large text on Android 14 and later.
+    val fontScale = 14.dp.scaledLikeText() / 14.dp
+    return remember(content, layout, paneAvailable, paneOpen, width, fontScale, state.content) {
+        val wide = layout == LayoutClass.EXPANDED && !paneOpen
+        val share = listShare(layout)
+        val beside = (width - 1.dp) * (share / (share + 1f))
+        // Only for rows that are there or on their way: a list without any has its reason to say, and the pane its own.
+        val rows = state.content == ListContent.Rows || state.content == ListContent.Syncing
+        val alone = !paneAvailable || (!paneOpen && rows && TableColumns.wholeWidth(content, fontScale, wide) > beside)
+        val fit = TableColumns.fit(content, if (alone) width else beside, fontScale, wide)
+        ListArrangement(fit?.let(Presentation::Table) ?: Presentation.TwoLine, pane = paneAvailable && !alone)
+    }
 }
 
 @Composable
@@ -246,6 +304,7 @@ private fun ListPane(
     selection: ObjectRef?,
     callbacks: RowCallbacks,
     listState: LazyListState,
+    headerPlace: HeaderPlace,
     modifier: Modifier,
     previous: ResourceListState?,
 ) {
@@ -254,7 +313,7 @@ private fun ListPane(
     val description = activityDescription(state, activity)
     val syncingEmpty = state.content == ListContent.Syncing
     // Rows of the replaced list are reused only while this one has nothing of its own, and only when it had rows.
-    val stale = previous?.takeIf { syncingEmpty && it.totalRows > 0 && it.columns.isNotEmpty() }
+    val stale = staleOf(state, previous)
     // A failure block stays in place while its Retry runs, with the button busy, instead of blinking to blank.
     val content = state.content
     val retryHold = rememberRetryHold<ListContent>(loading = syncingEmpty)
@@ -269,62 +328,69 @@ private fun ListPane(
     val unreachable = (heldBar ?: state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }
     val resolve = { onIntent(ListIntent.Resolve) }
     val held = retryHold.heldWhile(syncingEmpty)
-    Column(modifier.fillMaxSize()) {
-        ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
-        FilterBar(state.filter, onIntent)
-        DescriptorStrip(state.comfort)
-        state.refreshEvery?.let { every -> PolledNote(every, onRefresh = { onIntent(ListIntent.Refresh) }) }
-        unreachable?.let { phase ->
-            UnreachableBar(phase, state.now, retrying = heldBar != null) {
-                barHold.hold(phase)
-                onIntent(ListIntent.Retry)
+    val header = @Composable {
+        Column {
+            ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
+            FilterBar(state.filter, onIntent)
+            DescriptorStrip(state.comfort)
+            state.refreshEvery?.let { every -> PolledNote(every, onRefresh = { onIntent(ListIntent.Refresh) }) }
+            unreachable?.let { phase ->
+                UnreachableBar(phase, state.now, retrying = heldBar != null) {
+                    barHold.hold(phase)
+                    onIntent(ListIntent.Retry)
+                }
             }
         }
-        // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
-        val describedBelow = syncingEmpty && held == null && (stale != null || shown)
-        ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
-        HorizontalDivider(color = Pock8sTheme.colors.line)
-        val scope = scopeLabel(state.scope)
-        // One branch for a failure and for the same failure while its Retry runs, so the button stays in place and keeps
-        // its focus when the retry starts.
-        val failure = held ?: content.takeIf { stale == null && (it is ListContent.UnreachableNoData || it is ListContent.Failed) }
-        when {
-            failure != null -> Failure(state, failure, retry, resolve, retrying = held != null)
-            stale != null -> StaleRows(stale, presentation, description.orEmpty())
-            else -> when (content) {
-                ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState, old = unreachable != null)
-                ListContent.Syncing -> if (shown) {
-                    ListSkeleton(
-                        table = presentation is Presentation.Table,
-                        description = description.orEmpty(),
-                        modifier = Modifier.testTag(LIST_SKELETON_TAG),
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize())
-                }
-                // Nothing exists yet, or a selector leaves nothing: named apart from the filtered list.
-                ListContent.Empty -> {
-                    // Empty because of a selector, the drill's or the user's: the selector is named, not the namespace.
-                    val selector = listOfNotNull(state.filter.routeSelector, state.filter.labelFilter?.text)
-                        .joinToString(",").ifEmpty { null }
-                    EmptyPane(
-                        Pock8sIcons.Kind,
-                        selector?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
-                            ?: stringResource(Res.string.empty, state.kindLabel, scope),
-                        stringResource(if (selector != null) Res.string.empty_selector_body else Res.string.empty_body),
+    }
+    ShowHeaderFor(state.kindLabel, state.scope, headerPlace)
+    HeaderOverList(header, headerPlace, modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
+            val describedBelow = syncingEmpty && held == null && (stale != null || shown)
+            ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
+            HorizontalDivider(color = Pock8sTheme.colors.line)
+            val scope = scopeLabel(state.scope)
+            // One branch for a failure and for the same failure while its Retry runs, so the button stays in place and keeps
+            // its focus when the retry starts.
+            val failure = held ?: content.takeIf { stale == null && (it is ListContent.UnreachableNoData || it is ListContent.Failed) }
+            when {
+                failure != null -> Failure(state, failure, retry, resolve, retrying = held != null)
+                stale != null -> StaleRows(stale, presentation, description.orEmpty())
+                else -> when (content) {
+                    ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState, old = unreachable != null)
+                    ListContent.Syncing -> if (shown) {
+                        ListSkeleton(
+                            table = presentation is Presentation.Table,
+                            description = description.orEmpty(),
+                            modifier = Modifier.testTag(LIST_SKELETON_TAG),
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize())
+                    }
+                    // Nothing exists yet, or a selector leaves nothing: named apart from the filtered list.
+                    ListContent.Empty -> {
+                        // Empty because of a selector, the drill's or the user's: the selector is named, not the namespace.
+                        val selector = listOfNotNull(state.filter.routeSelector, state.filter.labelFilter?.text)
+                            .joinToString(",").ifEmpty { null }
+                        EmptyPane(
+                            Pock8sIcons.Kind,
+                            selector?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
+                                ?: stringResource(Res.string.empty, state.kindLabel, scope),
+                            stringResource(if (selector != null) Res.string.empty_selector_body else Res.string.empty_body),
+                            Modifier.testTag(LIST_EMPTY_TAG),
+                        )
+                    }
+                    ListContent.FilteredEmpty -> EmptyPane(
+                        Pock8sIcons.Search,
+                        stringResource(Res.string.filtered_empty, state.kindLabel),
+                        pluralStringResource(Res.plurals.filtered_empty_body, state.hiddenByFilter, state.hiddenByFilter),
                         Modifier.testTag(LIST_EMPTY_TAG),
-                    )
+                    ) {
+                        OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+                    }
+                    is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
+                    is ListContent.UnreachableNoData, is ListContent.Failed -> Unit // drawn above
                 }
-                ListContent.FilteredEmpty -> EmptyPane(
-                    Pock8sIcons.Search,
-                    stringResource(Res.string.filtered_empty, state.kindLabel),
-                    pluralStringResource(Res.plurals.filtered_empty_body, state.hiddenByFilter, state.hiddenByFilter),
-                    Modifier.testTag(LIST_EMPTY_TAG),
-                ) {
-                    OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
-                }
-                is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
-                is ListContent.UnreachableNoData, is ListContent.Failed -> Unit // drawn above
             }
         }
     }
@@ -430,11 +496,27 @@ private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val direction = stringResource(if (state.sort.descending) Res.string.sort_descending else Res.string.sort_ascending)
+            val current = stringResource(Res.string.sort_current, direction)
             keys.forEach { key ->
-                DropdownMenuItem(text = { SortText(key, sortName(key, state.columns)) }, onClick = {
-                    open = false
-                    onIntent(ListIntent.SortBy(key))
-                })
+                val sorted = key == state.sort.key
+                DropdownMenuItem(
+                    text = { SortText(key, sortName(key, state.columns)) },
+                    onClick = {
+                        open = false
+                        onIntent(ListIntent.SortBy(key))
+                    },
+                    modifier = Modifier.semantics {
+                        selected = sorted
+                        if (sorted) stateDescription = current
+                    },
+                    // The arrow of the table's header: this is the order now, and a tap turns it round.
+                    trailingIcon = if (sorted) {
+                        { SortDirectionIcon(state.sort.descending, contentDescription = null, tint = LocalContentColor.current) }
+                    } else {
+                        null
+                    },
+                )
             }
         }
     }
@@ -470,15 +552,11 @@ internal fun Rows(
     old: Boolean = false,
 ) {
     val currentIntent by rememberUpdatedState(onIntent)
-    val visible = remember(state.columns, presentation) {
-        val wide = (presentation as? Presentation.Table)?.wide ?: false
-        state.columns.indices.filter { state.columns[it].priority == 0 || wide }
-    }
     Column(Modifier.fillMaxSize()) {
         if (presentation is Presentation.Table) {
             TableHeader(
                 state.columns,
-                visible,
+                presentation.fit,
                 state.sort,
                 state.drills,
                 onSort = { onIntent(ListIntent.SortBy(it)) },
@@ -524,7 +602,7 @@ internal fun Rows(
                     is Presentation.Table -> TableRow(
                         row,
                         state.columns,
-                        visible,
+                        presentation.fit,
                         state.drills,
                         selected,
                         callbacks,
@@ -567,7 +645,7 @@ internal fun Rows(
     }
 }
 
-private fun hasUsageNote(usage: UsageState): Boolean =
+internal fun hasUsageNote(usage: UsageState): Boolean =
     usage !is UsageState.Loading && (usage !is UsageState.Ready || usage.stale != null)
 
 /** Why the usage column is empty or old: metrics unavailable, forbidden, failed, or the last read failed. */

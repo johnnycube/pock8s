@@ -8,13 +8,17 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +49,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -147,11 +153,14 @@ import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
@@ -161,6 +170,9 @@ import org.jetbrains.compose.resources.stringResource
 /** The token of the all-namespaces row: the grammar's own word, not text to translate. */
 private const val ALL_NAMESPACES = "-A"
 private const val SELECTOR_PROBLEM_MAX_LINES = 4
+
+/** The share of a low window's width the grammar's keys may take beside the input; more of them scroll. */
+private const val TOKENS_SHARE = 0.45f
 
 object PaletteTags {
     const val INPUT = "palette-input"
@@ -194,6 +206,8 @@ fun PaletteScreen(
     modifier: Modifier = Modifier,
     /** Copies the `kubectl auth can-i` command of a verb RBAC denies. */
     onCopy: (String) -> Unit = {},
+    /** The platform's by default; a test hands in its own. */
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val layoutClass = LocalLayoutClass.current
     val placement = OverlayPlacement.forPalette(layoutClass)
@@ -220,6 +234,7 @@ fun PaletteScreen(
         modifier = modifier,
         heightFraction = if (layoutClass == LayoutClass.COMPACT) 0.85f else 0.7f,
         showTitle = false,
+        keyboard = keyboard,
     ) {
         val input = @Composable {
             CommandInput(
@@ -249,8 +264,17 @@ fun PaletteScreen(
         }
         if (placement.growsUpward) {
             HorizontalDivider(color = Pock8sTheme.colors.line)
-            Tokens(line.text, line.caret, line::set)
-            input()
+            // Above the keyboard of a phone held sideways a line of keys would take the first suggestion's place: they stand
+            // beside the input there. The input keeps its place in the tree, and so its focus.
+            val low = lowWindow()
+            if (!low) Tokens(line.text, line.caret, line::set, Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { input() }
+                if (low) {
+                    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+                    Tokens(line.text, line.caret, line::set, Modifier.widthIn(max = window * TOKENS_SHARE))
+                }
+            }
         } else {
             Footer()
         }
@@ -416,41 +440,53 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PaletteRowContent(row, Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            when (row) {
-                is PaletteRow.Command -> {
-                    // Spec, "RBAC-aware UI": the missing permission comes with its `kubectl auth can-i` command to copy,
-                    // unless a word of the cluster in it is not plain. Then there is no command and no button.
-                    val command = (row.preview as? Preview.Denied)?.missing?.kubectl()
-                    when {
-                        row.runnable -> PinToggle(row.input, row.pinned, onIntent)
-                        command != null -> RowAction(
-                            onClick = { onCopy(command) },
-                            modifier = Modifier.testTag(PaletteTags.COPY),
-                            onSelectedRow = highlighted,
-                        ) { CopyCheckLabel(short = true) }
-                        else -> NoAction()
-                    }
-                }
-                is PaletteRow.Recent -> {
-                    PinToggle(row.input, row.pinned, onIntent)
-                    InsertButton(row.input, row, onIntent)
-                }
-                is PaletteRow.Pin -> {
-                    PinToggle(row.input, pinned = true, onIntent)
-                    InsertButton(row.input, row, onIntent)
-                }
-                is PaletteRow.Kind -> InsertButton(row.plural, row, onIntent)
-                is PaletteRow.Choice -> InsertButton(row.qualifiedName, row, onIntent)
-                is PaletteRow.Namespace -> InsertButton(row.name, row, onIntent)
-                is PaletteRow.AllNamespaces -> InsertButton(ALL_NAMESPACES, row, onIntent)
-                is PaletteRow.Cluster -> InsertButton(row.cluster.name, row, onIntent)
-                is PaletteRow.ClusterResult -> ResolveButton(row, highlighted, onIntent)
-                // A tap on a grammar row already inserts; objects and the picker have nothing to insert.
-                is PaletteRow.Grammar, is PaletteRow.Object, is PaletteRow.NamespacePicker, is PaletteRow.Scope -> NoAction()
+        if (largeFont() && (row is PaletteRow.Pin || row is PaletteRow.Recent)) {
+            // Beside two buttons a line has nine characters on a small phone, and words break where they stand.
+            Column(Modifier.weight(1f)) {
+                PaletteRowContent(row, Modifier.fillMaxWidth())
+                Row(Modifier.align(Alignment.End)) { RowActions(row, highlighted, onIntent, onCopy) }
+            }
+        } else {
+            PaletteRowContent(row, Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) { RowActions(row, highlighted, onIntent, onCopy) }
+        }
+    }
+}
+
+/** What else a row offers: its pin, the way into the input, a command to copy or the way to a login. */
+@Composable
+private fun RowActions(row: PaletteRow, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit, onCopy: (String) -> Unit) {
+    when (row) {
+        is PaletteRow.Command -> {
+            // Spec, "RBAC-aware UI": the missing permission comes with its `kubectl auth can-i` command to copy,
+            // unless a word of the cluster in it is not plain. Then there is no command and no button.
+            val command = (row.preview as? Preview.Denied)?.missing?.kubectl()
+            when {
+                row.runnable -> PinToggle(row.input, row.pinned, onIntent)
+                command != null -> RowAction(
+                    onClick = { onCopy(command) },
+                    modifier = Modifier.testTag(PaletteTags.COPY),
+                    onSelectedRow = highlighted,
+                ) { CopyCheckLabel(short = true) }
+                else -> NoAction()
             }
         }
+        is PaletteRow.Recent -> {
+            PinToggle(row.input, row.pinned, onIntent)
+            InsertButton(row.input, row, onIntent)
+        }
+        is PaletteRow.Pin -> {
+            PinToggle(row.input, pinned = true, onIntent)
+            InsertButton(row.input, row, onIntent)
+        }
+        is PaletteRow.Kind -> InsertButton(row.plural, row, onIntent)
+        is PaletteRow.Choice -> InsertButton(row.qualifiedName, row, onIntent)
+        is PaletteRow.Namespace -> InsertButton(row.name, row, onIntent)
+        is PaletteRow.AllNamespaces -> InsertButton(ALL_NAMESPACES, row, onIntent)
+        is PaletteRow.Cluster -> InsertButton(row.cluster.name, row, onIntent)
+        is PaletteRow.ClusterResult -> ResolveButton(row, highlighted, onIntent)
+        // A tap on a grammar row already inserts; objects and the picker have nothing to insert.
+        is PaletteRow.Grammar, is PaletteRow.Object, is PaletteRow.NamespacePicker, is PaletteRow.Scope -> NoAction()
     }
 }
 
@@ -490,6 +526,8 @@ private fun InsertButton(value: String, row: PaletteRow, onIntent: (PaletteInten
 private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
     val colors = Pock8sTheme.colors
     val type = Pock8sTheme.type
+    // At a large font size a line holds too little to tell two names apart, so they wrap, as in the lists.
+    val lines = if (largeFont()) NAME_LINES else 1
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         when (row) {
             is PaletteRow.Command -> {
@@ -538,31 +576,51 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     tint = colors.textMuted,
                     modifier = Modifier.size(20.dp),
                 )
-                UntrustedText(
-                    row.plural,
-                    style = type.mono,
-                    color = if (row.restricted) colors.textMuted else Color.Unspecified,
-                    highlights = row.match?.ranges.orEmpty(),
-                )
-                if (row.shortNames.isNotEmpty()) Text(row.shortNames.joinToString(" "), style = type.monoSmall, color = colors.textMuted)
-                if (row.restricted) {
-                    Text(
-                        stringResource(Res.string.palette_restricted),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
+                val name = @Composable {
+                    UntrustedText(
+                        row.plural,
+                        style = type.mono,
+                        color = if (row.restricted) colors.textMuted else Color.Unspecified,
+                        highlights = row.match?.ranges.orEmpty(),
+                        maxLines = lines,
                     )
                 }
-                Box(Modifier.weight(1f))
-                if (row.group.isNotEmpty()) UntrustedText(row.group, style = type.monoSmall, color = colors.textMuted)
+                val tags = @Composable {
+                    if (row.shortNames.isNotEmpty()) {
+                        Text(row.shortNames.joinToString(" "), style = type.monoSmall, color = colors.textMuted)
+                    }
+                    if (row.restricted) {
+                        Text(
+                            stringResource(Res.string.palette_restricted),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
+                        )
+                    }
+                }
+                val group = @Composable {
+                    if (row.group.isNotEmpty()) UntrustedText(row.group, style = type.monoSmall, color = colors.textMuted, maxLines = lines)
+                }
+                if (largeFont()) {
+                    // The name has the line to itself; what else is known of the kind stands under it.
+                    Column(Modifier.weight(1f)) {
+                        name()
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { tags() }
+                        group()
+                    }
+                } else {
+                    name()
+                    tags()
+                    Box(Modifier.weight(1f))
+                    group()
+                }
             }
             is PaletteRow.Choice -> {
                 Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
-                UntrustedText(row.qualifiedName, style = type.mono)
+                UntrustedText(row.qualifiedName, style = type.mono, maxLines = lines)
             }
             is PaletteRow.Namespace -> {
                 Icon(Pock8sIcons.Namespace, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
-                UntrustedText(row.name, style = type.mono, highlights = row.match.ranges, modifier = Modifier.weight(1f, fill = false))
-                if (row.current) CurrentTag()
+                NameAndCurrent(row.name, row.match.ranges, row.current)
             }
             is PaletteRow.AllNamespaces -> {
                 Icon(Pock8sIcons.Namespace, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
@@ -577,17 +635,18 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
             }
             is PaletteRow.Cluster -> {
                 EnvironmentSwatch(row.cluster.environment, size = 10.dp)
-                Text(highlighted(row.cluster.code, row.codeMatch?.ranges.orEmpty()), style = type.code, modifier = Modifier.width(44.dp))
-                UntrustedText(
-                    row.cluster.name,
-                    style = type.mono,
-                    highlights = row.nameMatch?.ranges.orEmpty(),
-                    modifier = Modifier.weight(1f, fill = false),
+                Text(
+                    highlighted(row.cluster.code, row.codeMatch?.ranges.orEmpty()),
+                    style = type.code,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.widthIn(min = 44.dp),
                 )
-                if (row.cluster.readOnly) {
-                    Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                NameAndCurrent(row.cluster.name, row.nameMatch?.ranges.orEmpty(), row.active) {
+                    if (row.cluster.readOnly) {
+                        Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                    }
                 }
-                if (row.active) CurrentTag()
             }
             is PaletteRow.Grammar -> {
                 Text(
@@ -613,9 +672,9 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 // Found by name only: no health is known, so no status glyph stands for one.
                 Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(row.ref.name, style = type.mono)
+                    UntrustedText(row.ref.name, style = type.mono, maxLines = lines)
                     val detail = listOfNotNull(row.ref.kind.kind.lowercase(), row.ref.namespace).joinToString("  ")
-                    UntrustedText(detail, style = type.monoSmall, color = colors.textMuted)
+                    UntrustedText(detail, style = type.monoSmall, color = colors.textMuted, maxLines = lines)
                 }
             } else {
                 val health = row.health
@@ -625,16 +684,16 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     StatusGlyph(health, size = 18.dp)
                 }
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(row.ref.name, style = type.mono)
+                    UntrustedText(row.ref.name, style = type.mono, maxLines = lines)
                     val detail = listOfNotNull(row.ref.namespace, row.reason).joinToString("  ")
-                    if (detail.isNotEmpty()) UntrustedText(detail, style = type.monoSmall, color = colors.textMuted)
+                    if (detail.isNotEmpty()) UntrustedText(detail, style = type.monoSmall, color = colors.textMuted, maxLines = lines)
                 }
             }
             is PaletteRow.ClusterResult -> {
                 EnvironmentSwatch(row.cluster.environment, size = 10.dp)
-                Text(row.cluster.code, style = type.code, modifier = Modifier.width(44.dp))
+                Text(row.cluster.code, style = type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(row.cluster.name, style = type.mono, maxLines = 1)
+                    UntrustedText(row.cluster.name, style = type.mono, maxLines = lines)
                     Text(resultText(row), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                 }
             }
@@ -642,14 +701,29 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
             is PaletteRow.Scope -> Unit
             is PaletteRow.Pin -> {
                 Icon(Pock8sIcons.StarFilled, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
-                UntrustedText(row.input, style = type.mono)
+                UntrustedText(row.input, style = type.mono, maxLines = lines)
             }
             is PaletteRow.Recent -> {
                 Icon(Pock8sIcons.History, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
-                UntrustedText(row.input, style = type.mono)
+                UntrustedText(row.input, style = type.mono, maxLines = lines)
             }
         }
     }
+}
+
+/**
+ * A name of the user's context, with the mark of the current one after it. At a large font size the mark stands under the
+ * name, which keeps the line and wraps.
+ */
+@Composable
+private fun RowScope.NameAndCurrent(name: String, highlights: List<IntRange>, current: Boolean, sign: @Composable () -> Unit = {}) {
+    val large = largeFont()
+    Column(Modifier.weight(1f, fill = false)) {
+        UntrustedText(name, style = Pock8sTheme.type.mono, highlights = highlights, maxLines = if (large) NAME_LINES else 1)
+        if (large && current) CurrentTag()
+    }
+    sign()
+    if (!large && current) CurrentTag()
 }
 
 /** How far the search got in one cluster, and how much it found there. */
@@ -805,7 +879,7 @@ private data class GhostText(val ghost: String, val at: Int, val style: SpanStyl
 
 /** The grammar's punctuation, one tap each, for phone keyboards that bury `@`, `-` and `/`. Inserted at the caret. */
 @Composable
-private fun Tokens(text: String, caret: Int, onChange: (String, Int) -> Unit) {
+private fun Tokens(text: String, caret: Int, onChange: (String, Int) -> Unit, modifier: Modifier) {
     val tokens = listOf(
         "@" to Res.string.palette_token_context,
         "ns " to Res.string.palette_token_namespace,
@@ -814,7 +888,7 @@ private fun Tokens(text: String, caret: Int, onChange: (String, Int) -> Unit) {
         "-l " to Res.string.palette_token_labels,
     )
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         tokens.forEach { (token, description) ->

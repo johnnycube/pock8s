@@ -129,6 +129,48 @@ object ListFixtures {
         state.copy(sort = order, rows = RowModels.build(pods, sorted, false))
     }
 
+    /** Sixty pods, more than any window shows; the last by name uses the most CPU. */
+    fun manyByName(): ResourceListState = many(SortOrder())
+
+    fun manyByCpu(descending: Boolean = true): ResourceListState = many(SortOrder(SortKey.Cpu, descending))
+
+    private fun many(order: SortOrder): ResourceListState {
+        val table = ListHarness.manyPods(60)
+        val usage = table.rows.mapIndexed { index, row ->
+            UsageKey(row.ref.kind, row.ref.namespace, row.ref.name) to Usage((index + 1) * 1_000_000L, (index + 1) * 1024L * 1024)
+        }.toMap()
+        return ready(table).copy(
+            sort = order,
+            usage = UsageState.Ready(usage, now),
+            rows = RowModels.build(table, RowView.sort(table, table.rows, order, usage), false),
+        )
+    }
+
+    /** The columns `kubectl get pods -o wide` has on a current server: Restarts is a text there, with an age. */
+    val widePods: ResourceTable = pods.copy(
+        columns = listOf(
+            TableColumn("Name", "string"),
+            TableColumn("Ready", "string"),
+            TableColumn("Status", "string"),
+            TableColumn("Restarts", "string"),
+            TableColumn("Age", "string"),
+            TableColumn("IP", "string", priority = 1),
+            TableColumn("Node", "string", priority = 1),
+            TableColumn("Nominated Node", "string", priority = 1),
+            TableColumn("Readiness Gates", "string", priority = 1),
+        ),
+        rows = pods.rows.mapIndexed { index, row ->
+            row.copy(
+                cells = row.cells.take(3) +
+                    listOf(if (index == 1) "17 (5m31s ago)" else "0", "5m", "10.42.0.1$index", "k3d-lab-server-0", "<none>", "<none>")
+                        .map(CellValue::Text),
+            )
+        },
+    )
+
+    /** [widePods] with their usage: the twelve columns of a pod list on a cluster with metrics-server. */
+    fun widePodsWithUsage(): ResourceListState = podsWithUsage().let { ready(widePods).copy(usage = it.usage) }
+
     /** The pods with metrics-server's usage: one pod has no value yet, and the last read failed a minute ago. */
     fun podsWithUsage(stale: Boolean = false): ResourceListState = ready(drills = false).let { state ->
         val usage = state.rows.filter { it.ref.name != "worker-0" }.mapIndexed { index, row ->

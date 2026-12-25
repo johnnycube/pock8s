@@ -82,6 +82,23 @@ class ListScopeAndRetryTest {
         assertEquals(null, state.message, "no notice of a lost column")
     }
 
+    /** Regression: the nodes opened from the namespace shop said "nodes shop". */
+    @Test
+    fun aListOfAKindWithoutNamespacesNamesTheClusterFromTheStart() = runTest(dispatcher) {
+        val viewModel = harness.viewModel(GroupKind.NODE, ListHarness.shop, computation = dispatcher)
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        assertEquals(NamespaceScope.ClusterWide, viewModel.state.value.scope, "before the first rows")
+
+        val listed = ListState.Ready(Fixtures.podTable(Fixtures.podRow("node-1")).copy(type = Fixtures.nodes))
+        val tables = listOf(ListHarness.shop, NamespaceScope.ClusterWide).map { harness.table(GroupKind.NODE, it) }
+        tables.forEach { it.value = listed }
+        assertEquals(1, viewModel.state.value.totalRows)
+        assertEquals(NamespaceScope.ClusterWide, viewModel.state.value.scope)
+
+        tables.forEach { it.value = ListState.Failed(KubeFailure.Timeout) }
+        assertEquals(NamespaceScope.ClusterWide, viewModel.state.value.scope, "after a failure")
+    }
+
     /** Retry collects the list anew, and the last known rows and their age outlast it. */
     @Test
     fun aRetryKeepsTheLastRowsAndTheTimeTheClusterWasLost() = runTest(dispatcher) {

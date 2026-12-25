@@ -46,7 +46,9 @@ class EmptyListTest {
     fun thePaneBesideTheListSaysWhatOpensThere() = uiTest(mediumLight) {
         setContent {
             Themed(mediumLight) {
-                ResourceListScreen(ListFixtures.ready(), onIntent = {}, selection = null, detailPane = ListFixtures.stubDetail)
+                // Few enough columns for a table beside the pane.
+                val state = ListFixtures.ready(ListFixtures.configMaps, drills = false)
+                ResourceListScreen(state, onIntent = {}, selection = null, detailPane = ListFixtures.stubDetail)
             }
         }
         onNodeWithTag(DETAIL_PANE_TAG).assertExists()

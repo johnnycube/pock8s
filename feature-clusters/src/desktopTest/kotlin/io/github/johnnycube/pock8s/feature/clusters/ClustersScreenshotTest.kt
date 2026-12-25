@@ -1,5 +1,10 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
@@ -13,6 +18,7 @@ import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialScreen
 import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityScreen
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListScreen
+import io.github.johnnycube.pock8s.feature.clusters.list.ListTags
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.LoginPhase
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsScreen
@@ -20,7 +26,10 @@ import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustScreen
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustPhase
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.standsOnOneLine
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The screenshot matrix of every cluster screen: compact, medium and expanded, dark and light. */
 class ClustersScreenshotTest {
@@ -312,6 +321,39 @@ class ClustersScreenshotTest {
     fun list() {
         val state = ClustersSamples.list()
         ScreenshotMatrix.capture("cluster-list") { ClusterListScreen(state, onIntent = {}, onBack = {}) }
+    }
+
+    /** A cluster's code stays one word, and its name is whole. */
+    @Test
+    fun listLargeFont() {
+        val state = ClustersSamples.list()
+        ScreenshotMatrix.captureLargeFont("cluster-list", height = 1300) { ClusterListScreen(state, onIntent = {}, onBack = {}) }
+    }
+
+    @Test
+    fun aCodeInTheListStaysOnOneLineInLargeText() {
+        val state = ClustersSamples.list()
+        ScreenshotMatrix.renderWindow(320, 1300, fontScale = 2f, content = { ClusterListScreen(state, onIntent = {}, onBack = {}) }) {
+            state.clusters.forEach { cluster ->
+                val node = onAllNodes(hasText(cluster.code), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+                assertTrue(node.standsOnOneLine(), cluster.code)
+            }
+        }
+    }
+
+    /** Beside the code and the icons an address broke after every eight characters. */
+    @Test
+    fun aServerInTheListHasTheRowsWidthInLargeText() {
+        val state = ClustersSamples.list()
+        ScreenshotMatrix.renderWindow(320, 1300, fontScale = 2f, content = { ClusterListScreen(state, onIntent = {}, onBack = {}) }) {
+            state.clusters.forEach { cluster ->
+                val row = onNodeWithTag(ListTags.row(cluster.code)).getUnclippedBoundsInRoot()
+                val server = onNodeWithText(cluster.server, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                val code = onNodeWithText(cluster.code, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertEquals(row.left, server.left, cluster.code)
+                assertTrue(server.top >= code.bottom, cluster.code)
+            }
+        }
     }
 
     @Test

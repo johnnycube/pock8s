@@ -39,6 +39,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_logs
 import io.github.johnnycube.pock8s.feature.resources.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.details
+import io.github.johnnycube.pock8s.feature.resources.generated.details_hint
 import io.github.johnnycube.pock8s.feature.resources.generated.logs_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.sheet_title
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
@@ -52,8 +53,10 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
+import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -100,12 +103,14 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { onIntent(ListIntent.Read(key, ReadAction.DETAILS)) }
+                    .clickable(onClickLabel = stringResource(Res.string.details_hint), role = Role.Button) {
+                        onIntent(ListIntent.Read(key, ReadAction.DETAILS))
+                    }
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(ref.label, style = Pock8sTheme.type.mono)
+                    UntrustedText(ref.label, style = Pock8sTheme.type.mono, maxLines = if (largeFont()) NAME_LINES else 1)
                     UntrustedText(
                         listOfNotNull(ref.namespace, sheet.cluster).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,

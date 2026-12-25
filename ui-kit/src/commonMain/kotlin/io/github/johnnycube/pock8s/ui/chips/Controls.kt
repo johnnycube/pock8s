@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -149,7 +148,7 @@ fun ScopePill(
         color = colors.raised,
         border = BorderStroke(1.dp, colors.outline),
         contentColor = colors.text,
-        modifier = modifier.height(Dimensions.MinTouchTarget - 12.dp),
+        modifier = modifier.heightIn(min = Dimensions.MinTouchTarget),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
             leading()

@@ -399,6 +399,24 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Smaller words.** Home says **Not checked** for a cluster it has not asked; a CPU's percentage fits the value beside
   it; "The server answered 503" has no colon without a reason after it; a single hidden row or usage read is counted in
   the singular; a Helm release says how it was applied only when it says so itself.
+- **A new sort shows the top of the list.** Before, the list went along with the row that had been first. For the same
+  reason a list kept sorted by CPU or memory sometimes opened scrolled away from its top: its rows had come before their
+  first values.
+- **Tables follow the width.** On a foldable or a small tablet a table squeezed its columns and could show a CPU of
+  `85m` as `8`. Now it shows as many columns as can be read, and a phone's rows with the sort menu where the main ones do
+  not fit. No value is cut without an ellipsis. While no object is open, a list that needs it also has the room of the
+  empty detail pane.
+- **A phone held sideways.** The camera no longer lies over the screens, the pickers, the palette and the confirmations.
+  With the keyboard open the palette keeps its input and the first suggestion in view. With large text a list's title
+  and filter scroll away with the rows; they come back at the top, with a new sort, and when a screen reader scrolls back.
+- **The search field of the pickers and the palette's input** stand above the gesture bar.
+- **Large text in the pickers, the palette and the cluster list.** Names and recent commands wrap instead of losing their
+  middle, and a cluster's code stays on one line, with its server's address under it. The name you type to confirm a
+  delete is always shown whole.
+- **The list of nodes** no longer names a namespace beside its title.
+- **Table headers and the button that removes a scope** are 48 dp high.
+- **Screen readers.** The sort menu says the current key and its direction, a CPU or memory header without values says why
+  it does not sort, and the head of a row's action sheet is a button that says what it opens.
 
 ## Fixes found by the checks of 0.4.0
 

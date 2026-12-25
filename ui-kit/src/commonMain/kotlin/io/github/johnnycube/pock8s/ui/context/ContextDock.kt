@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -26,6 +26,7 @@ import io.github.johnnycube.pock8s.ui.chips.CommandButton
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.clearOfEdges
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_activity
 import io.github.johnnycube.pock8s.ui.resources.context_command
@@ -45,7 +46,7 @@ import org.jetbrains.compose.resources.stringResource
 fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Modifier = Modifier) {
     val colors = Pock8sTheme.colors
     Surface(color = colors.raised, contentColor = colors.text, modifier = modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
-        Column(Modifier.navigationBarsPadding()) {
+        Column(Modifier.clearOfEdges(WindowInsetsSides.Bottom)) {
             val cluster = state.cluster
             if (cluster != null) {
                 EnvironmentBand(cluster.environment, Modifier.fillMaxWidth().height(Dimensions.EnvironmentBand))
@@ -70,7 +71,7 @@ fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Mo
                     if (state.activityCount > 0) ActivityButton(state.activityCount, actions.onActivity)
                     CommandButton(stringResource(Res.string.context_command), actions.onCommand, Modifier.testTag(ContextTags.COMMAND))
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth().clearOfEdges(WindowInsetsSides.Horizontal).padding(horizontal = 4.dp),
             )
         }
     }

@@ -38,6 +38,10 @@ class WriteConfirmationScreenshotTest {
     @Test
     fun typedLargeFont() = ScreenshotMatrix.captureLargeFont("write-confirmation-typed", height = 1900) { Typed() }
 
+    /** The name to type stands whole, on as many lines as it takes. */
+    @Test
+    fun typedLongNameLargeFont() = ScreenshotMatrix.captureLargeFont("write-confirmation-typed-long", height = 3000) { Typed(LONG_NAME) }
+
     @Test
     fun snackbars() = ScreenshotMatrix.capture("write-snackbars", height = 860) { Snackbars() }
 
@@ -103,12 +107,12 @@ class WriteConfirmationScreenshotTest {
     }
 
     @Composable
-    private fun Typed() = Column(Modifier.widthIn(max = 560.dp)) {
+    private fun Typed(name: String = "checkout-settings") = Column(Modifier.widthIn(max = 560.dp)) {
         WriteConfirmation(
-            target = DELETE,
+            target = DELETE.copy(names = listOf(name)),
             consequence = "The config map is deleted. Pods that mount it fail to start again.",
             action = "Delete config map",
-            friction = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "checkout-settings", false),
+            friction = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, name, false),
             onConfirm = {},
             onCancel = {},
             destructive = true,
@@ -126,6 +130,8 @@ class WriteConfirmationScreenshotTest {
     }
 
     private companion object {
+        const val LONG_NAME = "checkout-production-eu-central-1-feature-flags-" +
+            "and-payment-provider-settings-v20261224-7d9f8c6b5-revision-000000000042"
         val SCALE = WriteTarget("STG", "staging-eu", Environment.STAGING, "shop", "Deployment", listOf("web"))
         val DELETE = WriteTarget("PRD", "prod-eu-1", Environment.PRODUCTION, "shop", "ConfigMap", listOf("checkout-settings"))
     }

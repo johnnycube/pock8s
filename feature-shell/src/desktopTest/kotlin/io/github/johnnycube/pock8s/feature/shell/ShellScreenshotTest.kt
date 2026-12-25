@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,8 +38,11 @@ import io.github.johnnycube.pock8s.feature.shell.lock.LockScreenState
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerTags
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
+import io.github.johnnycube.pock8s.ui.layout.LocalScreenEdges
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix.SIDEWAYS_HEIGHT
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix.SIDEWAYS_WIDTH
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -181,6 +186,43 @@ class ShellScreenshotTest {
     @Test
     fun `cluster picker on a phone held sideways`() = ScreenshotMatrix.captureSideways("shell-picker-cluster") {
         ShellScreen(ShellSamples.clusterPicker, onIntent = {}, routeContent = { ListRows() })
+    }
+
+    /** The camera's cutout on the left, drawn as a grey box: nothing of the app stands under it. */
+    private fun withCutout(content: @Composable () -> Unit): @Composable () -> Unit = {
+        CompositionLocalProvider(LocalScreenEdges provides ShellSamples.SIDEWAYS_EDGES, content = content)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.width(44.dp).height(80.dp).background(Color.Gray))
+        }
+    }
+
+    @Test
+    fun `list beside the camera`() = ScreenshotMatrix.captureWindow(
+        "shell-list",
+        "sideways-cutout",
+        SIDEWAYS_WIDTH,
+        SIDEWAYS_HEIGHT,
+        content = withCutout { ShellScreen(ShellSamples.listShown, onIntent = {}, routeContent = { ListRows() }) },
+    )
+
+    @Test
+    fun `kind picker beside the camera`() = ScreenshotMatrix.captureWindow(
+        "shell-picker-kind",
+        "sideways-cutout",
+        SIDEWAYS_WIDTH,
+        SIDEWAYS_HEIGHT,
+        content = withCutout { ShellScreen(ShellSamples.kindPicker, onIntent = {}, routeContent = { ListRows() }) },
+    )
+
+    /** At twice the font a name wraps instead of losing its middle, and a code stays one word. */
+    @Test
+    fun `cluster picker in large text`() = ScreenshotMatrix.captureLargeFont("shell-picker-cluster", height = 1100) {
+        ShellScreen(ShellSamples.clusterPicker, onIntent = {})
+    }
+
+    @Test
+    fun `namespace picker in large text`() = ScreenshotMatrix.captureLargeFont("shell-picker-namespace", height = 1300) {
+        ShellScreen(ShellSamples.longNamespaces, onIntent = {})
     }
 
     /**
