@@ -62,9 +62,20 @@ This is about pock8s {{< version >}}.
   YAML and a log, are lower by default; **Settings > Rows and keys > Large** makes each of them, and every key of the
   terminal, at least 48 dp high.
 - **Contrast.** Text has at least 4.5:1 against its background, also on a selected row, a selected chip and the tinted
-  lines of a diff, and the edge of a chip, a text field or an outlined button at least 3:1. A test measures a list of
-  colour pairs in the three themes; what is known to fall short is named below. A selected row also has a bar at its
-  edge, and a selected chip a thicker edge.
+  lines of a diff, and the edge of a chip, a text field or an outlined button at least 3:1. The same holds for the words on
+  a button you hold, on both sides of the fill while it runs under them, and the stripes that mark production have at least
+  3:1 against what lies between them. Tests measure a list of colour pairs, and some screens as they are drawn, in the
+  three themes. A selected row also has a bar at its edge, and a selected chip a thicker edge. A disabled
+  button or choice is fainter, because it takes no tap, and so are rows that are about to be replaced, see below.
+- **What is old or not allowed is still readable.** The last known rows of a cluster that did not answer, on Home and in a
+  list, are in the grey of small text, at least 4.5:1, and words say how old they are. An action the
+  cluster does not let you make has the permission it needs under it in a row's actions; in a detail a lock before its name
+  marks it, at least 3:1, and its name is as readable as that of the others.
+- **Rows that are about to be replaced are faint on purpose.** While another namespace loads, a list and the events keep the
+  rows of the one you just left, and **My access** keeps its rules while you refresh them. Their words have between 1.7:1 and
+  3.2:1, less than all other text, so that they do not pass for the current data. You cannot tap or focus them. A bar runs
+  over them until the new rows come, at least 3:1 against what is around it, and a screen reader is told what is loading
+  instead of the old rows.
 - **Terminal colours.** Text in the terminal has at least 4.5:1 against the ground it is drawn on, whatever colours the
   program chose, dimmed text included. Lines and blocks a program draws keep their colour.
 - **Actions without colour.** A text action is underlined, and an action inside a row has an edge.
@@ -81,8 +92,7 @@ This is about pock8s {{< version >}}.
 
 ### Known not to work yet
 
-These are known from reading the code and from measuring the colours. Contrast is given as measured; the target is
-4.5:1 for text and 3:1 for the parts of a control. Repairs are planned. No version is set for them; the
+These are known from reading the code. Repairs are planned. No version is set for them; the
 [Roadmap](/docs/roadmap/) lists the full accessibility pass for 1.0.
 
 - **The environment of a cluster is not written out on Home** on a phone held upright: it is a small patterned square
@@ -94,10 +104,6 @@ These are known from reading the code and from measuring the colours. Contrast i
   the background end after a fixed or chosen time and cannot be extended while they run. The first three can be started again.
 - **Holding a button to reset the vault.** The reset after a lost key asks you to hold its button for a second. With a
   screen reader, its long press confirms. Without one there is no other way.
-- **The production band.** Its stripes have 2.9:1 against their own ground.
-- **The hint on a button you hold.** The small line under the action's name has between 3.7:1 and 4.4:1 in the dark and
-  the light theme. The name itself has more than 7:1 until the fill runs under it.
-- **A cluster that did not answer.** Its row on Home is dimmed: the small text has 2.7:1 in light and 3.6:1 in dark.
 
 ### Not checked yet
 

@@ -93,7 +93,7 @@ internal object HomeSamples {
         item(STAGING, GroupKind.POD, "db", "postgres-1", HealthState.FAILED, "Evicted", 2.hours),
     )
 
-    /** Staging went away after an answer 14 minutes ago: its rows stay, dimmed, as of then. */
+    /** Staging went away after an answer 14 minutes ago: its rows stay, muted, as of then. */
     val mixed: HomeState = state(
         mapOf(
             PROD to ClusterStatus(summary = summary("v1.34.2", NodeCount(12, 12), prodProblems)),

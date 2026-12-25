@@ -26,7 +26,10 @@ import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.ActivityTiming
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
 import io.github.johnnycube.pock8s.ui.activity.LocalActivityTiming
+import io.github.johnnycube.pock8s.ui.activity.STALE_CONTENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.ThemedInRealTime
+import io.github.johnnycube.pock8s.ui.testing.assertLoadingIsSaidOnce
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -115,6 +118,46 @@ class ListLoadingTest {
         waitForIdle()
         onNodeWithTag(LIST_TAG).assertIsDisplayed()
         assertEquals(0, onAllNodesWithTag(LIST_STALE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** Faded rows never stand without the sign that says why: the bar does not wait its 400 ms over them. */
+    @Test
+    fun theBarRunsOverTheOldRowsFromTheirFirstFrame() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(syncing("kube-system"))
+        setContent {
+            Themed(compactLight) {
+                CompositionLocalProvider(LocalActivityTiming provides ActivityTiming.Default) {
+                    ResourceListScreen(state, onIntent = {}, previous = ListFixtures.ready())
+                }
+            }
+        }
+        repeat(40) {
+            onNodeWithTag(LIST_STALE_TAG, useUnmergedTree = true).assertExists()
+            assertEquals(1, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size, "no bar after ${it * 16} ms")
+            mainClock.advanceTimeBy(16)
+        }
+        state = ListFixtures.ready().copy(scope = NamespaceScope.Named("kube-system"))
+        mainClock.advanceTimeBy(1_000)
+        assertEquals(0, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size)
+    }
+
+    /** The bar stays for its minimum time over the answer, and must not say then what the placeholders said before. */
+    @Test
+    fun theFirstLoadIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(syncing())
+        setContent { ThemedInRealTime(compactLight) { ResourceListScreen(state, onIntent = {}) } }
+        assertLoadingIsSaidOnce("Loading pods in shop", from = LIST_SKELETON_TAG) { state = ListFixtures.ready() }
+    }
+
+    @Test
+    fun aNamespaceSwitchIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(syncing("kube-system"))
+        setContent { ThemedInRealTime(compactLight) { ResourceListScreen(state, onIntent = {}, previous = ListFixtures.ready()) } }
+        val answer = ListFixtures.ready().copy(scope = NamespaceScope.Named("kube-system"))
+        assertLoadingIsSaidOnce("Loading pods in kube-system", from = STALE_CONTENT_TAG) { state = answer }
     }
 
     @Test

@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -61,6 +62,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.resources.Res
@@ -70,6 +72,7 @@ import io.github.johnnycube.pock8s.ui.resources.guard_hold_running
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.WHOLE_MAX_LENGTH
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.theme.OnSlab
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -146,7 +149,7 @@ private fun HoldButton(label: String, onConfirmed: () -> Unit, modifier: Modifie
         modifier
             .defaultMinSize(minHeight = 48.dp, minWidth = 120.dp)
             .clip(shape)
-            .background(fill.copy(alpha = 0.25f))
+            .background(colors.holdGround(fill))
             // Above the fill, so the focus stays visible while the button is held.
             .indication(interactions, shapedIndication(shape))
             .semantics {
@@ -170,26 +173,40 @@ private fun HoldButton(label: String, onConfirmed: () -> Unit, modifier: Modifie
             .pointerInput(hold) { holdByTouch(hold) },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val progress = hold.progress.value
-        Box(Modifier.matchParentSize()) { Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(fill)) }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            WholeUntrustedText(
-                label,
-                style = MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center),
-                color = if (progress > 0.5f) onFill else colors.text,
-            )
-            // Room for every step's words from the start: the button must not change its size under the finger that holds it.
-            Box(contentAlignment = Alignment.Center) {
-                listOf(hint, running, ready).forEach { step ->
-                    val shown = step == words
-                    Text(
-                        step,
-                        if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (progress > 0.5f) onFill else colors.textMuted,
-                        textAlign = TextAlign.Center,
-                    )
+        val steps = listOf(hint, running, ready)
+        HoldWords(label, steps, words)
+        // The fill's edge runs through the middle of the words, and no ink is readable on both sides of it. So the same
+        // words stand on the fill once more in its own ink, and both are cut off where the fill ends.
+        Box(
+            Modifier.matchParentSize().clearAndSetSemantics {}.drawWithContent {
+                val filled = size.width * hold.progress.value
+                val start = if (layoutDirection == LayoutDirection.Rtl) size.width - filled else 0f
+                clipRect(left = start, right = start + filled) {
+                    drawRect(fill)
+                    this@drawWithContent.drawContent()
                 }
+            },
+            contentAlignment = Alignment.CenterStart,
+        ) { OnSlab(onFill) { HoldWords(label, steps, words) } }
+    }
+}
+
+/** The outcome, and under it in small letters the one of [steps] that is due now, [words]. Both are ink, as on every tint. */
+@Composable
+private fun HoldWords(label: String, steps: List<String>, words: String) {
+    val ink = Pock8sTheme.colors.text
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        WholeUntrustedText(label, style = MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center), color = ink)
+        // Room for every step's words from the start: the button must not change its size under the finger that holds it.
+        Box(contentAlignment = Alignment.Center) {
+            steps.forEach { step ->
+                Text(
+                    step,
+                    if (step == words) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ink,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }

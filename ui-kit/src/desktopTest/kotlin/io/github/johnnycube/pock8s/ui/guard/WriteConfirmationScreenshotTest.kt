@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,6 +67,20 @@ class WriteConfirmationScreenshotTest {
             mainClock.advanceTimeBy(1_500)
         },
     ) { Box(Modifier.padding(16.dp)) { HoldToConfirmButton("Scale deployment", onConfirmed = {}, destructive = false) } }
+
+    /** Half way: the edge of the fill runs through the words, which are readable on both sides of it. */
+    @Test
+    fun holdHalfWay() = ScreenshotMatrix.capture(
+        "hold-to-confirm-half",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        themes = ScreenshotTheme.entries,
+        height = 120,
+        interact = {
+            mainClock.autoAdvance = false
+            onNodeWithContentDescription("Delete deployment").performTouchInput { down(center) }
+            mainClock.advanceTimeBy(500)
+        },
+    ) { Box(Modifier.padding(16.dp)) { HoldToConfirmButton("Delete deployment", onConfirmed = {}) } }
 
     /** Another app's window over the screen: the tap does nothing and the sheet says why, above the button. */
     @Test

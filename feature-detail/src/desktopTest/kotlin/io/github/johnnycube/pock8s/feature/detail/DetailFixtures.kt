@@ -224,7 +224,7 @@ object DetailFixtures {
     val reconcileUnknown =
         ActionBlock(MissingPermission(AccessQuery("patch", "example.com", "widgets", name = "blue"), "shop"), checked = false)
 
-    /** A widget with the Flux pack's actions greyed out, and the hint of [hinted] open when it is not null. */
+    /** A widget with the Flux pack's actions locked, and the hint of [hinted] open when it is not null. */
     fun packActionsBlocked(hinted: String? = null): DetailState = widgetOverview().let { state ->
         val actions = listOf(
             PackActionModel("suspend", "Suspend", suspendDenied),

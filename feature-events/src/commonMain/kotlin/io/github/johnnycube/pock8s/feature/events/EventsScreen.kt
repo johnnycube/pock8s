@@ -129,10 +129,10 @@ fun EventsScreen(
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
     val table = layout == LayoutClass.EXPANDED
     val activity = state.activity
-    val shown = rememberActivityShown(activity != null)
-    val description = activityDescription(state, activity)
     val syncing = state.content == EventsContent.Syncing
     val stale = previous?.takeIf { syncing && it.rows.isNotEmpty() }
+    val shown = rememberActivityShown(activity != null, atOnce = stale != null)
+    val description = activityDescription(state, activity)
     // A failure keeps its place while its Retry runs, with the button busy, instead of blinking through blank.
     val retryHold = rememberRetryHold<EventsPhase>(loading = syncing)
     val held = retryHold.heldWhile(syncing)

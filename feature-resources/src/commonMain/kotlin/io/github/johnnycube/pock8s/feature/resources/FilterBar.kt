@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
@@ -130,10 +131,10 @@ internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modi
                 label = { Text(stringResource(Res.string.filter_warnings, filter.warnings)) },
             )
             filter.routeSelector?.let { selector ->
-                AssistChip(onClick = {}, enabled = false, label = { UntrustedText(stringResource(Res.string.filter_route_chip, selector)) })
+                ScopeChip(stringResource(Res.string.filter_route_chip, selector))
             }
             filter.fieldSelector?.let { selector ->
-                AssistChip(onClick = {}, enabled = false, label = { UntrustedText(stringResource(Res.string.filter_field_chip, selector)) })
+                ScopeChip(stringResource(Res.string.filter_field_chip, selector))
             }
             filter.text?.let { text ->
                 val label = stringResource(if (filter.inverse) Res.string.filter_text_chip_inverse else Res.string.filter_text_chip, text)
@@ -201,6 +202,15 @@ private fun LabelFilterChip(selector: LabelSelector, onRemove: () -> Unit) {
         }
     }
 }
+
+/** The selector that came with a drill: no control, so it takes no tap, but words to read, in the ink of the other chips. */
+@Composable
+private fun ScopeChip(label: String) = AssistChip(
+    onClick = {},
+    enabled = false,
+    label = { UntrustedText(label) },
+    colors = AssistChipDefaults.assistChipColors(disabledLabelColor = Pock8sTheme.colors.textMuted),
+)
 
 @Composable
 private fun RemovableChip(label: String, onRemove: () -> Unit) {

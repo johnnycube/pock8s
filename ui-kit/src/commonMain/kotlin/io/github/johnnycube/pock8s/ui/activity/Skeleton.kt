@@ -23,9 +23,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.text.TextStyle
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -43,8 +45,9 @@ const val STALE_CONTENT_TAG: String = "stale-content"
  * the [ActivityBar]: a fast answer goes from blank straight to content.
  *
  * Skeletons are static: the bar above them already moves, and a second motion would compete with it. The container is
- * one stop for screen readers, an indeterminate progress node with [description] ("Loading pods in shop"); the shapes
- * themselves are decoration. When it carries the description, pass null to the pane's bar.
+ * one stop for screen readers, an indeterminate progress node with [description] ("Loading pods in shop"), announced
+ * politely once when it appears; the shapes themselves are decoration. When it carries the description, pass null to the
+ * pane's bar, also once the answer is there: the bar outlives the placeholders by the rest of its minimum time.
  */
 @Composable
 fun Skeleton(description: String?, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
@@ -55,6 +58,7 @@ fun Skeleton(description: String?, modifier: Modifier = Modifier, content: @Comp
                 if (description != null) {
                     contentDescription = description
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    liveRegion = LiveRegionMode.Polite
                 }
             },
         content = content,
@@ -95,7 +99,12 @@ fun SkeletonBlock(shape: Shape, modifier: Modifier = Modifier) {
  * Content of a previous scope, kept on screen while the new scope loads: after a namespace switch the old rows stay in
  * place instead of the page going blank, and the new rows replace them where they stand. While [stale] the content is
  * dimmed, takes no taps, cannot be focused, and screen readers hear only [description] ("Loading pods in kube-system"),
- * so rows of the old namespace never pass for the new one's.
+ * politely and once, so rows of the old namespace never pass for the new one's.
+ *
+ * Dimmed, its words are below 4.5:1. This is the one deliberate exception to the contrast the app keeps: nobody needs to read
+ * or use what is about to be replaced, and in full ink it would pass for the current data. So it never stands alone:
+ * an [ActivityBar] runs over it for as long as it is [stale] (see `atOnce` of [rememberActivityShown]), with a null
+ * description, since this one speaks. Content that stays, because nothing replaces it, is `EarlierContent` instead.
  */
 @Composable
 fun StaleContent(stale: Boolean, description: String, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
@@ -115,6 +124,7 @@ fun StaleContent(stale: Boolean, description: String, modifier: Modifier = Modif
                         .clearAndSetSemantics {
                             contentDescription = description
                             progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                            liveRegion = LiveRegionMode.Polite
                         }
                         .focusProperties { onEnter = { cancelFocusChange() } }
                         .focusGroup()
@@ -138,7 +148,7 @@ fun StaleContent(stale: Boolean, description: String, modifier: Modifier = Modif
     }
 }
 
-/** Dimmed like disabled content, still legible enough to keep the place. */
+/** Dimmed like disabled content: enough to keep the place, too faint to pass for the current data. */
 private const val STALE_ALPHA = 0.38f
 private const val SKELETON_ALPHA = 0.7f
 

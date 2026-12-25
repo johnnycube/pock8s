@@ -59,7 +59,8 @@ fun environmentName(environment: Environment): String = stringResource(
 @Composable
 fun EnvironmentBand(environment: Environment, modifier: Modifier = Modifier) {
     val colour = Pock8sTheme.colors.environment(environment)
-    Canvas(modifier) { drawPattern(environment.pattern(), colour) }
+    val ground = Pock8sTheme.colors.hatchGround(environment)
+    Canvas(modifier) { drawPattern(environment.pattern(), colour, ground) }
 }
 
 /**
@@ -69,11 +70,12 @@ fun EnvironmentBand(environment: Environment, modifier: Modifier = Modifier) {
 @Composable
 fun EnvironmentSwatch(environment: Environment, modifier: Modifier = Modifier, size: Dp = 12.dp, named: Boolean = true) {
     val colour = Pock8sTheme.colors.environment(environment)
+    val ground = Pock8sTheme.colors.hatchGround(environment)
     val name = if (named) environmentName(environment) else null
     Canvas(modifier.size(size).then(if (name == null) Modifier else Modifier.semantics { contentDescription = name })) {
         when (environment.pattern()) {
             // A swatch is too small for dashes or dots to read; use the shape of the mark instead.
-            EnvironmentPattern.HATCHED -> drawPattern(EnvironmentPattern.HATCHED, colour, stripe = this.size.minDimension / 3f)
+            EnvironmentPattern.HATCHED -> drawPattern(EnvironmentPattern.HATCHED, colour, ground, stripe = this.size.minDimension / 3f)
             EnvironmentPattern.DASHED -> {
                 drawRect(colour, size = Size(this.size.width, this.size.height * 0.4f), topLeft = Offset(0f, this.size.height * 0.3f))
             }
@@ -96,14 +98,14 @@ fun EnvironmentTag(environment: Environment, modifier: Modifier = Modifier) {
     }
 }
 
-private fun DrawScope.drawPattern(pattern: EnvironmentPattern, colour: Color, stripe: Float = 6.dp.toPx()) {
+private fun DrawScope.drawPattern(pattern: EnvironmentPattern, colour: Color, ground: Color, stripe: Float = 6.dp.toPx()) {
     val thickness = size.minDimension
     val length = size.maxDimension
     val horizontal = size.width >= size.height
     when (pattern) {
         EnvironmentPattern.SOLID -> drawRect(colour)
         EnvironmentPattern.HATCHED -> {
-            drawRect(colour.copy(alpha = 0.35f))
+            drawRect(ground)
             clipRect {
                 var start = -thickness
                 while (start < length + thickness) {

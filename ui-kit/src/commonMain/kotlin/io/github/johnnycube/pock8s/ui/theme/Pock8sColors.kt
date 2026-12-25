@@ -81,10 +81,51 @@ class Pock8sColors(
     /** Colour of an environment. Always shown with its pattern and name (see `EnvironmentBand`), never alone. */
     fun environment(environment: Environment): Color = environments.getValue(environment)
 
+    /** What lies between the stripes of production's pattern: its colour, faint enough that the stripes keep 3:1 on it. */
+    fun hatchGround(environment: Environment): Color = environment(environment).copy(alpha = HATCH_GROUND)
+
+    /** Ground of a hold-to-confirm button that fills with [fill], where the fill has not come yet. [text] is written on it. */
+    fun holdGround(fill: Color): Color = fill.copy(alpha = HOLD_GROUND)
+
+    /**
+     * The palette of what is known from an earlier answer, for example the last rows of a cluster that does not answer:
+     * every ink is [textMuted]. Transparency over a whole row took its small text to 2.7:1. States and environments keep
+     * their colours, and words beside the rows say how old they are. See [EarlierContent].
+     */
+    internal fun earlier(): Pock8sColors = withInk(textMuted)
+
+    /** The palette of words on a slab of colour, where [ink] is the one colour that can be read, for example [onFailed]. */
+    internal fun onSlab(ink: Color): Pock8sColors = withInk(ink)
+
+    /** One [ink] for all text. The tint of an escape is thinner than in the full palette, so this ink keeps 4.5:1 on it. */
+    private fun withInk(ink: Color) = Pock8sColors(
+        isDark = isDark,
+        canvas = canvas,
+        surface = surface,
+        raised = raised,
+        line = line,
+        outline = outline,
+        text = ink,
+        textMuted = ink,
+        accent = accent,
+        onAccent = onAccent,
+        selected = selected,
+        selectedChip = selectedChip,
+        onFailed = onFailed,
+        escapeBackground = ink.copy(alpha = LIGHT_ESCAPE),
+        scrim = scrim,
+        status = status,
+        environments = environments,
+        sources = sources,
+    )
+
     companion object {
         private const val LINE_TINT = 0.16f
         private const val MATCH_TINT = 0.32f
         private const val SOURCE_TINT = 0.18f
+        private const val HATCH_GROUND = 0.15f
+        private const val LIGHT_ESCAPE = 0.1f
+        private const val HOLD_GROUND = 0.25f
 
         fun of(variant: ThemeVariant): Pock8sColors = when (variant) {
             ThemeVariant.DARK -> Dark

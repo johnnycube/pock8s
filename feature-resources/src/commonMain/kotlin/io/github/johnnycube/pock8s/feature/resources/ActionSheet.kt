@@ -193,7 +193,7 @@ private fun UnsafeCommandItem() {
         Text(
             stringResource(Res.string.action_copy_kubectl),
             style = MaterialTheme.typography.bodyLarge,
-            color = Pock8sTheme.colors.text.copy(alpha = 0.38f),
+            color = Pock8sTheme.colors.textMuted,
         )
         Text(reason, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
     }
@@ -218,7 +218,7 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
             Text(
                 stringResource(Res.string.action_logs),
                 style = MaterialTheme.typography.bodyLarge,
-                color = Pock8sTheme.colors.text.copy(alpha = 0.38f),
+                color = Pock8sTheme.colors.textMuted,
             )
             // Never cut: this line is what the user sends to an admin.
             WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
@@ -235,7 +235,7 @@ private fun CopyCheck(missing: MissingPermission?, copy: (String) -> Unit) {
 }
 
 /**
- * A write: a standard action or the YAML edit the cluster allows, or, visible and greyed with the reason as text and as
+ * A write: a standard action or the YAML edit the cluster allows, or, visible in muted ink with the reason as text and as
  * the spoken state, one it denies. Delete is in the colour of failure.
  */
 @Composable
@@ -246,7 +246,6 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
     val checking = if (!action.checked) stringResource(Res.string.action_checking) else null
     val reason = sentences(listOfNotNull(checking, missing))
     val enabled = action.enabled
-    val alpha = if (enabled) 1f else 0.38f
     Row(
         Modifier
             .fillMaxWidth()
@@ -261,10 +260,11 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
             Text(
                 label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (standard == StandardAction.DELETE) {
-                    Pock8sTheme.colors.status(HealthState.FAILED).copy(alpha = if (enabled) 1f else 0.5f)
-                } else {
-                    Pock8sTheme.colors.text.copy(alpha = alpha)
+                // Muted, not faint: its name is what the reason under it is about.
+                color = when {
+                    !enabled -> Pock8sTheme.colors.textMuted
+                    standard == StandardAction.DELETE -> Pock8sTheme.colors.status(HealthState.FAILED)
+                    else -> Pock8sTheme.colors.text
                 },
             )
             missing?.let {

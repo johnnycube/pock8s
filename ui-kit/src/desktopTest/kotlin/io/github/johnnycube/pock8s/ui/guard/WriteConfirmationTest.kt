@@ -238,8 +238,8 @@ class WriteConfirmationTest {
     fun theHoldButtonShowsAndSpeaksHiddenCharactersAsCodePoints() = test(Friction.ConfirmSheet(holdToConfirm = true), action = TRICKY) {
         val button = onNodeWithContentDescription(TRICKY_SHOWN)
         assertEquals(TRICKY_SHOWN, button.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
-        // The sheet's title and the button's label.
-        onAllNodes(hasText(TRICKY_SHOWN), useUnmergedTree = true).assertCountEquals(2)
+        // The sheet's title and the button's label, which is drawn once more on the fill but not told again.
+        onAllNodes(hasText(TRICKY_SHOWN)).assertCountEquals(2)
         onAllNodes(hasText("\u202E", substring = true), useUnmergedTree = true).assertCountEquals(0)
         onAllNodes(hasContentDescription("\u202E", substring = true), useUnmergedTree = true).assertCountEquals(0)
         button.performSemanticsAction(SemanticsActions.OnLongClick)

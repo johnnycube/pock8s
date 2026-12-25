@@ -11,7 +11,7 @@ Next to the **Clusters** heading, **Manage** opens the list of clusters, **Add c
 button (gear) before them opens the app's [settings](../settings/): the theme, the size of rows and keys, and the lock time. With very
 large text, Add cluster moves to its own line; the other two stay where they are.
 
-{{< screenshot src="feature-shell/home-mixed/compact-dark.png" alt="Home on a phone: Needs attention with failing pods and a node of three clusters, one row greyed as of 14 minutes ago; below it the clusters PRD with 2 failed, STG unreachable with its last answer 14 minutes ago, and LAB with 1 failed" caption="Home on a phone, with one cluster out of reach" >}}
+{{< screenshot src="feature-shell/home-mixed/compact-dark.png" alt="Home on a phone: Needs attention with failing pods and a node of three clusters, one row in grey as of 14 minutes ago; below it the clusters PRD with 2 failed, STG unreachable with its last answer 14 minutes ago, and LAB with 1 failed" caption="Home on a phone, with one cluster out of reach" >}}
 
 ## When Home asks a cluster
 
@@ -65,7 +65,7 @@ the cluster took to answer and how long ago it answered. On a tablet these are c
 | No problems found · partial | nothing needs attention in what Home could read; the line below says what it could not |
 | No access | your account may read none of the lists Home needs; the line below names the missing permissions |
 | Lists could not be read | the cluster answered, but none of the lists came back, for example because they took too long |
-| Unreachable, No answer in time | the cluster did not answer; the row keeps its last answer, greyed, with its age |
+| Unreachable, No answer in time | the cluster did not answer; the row keeps its last answer, in grey, with its age |
 | Login needed | your OIDC login expired; tap **Log in** |
 | Confirmation needed | the key of your client certificate needs your confirmation again; tap **Confirm it is you** |
 | Credential missing | the vault has no credential for this cluster; tap **Add credential** |

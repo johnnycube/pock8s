@@ -29,7 +29,7 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   request or a Secret. An action sends nothing once its
   object was deleted and created again under the same name, or after the app locked since its preview. Actions of descriptors you import never run.
 - **Actions from the Flux pack.** An object's detail lists its pack's actions under **From the Flux pack**, only those
-  for its current state. One the cluster does not allow, or whose permission it could not check, is greyed out, and a
+  for its current state. One the cluster does not allow, or whose permission it could not check, has a lock, and a
   tap says which permission its call needs, with **Copy check**; it never runs from there. A screen reader says
   **Not available** and the reason, and a double tap opens the same hint. A denied standard action of the detail
   answers a tap the same way. When the cluster allows the action later, the hint closes. The confirmation shows the call in a **Call**
@@ -219,6 +219,13 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - Booleans in YAML and in the overview are plain text colour, not amber or red: a value is neither a warning nor a
   failure. The tag of a log source is plain text colour beside a bar in the colour of the source.
 - A log source that reconnects says **Reconnecting** on its chip.
+- **Words that were too faint are readable** in every theme, at 4.5:1 or more: the hint on a button you hold, and its words
+  while the fill runs under them; the last known rows of a cluster that did not answer, on Home and in a list; an
+  action you may not make, which has a lock in an object's detail; and the selector over a list you opened from another
+  object. The stripes that mark production stand out more.
+- **The rows of the namespace you just left** stay faint while the new one loads, so that they do not pass for its rows. The
+  bar that says something loads now runs over them from the start, and a screen reader announces what is loading, once,
+  also while **My access** is refreshed and when a screen opens with placeholders.
 - **Discard** in the question before a draft is lost is a red button.
 - **A new logo and app icon.** The 8 and its green dot stay. They now stand on a blue circle instead of a violet shape
   with seven sides, and the app icon is blue to its edge.
@@ -521,9 +528,9 @@ These were to be 0.4.1, which was never released.
 ### The YAML tab
 
 - **Edit YAML on the YAML tab.** The YAML tab of an object's detail has **Edit YAML** at its top. It opens the same
-  editor as the overview's and follows the same rules: greyed with the permission it needs, and absent for a kind whose
+  editor as the overview's and follows the same rules: a lock and the permission it needs where you may not, and absent for a kind whose
   API offers no `update`. On a narrow phone or with large text, the permission stands on its own line under the
-  button. Checked on an emulator: enabled, greyed with its reason whole at font size 2.0 and on a 320 dp wide screen,
+  button. Checked on an emulator: enabled, denied with its reason whole at font size 2.0 and on a 320 dp wide screen,
   and absent for a kind without `update`.
 - **Your place is kept after Edit YAML.** Back from the editor, the search was kept but the view jumped to the current
   match instead of the line you had scrolled to (found on the emulator). Now it shows the line you left it at; only

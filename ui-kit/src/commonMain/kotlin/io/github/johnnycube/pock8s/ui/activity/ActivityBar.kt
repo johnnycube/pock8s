@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlin.time.Duration
 
 /** Test tag of every [ActivityBar]; its semantics exist only while the bar is shown. */
 const val ACTIVITY_BAR_TAG: String = "activity-bar"
@@ -42,10 +43,14 @@ val ActivityBarHeight: Dp = 2.dp
  *
  * Compute it once per pane and hand it to the bar, the skeleton and the button progress of that pane, so they appear
  * and leave together. The clock is the frame clock, which Compose tests drive and the platform pauses in the background.
+ *
+ * Pass [atOnce] while the pane shows [StaleContent]: dimmed rows are on screen from the first frame, and so is the sign
+ * that says why. The minimum time holds as always.
  */
 @Composable
-fun rememberActivityShown(active: Boolean): Boolean {
-    val timing = LocalActivityTiming.current
+fun rememberActivityShown(active: Boolean, atOnce: Boolean = false): Boolean {
+    val base = LocalActivityTiming.current
+    val timing = if (atOnce) base.copy(showAfter = Duration.ZERO) else base
     if (timing.immediate) return active
     val gate = remember(timing) { ActivityGate(timing) }
     var phase by remember { mutableStateOf<ActivityPhase>(ActivityPhase.Idle) }
@@ -58,7 +63,8 @@ fun rememberActivityShown(active: Boolean): Boolean {
             phase = gate.next(phase, active, now)
         }
     }
-    return phase.visible
+    // The gate answers a frame later.
+    return phase.visible || (atOnce && active)
 }
 
 /**
@@ -73,7 +79,8 @@ fun rememberActivityShown(active: Boolean): Boolean {
  *
  * Screen readers get an indeterminate progress node with [description] ("Loading pods in shop", "Reconnecting to lab"),
  * announced politely once when it appears and never focused. Pass null when another element on screen (a skeleton)
- * already carries the description, so it is not read twice.
+ * already carries the description, so it is not read twice, and keep it null when the answer is there: the bar stays for
+ * its minimum time, and a description it takes only then is read as if the loading had started again.
  *
  * With animations off on the device the bar does not move; it draws a static centred segment that still says busy.
  */

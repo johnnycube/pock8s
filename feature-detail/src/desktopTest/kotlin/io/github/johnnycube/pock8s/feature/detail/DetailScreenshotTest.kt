@@ -45,7 +45,7 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.yoursWidget(), it.size)
     }
 
-    /** A pack's action it may not run is greyed out; a tap opens why. */
+    /** A pack's action it may not run is locked; a tap opens why. */
     @Test
     fun packActionDeniedWithItsHint() = ScreenshotMatrix.capture(
         "detail-pack-action-denied",

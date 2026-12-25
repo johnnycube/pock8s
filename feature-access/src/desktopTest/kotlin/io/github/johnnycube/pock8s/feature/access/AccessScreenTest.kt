@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.access
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,10 +22,15 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import io.github.johnnycube.pock8s.domain.rbac.AccessRow
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
+import io.github.johnnycube.pock8s.ui.activity.ActivityTiming
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
+import io.github.johnnycube.pock8s.ui.activity.LocalActivityTiming
 import io.github.johnnycube.pock8s.ui.activity.STALE_CONTENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.ThemedInRealTime
+import io.github.johnnycube.pock8s.ui.testing.assertLoadingIsSaidOnce
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -115,6 +121,45 @@ class AccessScreenTest {
         state = AccessFixtures.of(AccessRoles.namespaceViewer)
         waitForIdle()
         assertEquals(0, onAllNodesWithTag(STALE_CONTENT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** The rules fade when the bar comes, after its delay, and never without it. */
+    @Test
+    fun theRulesFadeTogetherWithTheBar() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        setContent {
+            Themed(compactLight) {
+                CompositionLocalProvider(LocalActivityTiming provides ActivityTiming.Default) {
+                    AccessScreen(AccessFixtures.refreshing(), onIntent = {})
+                }
+            }
+        }
+        val both = List(60) {
+            mainClock.advanceTimeBy(16)
+            val faded = onAllNodesWithTag(STALE_CONTENT_TAG).fetchSemanticsNodes().size
+            assertEquals(faded, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size, "after ${(it + 1) * 16} ms")
+            faded
+        }
+        assertEquals(listOf(0, 1), both.distinct())
+    }
+
+    /** The bar stays for its minimum time over the answer, and must not say then what the faded rules said before. */
+    @Test
+    fun aRefreshIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(AccessFixtures.refreshing())
+        setContent { ThemedInRealTime(compactLight) { AccessScreen(state, onIntent = {}) } }
+        val answer = AccessFixtures.of(AccessRoles.namespaceViewer)
+        assertLoadingIsSaidOnce("Loading your access in shop", from = STALE_CONTENT_TAG) { state = answer }
+    }
+
+    @Test
+    fun theFirstLoadIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(AccessFixtures.loading())
+        setContent { ThemedInRealTime(compactLight) { AccessScreen(state, onIntent = {}) } }
+        val answer = AccessFixtures.of(AccessRoles.namespaceViewer)
+        assertLoadingIsSaidOnce("Loading your access in shop", from = ACCESS_SKELETON_TAG) { state = answer }
     }
 
     @Test

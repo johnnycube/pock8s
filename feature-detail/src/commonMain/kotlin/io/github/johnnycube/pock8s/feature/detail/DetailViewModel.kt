@@ -245,7 +245,7 @@ class DetailViewModel(
     private val packOffered = MutableStateFlow(PackActionsModel())
 
     /**
-     * The greyed-out action the user tapped for its hint. Its reason is read again from what the detail offers now, so
+     * The locked action the user tapped for its hint. Its reason is read again from what the detail offers now, so
      * the hint goes when the action becomes allowed or is no longer offered ([hintOf]).
      */
     private val hinted = MutableStateFlow<HintedAction?>(null)
@@ -324,7 +324,7 @@ class DetailViewModel(
     /**
      * The pack's actions on this object: each one's permission asked in the call's namespace, again whenever the
      * cluster's permission cache was invalidated. Only an allowed one runs. A denied one, and one the review cannot
-     * answer, is offered greyed out with its permission: a tap says why and starts nothing, and an unknown one is never
+     * answer, is offered locked with its permission: a tap says why and starts nothing, and an unknown one is never
      * run on the chance, since a pack's action is an extra.
      */
     private val packOffer: Flow<PackActionsModel> = if (packFlow == null) {
@@ -758,7 +758,7 @@ class DetailViewModel(
     }
 
     /**
-     * The hint for [action] from what the detail offers ([actions], [packs]): why it is greyed out; null for one that
+     * The hint for [action] from what the detail offers ([actions], [packs]): why it is locked; null for one that
      * may run or is not offered, so no hint shows.
      */
     private fun hintOf(action: HintedAction, actions: DetailActions, packs: PackActionsModel): ActionHint? {

@@ -231,6 +231,7 @@ import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.StringResource
@@ -1067,7 +1068,7 @@ private fun TreeLineRow(
 
 /**
  * The detail's actions: the same read and write actions as the list's sheet. An action the cluster denies stays visible,
- * greyed out with the reason (product rule); a tap on it opens the hint that says why, and starts nothing.
+ * locked with the reason (product rule); a tap on it opens the hint that says why, and starts nothing.
  */
 @Composable
 private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
@@ -1170,7 +1171,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
 /**
  * A built-in pack's actions, after the standard ones, under "From the Flux pack". An allowed one opens the confirmation
  * with its exact call, and nothing runs before the dry run. One the cluster denies, or whose permission could not be
- * checked, is greyed out: a tap opens the hint, never the confirmation.
+ * checked, is locked: a tap opens the hint, never the confirmation.
  */
 @Composable
 private fun PackActions(model: PackActionsModel, onIntent: (DetailIntent) -> Unit) {
@@ -1197,11 +1198,8 @@ private fun PackActions(model: PackActionsModel, onIntent: (DetailIntent) -> Uni
     }
 }
 
-/** Material's alpha of a disabled control's outline. */
-private const val DISABLED_ALPHA = 0.38f
-
 /**
- * A write of the detail. One the cluster denies stays visible and greyed out, with the reason as its spoken state, and a
+ * A write of the detail. One the cluster denies stays visible with a lock, with the reason as its spoken state, and a
  * tap opens the hint; one still being checked is disabled until the cluster answered.
  */
 @Composable
@@ -1224,10 +1222,11 @@ private fun WriteButton(
 }
 
 /**
- * An action button of the detail. A [blocked] one is greyed out as a disabled one, but a tap still reaches it and opens
- * the hint ([onExplain]), which says that it needs permissions, instead of running it. A screen reader hears "Not
- * available" and the reason as its state, and a double tap opens the hint too: it is not marked disabled, since Android
- * offers no click on a disabled node. One still [checking] is disabled and does nothing.
+ * An action button of the detail. A [blocked] one has a lock before its name, as a restricted kind has in the picker. It is
+ * not faint as a disabled one, since a tap still reaches it and opens the hint ([onExplain]), which says that it needs
+ * permissions, instead of running it. A screen reader hears "Not available" and the reason as its state, and a double tap
+ * opens the hint too: it is not marked disabled, since Android offers no click on a disabled node. One still [checking] is
+ * disabled and does nothing.
  */
 @Composable
 private fun ActionButton(
@@ -1239,33 +1238,29 @@ private fun ActionButton(
     checking: Boolean = false,
     destructive: Boolean = false,
 ) {
-    val greyed = blocked != null || checking
+    val locked = blocked != null && !checking
     val reason = listOfNotNull(
         if (checking) stringResource(Res.string.action_checking) else null,
-        if (blocked != null && !checking) stringResource(Res.string.action_unavailable) else null,
+        if (locked) stringResource(Res.string.action_unavailable) else null,
         blocked?.let { blockText(it) },
     ).let(::sentences)
     val failure = Pock8sTheme.colors.status(HealthState.FAILED)
-    val defaults = ButtonDefaults.outlinedButtonColors()
-    val colors = when {
-        greyed -> defaults.copy(contentColor = defaults.disabledContentColor)
-        destructive -> ButtonDefaults.outlinedButtonColors(contentColor = failure)
-        else -> defaults
-    }
+    val red = destructive && blocked == null && !checking
     OutlinedButton(
         onClick = { if (blocked != null) onExplain() else onClick() },
         // Disabled only while checking; a blocked one stays tappable, also for a screen reader, for its hint.
         enabled = !checking,
         modifier = modifier.focusReturnsHere().semantics {
-            if (greyed) stateDescription = reason
+            if (locked || checking) stateDescription = reason
         },
-        colors = colors,
-        border = if (destructive) {
-            BorderStroke(1.dp, failure.copy(alpha = if (greyed) DISABLED_ALPHA else 1f))
-        } else {
-            ButtonDefaults.outlinedButtonBorder(!greyed)
-        },
-    ) { Text(label) }
+        colors = if (red) ButtonDefaults.outlinedButtonColors(contentColor = failure) else ButtonDefaults.outlinedButtonColors(),
+        border = if (red) BorderStroke(1.dp, failure) else ButtonDefaults.outlinedButtonBorder(!checking),
+    ) {
+        if (locked) {
+            Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(16.dp.scaledLikeText()))
+        }
+        Text(label)
+    }
 }
 
 /** "No permission: needs patch on …", or, when the cluster could not say, that the permission could not be checked. */
@@ -1277,7 +1272,7 @@ private fun blockText(block: ActionBlock): String = if (block.checked) {
 }
 
 /**
- * The hint a tap on a greyed-out action opens, below the actions: the action, the permission it needs in the words of
+ * The hint a tap on a locked action opens, below the actions: the action, the permission it needs in the words of
  * every screen (verb, resource and namespace of its call), and the check to copy for an admin when there is one. It is
  * announced as it opens. Nothing starts from here.
  */

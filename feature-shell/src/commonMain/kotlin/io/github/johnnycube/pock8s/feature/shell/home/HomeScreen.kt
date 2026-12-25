@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -165,6 +164,7 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
+import io.github.johnnycube.pock8s.ui.theme.EarlierContent
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import kotlinx.coroutines.delay
@@ -341,7 +341,7 @@ private fun AttentionState(home: HomeState) {
 
 /**
  * One object that needs attention: glyph and reason (never colour alone), the object, its namespace and cluster, and
- * since when. A row of a cluster that did not answer the latest check is dimmed and says as of when it is known.
+ * since when. A row of a cluster that did not answer the latest check is in muted ink and says as of when it is known.
  */
 @Composable
 private fun FeedLine(
@@ -352,7 +352,6 @@ private fun FeedLine(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val colors = Pock8sTheme.colors
     val item = row.item
     val state = item.verdict.state
     val word = statusWord(state)
@@ -361,62 +360,64 @@ private fun FeedLine(
     val since = item.since?.let { formatAge(it, now) }
     val spokenSince = item.since?.let { stringResource(Res.string.home_attention_since, spokenAge(it, now)) }
     val reason = item.verdict.reason ?: word
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = if (wide) 48.dp else 56.dp)
-            .semantics(mergeDescendants = true) { stateBeside(reason, word)?.let { stateDescription = it } }
-            .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_attention_open), onClick = onClick)
-            .alpha(if (row.stale) STALE_ALPHA else 1f)
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        StatusGlyph(state)
-        if (wide) {
-            ClusterCode(badge, Modifier.width(72.dp))
-            UntrustedText(item.ref.label, style = Pock8sTheme.type.code, modifier = Modifier.weight(1.6f))
-            UntrustedText(
-                item.ref.namespace.orEmpty(),
-                style = Pock8sTheme.type.monoSmall,
-                color = colors.textMuted,
-                modifier = Modifier.weight(1f),
-            )
-            UntrustedText(reason, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
-            Text(
-                listOfNotNull(since, asOf).joinToString(" · "),
-                Modifier.weight(0.7f).spokenAs(listOfNotNull(spokenSince, spokenAsOf).joinToString(", ")),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-                maxLines = 2,
-            )
-        } else {
-            Column(Modifier.weight(1f)) {
-                UntrustedText(item.ref.label, style = Pock8sTheme.type.code)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    UntrustedText(reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
-                    val tail = listOfNotNull(item.ref.namespace, since)
-                    if (tail.isNotEmpty()) {
-                        UntrustedText(
-                            tail.joinToString(" · ", prefix = "· "),
-                            spoken = listOfNotNull(item.ref.namespace, spokenSince).joinToString(", "),
+    EarlierContent(row.stale) {
+        val muted = Pock8sTheme.colors.textMuted
+        Row(
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = if (wide) 48.dp else 56.dp)
+                .semantics(mergeDescendants = true) { stateBeside(reason, word)?.let { stateDescription = it } }
+                .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_attention_open), onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StatusGlyph(state)
+            if (wide) {
+                ClusterCode(badge, Modifier.width(72.dp))
+                UntrustedText(item.ref.label, style = Pock8sTheme.type.code, modifier = Modifier.weight(1.6f))
+                UntrustedText(
+                    item.ref.namespace.orEmpty(),
+                    style = Pock8sTheme.type.monoSmall,
+                    color = muted,
+                    modifier = Modifier.weight(1f),
+                )
+                UntrustedText(reason, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
+                Text(
+                    listOfNotNull(since, asOf).joinToString(" · "),
+                    Modifier.weight(0.7f).spokenAs(listOfNotNull(spokenSince, spokenAsOf).joinToString(", ")),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                    maxLines = 2,
+                )
+            } else {
+                Column(Modifier.weight(1f)) {
+                    UntrustedText(item.ref.label, style = Pock8sTheme.type.code)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        UntrustedText(reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
+                        val tail = listOfNotNull(item.ref.namespace, since)
+                        if (tail.isNotEmpty()) {
+                            UntrustedText(
+                                tail.joinToString(" · ", prefix = "· "),
+                                spoken = listOfNotNull(item.ref.namespace, spokenSince).joinToString(", "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = muted,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    }
+                    // On a line of its own: at the end of the one above, the age of old news was what got cut.
+                    if (asOf != null) {
+                        Text(
+                            asOf,
+                            Modifier.spokenAs(spokenAsOf),
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted,
-                            modifier = Modifier.weight(1f, fill = false),
+                            color = muted,
                         )
                     }
                 }
-                // On a line of its own: at the end of the one above, the age of old news was what got cut.
-                if (asOf != null) {
-                    Text(
-                        asOf,
-                        Modifier.spokenAs(spokenAsOf),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMuted,
-                    )
-                }
+                ClusterCode(badge)
             }
-            ClusterCode(badge)
         }
     }
 }
@@ -1025,6 +1026,3 @@ private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier
         }
     }
 }
-
-/** Rows of a cluster that did not answer the latest check: still readable, visibly not current. */
-private const val STALE_ALPHA = 0.62f

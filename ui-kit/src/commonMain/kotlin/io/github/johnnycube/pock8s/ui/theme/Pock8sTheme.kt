@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +83,31 @@ fun themeVariantOf(choice: ThemeChoice, systemDark: Boolean): ThemeVariant = whe
     ThemeChoice.TRUE_BLACK -> ThemeVariant.TRUE_BLACK
 }
 
+/**
+ * [content] as it was last known while [earlier]: its words are in muted ink, which is still readable, and not dimmed as a
+ * whole. The muted ink alone says nothing, so words beside it say how old the content is. The same [content] stays in place
+ * when [earlier] changes. Rows that are about to be replaced are not this but `StaleContent`.
+ */
+@Composable
+fun EarlierContent(earlier: Boolean, content: @Composable () -> Unit) {
+    val colors = Pock8sTheme.colors
+    ProvideInk(if (earlier) remember(colors) { colors.earlier() } else colors, earlier, content)
+}
+
+/** Words on a slab filled with a colour, all in [ink]: names, hints and the marks of escaped characters. */
+@Composable
+internal fun OnSlab(ink: Color, content: @Composable () -> Unit) {
+    val colors = Pock8sTheme.colors
+    ProvideInk(remember(colors, ink) { colors.onSlab(ink) }, true, content)
+}
+
+@Composable
+private fun ProvideInk(colors: Pock8sColors, changed: Boolean, content: @Composable () -> Unit) = CompositionLocalProvider(
+    LocalPock8sColors provides colors,
+    LocalContentColor provides if (changed) colors.text else LocalContentColor.current,
+    content = content,
+)
+
 object Pock8sTheme {
     val colors: Pock8sColors
         @Composable @ReadOnlyComposable
@@ -109,7 +135,7 @@ private val Pock8sShapes = Shapes(
  * baseline purple. Both outline roles are [Pock8sColors.outline], because Material draws its buttons and chips with the
  * variant: a divider therefore names [Pock8sColors.line] itself.
  */
-private fun Pock8sColors.toColorScheme(): ColorScheme {
+internal fun Pock8sColors.toColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     val failed = status(HealthState.FAILED)
     val chip = selectedChip.compositeOver(canvas)

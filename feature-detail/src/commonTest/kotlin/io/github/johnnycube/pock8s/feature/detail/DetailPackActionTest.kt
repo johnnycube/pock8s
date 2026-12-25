@@ -121,7 +121,7 @@ class DetailPackActionTest {
     }
 
     /**
-     * A denied action is offered greyed out with the permission its call lacks. A tap opens the hint that names it, and
+     * A denied action is offered locked with the permission its call lacks. A tap opens the hint that names it, and
      * starts nothing: no confirmation, no dry run.
      */
     @Test
@@ -168,7 +168,7 @@ class DetailPackActionTest {
         assertEquals(null, viewModel.state.value.hint)
     }
 
-    /** One whose permission the review cannot answer is greyed out too, and its hint says it could not be checked. */
+    /** One whose permission the review cannot answer is locked too, and its hint says it could not be checked. */
     @Test
     fun anActionWhosePermissionIsUnknownIsOfferedDisabledAndNeverStarts() = runTest(dispatcher) {
         rig()

@@ -55,11 +55,11 @@ data class DetailState(
      * relations with their states. The generic overview stays under it, whatever it says.
      */
     val described: DescribedObject = DescribedObject(),
-    /** A built-in pack's actions on this object: allowed ones to run, the others greyed out. */
+    /** A built-in pack's actions on this object: allowed ones to run, the others locked. */
     val packActions: PackActionsModel = PackActionsModel(),
     /** The pack action on screen: its confirmation with the Call block, countdown or outcome. */
     val packAction: PackActionState = PackActionState(),
-    /** Why a greyed-out action may not run, after the user tapped it; null when no hint is open. */
+    /** Why a locked action may not run, after the user tapped it; null when no hint is open. */
     val hint: ActionHint? = null,
     /** The usage of a node, a pod or a workload's pods from metrics-server, while the overview is shown; null for other kinds. */
     val usage: UsageModel? = null,
@@ -295,7 +295,7 @@ sealed interface DetailMessage {
 /**
  * The actions of a built-in pack offered on this object, under "From the <pack>" after the standard actions, each with
  * its permission asked in the call's namespace. One the cluster denies, or whose permission could not be checked, is
- * greyed out ([PackActionModel.blocked]): a tap says why and starts nothing. One still asked is not shown yet. [pack]
+ * locked ([PackActionModel.blocked]): a tap says why and starts nothing. One still asked is not shown yet. [pack]
  * is the app's name of it (`flux pack`); labels are the pack's.
  */
 @Immutable
@@ -306,11 +306,11 @@ data class PackActionModel(val id: String, val label: String, val blocked: Actio
     val enabled: Boolean get() = blocked == null
 }
 
-/** Why an action is greyed out: the permission of its call, and whether the cluster denied it or could not say. */
+/** Why an action is locked: the permission of its call, and whether the cluster denied it or could not say. */
 @Immutable
 data class ActionBlock(val permission: MissingPermission, val checked: Boolean = true)
 
-/** A greyed-out action the user tapped. */
+/** A locked action the user tapped. */
 @Immutable
 sealed interface HintedAction {
     /** A standard action, or Edit YAML when [action] is null. */
@@ -325,7 +325,7 @@ sealed interface HintedAction {
     data class Pack(val id: String, val label: String) : HintedAction
 }
 
-/** The hint a tap on a greyed-out action opens: which action, and why it may not run. Nothing starts from it. */
+/** The hint a tap on a locked action opens: which action, and why it may not run. Nothing starts from it. */
 @Immutable
 data class ActionHint(val action: HintedAction, val block: ActionBlock)
 
@@ -373,7 +373,7 @@ sealed interface DetailIntent {
     /** A step of a built-in pack's action; a start counts only for an action the detail offers enabled. */
     data class Pack(val event: PackEvent) : DetailIntent
 
-    /** A tap on a greyed-out action: opens the hint that says why it may not run. Starts nothing. */
+    /** A tap on a locked action: opens the hint that says why it may not run. Starts nothing. */
     data class Explain(val action: HintedAction) : DetailIntent
 
     data object DismissHint : DetailIntent

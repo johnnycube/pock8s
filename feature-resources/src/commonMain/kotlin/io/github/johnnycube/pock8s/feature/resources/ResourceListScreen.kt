@@ -42,7 +42,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -141,6 +140,7 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
+import io.github.johnnycube.pock8s.ui.theme.EarlierContent
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
@@ -183,8 +183,9 @@ typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
  *
  * While the list syncs, an activity bar runs on the header's hairline. Without rows the list shows placeholder rows in
  * the real rows' geometry, or [previous]: the rows of the list this one replaced (same cluster and kind, another
- * namespace), dimmed and inert until the first rows of the new scope replace them in place. All of it appears only after
- * the activity delay, so a fast answer goes straight to rows (spec, "Loading and waiting").
+ * namespace), dimmed and inert until the first rows of the new scope replace them in place, with the bar over them from
+ * the start. The rest appears only after the activity delay, so a fast answer goes straight to rows (spec, "Loading and
+ * waiting").
  *
  * Per window size class (spec, "Adaptive layout" and "Tablet requirements"):
  * - compact: two-line rows; the info zone opens the detail full screen through the navigator.
@@ -365,11 +366,11 @@ private fun ListPane(
     previous: ResourceListState?,
 ) {
     val activity = state.activity
-    val shown = rememberActivityShown(activity != null)
-    val description = activityDescription(state, activity)
-    val syncingEmpty = state.content == ListContent.Syncing
     // Rows of the replaced list are reused only while this one has nothing of its own, and only when it had rows.
     val stale = staleOf(state, previous)
+    val shown = rememberActivityShown(activity != null, atOnce = stale != null)
+    val description = activityDescription(state, activity)
+    val syncingEmpty = state.content == ListContent.Syncing
     // A failure block stays in place while its Retry runs, with the button busy, instead of blinking to blank.
     val content = state.content
     val retryHold = rememberRetryHold<ListContent>(loading = syncingEmpty)
@@ -637,7 +638,7 @@ internal fun Rows(
     callbacks: RowCallbacks,
     listState: LazyListState,
     tag: String = LIST_TAG,
-    /** The last known rows of a cluster that does not answer: muted as on Home, and as usable as before. */
+    /** The last known rows of a cluster that does not answer: in muted ink as on Home, and as usable as before. */
     old: Boolean = false,
 ) {
     val currentIntent by rememberUpdatedState(onIntent)
@@ -658,68 +659,74 @@ internal fun Rows(
             )
             HorizontalDivider(color = Pock8sTheme.colors.line)
         }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag(tag)
-                .alpha(if (old) OLD_ROWS_ALPHA else 1f)
-                .pointerInput(Unit) {
-                    // Reordering waits while a finger rests on the list (spec, "Lists and drill-down").
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        currentIntent(ListIntent.HoldOrder(true))
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                        } while (event.changes.any { it.pressed })
-                        currentIntent(ListIntent.HoldOrder(false))
-                    }
-                },
-        ) {
-            state.usage?.takeIf(::hasUsageNote)?.let { usage ->
-                item(key = "usage-note", contentType = "counter") { usageNoteText(usage, state.now)?.let { UsageNote(it) } }
-            }
-            items(state.rows, key = { it.key }, contentType = { "row" }) { row ->
-                val selected = row.ref == selection
-                ListRow(
-                    row,
-                    columns,
-                    presentation,
-                    state.drills,
-                    selected,
-                    callbacks,
-                    // Only a table's row with an age cell of a descriptor follows the clock; the others skip the tick.
-                    now = if (presentation is Presentation.Table && row.times.isNotEmpty()) state.now else NoTick,
-                    usageColumn = state.usage != null,
-                    usage = state.usageOf(row.ref),
-                    health = state.health,
-                )
-            }
-            if (state.unread > 0) {
-                item(key = "unread-counter", contentType = "counter") {
-                    // Nothing is hidden silently: rows the descriptor could not read are counted.
-                    Text(
-                        pluralStringResource(Res.plurals.descriptor_unread, state.unread, state.unread),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(UNREAD_COUNTER_TAG),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Pock8sTheme.colors.textMuted,
+        EarlierContent(old) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(tag)
+                    .pointerInput(Unit) {
+                        // Reordering waits while a finger rests on the list (spec, "Lists and drill-down").
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            currentIntent(ListIntent.HoldOrder(true))
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                            currentIntent(ListIntent.HoldOrder(false))
+                        }
+                    },
+            ) {
+                state.usage?.takeIf(::hasUsageNote)?.let { usage ->
+                    item(key = "usage-note", contentType = "counter") { usageNoteText(usage, state.now)?.let { UsageNote(it) } }
+                }
+                items(state.rows, key = { it.key }, contentType = { "row" }) { row ->
+                    val selected = row.ref == selection
+                    ListRow(
+                        row,
+                        columns,
+                        presentation,
+                        state.drills,
+                        selected,
+                        callbacks,
+                        // Only a table's row with an age cell of a descriptor follows the clock; the others skip the tick.
+                        now = if (presentation is Presentation.Table && row.times.isNotEmpty()) state.now else NoTick,
+                        usageColumn = state.usage != null,
+                        usage = state.usageOf(row.ref),
+                        health = state.health,
                     )
                 }
-            }
-            if (state.hiddenByFilter > 0) {
-                item(key = "hidden-counter", contentType = "counter") {
-                    // Nothing is hidden silently: filtered rows are counted at the end of the list.
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                if (state.unread > 0) {
+                    item(key = "unread-counter", contentType = "counter") {
+                        // Nothing is hidden silently: rows the descriptor could not read are counted.
                         Text(
-                            pluralStringResource(Res.plurals.hidden_by_filter, state.hiddenByFilter, state.hiddenByFilter, state.kindLabel),
-                            modifier = Modifier.weight(1f),
+                            pluralStringResource(Res.plurals.descriptor_unread, state.unread, state.unread),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(UNREAD_COUNTER_TAG),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Pock8sTheme.colors.textMuted,
                         )
-                        TextAction(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+                    }
+                }
+                if (state.hiddenByFilter > 0) {
+                    item(key = "hidden-counter", contentType = "counter") {
+                        // Nothing is hidden silently: filtered rows are counted at the end of the list.
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                pluralStringResource(
+                                    Res.plurals.hidden_by_filter,
+                                    state.hiddenByFilter,
+                                    state.hiddenByFilter,
+                                    state.kindLabel,
+                                ),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Pock8sTheme.colors.textMuted,
+                            )
+                            TextAction(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+                        }
                     }
                 }
             }
@@ -835,9 +842,6 @@ private fun UnreachableBar(phase: ListPhase.Unreachable, now: Instant, retrying:
         }
     }
 }
-
-/** Home's value for a cluster that does not answer. */
-private const val OLD_ROWS_ALPHA = 0.62f
 
 @Composable
 private fun StateBlock(glyph: HealthState, title: String, extra: @Composable () -> Unit = {}) {

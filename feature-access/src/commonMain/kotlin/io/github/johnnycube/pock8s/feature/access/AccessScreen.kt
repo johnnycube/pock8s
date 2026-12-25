@@ -129,7 +129,8 @@ fun AccessScreen(
         Header(state, onIntent, onCopy, horizontal, refreshing = loading && state.reviewed)
         // On the header's hairline, taking no height. Placeholders or dimmed rules below carry the description instead.
         val describedBelow = loading && held == null && shown
-        ActivityBar(loading, if (describedBelow) null else description, shown = shown)
+        // Nor does the bar say it when they are gone and it stays for the rest of its minimum time.
+        ActivityBar(loading, description.takeIf { loading && !describedBelow }, shown = shown)
         HorizontalDivider(color = Pock8sTheme.colors.line)
         // One branch with or without a retry running, so Retry keeps its place and its focus.
         val failure = held?.failure ?: (state.phase as? AccessPhase.Failed)?.failure?.takeIf { state.content == AccessContent.Failed }

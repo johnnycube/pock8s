@@ -1,9 +1,12 @@
 package io.github.johnnycube.pock8s.ui.activity
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -188,6 +192,21 @@ class ActivityIndicatorTest {
         onNodeWithText("Test connection").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
     }
 
+    /** Placeholders speak for the silent bar over them; without a description they are decoration and say nothing. */
+    @Test
+    fun placeholdersAreAnnouncedWhenTheyHaveADescription() = test {
+        var description by mutableStateOf<String?>("Loading pods in shop")
+        setContent { Themed(ActivityTiming.Still) { Skeleton(description) { Text("shape") } } }
+        onNodeWithTag(SKELETON_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Loading pods in shop")))
+        description = null
+        waitForIdle()
+        onNodeWithTag(SKELETON_TAG)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+    }
+
     @Test
     fun staleContentTakesNoTapsAndSpeaksOnlyAsLoading() = test {
         var stale by mutableStateOf(true)
@@ -208,6 +227,48 @@ class ActivityIndicatorTest {
         onNodeWithText("api-7d9f8").performClick()
         assertTrue(clicked)
     }
+
+    /** The rows are faint while they wait to be replaced, and say once and politely what loads. */
+    @Test
+    fun staleContentFadesTo38PercentIn150MillisAndIsAnnounced() = test {
+        mainClock.autoAdvance = false
+        var stale by mutableStateOf(false)
+        setContent { Themed(ActivityTiming.Default) { StaleSample { stale } } }
+        assertEquals(1f, alphaOfSample(), 0.01f)
+        stale = true
+        mainClock.advanceTimeBy(96)
+        val half = alphaOfSample()
+        assertTrue(half > 0.4f && half < 0.99f, "it jumped to $half")
+        mainClock.advanceTimeBy(160)
+        assertEquals(0.38f, alphaOfSample(), 0.01f)
+        onNodeWithTag(STALE_CONTENT_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Loading pods in kube-system")))
+        stale = false
+        mainClock.advanceTimeBy(320)
+        assertEquals(1f, alphaOfSample(), 0.01f)
+    }
+
+    @Test
+    fun withAnimationsOffStaleContentIsFaintWithoutAFade() = test(
+        motion = object : MotionDurationScale {
+            override val scaleFactor: Float = 0f
+        },
+    ) {
+        mainClock.autoAdvance = false
+        var stale by mutableStateOf(false)
+        setContent { Themed(ActivityTiming.Default) { StaleSample { stale } } }
+        stale = true
+        mainClock.advanceTimeBy(48)
+        assertEquals(0.38f, alphaOfSample(), 0.01f)
+    }
+
+    @Composable
+    private fun StaleSample(stale: () -> Boolean) = Box(Modifier.testTag("sample")) {
+        StaleContent(stale(), "Loading pods in kube-system") { Box(Modifier.size(20.dp).background(Color.White)) }
+    }
+
+    private fun DesktopComposeUiTest.alphaOfSample(): Float = onNodeWithTag("sample").captureToImage().toPixelMap()[10, 10].alpha
 
     private fun countText(node: SemanticsNode, text: String): Int =
         (if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true) 1 else 0) +

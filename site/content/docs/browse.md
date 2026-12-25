@@ -111,7 +111,7 @@ You can also filter from the [palette](../navigate/#command-palette): `po /crash
 
 A list always says what it is doing. "Syncing", "empty", "nothing matches the filters", "forbidden" and "unreachable"
 each look different. When the cluster cannot be reached, the list keeps the last known rows and says for how long the
-cluster has been unreachable. The rows are muted then. pock8s connects again by itself; if it has given up, the bar offers
+cluster has been unreachable. The rows are grey then. pock8s connects again by itself; if it has given up, the bar offers
 **Retry**. A list without rows offers **Retry**, which asks at once. If the cluster cannot be reached and nothing was
 loaded before, an object's detail says **Nothing was loaded yet**.
 An answer that is too large for pock8s is never shown in part: the list keeps the rows it had, or says why there are
@@ -157,7 +157,7 @@ pock8s never hides anything silently because of RBAC. What you may not do stays 
 is missing. These checks are only a convenience; the API server decides.
 
 - **Kinds.** The kind picker shows the kinds you may list in the namespace. Its last row counts the others, for
-  example "12 kinds restricted by RBAC". Tap it to see them, dimmed and with a lock. The palette finds them too and
+  example "12 kinds restricted by RBAC". Tap it to see them, in grey and with a lock. The palette finds them too and
   labels them "restricted". You can still open a restricted kind: its list asks the cluster, which either shows it
   or names the missing permission. With all namespaces selected, pock8s does not know the answer in advance and
   shows every kind.
@@ -339,7 +339,7 @@ previous match, collapse or expand everything, and copy the YAML. The YAML is co
 clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 
 **Edit YAML** stands at the top of the tab and opens the [YAML editor](../edit/), as on the overview. It follows the
-same rules there: without `update` on the object it is greyed, with the permission it needs beside it, or under it on
+same rules there: without `update` on the object it has a lock, with the permission it needs beside it, or under it on
 a narrow phone or with large text (the overview has **Copy check** for it), and a kind whose API offers no `update`
 has none. Your search and the place you scrolled to stay as they are: when you come back from the editor, the view
 shows the line you left it at, and only **Next**, **Previous** or a new search moves it to a match. The keyboard is

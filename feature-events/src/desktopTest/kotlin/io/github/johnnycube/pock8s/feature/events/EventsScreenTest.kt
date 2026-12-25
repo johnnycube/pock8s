@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.events
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,9 +20,15 @@ import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
+import io.github.johnnycube.pock8s.ui.activity.ActivityTiming
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
+import io.github.johnnycube.pock8s.ui.activity.LocalActivityTiming
+import io.github.johnnycube.pock8s.ui.activity.STALE_CONTENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.ThemedInRealTime
+import io.github.johnnycube.pock8s.ui.testing.assertLoadingIsSaidOnce
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -99,6 +106,46 @@ class EventsScreenTest {
         waitForIdle()
         onNodeWithTag(EVENTS_LIST_TAG).assertIsDisplayed()
         assertEquals(0, onAllNodesWithTag(EVENTS_STALE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** Faded events never stand without the sign that says why: the bar does not wait its 400 ms over them. */
+    @Test
+    fun theBarRunsOverTheOldEventsFromTheirFirstFrame() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(EventsFixtures.state(EventsState.Syncing).copy(scope = NamespaceScope.Named("kube-system")))
+        setContent {
+            Themed(compactLight) {
+                CompositionLocalProvider(LocalActivityTiming provides ActivityTiming.Default) {
+                    EventsScreen(state, onIntent = {}, previous = EventsFixtures.ready())
+                }
+            }
+        }
+        repeat(40) {
+            onNodeWithTag(EVENTS_STALE_TAG, useUnmergedTree = true).assertExists()
+            assertEquals(1, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size, "no bar after ${it * 16} ms")
+            mainClock.advanceTimeBy(16)
+        }
+        state = EventsFixtures.ready()
+        mainClock.advanceTimeBy(1_000)
+        assertEquals(0, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size)
+    }
+
+    /** The bar stays for its minimum time over the answer, and must not say then what the placeholders said before. */
+    @Test
+    fun theFirstLoadIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(EventsFixtures.state(EventsState.Syncing))
+        setContent { ThemedInRealTime(compactLight) { EventsScreen(state, onIntent = {}) } }
+        assertLoadingIsSaidOnce("Loading events in shop", from = EVENTS_SKELETON_TAG) { state = EventsFixtures.ready() }
+    }
+
+    @Test
+    fun aNamespaceSwitchIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(EventsFixtures.state(EventsState.Syncing).copy(scope = NamespaceScope.Named("kube-system")))
+        setContent { ThemedInRealTime(compactLight) { EventsScreen(state, onIntent = {}, previous = EventsFixtures.ready()) } }
+        val answer = EventsFixtures.ready().copy(scope = NamespaceScope.Named("kube-system"))
+        assertLoadingIsSaidOnce("Loading events in kube-system", from = STALE_CONTENT_TAG) { state = answer }
     }
 
     @Test

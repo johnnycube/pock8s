@@ -36,6 +36,8 @@ import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.ThemedInRealTime
+import io.github.johnnycube.pock8s.ui.testing.assertLoadingIsSaidOnce
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -86,6 +88,15 @@ class LogsScreenTest {
             onNodeWithTag(ACTIVITY_BAR_TAG).assertDoesNotExist()
             onNodeWithText("Waiting for the container to start").assertIsDisplayed()
         }
+    }
+
+    /** The bar stays for its minimum time over the answer, and must not say then what the placeholders said before. */
+    @Test
+    fun openingALogIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(LogsFixtures.loading())
+        setContent { ThemedInRealTime(compactLight) { LogsScreen(state, onIntent = {}) } }
+        assertLoadingIsSaidOnce("Opening the log of deployment/orders", from = LOGS_SKELETON_TAG) { state = LogsFixtures.lines() }
     }
 
     /**

@@ -52,11 +52,14 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
 import io.github.johnnycube.pock8s.ui.action.PackEvent
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
+import io.github.johnnycube.pock8s.ui.activity.SKELETON_TAG
 import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
 import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.ThemedInRealTime
+import io.github.johnnycube.pock8s.ui.testing.assertLoadingIsSaidOnce
 import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +75,7 @@ class DetailInteractionTest {
     }
 
     /**
-     * A greyed-out action whose tap opens its hint: a screen reader hears "Not available", and its double tap still
+     * A locked action whose tap opens its hint: a screen reader hears "Not available", and its double tap still
      * clicks. Android offers no click on a node marked disabled, so it is not marked so.
      */
     private fun SemanticsNodeInteraction.assertUnavailable(): SemanticsNodeInteraction = assert(stateContains("Not available"))
@@ -150,7 +153,7 @@ class DetailInteractionTest {
     }
 
     /**
-     * A pack's action it may not run is greyed out, and a tap asks for its hint, never its start. The hint names the
+     * A pack's action it may not run is locked, and a tap asks for its hint, never its start. The hint names the
      * call's permission, copies the check for an admin and closes; one the cluster could not check says so.
      */
     @Test
@@ -468,6 +471,26 @@ class DetailInteractionTest {
         waitForIdle()
         assertEquals(0, onAllNodesWithTag(DETAIL_SKELETON_TAG).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size, "a running watch shows no activity")
+    }
+
+    /** The bar stays for its minimum time over the answer, and must not say then what the placeholders said before. */
+    @Test
+    fun theFirstLoadOfTheOverviewAndOfATabIsAnnouncedOnce() {
+        loadingIsSaidOnce("Loading deployment/api", DETAIL_SKELETON_TAG, DetailFixtures.loading(), DetailFixtures.deploymentOverview())
+        loadingIsSaidOnce(
+            "Loading the events of deployment/api",
+            SKELETON_TAG,
+            DetailFixtures.eventsLoading(),
+            DetailFixtures.deploymentEvents(),
+        )
+        loadingIsSaidOnce("Loading the YAML of deployment/api", SKELETON_TAG, DetailFixtures.yamlLoading(), DetailFixtures.deploymentYaml())
+    }
+
+    private fun loadingIsSaidOnce(description: String, from: String, loading: DetailState, answer: DetailState) = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        var state by mutableStateOf(loading)
+        setContent { ThemedInRealTime(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+        assertLoadingIsSaidOnce(description, from) { state = answer }
     }
 
     @Test
