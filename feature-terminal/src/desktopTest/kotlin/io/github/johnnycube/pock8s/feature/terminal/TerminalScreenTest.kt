@@ -15,9 +15,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -49,7 +51,7 @@ import kotlin.test.assertTrue
 /**
  * An interactive shell and `vi` in a UI test: the real screen and ViewModel on the real guard and gate, a scripted
  * shell behind the fake exec port. The test types through the terminal's input field and the key row, as the soft
- * keyboard and a finger would, and reads the screen through the surface's semantics.
+ * keyboard and a finger would, and reads the screen through the nodes of its lines.
  */
 @OptIn(ExperimentalTestApi::class)
 class TerminalScreenTest {
@@ -99,12 +101,11 @@ class TerminalScreenTest {
     }
 
     private fun DesktopComposeUiTest.surfaceShows(text: String) {
-        waitForIdle()
-        onNodeWithTag(TERMINAL_SURFACE_TAG).assert(
-            SemanticsMatcher("shows $text") { node ->
+        val line = SemanticsMatcher("a line of the terminal that shows $text") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith("terminal-row:") &&
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.contains(text) }
-            },
-        )
+        }
+        waitUntil(timeoutMillis = TIMEOUT) { onAllNodes(line).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -139,6 +140,72 @@ class TerminalScreenTest {
         press(Key.Enter)
         untilScreen(vm) { it.endsWith("^C\n$\n$") }
         assertEquals(listOf(TerminalSize(vm.frame.value.columns, vm.frame.value.rows)), session.process.resizes.value)
+    }
+
+    private fun DesktopComposeUiTest.focusedTag(): String? =
+        onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(SemanticsProperties.TestTag)
+
+    private fun DesktopComposeUiTest.leaveBy(shift: Boolean) {
+        onNodeWithTag(TERMINAL_INPUT_TAG).requestFocus().performKeyInput {
+            withKeyDown(Key.CtrlLeft) { if (shift) withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } else pressKey(Key.Tab) }
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun ctrlShiftTabLeavesTheTerminalForActionsAndTheShellGetsNothing() = terminalTest { session ->
+        val before = session.process.input
+        leaveBy(shift = true)
+        assertEquals(ACTIONS_TAG, focusedTag())
+        assertEquals(before, session.process.input)
+        onNodeWithTag(ACTIONS_TAG).performKeyInput { pressKey(Key.Tab) }
+        waitForIdle()
+        assertEquals(TERMINAL_INPUT_TAG, focusedTag(), "Tab from Actions enters the terminal")
+    }
+
+    @Test
+    fun ctrlTabLeavesTheTerminalForTheKeyRow() = terminalTest { session ->
+        val before = session.process.input
+        leaveBy(shift = false)
+        assertEquals(keyTag("ESC"), focusedTag())
+        assertEquals(before, session.process.input)
+    }
+
+    /** What stands over the surface comes before the key row. */
+    @Test
+    fun ctrlTabWhileScrolledBackGoesToTheWayBack() = terminalTest { session ->
+        type("seq 200")
+        press(Key.Enter)
+        untilScreen(session.viewModel) { it.contains("\n200\n") }
+        runOnUiThread { session.viewModel.onIntent(TerminalIntent.ScrollPages(1)) }
+        waitUntil(timeoutMillis = TIMEOUT) { session.viewModel.frame.value.scrolledBack > 0 }
+        leaveBy(shift = false)
+        assertEquals(BOTTOM_TAG, focusedTag())
+    }
+
+    @Test
+    fun tabGoesToTheShellAndTheFocusStays() = terminalTest { session ->
+        press(Key.Tab)
+        waitUntil(timeoutMillis = TIMEOUT) { "TAB" in session.shell.keys }
+        assertEquals(TERMINAL_INPUT_TAG, focusedTag())
+        press(Key.Escape)
+        waitUntil(timeoutMillis = TIMEOUT) { "ESC" in session.shell.keys }
+        assertEquals(TERMINAL_INPUT_TAG, focusedTag())
+    }
+
+    @Test
+    fun theMenuNamesTheKeyThatLeavesTheTerminal() = terminalTest {
+        onNodeWithTag(ACTIONS_TAG).requestFocus().performKeyInput { pressKey(Key.Enter) }
+        onNodeWithTag(LEAVE_KEY_TAG).assertIsNotEnabled()
+        onNodeWithText("Ctrl+Shift+Tab: leave the terminal").assertExists()
+    }
+
+    /** Without a keyboard there is no such key to name. */
+    @Test
+    fun aFingerFindsNoKeyInTheMenu() = terminalTest {
+        onNodeWithTag(ACTIONS_TAG).performClick()
+        onNodeWithTag(COPY_TAG).assertExists()
+        onNodeWithTag(LEAVE_KEY_TAG).assertDoesNotExist()
     }
 
     /** The scrollback without a drag: a screen reader's scroll action, the Actions menu, and Shift with the page keys. */
@@ -302,7 +369,7 @@ class TerminalScreenTest {
         }
         onNode(hasContentDescription("More keys")).assertIsDisplayed()
         onNodeWithTag(TERMINAL_SURFACE_TAG).assert(hasContentDescription("Terminal, ", substring = true))
-        onNodeWithTag(TERMINAL_INPUT_TAG).assert(hasContentDescription("Terminal input"))
+        onNodeWithTag(TERMINAL_INPUT_TAG).assert(hasContentDescription("Terminal input. Ctrl+Shift+Tab leaves it."))
         // The names stay whole; the actions are in one menu.
         onNodeWithTag(IDENTITY_TAG).assert(hasContentDescriptionOrText("shop/api-1/api"))
         onNodeWithTag(ACTIONS_TAG).assert(hasContentDescription("Terminal actions")).performClick()

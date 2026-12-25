@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
@@ -38,6 +40,7 @@ import io.github.johnnycube.pock8s.ui.resources.context_command
 import io.github.johnnycube.pock8s.ui.resources.context_command_hint
 import io.github.johnnycube.pock8s.ui.resources.context_command_shortcut
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -45,7 +48,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The context breadcrumb on top of expanded windows: cluster › namespace › kind › drill levels, then the command
  * field. The first three open their pickers as popovers, a drill level pops back to it. Same state as the dock, so
- * resizing a window keeps every value in view.
+ * resizing a window keeps every value in view. What does not fit on one line, at a large font size, goes to the next.
  */
 @Composable
 fun ContextBreadcrumb(state: ContextBarState, actions: ContextBarActions, modifier: Modifier = Modifier) {
@@ -63,14 +66,14 @@ fun ContextBreadcrumb(state: ContextBarState, actions: ContextBarActions, modifi
             val cluster = state.cluster
             if (cluster != null) EnvironmentBand(cluster.environment, Modifier.fillMaxWidth().height(Dimensions.EnvironmentBand))
             Row(
-                Modifier.fillMaxWidth().height(Dimensions.BreadcrumbHeight).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = Dimensions.BreadcrumbHeight).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.weight(1f), itemVerticalAlignment = Alignment.CenterVertically) {
                     ClusterChip(cluster, state, actions, Modifier.testTag(ContextTags.CLUSTER), showName = true)
                     if (cluster != null) {
                         Separator()
-                        NamespaceChip(state, actions, Modifier.widthIn(max = 280.dp).testTag(ContextTags.NAMESPACE))
+                        NamespaceChip(state, actions, Modifier.widthIn(max = 280.dp.scaledLikeText()).testTag(ContextTags.NAMESPACE))
                         Separator()
                         KindChip(state, actions, Modifier.testTag(ContextTags.KIND), showPlural = true)
                         state.crumbs.forEachIndexed { index, crumb ->
@@ -88,7 +91,12 @@ fun ContextBreadcrumb(state: ContextBarState, actions: ContextBarActions, modifi
 
 @Composable
 private fun Separator() {
-    Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(16.dp))
+    Icon(
+        Pock8sIcons.ChevronRight,
+        contentDescription = null,
+        tint = Pock8sTheme.colors.textMuted,
+        modifier = Modifier.size(16.dp.scaledLikeText()),
+    )
 }
 
 @Composable
@@ -97,7 +105,7 @@ private fun CrumbSegment(crumb: Crumb, last: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = Dimensions.MinTouchTarget)
-            .widthIn(max = 260.dp)
+            .widthIn(max = 260.dp.scaledLikeText())
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = !last, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
@@ -119,7 +127,7 @@ private fun CommandField(onClick: () -> Unit) {
         contentColor = colors.textMuted,
         modifier = Modifier
             .padding(start = 8.dp)
-            .height(Dimensions.MinTouchTarget - 4.dp)
+            .heightIn(min = Dimensions.MinTouchTarget)
             .widthIn(min = 220.dp)
             .clip(FieldShape)
             .focusReturnsHere()
@@ -136,6 +144,8 @@ private fun CommandField(onClick: () -> Unit) {
             Text(
                 stringResource(Res.string.context_command_hint),
                 style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             Surface(shape = RoundedCornerShape(4.dp), border = BorderStroke(1.dp, colors.line), color = colors.raised) {

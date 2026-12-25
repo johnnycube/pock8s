@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
@@ -89,7 +90,7 @@ fun ContextChip(
     }
 }
 
-/** A square icon button with a 48dp target. [emphasized] is the accent-filled command button. */
+/** A square icon button with a 48dp target. The icon grows with the text beside it as far as the target has room, as in poctos. */
 @Composable
 fun IconAction(
     icon: ImageVector,
@@ -109,7 +110,7 @@ fun IconAction(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(minOf(22.dp.scaledLikeText(), size - 8.dp)))
     }
 }
 

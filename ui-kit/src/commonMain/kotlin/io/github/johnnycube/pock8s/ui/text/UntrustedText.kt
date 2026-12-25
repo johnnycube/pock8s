@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.ui.text
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +77,7 @@ fun UntrustedText(
     softBreakAfter: String = "",
     breakAtSpacesOnly: Boolean = false,
     spoken: String? = null,
+    autoSize: TextAutoSize? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val untrusted = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
@@ -91,6 +93,7 @@ fun UntrustedText(
         softBreakAfter,
         breakAtSpacesOnly,
         spoken,
+        autoSize,
         onTextLayout,
     )
 }
@@ -142,6 +145,7 @@ fun UntrustedText(
     softBreakAfter: String = "",
     breakAtSpacesOnly: Boolean = false,
     spoken: String? = null,
+    autoSize: TextAutoSize? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val colors = Pock8sTheme.colors
@@ -168,6 +172,7 @@ fun UntrustedText(
         maxLines = maxLines,
         overflow = overflowFor(maxLines, overflow),
         softWrap = maxLines > 1,
+        autoSize = autoSize,
         onTextLayout = onTextLayout,
     )
 }

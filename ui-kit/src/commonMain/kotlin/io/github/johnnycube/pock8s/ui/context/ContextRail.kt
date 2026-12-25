@@ -6,7 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,7 +38,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.ui.chips.CommandButton
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.shapedIndication
@@ -50,6 +57,8 @@ import io.github.johnnycube.pock8s.ui.resources.context_home
 import io.github.johnnycube.pock8s.ui.resources.context_pinned_kinds
 import io.github.johnnycube.pock8s.ui.resources.context_settings
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -99,6 +108,9 @@ private fun RailHeading(text: String) {
         text,
         style = MaterialTheme.typography.labelSmall,
         color = Pock8sTheme.colors.textMuted,
+        maxLines = 1,
+        softWrap = false,
+        autoSize = railAutoSize(MaterialTheme.typography.labelSmall),
         modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).semantics { heading() },
     )
 }
@@ -109,17 +121,44 @@ private fun RailCluster(cluster: ClusterBadge, active: Boolean, onClick: () -> U
     val colors = Pock8sTheme.colors
     val description = clusterDescription(cluster)
     RailTile(active, description, onClick, Modifier.testTag(ContextTags.railCluster(cluster.code))) {
-        Row(Modifier.fillMaxSize()) {
-            EnvironmentBand(cluster.environment, Modifier.width(Dimensions.EnvironmentBand).fillMaxHeight())
-            Column(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(cluster.code, style = Pock8sTheme.type.code)
+        val side = if (largeFont()) 2.dp else 6.dp
+        Box(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = Dimensions.EnvironmentBand + side, end = side, top = 6.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // A flow, so the lock goes under a code it does not fit beside.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val code = Pock8sTheme.type.code
+                    Text(cluster.code, style = code, maxLines = 1, softWrap = false, autoSize = railAutoSize(code))
                     if (cluster.readOnly && cluster.writeWindowLeft == null) {
-                        Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = colors.textMuted)
+                        Icon(
+                            Pock8sIcons.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp.scaledLikeText()),
+                            tint = colors.textMuted,
+                        )
                     }
                 }
                 // Extra width shows more information, never bigger elements: the name under the code.
-                UntrustedText(cluster.name, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLength = 24)
+                val name = MaterialTheme.typography.labelSmall
+                UntrustedText(
+                    cluster.name,
+                    // The lines come closer together as the text gets smaller.
+                    style = if (largeFont()) name.copy(textAlign = TextAlign.Center, lineHeight = 1.3.em) else name,
+                    color = colors.textMuted,
+                    maxLength = 24,
+                    // A name of one word gets smaller instead of breaking inside the word.
+                    maxLines = if (largeFont() && cluster.name.any { !it.isLetterOrDigit() }) 2 else 1,
+                    autoSize = railAutoSize(name),
+                )
+            }
+            // As high as the text beside it, which gives the tile its height.
+            Box(Modifier.matchParentSize()) {
+                EnvironmentBand(cluster.environment, Modifier.width(Dimensions.EnvironmentBand).fillMaxHeight())
             }
         }
     }
@@ -127,20 +166,39 @@ private fun RailCluster(cluster: ClusterBadge, active: Boolean, onClick: () -> U
 
 @Composable
 private fun RailKind(kind: KindBadge, active: Boolean, onClick: () -> Unit) {
-    RailTile(active, kindDescription(kind), onClick, Modifier.testTag(ContextTags.railKind(kind.shortName)), height = 44.dp) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            UntrustedText(kind.shortName, style = Pock8sTheme.type.code, maxLength = KIND_NAME_LIMIT)
+    RailTile(
+        active,
+        kindDescription(kind),
+        onClick,
+        Modifier.testTag(ContextTags.railKind(kind.shortName)),
+        height = Dimensions.MinTouchTarget,
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            val code = Pock8sTheme.type.code
+            UntrustedText(kind.shortName, style = code, maxLength = KIND_NAME_LIMIT, autoSize = railAutoSize(code))
         }
     }
 }
 
+/**
+ * The rail keeps its width: at a large font size a text its lines do not hold gets smaller, and only then is cut. Null at the
+ * sizes below, where the text is drawn at its own. As poctos's rail.
+ */
+@Composable
+@ReadOnlyComposable
+private fun railAutoSize(style: TextStyle): TextAutoSize? =
+    if (largeFont()) TextAutoSize.StepBased(minFontSize = SmallestText, maxFontSize = style.fontSize) else null
+
+private val SmallestText = 7.sp
+
+/** A tile of at least [height], higher where its text is. */
 @Composable
 private fun RailTile(
     active: Boolean,
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: androidx.compose.ui.unit.Dp = 56.dp,
+    height: Dp = 56.dp,
     content: @Composable () -> Unit,
 ) {
     val colors = Pock8sTheme.colors
@@ -151,8 +209,7 @@ private fun RailTile(
         contentColor = colors.text,
         modifier = modifier
             .width(Dimensions.RailWidth - 16.dp)
-            .heightIn(min = Dimensions.MinTouchTarget)
-            .height(height)
+            .heightIn(min = height)
             .clip(TileShape)
             .focusReturnsHere()
             .clickable(interactionSource = null, indication = shapedIndication(TileShape), role = Role.Tab, onClick = onClick)

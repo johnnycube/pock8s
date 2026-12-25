@@ -6,7 +6,6 @@ import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.usecase.settings.LockTimeoutDecision
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
@@ -22,11 +21,11 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * The app's settings. Both values live in the store, which the lock and the theme read too, so the screen keeps no
+ * The app's settings. The values live in the store, which the lock, the theme and the rows read too, so the screen keeps no
  * copy: a rotation or a new process shows what was stored. Only the open prompt and its notice are the screen's own,
  * and a new process has no prompt open.
  *
- * A theme is saved at once. A shorter lock timeout too; a longer one goes through `ChangeLockTimeout`'s two steps with
+ * A theme and a row size are saved at once. A shorter lock timeout too; a longer one goes through `ChangeLockTimeout`'s two steps with
  * the fingerprint or screen lock in between, and stays as it was when the prompt is cancelled or the proof is refused.
  */
 class SettingsViewModel(
@@ -37,7 +36,7 @@ class SettingsViewModel(
     private data class Local(
         val busy: Boolean = false,
         val notice: SettingsNotice? = null,
-        val themeNotice: SettingsNotice? = null,
+        val appearanceNotice: SettingsNotice? = null,
         val exporting: Boolean = false,
         val exportNotice: ExportNotice? = null,
     )
@@ -57,20 +56,24 @@ class SettingsViewModel(
             settings.lockTimeout,
             local.busy,
             local.notice,
-            local.themeNotice,
+            local.appearanceNotice,
             size,
             local.exporting,
             local.exportNotice,
+            settings.rowSize,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
 
-    private fun initialState(): SettingsState = settings.value.let { SettingsState(theme = it.theme, lockTimeout = it.lockTimeout) }
+    private fun initialState(): SettingsState = settings.value.let {
+        SettingsState(theme = it.theme, lockTimeout = it.lockTimeout, rowSize = it.rowSize)
+    }
 
     fun onIntent(intent: SettingsIntent) {
         when (intent) {
-            is SettingsIntent.SetTheme -> changeTheme(intent.theme)
+            is SettingsIntent.SetTheme -> changeAppearance { useCases.changeTheme(intent.theme) }
+            is SettingsIntent.SetRowSize -> changeAppearance { useCases.changeRowSize(intent.size) }
             is SettingsIntent.SetLockTimeout -> changeLockTimeout(intent.timeout)
-            SettingsIntent.DismissNotice -> local.update { it.copy(notice = null, themeNotice = null, exportNotice = null) }
+            SettingsIntent.DismissNotice -> local.update { it.copy(notice = null, appearanceNotice = null, exportNotice = null) }
             SettingsIntent.OpenLicences -> navigator.drill(Route.Licences)
             SettingsIntent.OpenDescriptors -> navigator.drill(Route.Descriptors)
             SettingsIntent.ExportActionLog -> export()
@@ -101,10 +104,12 @@ class SettingsViewModel(
         }
     }
 
-    private fun changeTheme(theme: ThemeChoice) {
+    private fun changeAppearance(change: suspend () -> Outcome<Unit>) {
         viewModelScope.launch {
-            val outcome = useCases.changeTheme(theme)
-            local.update { it.copy(themeNotice = (outcome as? Outcome.Failure)?.let { failed -> SettingsNotice.Failed(failed.failure) }) }
+            val outcome = change()
+            local.update {
+                it.copy(appearanceNotice = (outcome as? Outcome.Failure)?.let { failed -> SettingsNotice.Failed(failed.failure) })
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.AppSettings
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,11 +29,11 @@ import kotlin.coroutines.CoroutineContext
  * whose key the Keystore unwraps first, has been opened. The file is read once, when the store is created. A write
  * replaces the file in one step (written beside it, then moved over it), so a process that dies mid-write leaves the
  * old file or the new one, and only then changes [settings]: the app never runs on a value the next process would not
- * see. A write that fails changes nothing and is reported, not thrown. Neither value is a secret.
+ * see. A write that fails changes nothing and is reported, not thrown. No value is a secret.
  *
  * No file means a new install and the defaults. A file that exists but cannot be read or names no timeout the app
  * knows fails closed to Immediately: a damaged file can never switch the lock off or lengthen it. An unknown theme
- * reads as System.
+ * reads as System, and an unknown or missing size of rows as Compact.
  */
 class FileAppSettingsStore(private val file: File, private val ioContext: CoroutineContext) : AppSettingsStore {
     private val state = MutableStateFlow(read())
@@ -43,6 +44,8 @@ class FileAppSettingsStore(private val file: File, private val ioContext: Corout
     override suspend fun setTheme(theme: ThemeChoice): Outcome<Unit> = write { it.copy(theme = theme) }
 
     override suspend fun setLockTimeout(timeout: LockTimeout): Outcome<Unit> = write { it.copy(lockTimeout = timeout) }
+
+    override suspend fun setRowSize(size: RowSize): Outcome<Unit> = write { it.copy(rowSize = size) }
 
     private suspend fun write(change: (AppSettings) -> AppSettings): Outcome<Unit> =
         // One write at a time, so an older value never lands after a newer one.
@@ -80,6 +83,8 @@ class FileAppSettingsStore(private val file: File, private val ioContext: Corout
             // A file that names no timeout the app knows fails closed: it was damaged or written by something else.
             lockTimeout = properties.getProperty(KEY_LOCK_TIMEOUT).let { name -> LockTimeout.entries.firstOrNull { it.name == name } }
                 ?: LockTimeout.IMMEDIATELY,
+            rowSize = properties.getProperty(KEY_ROW_SIZE).let { name -> RowSize.entries.firstOrNull { it.name == name } }
+                ?: RowSize.DEFAULT,
         )
     }
 
@@ -89,7 +94,12 @@ class FileAppSettingsStore(private val file: File, private val ioContext: Corout
         val temporary = File(dir, "${file.name}.new")
         try {
             FileOutputStream(temporary).use { out ->
-                out.write("$KEY_THEME=${settings.theme.name}\n$KEY_LOCK_TIMEOUT=${settings.lockTimeout.name}\n".toByteArray())
+                val lines = listOf(
+                    KEY_THEME to settings.theme.name,
+                    KEY_LOCK_TIMEOUT to settings.lockTimeout.name,
+                    KEY_ROW_SIZE to settings.rowSize.name,
+                )
+                out.write(lines.joinToString("") { (key, value) -> "$key=$value\n" }.toByteArray())
                 // On disk before the rename, so a crash right after it cannot leave an empty file under the real name.
                 out.fd.sync()
             }
@@ -103,6 +113,7 @@ class FileAppSettingsStore(private val file: File, private val ioContext: Corout
     private companion object {
         const val KEY_THEME = "theme"
         const val KEY_LOCK_TIMEOUT = "lockTimeout"
+        const val KEY_ROW_SIZE = "rowSize"
 
         /** No path and no exception text: neither helps the user, and paths stay out of the screen. */
         const val NOT_WRITTEN = "The settings could not be saved on this device"

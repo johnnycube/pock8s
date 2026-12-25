@@ -78,6 +78,13 @@
         <item quantity="one">%1$s and %2$d more stopped: %3$s</item>
         <item quantity="other">%1$s and %2$d more stopped: %3$s</item>
     </plurals>
+    <!-- Said once by a screen reader when a banner appears: names only, never the server's words. -->
+    <string name="banner_failed_said">The log stopped.</string>
+    <string name="banner_stopped_said">%1$s stopped.</string>
+    <plurals name="banner_stopped_more_said">
+        <item quantity="one">%1$s and %2$d more stopped.</item>
+        <item quantity="other">%1$s and %2$d more stopped.</item>
+    </plurals>
     <string name="reason_forbidden">No permission: %1$s</string>
     <string name="reason_no_previous">no previous container</string>
     <string name="reason_previous_not_yet">previous log not available yet</string>
@@ -92,6 +99,7 @@
         <item quantity="other">%1$d new lines</item>
     </plurals>
     <string name="follow">Follow</string>
+    <string name="follow_chip_description">Follow: keep the newest line in view</string>
     <string name="follow_description">Jump to the newest line and follow</string>
 
     <!-- Markers the follow adds to the buffer -->

@@ -34,8 +34,23 @@ enum class ThemeChoice {
     }
 }
 
-/** Settings of the app on this device, not of a cluster. Neither is a secret. */
+/**
+ * How high the rows and keys are that a finger taps: rows of a detail, YAML lines that fold, log lines and the terminal's
+ * keys. [COMPACT] shows more lines; with [LARGE] each is at least 48 dp high. It is about the hand, not the cluster.
+ */
+enum class RowSize {
+    COMPACT,
+    LARGE,
+    ;
+
+    companion object {
+        val DEFAULT: RowSize = COMPACT
+    }
+}
+
+/** Settings of the app on this device, not of a cluster. None is a secret. */
 data class AppSettings(
     val theme: ThemeChoice = ThemeChoice.DEFAULT,
     val lockTimeout: LockTimeout = LockTimeout.DEFAULT,
+    val rowSize: RowSize = RowSize.DEFAULT,
 )

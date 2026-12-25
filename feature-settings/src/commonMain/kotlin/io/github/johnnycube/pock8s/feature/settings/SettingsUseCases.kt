@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.settings
 
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
+import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeRowSize
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
@@ -16,6 +17,7 @@ import kotlin.time.Clock
 class SettingsUseCases(
     val observeAppSettings: ObserveAppSettings,
     val changeTheme: ChangeTheme,
+    val changeRowSize: ChangeRowSize,
     val changeLockTimeout: ChangeLockTimeout,
     val reauthenticate: Reauthenticate,
     val observeActionLogSize: ObserveActionLogSize,

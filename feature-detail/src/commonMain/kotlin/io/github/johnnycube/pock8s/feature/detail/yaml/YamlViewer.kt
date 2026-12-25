@@ -67,6 +67,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
+import io.github.johnnycube.pock8s.ui.layout.denseRow
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.yaml.render
 import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
@@ -297,10 +298,8 @@ internal fun YamlLineRow(
             .fillMaxWidth()
             .background(background)
             .then(
-                if (onToggle !=
-                    null
-                ) {
-                    Modifier.clickable(role = Role.Button, onClickLabel = onToggleLabel, onClick = onToggle)
+                if (onToggle != null) {
+                    Modifier.clickable(role = Role.Button, onClickLabel = onToggleLabel, onClick = onToggle).denseRow(0.dp)
                 } else {
                     Modifier
                 },

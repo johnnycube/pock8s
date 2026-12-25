@@ -14,6 +14,11 @@
     <string name="theme_light_meaning">Light background, for daylight</string>
     <string name="theme_true_black">True black</string>
     <string name="theme_true_black_meaning">Black background, for OLED screens</string>
+    <string name="rows_label">Rows and keys</string>
+    <string name="rows_compact">Compact</string>
+    <string name="rows_compact_meaning">More lines on the screen. The default</string>
+    <string name="rows_large">Large</string>
+    <string name="rows_large_meaning">Every row and key you can tap is at least 48 dp high</string>
 
     <string name="lock_title">App lock</string>
     <string name="lock_label">Lock pock8s when it has been in the background for</string>

@@ -213,6 +213,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.denseRow
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
 import io.github.johnnycube.pock8s.ui.metrics.UsageSection
@@ -656,7 +657,7 @@ private fun Overview(
             itemsIndexed(overview.finalizers, key = { index, _ -> keys[index] }) { _, finalizer ->
                 UntrustedText(
                     finalizer,
-                    Modifier.fillMaxWidth().describes(finalizer) { describe(FINALIZER) }.padding(vertical = DENSE_ROW_PADDING),
+                    Modifier.fillMaxWidth().describes(finalizer) { describe(FINALIZER) }.denseRow(DENSE_ROW_PADDING),
                     style = Pock8sTheme.type.monoSmall,
                 )
             }
@@ -756,9 +757,8 @@ private fun Modifier.describes(name: String, tap: Pair<String, () -> Unit>? = nu
 }
 
 /**
- * Tree, metadata and finalizer rows are dense data rows: 24dp at the least (WCAG 2.2 AA, target size minimum) from
- * 18sp lines, a deliberate exception to the 48dp of buttons that the UX review before 1.0 judges (spec, "Tablet
- * requirements").
+ * Tree, metadata and finalizer rows are dense data rows of 18 sp lines: with the space between them, 24 dp or more from one
+ * to the next (WCAG 2.2 AA, target size minimum), and 48 dp high when the user chose large rows ([denseRow]).
  */
 private val DENSE_ROW_PADDING = 3.dp
 
@@ -845,7 +845,7 @@ private fun KeyValue(
     tap: Pair<String, () -> Unit>? = null,
     spoken: String? = null,
 ) {
-    val row = Modifier.fillMaxWidth().describes(key, tap, onDescribe).padding(vertical = DENSE_ROW_PADDING)
+    val row = Modifier.fillMaxWidth().describes(key, tap, onDescribe).denseRow(DENSE_ROW_PADDING)
     // With large text the value goes under its key: in its column beside it, "Namespace" broke inside the word.
     if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
         Column(row) { KeyAndValue(key, value, Modifier, Modifier.spokenAs(spoken)) }
@@ -940,7 +940,7 @@ private fun OwnerChain(owners: List<ObjectRef>, self: ObjectRef, onIntent: (Deta
 @Composable
 private fun ConditionRow(condition: ConditionModel, onDescribe: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().describes(condition.type, describe = onDescribe).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().describes(condition.type, describe = onDescribe).denseRow(4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StatusGlyph(condition.health, size = 16.dp)
@@ -994,7 +994,8 @@ private fun TreeRow(
             modifier
                 .fillMaxWidth()
                 .describes(line.key, describe = onDescribe)
-                .padding(start = (line.depth * 16).dp, top = DENSE_ROW_PADDING, bottom = DENSE_ROW_PADDING),
+                .denseRow(DENSE_ROW_PADDING)
+                .padding(start = (line.depth * 16).dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1036,7 +1037,8 @@ private fun TreeLineRow(
         modifier
             .fillMaxWidth()
             .describes(line.key, fold, onDescribe)
-            .padding(start = (line.depth * 16).dp, top = DENSE_ROW_PADDING, bottom = DENSE_ROW_PADDING),
+            .denseRow(DENSE_ROW_PADDING)
+            .padding(start = (line.depth * 16).dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         FoldMarker(if (branch == null) null else collapsed, mono, Pock8sTheme.colors.textMuted)

@@ -38,11 +38,25 @@ class ScrollbackAndResizeTest {
         assertEquals("", terminal.line(2).toText())
     }
 
+    /** A reader of the output finds out by it which lines are new. */
+    @Test
+    fun `the count of lines scrolled off goes on when the scrollback is full`() {
+        val terminal = Terminal(20, 5, scrollbackLines = 100)
+        for (line in 1..1_000) terminal.write("line $line\r\n")
+        assertEquals(100, terminal.scrollbackSize)
+        assertEquals(996, terminal.scrolledOffLines)
+        terminal.write("${CSI}3J")
+        assertEquals(996, terminal.scrolledOffLines, "erased, and gone all the same")
+        terminal.write("$CSI?1049h" + "x\r\n".repeat(20))
+        assertEquals(996, terminal.scrolledOffLines, "the alternate screen keeps no lines")
+    }
+
     @Test
     fun `without scrollback nothing is kept`() {
         val terminal = Terminal(20, 3, scrollbackLines = 0)
         repeat(10) { terminal.write("x\r\n") }
         assertEquals(0, terminal.scrollbackSize)
+        assertEquals(8, terminal.scrolledOffLines)
     }
 
     @Test

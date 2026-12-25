@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
@@ -19,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
+import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeRowSize
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionLogCsv
@@ -72,6 +74,7 @@ class SettingsViewModelTest {
     private fun useCases(reauth: ReauthPrompt = prompt) = SettingsUseCases(
         observeAppSettings = ObserveAppSettings(store),
         changeTheme = ChangeTheme(store),
+        changeRowSize = ChangeRowSize(store),
         changeLockTimeout = ChangeLockTimeout(store, verifier, log, TestTime()),
         reauthenticate = Reauthenticate(reauth),
         observeActionLogSize = ObserveActionLogSize(actions),
@@ -105,6 +108,20 @@ class SettingsViewModelTest {
         assertEquals(ThemeChoice.LIGHT, store.settings.value.theme)
         assertEquals(ThemeChoice.LIGHT, settings.state.value.theme)
         assertTrue(prompt.asked.isEmpty())
+    }
+
+    @Test
+    fun `a row size applies at once without a prompt and says when it was not saved`() = runTest(dispatcher) {
+        val settings = settings()
+        settings.onIntent(SettingsIntent.SetRowSize(RowSize.LARGE))
+        assertEquals(RowSize.LARGE, store.settings.value.rowSize)
+        assertEquals(RowSize.LARGE, settings.state.value.rowSize)
+        assertTrue(prompt.asked.isEmpty())
+
+        store.failure = KubeFailure.Unexpected("settings file not writable")
+        settings.onIntent(SettingsIntent.SetRowSize(RowSize.COMPACT))
+        assertEquals(RowSize.LARGE, settings.state.value.rowSize)
+        assertIs<SettingsNotice.Failed>(settings.state.value.appearanceNotice)
     }
 
     @Test
@@ -186,7 +203,7 @@ class SettingsViewModelTest {
         val settings = settings()
         settings.onIntent(SettingsIntent.SetTheme(ThemeChoice.LIGHT))
         assertEquals(ThemeChoice.SYSTEM, settings.state.value.theme)
-        assertEquals(SettingsNotice.Failed(KubeFailure.Unexpected("settings file not writable")), settings.state.value.themeNotice)
+        assertEquals(SettingsNotice.Failed(KubeFailure.Unexpected("settings file not writable")), settings.state.value.appearanceNotice)
 
         settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.IMMEDIATELY))
         assertEquals(LockTimeout.SECONDS_60, settings.state.value.lockTimeout)
@@ -195,7 +212,7 @@ class SettingsViewModelTest {
 
         settings.onIntent(SettingsIntent.DismissNotice)
         assertNull(settings.state.value.notice)
-        assertNull(settings.state.value.themeNotice)
+        assertNull(settings.state.value.appearanceNotice)
     }
 
     /** A security log that cannot write is a notice too, and the timeout stays. */

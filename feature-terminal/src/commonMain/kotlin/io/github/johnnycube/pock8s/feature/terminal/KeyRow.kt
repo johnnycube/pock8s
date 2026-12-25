@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,9 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.keys_more
 import io.github.johnnycube.pock8s.feature.terminal.generated.latched
 import io.github.johnnycube.pock8s.terminal.TerminalKey
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
+import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -102,9 +106,10 @@ private val SECOND_PAGE: List<RowKey> = listOf(
  * `| / - ~ HOME END PGUP PGDN`. Ctrl and Alt latch for the next key, from this row or the keyboard, and release after it;
  * a second tap releases them. They stay on both pages, so a latch can reach a key of the other page.
  *
- * Every key is a button of at least 40 by 44 dp with a spoken name; the latches are toggles that say when they are
+ * Every key is a button of at least 40 by 48 dp with a spoken name; the latches are toggles that say when they are
  * latched. 40 rather than 48 dp wide, so the first page fits a phone 360 dp wide; when the keys do not fit, at large font
- * sizes or on a narrower window, the row scrolls sideways and the page key stays in place.
+ * sizes or on a narrower window, the row scrolls sideways and the page key stays in place. With large keys
+ * ([LocalLargeRows]) each is 48 dp wide too, and they take as many lines as they need instead of scrolling.
  *
  * The row is there, dimmed and without effect, while the shell is still being opened, so the surface has its final size
  * before the shell starts and the shell does not get a second size right away.
@@ -120,7 +125,7 @@ internal fun KeyRow(
         color = Pock8sTheme.colors.raised,
         modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED_ALPHA).testTag(KEY_ROW_TAG),
     ) {
-        Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
             Keys(state, onIntent, enabled, Modifier.weight(1f))
             // Outside the scrolling part, so the other page is always one tap away.
             val other = if (state.keyPage == 0) Res.string.keys_more else Res.string.keys_back
@@ -129,7 +134,7 @@ internal fun KeyRow(
                 name = stringResource(other),
                 tag = "pages",
                 highlighted = false,
-                modifier = Modifier.padding(start = 4.dp).clickable(enabled = enabled, role = Role.Button) {
+                modifier = Modifier.clickable(enabled = enabled, role = Role.Button) {
                     onIntent(TerminalIntent.KeyPage(1 - state.keyPage))
                 },
             )
@@ -139,11 +144,7 @@ internal fun KeyRow(
 
 @Composable
 private fun Keys(state: TerminalScreenState, onIntent: (TerminalIntent) -> Unit, enabled: Boolean, modifier: Modifier) {
-    Row(
-        modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val keys: @Composable () -> Unit = {
         val page = if (state.keyPage == 0) FIRST_PAGE else SECOND_PAGE
         if (state.keyPage == 0) {
             page.take(2).forEach { Key(it, enabled, onIntent) }
@@ -155,6 +156,11 @@ private fun Keys(state: TerminalScreenState, onIntent: (TerminalIntent) -> Unit,
             Latch("ALT", Res.string.key_alt, state.alt, enabled) { onIntent(TerminalIntent.ToggleAlt) }
             page.forEach { Key(it, enabled, onIntent) }
         }
+    }
+    if (LocalLargeRows.current) {
+        FlowRow(modifier, Arrangement.spacedBy(2.dp), Arrangement.spacedBy(2.dp)) { keys() }
+    } else {
+        Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { keys() }
     }
 }
 
@@ -204,7 +210,7 @@ private fun KeyFace(
     val colors = Pock8sTheme.colors
     Box(
         Modifier
-            .defaultMinSize(minWidth = 40.dp, minHeight = 44.dp)
+            .defaultMinSize(if (LocalLargeRows.current) Dimensions.MinTouchTarget else 40.dp, Dimensions.MinTouchTarget)
             .clip(shape)
             .border(1.dp, if (highlighted) colors.accent else colors.outline, shape)
             .then(modifier)
@@ -218,7 +224,7 @@ private fun KeyFace(
         Surface(color = if (highlighted) colors.accent else colors.raised, shape = shape) {
             // The key's name is its content description; the glyph says nothing a screen reader should read out.
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = colors.text, modifier = Modifier.padding(10.dp).size(20.dp))
+                Icon(icon, contentDescription = null, tint = colors.text, modifier = Modifier.padding(4.dp).size(20.dp.scaledLikeText()))
                 return@Surface
             }
             Text(

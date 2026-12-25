@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.settings.generated.Res
@@ -74,6 +75,11 @@ import io.github.johnnycube.pock8s.feature.settings.generated.lock_seconds_60_me
 import io.github.johnnycube.pock8s.feature.settings.generated.lock_title
 import io.github.johnnycube.pock8s.feature.settings.generated.notice_cancelled
 import io.github.johnnycube.pock8s.feature.settings.generated.notice_refused
+import io.github.johnnycube.pock8s.feature.settings.generated.rows_compact
+import io.github.johnnycube.pock8s.feature.settings.generated.rows_compact_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.rows_label
+import io.github.johnnycube.pock8s.feature.settings.generated.rows_large
+import io.github.johnnycube.pock8s.feature.settings.generated.rows_large_meaning
 import io.github.johnnycube.pock8s.feature.settings.generated.settings_title
 import io.github.johnnycube.pock8s.feature.settings.generated.theme_dark
 import io.github.johnnycube.pock8s.feature.settings.generated.theme_dark_meaning
@@ -100,6 +106,7 @@ object SettingsTags {
     const val EXPORT_ACTION_LOG = "settings-export-action-log"
     const val BACK = "settings-back"
     const val THEME_GROUP = "settings-theme-group"
+    const val ROW_SIZE_GROUP = "settings-rows-group"
     const val LOCK_GROUP = "settings-lock-group"
     const val NOTICE = "settings-notice"
     const val LICENCES = "settings-licences"
@@ -107,11 +114,13 @@ object SettingsTags {
 
     fun theme(choice: ThemeChoice): String = "settings-theme-${choice.name.lowercase()}"
 
+    fun rowSize(size: RowSize): String = "settings-rows-${size.name.lowercase()}"
+
     fun lockTimeout(timeout: LockTimeout): String = "settings-lock-${timeout.name.lowercase()}"
 }
 
 /**
- * The app's settings: theme and lock timeout, each a radio group whose rows say what the choice means, so a screen
+ * The app's settings: theme, size of rows and keys, and lock timeout, each a radio group whose rows say what the choice means, so a screen
  * reader speaks "5 minutes, Locks 5 minutes after you leave pock8s" and not a bare number. Every row is a 48 dp target
  * or taller. Two columns on expanded windows, one otherwise, never wider than a reading width. The About section below
  * them opens the Licences screen.
@@ -168,7 +177,17 @@ private fun AppearanceSection(state: SettingsState, onIntent: (SettingsIntent) -
             groupTag = SettingsTags.THEME_GROUP,
             trailing = { ThemeSwatch(it) },
         )
-        state.themeNotice?.let { notice -> Notice(noticeText(notice), onDismiss = { onIntent(SettingsIntent.DismissNotice) }) }
+        ChoiceGroup(
+            groupLabel = stringResource(Res.string.rows_label),
+            options = state.rowSizes,
+            selected = state.rowSize,
+            label = { stringResource(it.label) },
+            meaning = { stringResource(it.meaning) },
+            onSelect = { onIntent(SettingsIntent.SetRowSize(it)) },
+            tag = SettingsTags::rowSize,
+            groupTag = SettingsTags.ROW_SIZE_GROUP,
+        )
+        state.appearanceNotice?.let { notice -> Notice(noticeText(notice), onDismiss = { onIntent(SettingsIntent.DismissNotice) }) }
     }
 }
 
@@ -417,6 +436,18 @@ private val ThemeChoice.meaning: StringResource
         ThemeChoice.DARK -> Res.string.theme_dark_meaning
         ThemeChoice.LIGHT -> Res.string.theme_light_meaning
         ThemeChoice.TRUE_BLACK -> Res.string.theme_true_black_meaning
+    }
+
+private val RowSize.label: StringResource
+    get() = when (this) {
+        RowSize.COMPACT -> Res.string.rows_compact
+        RowSize.LARGE -> Res.string.rows_large
+    }
+
+private val RowSize.meaning: StringResource
+    get() = when (this) {
+        RowSize.COMPACT -> Res.string.rows_compact_meaning
+        RowSize.LARGE -> Res.string.rows_large_meaning
     }
 
 private val LockTimeout.label: StringResource

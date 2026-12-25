@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.AppSettings
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
 import io.github.johnnycube.pock8s.domain.port.LicenceTexts
@@ -26,6 +27,8 @@ class FakeAppSettingsStore(initial: AppSettings = AppSettings()) : AppSettingsSt
         lockTimeoutWrites++
         return write { it.copy(lockTimeout = timeout) }
     }
+
+    override suspend fun setRowSize(size: RowSize): Outcome<Unit> = write { it.copy(rowSize = size) }
 
     private fun write(change: (AppSettings) -> AppSettings): Outcome<Unit> {
         failure?.let { return Outcome.Failure(it) }

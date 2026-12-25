@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
@@ -79,6 +80,25 @@ class SettingsScreenTest {
             }
             onNodeWithTag(SettingsTags.BACK).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun theSizeOfRowsAndKeysIsARadioGroupThatSaysWhatEachChoiceMeans() {
+        val intents = mutableListOf<SettingsIntent>()
+        ScreenshotMatrix.render(compactDark, content = { SettingsScreen(SettingsState(), onIntent = { intents += it }) }) {
+            onNode(hasText("Rows and keys") and isHeading).assertExists()
+            onNodeWithTag(
+                SettingsTags.ROW_SIZE_GROUP,
+            ).assert(isGroup).onChildren().assertCountEquals(RowSize.entries.size).assertAll(isRadio)
+            val compact = onNodeWithTag(SettingsTags.rowSize(RowSize.COMPACT)).performScrollTo().assertIsSelected()
+            compact.assert(hasText("Compact")).assert(hasText("More lines on the screen. The default")).assertHeightIsAtLeast(48.dp)
+            val large = onNodeWithTag(SettingsTags.rowSize(RowSize.LARGE)).performScrollTo().assertIsNotSelected()
+            large.assert(
+                hasText("Large"),
+            ).assert(hasText("Every row and key you can tap is at least 48 dp high")).assertHeightIsAtLeast(48.dp)
+            large.performClick()
+        }
+        assertEquals(listOf<SettingsIntent>(SettingsIntent.SetRowSize(RowSize.LARGE)), intents)
     }
 
     /**

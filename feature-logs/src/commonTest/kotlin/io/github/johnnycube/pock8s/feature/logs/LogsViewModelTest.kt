@@ -499,14 +499,21 @@ class LogsViewModelTest {
         }
         settle()
 
-        viewModel.onIntent(LogsIntent.OpenLine(viewModel.state.value.rows.single().key))
+        val line = viewModel.state.value.rows.single() as LogRow.Line
+        viewModel.onIntent(LogsIntent.OpenLine(line))
         port.latest(source()).lines("b", "c", "d", "e")
         settle()
 
         assertEquals("{\"msg\":\"first\"}", viewModel.state.value.selected?.line?.text)
         assertFalse(viewModel.texts().contains("{\"msg\":\"first\"}"))
         viewModel.onIntent(LogsIntent.CloseLine)
+        settle()
         assertNull(viewModel.state.value.selected)
+
+        // A line that is being read is still on the screen then, and opens.
+        viewModel.onIntent(LogsIntent.OpenLine(line))
+        settle()
+        assertEquals(line, viewModel.state.value.selected)
     }
 
     /** What the user chose survives process death through saved state; lines never enter it. */

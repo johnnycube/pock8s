@@ -101,6 +101,10 @@ internal object ShellSamples {
         ).copy(accessNamespace = "payments"),
     )
 
+    /** The namespace picker over a drill of three screens, whose breadcrumb takes three lines at twice the font. */
+    val namespacePickerOverCrumbs =
+        namespacePicker.copy(bar = bar.copy(crumbs = listOf("gateway", "replicasets", "gateway-7d9f8").map(::Crumb)))
+
     /** The namespace picker before the cluster answered the namespace list. */
     val namespacePickerLoading = listShown.copy(picker = PickerContents.namespaces(null))
 

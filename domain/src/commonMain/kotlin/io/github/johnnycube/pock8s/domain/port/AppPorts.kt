@@ -20,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
@@ -127,9 +128,10 @@ interface NavigationStateStore {
 }
 
 /**
- * The app's own settings on this device: theme and lock timeout. Stored on the device, never in the vault, because both
- * are needed while the app is locked: the lock screen is drawn in the theme, and the lock reads its timeout when the
- * app goes to the background. [settings] holds the stored values from construction, so neither waits for storage.
+ * The app's own settings on this device: theme, lock timeout and the size of rows and keys. Stored on the device, never
+ * in the vault, because the first two are needed while the app is locked: the lock screen is drawn in the theme, and the
+ * lock reads its timeout when the app goes to the background. [settings] holds the stored values from construction, so
+ * none waits for storage.
  * Only `ChangeLockTimeout` may call [setLockTimeout]: a longer timeout needs re-authentication.
  *
  * A setter stores first and changes [settings] only once the value is stored, so the app never runs on a value that
@@ -141,6 +143,8 @@ interface AppSettingsStore {
     suspend fun setTheme(theme: ThemeChoice): Outcome<Unit>
 
     suspend fun setLockTimeout(timeout: LockTimeout): Outcome<Unit>
+
+    suspend fun setRowSize(size: RowSize): Outcome<Unit>
 }
 
 /**

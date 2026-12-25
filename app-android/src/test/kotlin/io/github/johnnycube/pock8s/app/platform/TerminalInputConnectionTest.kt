@@ -157,6 +157,19 @@ class TerminalInputConnectionTest {
         assertEquals("echo s11ok\n", shell)
     }
 
+    /** Ctrl+Tab leaves the terminal, also from a keyboard that sends its keys here; Tab alone is the shell's. */
+    @Test
+    fun aSoftKeyboardsCtrlTabIsNotTyped() {
+        val input = connection()
+        fun tab(meta: Int) = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 0, meta)
+        input.on { sendKeyEvent(tab(0)) }
+        assertEquals<TerminalIntent>(TerminalIntent.Key(TerminalKey.Tab), intents.last())
+        val before = intents.size
+        input.on { sendKeyEvent(tab(KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)) }
+        input.on { sendKeyEvent(tab(KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or KeyEvent.META_SHIFT_ON)) }
+        assertEquals(before, intents.size, "$intents")
+    }
+
     /** A Backspace key with nothing held open still reaches the shell (there may be text on the line the keyboard never saw). */
     @Test
     fun aDeleteWithNothingOpenReachesTheShell() {

@@ -1,6 +1,11 @@
 package io.github.johnnycube.pock8s.feature.terminal
 
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.requestFocus
+import io.github.johnnycube.pock8s.ui.testing.LargeRows
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import kotlin.test.Test
 
 /** Every state of the terminal at compact, medium and expanded width in light and dark, and with large text. */
@@ -46,6 +51,37 @@ class TerminalScreenshotTest {
 
     @Test
     fun clipboardRefused() = capture("terminal-clipboard-refused", TerminalFixtures.clipboard())
+
+    /** The app's setting for large keys: they wrap instead of scrolling. */
+    @Test
+    fun largeKeys() = ScreenshotMatrix.capture("terminal-large-keys") { variant ->
+        val (columns, rows) = TerminalFixtures.size(variant)
+        LargeRows { TerminalScreen(TerminalFixtures.running(), TerminalFixtures.shell(columns, rows), onIntent = {}) }
+    }
+
+    /** The ring inside the edge while the keys of a keyboard go to the program. */
+    @Test
+    fun focused() = ScreenshotMatrix.capture(
+        "terminal-focused",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        interact = { onNodeWithTag(TERMINAL_INPUT_TAG).requestFocus() },
+    ) { variant ->
+        val (columns, rows) = TerminalFixtures.size(variant)
+        TerminalScreen(TerminalFixtures.running(), TerminalFixtures.shell(columns, rows), onIntent = {})
+    }
+
+    @Test
+    fun colours() = capture("terminal-colours", TerminalFixtures.running(), TerminalFixtures::colours)
+
+    @Test
+    fun coloursOnTrueBlack() = ScreenshotMatrix.capture(
+        "terminal-colours-true-black",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        themes = listOf(ScreenshotTheme.TRUE_BLACK),
+    ) { variant ->
+        val (columns, rows) = TerminalFixtures.size(variant)
+        TerminalScreen(TerminalFixtures.running(), TerminalFixtures.colours(columns, rows), onIntent = {})
+    }
 
     /** Large text: the strip wraps, the key row keeps its touch size and scrolls, the cells grow with the font scale. */
     @Test

@@ -41,7 +41,7 @@ list with many columns takes the whole width.
 
 On large windows a rail on the left holds Home, the command button, your clusters and the pinned kinds. A cluster in
 the rail is one tap away. A breadcrumb on top shows cluster › namespace › kind and the levels you drilled into; tap a part to
-change it. The command field in the top bar opens the palette (Ctrl K).
+change it. The command field in the top bar opens the palette (Ctrl K). Both grow with the font size you set in Android.
 
 The layout follows the width and the height of the window, not the device: a window less than 480 dp high has the
 phone's layout however wide it is. Split screen and resizing switch between the dock and the rail, and keep your
@@ -181,6 +181,9 @@ With a hardware keyboard, outside text fields:
 | Esc | back; an open sheet or field description closes first, and a list filtered by a label loses that filter first |
 | Ctrl K or Cmd K | open the palette |
 | Ctrl or Cmd with 1 to 9 | switch to the first to ninth cluster |
+
+The terminal keeps Tab and Esc for the program in the shell. Ctrl+Shift+Tab and Ctrl+Tab leave it; see
+[Terminal](../terminal/#the-terminal).
 
 In the palette:
 

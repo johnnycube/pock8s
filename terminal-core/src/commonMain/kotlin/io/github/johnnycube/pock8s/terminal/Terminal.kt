@@ -103,6 +103,12 @@ class Terminal(
     /** Lines in the scrollback of the screen in view; the alternate screen has none. */
     val scrollbackSize: Int get() = screen.historySize
 
+    /**
+     * Lines that left the top of the main screen since the terminal was made. It goes on when the scrollback is full or
+     * erased, so with a row of the screen it names a line of the output for good, until a resize wraps the lines anew.
+     */
+    val scrolledOffLines: Long get() = main.pushedLines
+
     /** The modes the key encoder needs. */
     val inputModes: InputModes
         get() = InputModes(applicationCursorKeys, applicationKeypad, bracketedPaste, newLineMode)

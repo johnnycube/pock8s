@@ -233,6 +233,7 @@ import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSealedValue
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.search.SearchAcrossClusters
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
+import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeRowSize
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.domain.usecase.settings.ReadLicenceFile
@@ -842,6 +843,7 @@ interface AppGraph {
     fun provideSettingsUseCases(
         observeAppSettings: ObserveAppSettings,
         changeTheme: ChangeTheme,
+        changeRowSize: ChangeRowSize,
         changeLockTimeout: ChangeLockTimeout,
         reauthenticate: Reauthenticate,
         observeActionLogSize: ObserveActionLogSize,
@@ -851,6 +853,7 @@ interface AppGraph {
     ): SettingsUseCases = SettingsUseCases(
         observeAppSettings,
         changeTheme,
+        changeRowSize,
         changeLockTimeout,
         reauthenticate,
         observeActionLogSize,

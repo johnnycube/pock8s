@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.app.platform
 import io.github.johnnycube.pock8s.domain.model.AppSettings
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -37,6 +38,24 @@ class FileAppSettingsStoreTest {
         assertEquals(AppSettings(ThemeChoice.TRUE_BLACK, LockTimeout.IMMEDIATELY), restarted.settings.value)
         restarted.setTheme(ThemeChoice.LIGHT)
         assertEquals(AppSettings(ThemeChoice.LIGHT, LockTimeout.IMMEDIATELY), store().settings.value, "one setting keeps the other")
+    }
+
+    @Test
+    fun `large rows survive a restart and the other settings keep them`() = runTest {
+        store().setRowSize(RowSize.LARGE)
+        assertEquals(RowSize.LARGE, store().settings.value.rowSize)
+        store().setTheme(ThemeChoice.LIGHT)
+        assertEquals(AppSettings(theme = ThemeChoice.LIGHT, rowSize = RowSize.LARGE), store().settings.value)
+    }
+
+    /** As the versions before this setting wrote it, or a damaged one: the size of a row protects nothing. */
+    @Test
+    fun `a file without a known row size reads as compact and keeps its lock`() {
+        file.parentFile.mkdirs()
+        for (line in listOf("", "rowSize=HUGE\n")) {
+            file.writeText("theme=LIGHT\nlockTimeout=MINUTES_5\n$line")
+            assertEquals(AppSettings(ThemeChoice.LIGHT, LockTimeout.MINUTES_5, RowSize.COMPACT), store().settings.value)
+        }
     }
 
     @Test

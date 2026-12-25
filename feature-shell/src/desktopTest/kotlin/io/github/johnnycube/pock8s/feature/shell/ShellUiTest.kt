@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -266,6 +267,20 @@ class ShellUiTest {
                 assertTrue(back.press())
                 assertEquals(closes, sent.last())
             }
+        }
+    }
+
+    /** The breadcrumb grows with the font and its lines; the popover opens under it and not over the chip that opened it. */
+    @Test
+    fun `a picker opens under the breadcrumb at every font size`() = listOf(1f, 2f).forEach { fontScale ->
+        ScreenshotMatrix.renderWindow(1280, 800, fontScale = fontScale, content = {
+            ShellScreen(ShellSamples.namespacePickerOverCrumbs, onIntent = {})
+        }) {
+            val chip = onNodeWithTag(ContextTags.NAMESPACE).getUnclippedBoundsInRoot()
+            val crumb = onNodeWithText("gateway-7d9f8", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val search = onNodeWithTag(PickerTags.SEARCH).getUnclippedBoundsInRoot()
+            assertTrue(search.top > chip.bottom, "at $fontScale the field begins at ${search.top}, the chip ends at ${chip.bottom}")
+            assertTrue(search.top > crumb.bottom, "at $fontScale the field begins at ${search.top}, the crumbs end at ${crumb.bottom}")
         }
     }
 

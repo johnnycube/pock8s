@@ -134,6 +134,14 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Add a credential again.** After a reset of the vault a cluster says **This phone no longer holds this cluster's
   credential**. **Add credential** takes it from a kubeconfig with the same server, or lets you type a token. The
   cluster and its settings stay.
+- **Rows and keys.** **Settings > Rows and keys** has two sizes. Compact, the default, is what you know; Large makes every row
+  of a detail, foldable YAML line, log line and terminal key at least 48 dp high.
+- **The terminal with a screen reader or a keyboard.** New output is announced once it stands still, each line can be read by
+  itself, and a double tap or **Show keyboard** under **Actions** opens the keyboard. Ctrl+Shift+Tab and Ctrl+Tab leave the
+  terminal; Tab still goes to the shell. Not yet heard with TalkBack on a device.
+- **Follow** is a chip in the toolbar of a log that pauses and follows. A line the keyboard or a screen reader is on pauses the
+  log and stays in place. The log is one stop for Tab, and the arrows, Page up, Page down, Home and End move in it. A source
+  that stopped is announced.
 - **Confirm it is you.** The key of a client certificate works for 15 minutes after you unlock pock8s or the phone.
   After that a new connection failed as if the server were not trusted. Now pock8s says that the phone must confirm
   that it is you, and connects again after the prompt.
@@ -167,6 +175,10 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   `17 (5m31s ago)`. Each screen has a title Android can announce, titles are headings, the search fields keep their name
   while they hold text, and the environment is named wherever the screen shows only its coloured square. States are no
   longer said twice.
+- **Text in the terminal** is always readable on its background: a colour a program chose that falls short of 4.5:1 is made
+  lighter or darker, dimmed text included.
+- **Rows and keys that were too low** are a little higher: log lines, the terminal's keys and the command field of a wide
+  window.
 - **Keyboard focus** has a ring that is easy to see, also on the button you hold, returns to the control that opened a sheet,
   and stays on a list's row when its object opens beside the list.
 - **The environment of a cluster is written out** in the cluster picker, in the palette and in the cluster list on a phone, and the
@@ -243,6 +255,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Large text in lists.** The rows of a list, the dock and the chips grow instead of cutting their text off, and the dock
   keeps the namespace. On Home a phone no longer cuts the age of old news or a long cluster name.
   The events list and **My access** give the reason, the namespace and their switches lines of their own.
+- **Large text around the lists.** The rail and the breadcrumb of a wide window grow with the text, and so do the icons in
+  buttons. Home writes "Read-only" and "TLS not verified" in words, and the sheets of a log cut no names.
+- **Scrolled back in the terminal,** new output no longer moves the lines you read.
 - **No health where there is none.** A kind without health, such as a ConfigMap, no longer says Unknown. An object's
   detail shows the same health as its row in the list.
 - **An unreachable cluster.** Its list keeps its rows and offers **Retry** once pock8s stopped trying by itself. A detail that

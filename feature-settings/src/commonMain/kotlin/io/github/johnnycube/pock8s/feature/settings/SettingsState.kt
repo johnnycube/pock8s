@@ -2,9 +2,10 @@ package io.github.johnnycube.pock8s.feature.settings
 
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 
-/** The app's settings screen: theme and lock timeout, each one choice out of a fixed list. */
+/** The app's settings screen: theme, size of rows and keys, and lock timeout, each one choice out of a fixed list. */
 data class SettingsState(
     val theme: ThemeChoice = ThemeChoice.DEFAULT,
     val lockTimeout: LockTimeout = LockTimeout.DEFAULT,
@@ -12,15 +13,17 @@ data class SettingsState(
     val busy: Boolean = false,
     /** Why the last lock timeout was not saved, shown in the lock section. */
     val notice: SettingsNotice? = null,
-    /** Why the last theme was not saved, shown in the appearance section. */
-    val themeNotice: SettingsNotice? = null,
+    /** Why the last theme or row size was not saved, shown in the appearance section. */
+    val appearanceNotice: SettingsNotice? = null,
     /** Actions in the local action log. */
     val actionLogSize: Long = 0,
     /** The export is being written or the save dialog is open. */
     val exporting: Boolean = false,
     val exportNotice: ExportNotice? = null,
+    val rowSize: RowSize = RowSize.DEFAULT,
 ) {
     val themes: List<ThemeChoice> get() = ThemeChoice.entries
+    val rowSizes: List<RowSize> get() = RowSize.entries
     val lockTimeouts: List<LockTimeout> get() = LockTimeout.entries
 }
 
@@ -40,6 +43,8 @@ enum class ExportNotice { SAVED, FAILED }
 
 sealed interface SettingsIntent {
     data class SetTheme(val theme: ThemeChoice) : SettingsIntent
+
+    data class SetRowSize(val size: RowSize) : SettingsIntent
 
     data class SetLockTimeout(val timeout: LockTimeout) : SettingsIntent
 

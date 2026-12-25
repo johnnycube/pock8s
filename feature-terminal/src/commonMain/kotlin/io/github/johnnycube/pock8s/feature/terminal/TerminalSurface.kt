@@ -22,18 +22,24 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -41,10 +47,15 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -66,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.feature.terminal.generated.Res
 import io.github.johnnycube.pock8s.feature.terminal.generated.input_description
+import io.github.johnnycube.pock8s.feature.terminal.generated.surface_click
 import io.github.johnnycube.pock8s.feature.terminal.generated.surface_description
 import io.github.johnnycube.pock8s.terminal.CellStyle
 import io.github.johnnycube.pock8s.terminal.CursorShape
@@ -74,10 +86,17 @@ import io.github.johnnycube.pock8s.terminal.TerminalColor
 import io.github.johnnycube.pock8s.terminal.TerminalKey
 import io.github.johnnycube.pock8s.terminal.TerminalPalette
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.keys.requestFocusIfThere
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 internal const val TERMINAL_SURFACE_TAG = "terminal-surface"
 internal const val TERMINAL_INPUT_TAG = "terminal-input"
@@ -86,9 +105,28 @@ internal const val TERMINAL_INPUT_TAG = "terminal-input"
  * The colours a cell falls back to, from the app's theme, so a terminal looks like the rest of the app: the default
  * foreground and background, the cursor, and the 16 basic colours. xterm's own basic colours are made for black and
  * white; its blue on the dark theme and its yellow and white on the light one can hardly be read, so each theme has
- * its own 16, each readable on that theme's background. The other 240 are xterm's ([TerminalPalette]).
+ * its own 16, each but the dark theme's black readable on that theme's background. Black is a ground more often than a text,
+ * so it stays dark. The other 240 are xterm's ([TerminalPalette]). What a program draws text with is made readable where it
+ * is drawn ([drawn]), as no palette can answer for the pairs a program chooses.
  */
 internal class TerminalColors(val foreground: Color, val background: Color, val cursor: Color, val basic: List<Color>) {
+    private val pairs = HashMap<Long, Color>()
+
+    /** How many pairs [drawn] has answers for. */
+    internal val remembered: Int get() = pairs.size
+
+    /**
+     * The colour a text of [foreground] gets on [background]: dimmed if the program asked for it, then [readable]. Kept, as a
+     * screen has a few pairs and every frame asks for each of its cells; read while drawing only, so on one thread.
+     */
+    fun drawn(foreground: Color, background: Color, dim: Boolean): Color {
+        val key = (foreground.toArgb().toLong() and RGB shl 25) or (background.toArgb().toLong() and RGB shl 1) or (if (dim) 1L else 0L)
+        pairs[key]?.let { return it }
+        // A program that paints a picture in 24-bit colours has no end of pairs.
+        if (pairs.size >= PAIR_CACHE) pairs.clear()
+        return readable(if (dim) dimmed(foreground, background) else foreground, background).also { pairs[key] = it }
+    }
+
     companion object {
         fun of(foreground: Color, background: Color, cursor: Color): TerminalColors {
             val dark = background.luminance() < HALF
@@ -97,11 +135,13 @@ internal class TerminalColors(val foreground: Color, val background: Color, val 
         }
 
         private const val HALF = 0.5f
+        private const val RGB = 0xFFFFFFL
+        private const val PAIR_CACHE = 512
 
         /** Black, red, green, yellow, blue, magenta, cyan, white, then the bright eight. */
         private val DARK_BASIC = intArrayOf(
             0x3B4048, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xABB2BF,
-            0x6B7280, 0xFF7A85, 0xB5E890, 0xFFD58A, 0x8CC8FF, 0xDD9BF0, 0x7FD7E2, 0xFFFFFF,
+            0x7F848E, 0xFF7A85, 0xB5E890, 0xFFD58A, 0x8CC8FF, 0xDD9BF0, 0x7FD7E2, 0xFFFFFF,
         ).toList()
         private val LIGHT_BASIC = intArrayOf(
             0x000000, 0xB3261E, 0x1E6B25, 0x7A5C00, 0x1F5FBF, 0x8E3DB0, 0x0B6E7A, 0x5F6368,
@@ -119,7 +159,9 @@ internal class TerminalColors(val foreground: Color, val background: Color, val 
  * high. A change goes to [onResize]; the ViewModel waits for the size to hold still before the shell hears of it. A tap
  * brings up the keyboard, which types into a hidden field; a drag scrolls the scrollback and a pinch scales the font.
  *
- * For a screen reader the surface is one node that says what it is, holds the lines in view as its text and scrolls.
+ * For a screen reader the surface says what it is, opens the keyboard and scrolls; the lines in view are nodes inside it
+ * ([SpokenRows]). With a keyboard, Tab and Esc are the program's: Ctrl+Shift+Tab and Ctrl+Tab leave the terminal
+ * ([leavesTerminal]), and a ring inside the surface's edge shows that the keys go there.
  */
 @Composable
 internal fun TerminalSurface(
@@ -140,7 +182,25 @@ internal fun TerminalSurface(
     val latestFont by rememberUpdatedState(fontSize)
     val latestIntent by rememberUpdatedState(onIntent)
     var area by remember { mutableStateOf(Size.Zero) }
+    var typing by remember { mutableStateOf(false) }
+    val ring = acceptsInput && typing && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val description = stringResource(Res.string.surface_description, frame.columns, frame.rows)
+    val showKeyboard = {
+        focus.requestFocusIfThere()
+        keyboard?.show()
+        Unit
+    }
+    val latestShow by rememberUpdatedState(showKeyboard)
+    val keyboardLabel = stringResource(Res.string.surface_click)
+    val window = LocalWindowInfo.current
+    LaunchedEffect(input, acceptsInput, window) {
+        if (!acceptsInput) return@LaunchedEffect
+        input.keyboardAsked.collect {
+            // The menu it is asked from is a window of its own: the keyboard comes only for one that has the focus.
+            withTimeoutOrNull(MENU_CLOSES) { snapshotFlow { window.isWindowFocused }.first { it } }
+            showKeyboard()
+        }
+    }
 
     LaunchedEffect(area, cell) {
         if (area.width <= 0f || area.height <= 0f) return@LaunchedEffect
@@ -154,10 +214,7 @@ internal fun TerminalSurface(
             .clipToBounds()
             .onSizeChanged { area = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {
-                detectTapGestures {
-                    focus.requestFocus()
-                    keyboard?.show()
-                }
+                detectTapGestures { latestShow() }
             }
             .pointerInput(cell) {
                 var dragged = 0f
@@ -173,7 +230,13 @@ internal fun TerminalSurface(
             }
             .semantics {
                 contentDescription = description
-                text = AnnotatedString(frame.text)
+                isTraversalGroup = true
+                if (acceptsInput) {
+                    onClick(keyboardLabel) {
+                        showKeyboard()
+                        true
+                    }
+                }
                 // For a screen reader and a switch, which cannot drag: the scrollback above, the prompt at the end.
                 verticalScrollAxisRange = ScrollAxisRange(
                     value = { (frame.scrollback - frame.scrolledBack).toFloat() },
@@ -188,8 +251,12 @@ internal fun TerminalSurface(
             }
             .testTag(TERMINAL_SURFACE_TAG),
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawFrame(frame, measurer, base, cell, colors) }
-        if (acceptsInput) HiddenInput(focus, onIntent, input)
+        Canvas(Modifier.fillMaxSize()) {
+            drawFrame(frame, measurer, base, cell, colors)
+            if (ring) drawFocusRing(theme.text, theme.canvas)
+        }
+        SpokenRows(frame, cell, Modifier.fillMaxSize())
+        if (acceptsInput) HiddenInput(focus, onIntent, input, onFocus = { typing = it })
     }
 }
 
@@ -217,9 +284,17 @@ fun interface TerminalInputListener {
     fun lineChanged()
 }
 
-/** Connects the screen with the [TerminalKeyboard] shown now, if any. */
+/** Connects the screen with the surface and the [TerminalKeyboard] shown now, if any. */
 class TerminalInputLink {
     var listener: TerminalInputListener? = null
+
+    private val asked = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    internal val keyboardAsked: SharedFlow<Unit> = asked.asSharedFlow()
+
+    /** Puts the focus into the terminal and opens the keyboard, as a tap on the surface does. */
+    internal fun showKeyboard() {
+        asked.tryEmit(Unit)
+    }
 
     fun lineChanged() {
         listener?.lineChanged()
@@ -236,13 +311,17 @@ val LocalTerminalKeyboard = staticCompositionLocalOf<TerminalKeyboard> { FieldKe
  * character it takes the paste path.
  */
 @Composable
-private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit, link: TerminalInputLink) {
+private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit, link: TerminalInputLink, onFocus: (Boolean) -> Unit) {
+    val focusManager = LocalFocusManager.current
     val description = stringResource(Res.string.input_description)
     PrivateKeyboard(keysOnly = true) {
         LocalTerminalKeyboard.current.Input(
             onIntent,
             link,
             Modifier
+                // Before the keyboard's own handler, which has every other key.
+                .onPreviewKeyEvent { event -> leavesTerminal(event)?.let(focusManager::moveFocus) != null }
+                .onFocusChanged { onFocus(it.hasFocus) }
                 .size(1.dp)
                 .alpha(0f)
                 .focusRequester(focus)
@@ -307,11 +386,23 @@ fun edits(before: String, after: String): List<TerminalIntent> {
 }
 
 /**
+ * Where the focus goes with a key that is the terminal's own and never the program's; null for every other key. Ctrl+Tab
+ * goes on to the next control and Ctrl+Shift+Tab back to the one before. No program loses a key: a terminal has no
+ * encoding of its own for Tab with Ctrl.
+ */
+fun leavesTerminal(event: KeyEvent): FocusDirection? = when {
+    event.type != KeyEventType.KeyDown || event.key != Key.Tab -> null
+    !event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> null
+    event.isShiftPressed -> FocusDirection.Previous
+    else -> FocusDirection.Next
+}
+
+/**
  * A key of a hardware keyboard that is no text, as the terminal's key; null lets it type. Shift with Page up or Page down
  * scrolls the scrollback, as terminal emulators do; without Shift both go to the program.
  */
 fun hardwareKey(event: KeyEvent): TerminalIntent? {
-    if (event.type != KeyEventType.KeyDown) return null
+    if (event.type != KeyEventType.KeyDown || leavesTerminal(event) != null) return null
     val held = KeyModifiers(ctrl = event.isCtrlPressed, alt = event.isAltPressed, shift = event.isShiftPressed)
     val key = when (event.key) {
         Key.Enter, Key.NumPadEnter -> TerminalKey.Enter
@@ -374,7 +465,7 @@ private fun DrawScope.drawFrame(frame: TerminalFrame, measurer: TextMeasurer, ba
                 column++
                 continue
             }
-            val (foreground, background) = colorsOf(style, defaultForeground, defaultBackground, colors.basic)
+            val (chosen, background) = colorsOf(style, defaultForeground, defaultBackground, colors.basic)
             // A run of plain cells of one style is drawn in one go; a wide or marked cell, or one outside ASCII, alone,
             // at its own column, so a fallback font with other advances cannot push the cells after it out of line.
             var end = column + 1
@@ -387,6 +478,11 @@ private fun DrawScope.drawFrame(frame: TerminalFrame, measurer: TextMeasurer, ba
             }
             val text = textOf(line, column, end)
             if (text.isNotBlank() && !style.isInvisible) {
+                val foreground = when {
+                    !isDrawing(line.codes[column]) -> colors.drawn(chosen, background, style.isDim)
+                    style.isDim -> dimmed(chosen, background)
+                    else -> chosen
+                }
                 val layout = measure(measurer, text, base, style, foreground)
                 drawText(layout, topLeft = Offset(column * cell.width, y))
             }
@@ -422,7 +518,7 @@ private fun measure(measurer: TextMeasurer, text: String, base: TextStyle, style
     measurer.measure(
         AnnotatedString(text),
         base.copy(
-            color = if (style.isDim) foreground.copy(alpha = DIM_ALPHA) else foreground,
+            color = foreground,
             fontWeight = if (style.isBold) FontWeight.SemiBold else FontWeight.Normal,
             fontStyle = if (style.isItalic) FontStyle.Italic else FontStyle.Normal,
             textDecoration = when {
@@ -452,6 +548,22 @@ private fun colorOf(color: TerminalColor, default: Color, basic: List<Color>): C
     else -> default
 }
 
+/**
+ * The theme's mark of the keyboard's focus, inside the edge: the surface reaches to the window's. Its two lines are 1 dp each,
+ * as the text begins at the edge and the ring covers some of it; both, as a program can paint the screen in either's colour.
+ */
+private fun DrawScope.drawFocusRing(outer: Color, inner: Color) {
+    val line = 1.dp.toPx()
+    fun ring(inset: Float, color: Color) = drawRect(
+        color,
+        Offset(inset + line / 2, inset + line / 2),
+        Size(size.width - 2 * inset - line, size.height - 2 * inset - line),
+        style = Stroke(line),
+    )
+    ring(0f, outer)
+    ring(line, inner)
+}
+
 private fun DrawScope.drawCursor(frame: TerminalFrame, cell: Cell, colors: TerminalColors) {
     if (!frame.cursorVisible || frame.cursorRow !in 0 until frame.rows) return
     val x = frame.cursorColumn.coerceIn(0, frame.columns - 1) * cell.width
@@ -465,10 +577,12 @@ private fun DrawScope.drawCursor(frame: TerminalFrame, cell: Cell, colors: Termi
 }
 
 private const val SENTINEL = "  "
+
+/** Longest wait for the focus to come back from the menu's window. */
+private val MENU_CLOSES = 1.seconds
 private const val SAMPLE = "MMMMMMMMMMMMMMMMMMMM"
 private const val TEXT_CACHE = 512
 private const val LINE_HEIGHT = 1.25f
 private const val ASCII_END = 0x7F
-private const val DIM_ALPHA = 0.6f
 private const val CURSOR_ALPHA = 0.55f
 private const val OPAQUE = 0xFF000000.toInt()

@@ -62,7 +62,7 @@ class LogsScreenTest {
                 LogsIntent.ToggleTimestamps,
                 LogsIntent.TogglePrevious,
                 LogsIntent.OpenSources,
-                LogsIntent.OpenLine(state.rows.first().key),
+                LogsIntent.OpenLine(state.rows.first() as LogRow.Line),
             ),
             intents,
         )

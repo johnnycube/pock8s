@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
+import io.github.johnnycube.pock8s.ui.testing.LargeRows
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
@@ -29,6 +30,13 @@ class LogsScreenshotTest {
         LogsScreen(LogsFixtures.single(), onIntent = {})
     }
 
+    /** The app's setting for large rows. */
+    @Test
+    fun largeRows() {
+        ScreenshotMatrix.capture("logs-large-rows") { LargeRows { LogsScreen(LogsFixtures.lines(), onIntent = {}) } }
+        ScreenshotMatrix.captureLargeFont("logs-large-rows", height = 900) { LargeRows { LogsScreen(LogsFixtures.lines(), onIntent = {}) } }
+    }
+
     @Test
     fun filtered() = capture("logs-filtered", LogsFixtures.filtered())
 
@@ -43,6 +51,13 @@ class LogsScreenshotTest {
 
     @Test
     fun lineSheet() = capture("logs-line-sheet", LogsFixtures.lineSheet())
+
+    /** Both sheets at the font size WCAG asks text to survive. */
+    @Test
+    fun sheetsLargeFont() {
+        ScreenshotMatrix.captureLargeFont("logs-sources-sheet") { LogsScreen(LogsFixtures.sourcesSheet(), onIntent = {}) }
+        ScreenshotMatrix.captureLargeFont("logs-line-sheet") { LogsScreen(LogsFixtures.lineSheet(), onIntent = {}) }
+    }
 
     @Test
     fun sourceStopped() = capture("logs-source-stopped", LogsFixtures.stopped())

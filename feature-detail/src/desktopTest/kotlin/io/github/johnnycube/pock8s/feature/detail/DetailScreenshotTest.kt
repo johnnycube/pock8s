@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSchemaPort
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
+import io.github.johnnycube.pock8s.ui.testing.LargeRows
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlinx.coroutines.CompletableDeferred
@@ -138,6 +139,16 @@ class DetailScreenshotTest {
 
     @Test
     fun events() = ScreenshotMatrix.capture("detail-events") { DetailFixtures.Screen(DetailFixtures.deploymentEvents(), it.size) }
+
+    /** The app's setting for large rows: a detail and its YAML, at every width, and with large text. */
+    @Test
+    fun largeRows() {
+        ScreenshotMatrix.capture("detail-large-rows") { LargeRows { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), it.size) } }
+        ScreenshotMatrix.capture("detail-yaml-large-rows") { LargeRows { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), it.size) } }
+        ScreenshotMatrix.captureLargeFont("detail-large-rows") {
+            LargeRows { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), ScreenshotSize.COMPACT) }
+        }
+    }
 
     @Test
     fun yaml() = ScreenshotMatrix.capture("detail-yaml") { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), it.size) }

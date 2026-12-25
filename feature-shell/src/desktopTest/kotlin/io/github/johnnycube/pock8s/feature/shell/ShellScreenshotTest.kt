@@ -233,6 +233,16 @@ class ShellScreenshotTest {
         ShellScreen(ShellSamples.longNamespaces, onIntent = {})
     }
 
+    /** On a tablet at twice the font: under the breadcrumb, whose lines stay in view. */
+    @Test
+    fun `namespace picker under a breadcrumb of three lines`() = ScreenshotMatrix.captureWindow(
+        "shell-picker-namespace",
+        "large-font-expanded",
+        1280,
+        800,
+        fontScale = 2f,
+    ) { ShellScreen(ShellSamples.namespacePickerOverCrumbs, onIntent = {}) }
+
     /**
      * Two-line rows as the resource list draws them on a phone, to see how many the chrome leaves room for. The list itself
      * is another feature, which this module must not know; its own sideways picture is `list-pods`.

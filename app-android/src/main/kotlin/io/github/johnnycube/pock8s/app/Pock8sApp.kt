@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.app.platform.ProvideScreenReader
 import io.github.johnnycube.pock8s.app.platform.ProvideTextFilePicker
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.feature.access.AccessArgs
 import io.github.johnnycube.pock8s.feature.access.AccessRoute
 import io.github.johnnycube.pock8s.feature.clusters.AddClusterRoute
@@ -88,10 +89,12 @@ import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.LeftWrites
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
+import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
 import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
 
 /**
@@ -106,15 +109,15 @@ import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
  * screen, so a split-screen half gets the layout of its own width.
  *
  * The theme is the stored choice, read before the first frame and followed as it changes, so the lock screen and
- * everything behind it switch at once, without a restart. [onWindowColors] hands the palette to the activity for what
- * Compose does not draw: the window background and the system bar icons.
+ * everything behind it switch at once, without a restart; so does the size of rows and keys. [onWindowColors] hands the
+ * palette to the activity for what Compose does not draw: the window background and the system bar icons.
  */
 @Composable
 fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
     val settings by graph.appSettings().collectAsStateWithLifecycle()
     val variant = themeVariantOf(settings.theme, isSystemInDarkTheme())
     LaunchedEffect(variant) { onWindowColors(Pock8sColors.of(variant)) }
-    Pock8sTheme(variant) {
+    Appearance(variant, settings.rowSize) {
         ProvideTextFilePicker(graph.textFilePicker) {
             ProvideClipboard(graph.clipboard) {
                 ProvideKeyboardPrivacy {
@@ -153,6 +156,12 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
             }
         }
     }
+}
+
+/** What the user chose for the look of the whole app: the theme and the size of rows and keys. */
+@Composable
+private fun Appearance(variant: ThemeVariant, rows: RowSize, content: @Composable () -> Unit) = Pock8sTheme(variant) {
+    CompositionLocalProvider(LocalLargeRows provides (rows == RowSize.LARGE), content = content)
 }
 
 @Composable

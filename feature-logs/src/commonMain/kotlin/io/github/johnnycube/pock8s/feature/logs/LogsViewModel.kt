@@ -164,10 +164,8 @@ class LogsViewModel(
                 if (!view.following) view else view.copy(following = false, pausedAt = latest.value?.state?.entries?.lastOrNull()?.seq)
             }
             LogsIntent.Follow -> updateView { it.copy(following = true, pausedAt = null) }
-            is LogsIntent.OpenLine -> {
-                val row = state.value.rows.firstOrNull { it.key == intent.key } as? LogRow.Line ?: return
-                updateView { it.copy(selected = row) }
-            }
+            // The row itself: one that is being read stays on the screen when the buffer let go of it.
+            is LogsIntent.OpenLine -> updateView { it.copy(selected = intent.row) }
             LogsIntent.CloseLine -> updateView { it.copy(selected = null) }
             LogsIntent.OpenSources -> updateView { it.copy(sourcesOpen = true) }
             LogsIntent.CloseSources -> updateView { it.copy(sourcesOpen = false) }

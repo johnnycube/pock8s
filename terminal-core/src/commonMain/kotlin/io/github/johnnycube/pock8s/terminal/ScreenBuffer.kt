@@ -23,6 +23,10 @@ internal class ScreenBuffer(columns: Int, rows: Int, private val requestedHistor
     var historySize: Int = 0
         private set
 
+    /** Lines that ever left the top for the scrollback, also those it did not keep. Never goes back. */
+    var pushedLines: Long = 0
+        private set
+
     /** The cursor DECSC saved on this screen, or null. */
     var saved: SavedCursor? = null
 
@@ -51,6 +55,7 @@ internal class ScreenBuffer(columns: Int, rows: Int, private val requestedHistor
 
     /** Adds a line to the scrollback and returns the line that is free now: the dropped oldest one, or null. */
     private fun pushHistory(line: TerminalLine): TerminalLine? {
+        pushedLines++
         if (historyLimit == 0) return line
         var dropped: TerminalLine? = null
         if (historySize >= historyLimit) {

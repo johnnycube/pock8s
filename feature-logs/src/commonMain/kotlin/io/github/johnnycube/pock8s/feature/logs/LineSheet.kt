@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.logs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -67,7 +68,7 @@ internal fun LineSheet(row: LogRow.Line, onIntent: (LogsIntent) -> Unit, onCopy:
             Field(stringResource(Res.string.line_source)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     row.style?.let { SourceTagBox(it) }
-                    UntrustedText(line.source.label, style = Pock8sTheme.type.mono, maxLength = 512)
+                    UntrustedText(line.source.label, style = Pock8sTheme.type.mono, maxLength = 512, maxLines = Int.MAX_VALUE)
                 }
             }
             Field(stringResource(Res.string.line_time)) {
@@ -113,7 +114,8 @@ internal fun LineSheet(row: LogRow.Line, onIntent: (LogsIntent) -> Unit, onCopy:
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // At a large font size one under the other: beside the first, the second broke inside its words.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onCopy(line.text) }) { Text(stringResource(Res.string.copy_line)) }
                 if (json != null) OutlinedButton(onClick = { onCopy(json) }) { Text(stringResource(Res.string.copy_json)) }
             }

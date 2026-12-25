@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.ui.activity.ActivityTiming
 import io.github.johnnycube.pock8s.ui.activity.LocalActivityTiming
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
 import io.github.johnnycube.pock8s.ui.layout.ProvideLayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
@@ -222,6 +223,10 @@ object ScreenshotMatrix {
         block()
     }
 }
+
+/** [content] as the app shows it when the user chose large rows and keys in its settings. */
+@Composable
+fun LargeRows(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLargeRows provides true, content = content)
 
 /**
  * Theme, size class and a canvas-coloured background, as the app provides them at its root. Activity indicators get

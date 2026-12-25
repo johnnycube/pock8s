@@ -202,3 +202,7 @@ Left to the terminal's screen by this record:
 - Mouse reporting on touch, and whether a long press selects text or is sent to the program.
 - Whether the UI says that a clipboard write was refused, and how (a snackbar once per session is the suggestion).
 - Blink: the renderer may draw blinking text steady; motion should follow the system's animation setting.
+
+Note of 2026-12-25: a screen reader gets the lines in view as nodes over their rows, and new output is announced in a
+sentence of the app. Both are semantics only and draw nothing, and their text is cleaned of control, direction and invisible
+characters first. So the rule holds that nothing the program printed is drawn outside the terminal's surface.

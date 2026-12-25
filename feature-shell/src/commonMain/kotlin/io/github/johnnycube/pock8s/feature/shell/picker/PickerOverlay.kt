@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.Names
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -132,12 +133,18 @@ object PickerTags {
  * A context picker. On compact and medium windows it is a sheet whose rows grow upward from the search field at the
  * bottom (spec, "Context dock": previous value, favourites, recents, full list, from the thumb upward); on expanded
  * windows it is a popover under the breadcrumb that reads from the top. It opens without the keyboard, per the
- * answer to the spec's open question; the search field is one tap away.
+ * answer to the spec's open question; the search field is one tap away. [breadcrumb] is the height the breadcrumb takes,
+ * which grows with the font.
  *
  * The query is `rememberSaveable`, so rotating or resizing with a half-typed name keeps it.
  */
 @Composable
-fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (ShellIntent) -> Unit) {
+fun PickerOverlay(
+    content: PickerContent,
+    layoutClass: LayoutClass,
+    onIntent: (ShellIntent) -> Unit,
+    breadcrumb: Dp = Dimensions.BreadcrumbHeight + Dimensions.EnvironmentBand,
+) {
     val placement = OverlayPlacement.forPicker(layoutClass)
     var query by rememberSaveable(content.slot) { mutableStateOf("") }
     var showRestricted by rememberSaveable(content.slot) { mutableStateOf(false) }
@@ -146,7 +153,7 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
         placement = placement,
         onDismiss = { onIntent(ShellIntent.ClosePicker) },
         bottomInset = Dimensions.DockHeight + Dimensions.EnvironmentBand,
-        popoverOffset = PaddingValues(start = Dimensions.RailWidth + 8.dp, top = Dimensions.BreadcrumbHeight + Dimensions.EnvironmentBand),
+        popoverOffset = PaddingValues(start = Dimensions.RailWidth + 8.dp, top = breadcrumb),
     ) {
         val select: (PickerValue) -> Unit = { value -> onIntent(selectIntent(value)) }
         val manual = manualNamespace(content, query)

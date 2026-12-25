@@ -19,17 +19,29 @@ class SettingsScreenshotTest {
 
     /** A longer time is waiting for the fingerprint or screen lock: the lock choices take no taps. */
     @Test
-    fun waitingForConfirmation() = ScreenshotMatrix.capture("settings-confirming", sizes = listOf(ScreenshotSize.COMPACT)) {
+    fun waitingForConfirmation() = ScreenshotMatrix.capture(
+        "settings-confirming",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        height = LOCK_SHOWN,
+    ) {
         SampleSettings(SettingsState(busy = true))
     }
 
     @Test
-    fun cancelled() = ScreenshotMatrix.capture("settings-cancelled", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+    fun cancelled() = ScreenshotMatrix.capture(
+        "settings-cancelled",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+        height = LOCK_SHOWN,
+    ) {
         SampleSettings(SettingsState(notice = SettingsNotice.Cancelled))
     }
 
     @Test
-    fun failed() = ScreenshotMatrix.capture("settings-failed", sizes = listOf(ScreenshotSize.COMPACT)) {
+    fun failed() = ScreenshotMatrix.capture(
+        "settings-failed",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        height = LOCK_SHOWN,
+    ) {
         SampleSettings(SettingsState(notice = SettingsNotice.Failed(KubeFailure.VaultKeyInvalidated)))
     }
 
@@ -45,4 +57,9 @@ class SettingsScreenshotTest {
     /** Font scale 2 at 320 dp: everything wraps, nothing is cut. */
     @Test
     fun largeFont() = ScreenshotMatrix.captureLargeFont("settings", height = 3400) { SampleSettings(SettingsState(actionLogSize = 42)) }
+
+    private companion object {
+        /** High enough for the whole section of the app lock with its notice, below the appearance. */
+        const val LOCK_SHOWN = 1100
+    }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,7 +74,9 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.failed_unsupported
 import io.github.johnnycube.pock8s.feature.terminal.generated.font_larger
 import io.github.johnnycube.pock8s.feature.terminal.generated.font_smaller
 import io.github.johnnycube.pock8s.feature.terminal.generated.jump_to_bottom
+import io.github.johnnycube.pock8s.feature.terminal.generated.keyboard_show
 import io.github.johnnycube.pock8s.feature.terminal.generated.leave
+import io.github.johnnycube.pock8s.feature.terminal.generated.leave_key_hint
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_body
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_cancel
@@ -98,9 +103,12 @@ import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
+import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -109,6 +117,8 @@ internal const val TERMINAL_STATUS_TAG = "terminal-status"
 internal const val RECONNECT_TAG = "terminal-reconnect"
 internal const val PASTE_TAG = "terminal-paste"
 internal const val COPY_TAG = "terminal-copy"
+internal const val KEYBOARD_TAG = "terminal-keyboard"
+internal const val LEAVE_KEY_TAG = "terminal-leave-key"
 internal const val PASTE_SEND_TAG = "terminal-paste-send"
 internal const val BOTTOM_TAG = "terminal-bottom"
 internal const val ACTIONS_TAG = "terminal-actions"
@@ -135,7 +145,8 @@ private const val WINDOW_MINUTES = 10
  * terminal surface, and the key row until the session ended. The confirmation, the read-only notice and the end states
  * sit over the surface, so the last output stays in view behind an ended session.
  *
- * Only [TerminalSurface] draws what the program printed. Everything else on this screen is the app's own text, and the
+ * A screen reader hears new output in the app's words ([OutputAnnouncements]). Only [TerminalSurface] draws what the
+ * program printed. Everything else on this screen is the app's own text, and the
  * names of the cluster, pod and container go through [UntrustedText].
  */
 @Composable
@@ -150,17 +161,23 @@ fun TerminalScreen(
 ) {
     val running = state.phase == TerminalPhase.Running
     val input = remember { TerminalInputLink() }
+    // One for each run of a shell: what the last one printed is no news in the next.
+    val speech = remember(running) { OutputSpeech() }
+    val announcer = rememberAnnouncer()
     // The key row, the paste and its dialog send to the shell beside the keyboard, which has to hear of it.
     val beside: (TerminalIntent) -> Unit = { intent ->
+        if (intent.reachesShell) speech.typed()
         onIntent(intent)
         if (intent.reachesShell) input.lineChanged()
     }
     // A latched Ctrl or Alt makes another key of what the keyboard typed.
     val latched = state.ctrl || state.alt
     val typed: (TerminalIntent) -> Unit = { intent ->
+        if (intent.reachesShell) speech.typed()
         onIntent(intent)
         if (latched && intent.reachesShell) input.lineChanged()
     }
+    if (running) OutputAnnouncements(frame, speech, announcer)
     Column(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         IdentityStrip(
             state,
@@ -170,8 +187,10 @@ fun TerminalScreen(
             beside,
             onCopy = { onCopy(frame.text) },
             onPaste = { onPaste()?.let { beside(TerminalIntent.Paste(it)) } },
+            onShowKeyboard = input::showKeyboard,
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            AnnouncerHost(announcer)
             TerminalSurface(frame, state.fontSize, typed, Modifier.fillMaxSize(), acceptsInput = running, input = input)
             if (frame.scrolledBack > 0) {
                 TextAction(
@@ -200,6 +219,7 @@ private fun IdentityStrip(
     onIntent: (TerminalIntent) -> Unit,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
+    onShowKeyboard: () -> Unit,
 ) {
     val identity = state.identity
     Surface(color = Pock8sTheme.colors.surface, modifier = Modifier.fillMaxWidth()) {
@@ -232,13 +252,13 @@ private fun IdentityStrip(
                     softBreakAfter = "/",
                 )
             }
-            ActionsMenu(state, running, canScrollUp, canScrollDown, onIntent, onCopy, onPaste)
+            ActionsMenu(state, running, canScrollUp, canScrollDown, onIntent, onCopy, onPaste, onShowKeyboard)
         }
     }
 }
 
 /**
- * Copy, Paste, scrolling by a page, the text size, Disconnect and Close. A drag and a pinch are the quick ways to scroll
+ * Copy, the keyboard, Paste, scrolling by a page, the text size, Disconnect and Close. A drag and a pinch are the quick ways to scroll
  * and to the size; these are for one hand, a switch and a screen reader. The scrolling is offered when there is somewhere
  * to go: programs on the alternate screen (`vi`, `less`) have no scrollback.
  */
@@ -251,6 +271,7 @@ private fun ActionsMenu(
     onIntent: (TerminalIntent) -> Unit,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
+    onShowKeyboard: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val description = stringResource(Res.string.actions_description)
@@ -260,12 +281,13 @@ private fun ActionsMenu(
             modifier = Modifier.testTag(ACTIONS_TAG).semantics { contentDescription = description },
         ) {
             Text(stringResource(Res.string.actions), Modifier.clearAndSetSemantics {})
-            Icon(Pock8sIcons.ChevronDown, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+            Icon(Pock8sIcons.ChevronDown, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(16.dp.scaledLikeText()))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val close = { open = false }
             MenuItem(stringResource(Res.string.copy_screen), COPY_TAG, close, onCopy)
             if (running) {
+                MenuItem(stringResource(Res.string.keyboard_show), KEYBOARD_TAG, close, onShowKeyboard)
                 // One line goes to the shell with this tap; only a paste with line breaks asks first.
                 ObscuredTouchGuard(reasonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                     MenuItem(stringResource(Res.string.paste), PASTE_TAG, close, onPaste)
@@ -285,6 +307,16 @@ private fun ActionsMenu(
             }
             if (running) MenuItem(stringResource(Res.string.disconnect), DISCONNECT_TAG, close) { onIntent(TerminalIntent.Disconnect) }
             MenuItem(stringResource(Res.string.leave), LEAVE_TAG, close) { onIntent(TerminalIntent.Leave) }
+            // Not an action: the one key of the terminal that nothing else on the screen shows.
+            if (running && LocalInputModeManager.current.inputMode == InputMode.Keyboard) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.leave_key_hint)) },
+                    onClick = {},
+                    enabled = false,
+                    colors = MenuDefaults.itemColors(disabledTextColor = Pock8sTheme.colors.textMuted),
+                    modifier = Modifier.testTag(LEAVE_KEY_TAG),
+                )
+            }
         }
     }
 }

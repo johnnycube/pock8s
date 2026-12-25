@@ -1,11 +1,11 @@
 ---
 title: Settings and appearance
-description: "The settings of pock8s: the themes System, Dark, Light and True black, the time until the app locks in the background, and the action log."
+description: "The settings of pock8s: the themes System, Dark, Light and True black, the size of rows and keys, the time until the app locks in the background, and the action log."
 linkTitle: Settings
 weight: 11
 ---
 
-The app's settings hold two choices: the theme and how soon pock8s locks in the background. Both apply at once and are
+The app's settings hold three choices: the theme, the size of rows and keys, and how soon pock8s locks in the background. All apply at once and are
 kept on the phone. Below them are the [action log](../write-safety/#the-action-log) with its export, [your
 descriptors](../descriptors/) and the licences. They belong to the app, not to a cluster; a cluster's own settings are
 described under [Add a cluster](../add-cluster/#cluster-settings).
@@ -18,7 +18,7 @@ described under [Add a cluster](../add-cluster/#cluster-settings).
 - In a wide window, the same button also sits at the bottom of the rail.
 - Or open the command palette and type `settings`.
 
-{{< screenshot src="feature-settings/settings/compact-dark.png" alt="Settings: Appearance with the themes System, Dark, Light and True black, and App lock with Immediately, 30 seconds, 60 seconds and 5 minutes" caption="The settings on a phone" >}}
+{{< screenshot src="feature-settings/settings/compact-dark.png" alt="Settings: Appearance with the themes System, Dark, Light and True black and with Rows and keys, Compact or Large, and App lock with Immediately, 30 seconds, 60 seconds and 5 minutes" caption="The settings on a phone" >}}
 
 ## Theme
 
@@ -38,6 +38,17 @@ follows Android's dark theme setting instead, so with Dark, Light or True black 
 flash in the other theme for a moment before the lock screen appears.
 
 The QR code scanner shows the camera picture and is the same in every theme.
+
+## Rows and keys
+
+| Choice | What you get |
+| --- | --- |
+| Compact | More lines on the screen. The default |
+| Large | Every row and key you can tap is at least 48 dp high |
+
+Large is for the rows of text you can tap, which are close together otherwise: the fields and conditions of a detail, the YAML
+lines that fold, and the lines of a log. The keys of the [terminal](../terminal/#the-terminal) become 48 dp wide too and
+take a second line. Other buttons and rows are at least 48 dp high with either choice.
 
 ## App lock
 
@@ -69,10 +80,10 @@ on its own page, [Licences in the app](../app-licences/).
 
 ## Where the settings are kept
 
-The two choices sit in a small file in the app's private storage, outside the vault and the database, because the
-lock screen needs the theme and the lock needs its time before you unlock. Neither is a secret. Like all app data,
+The three choices sit in a small file in the app's private storage, outside the vault and the database, because the
+lock screen needs the theme and the lock needs its time before you unlock. None is a secret. Like all app data,
 the file is excluded from Android backup and device transfer, and uninstalling pock8s deletes it.
 
 If the phone cannot save a choice, for example because its storage is full, pock8s says so under the setting and
 keeps the choice it had. If the file is damaged, pock8s locks immediately until you choose a lock time again; the
-theme falls back to System.
+theme falls back to System, and rows and keys to Compact.

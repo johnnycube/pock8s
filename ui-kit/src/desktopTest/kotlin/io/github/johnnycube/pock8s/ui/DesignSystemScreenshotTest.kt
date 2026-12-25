@@ -116,21 +116,30 @@ class DesignSystemScreenshotTest {
     @Test
     fun contextChrome() = ScreenshotMatrix.capture("context-chrome", height = 520) { variant ->
         if (variant.layoutClass == LayoutClass.EXPANDED) {
-            Row(Modifier.fillMaxSize()) {
-                ContextRail(
-                    bars[0],
-                    RailState(listOf(prod, staging, dev, lab), listOf(pods, deployments, helmReleases)),
-                    ContextBarActions(),
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    bars.forEach { bar ->
-                        ContextBreadcrumb(bar.copy(crumbs = if (bar.cluster == prod) crumbs else emptyList()), ContextBarActions())
-                    }
-                }
-            }
+            ExpandedChrome()
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 bars.forEach { ContextDock(it, ContextBarActions()) }
+            }
+        }
+    }
+
+    /** At 200 % the rail's tiles and the breadcrumb grow with their text; the rail keeps its width. */
+    @Test
+    fun contextChromeLargeFont() = ScreenshotMatrix.captureWindow("context-chrome", "large-font-expanded", 1280, 800, fontScale = 2f) {
+        ExpandedChrome()
+    }
+
+    @Composable
+    private fun ExpandedChrome() = Row(Modifier.fillMaxSize()) {
+        ContextRail(
+            bars[0],
+            RailState(listOf(prod, staging, dev, lab), listOf(pods, deployments, helmReleases)),
+            ContextBarActions(),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            bars.forEach { bar ->
+                ContextBreadcrumb(bar.copy(crumbs = if (bar.cluster == prod) crumbs else emptyList()), ContextBarActions())
             }
         }
     }

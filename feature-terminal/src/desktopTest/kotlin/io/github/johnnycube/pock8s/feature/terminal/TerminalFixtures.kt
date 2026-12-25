@@ -67,6 +67,25 @@ internal object TerminalFixtures {
         return frameOf(columns, rows, text.toString())
     }
 
+    /** The 16 colours as text, dimmed, and on grounds a program would choose; then what is a drawing and keeps its colour. */
+    fun colours(columns: Int, rows: Int): TerminalFrame {
+        val codes = (30..37) + (90..97)
+        fun row(prefix: String) = codes.chunked(8).joinToString("\r\n") { eight ->
+            eight.joinToString("") { "\u001b[$prefix${it}m Ab$it" + "\u001b[0m" }
+        }
+        return frameOf(
+            columns,
+            rows,
+            "$ colours\r\n" +
+                listOf("plain" to "", "dim" to "2;", "on red" to "41;", "on green" to "42;", "on white" to "47;")
+                    .joinToString("") { (name, prefix) -> "$name\r\n${row(prefix)}\r\n" } +
+                "default \u001b[2mdefault, dimmed\u001b[0m \u001b[7mreversed\u001b[0m\r\n" +
+                "256 \u001b[38;5;17m017 \u001b[38;5;52m052 \u001b[38;5;226m226 \u001b[38;5;231m231 \u001b[38;5;238m238\u001b[0m\r\n" +
+                "bars \u001b[30m┌──┐\u2588\u2588\u001b[0m \u001b[34m└──┘\u2588\u2588\u001b[0m \u001b[2;34m└──┘\u2588\u2588\u001b[0m\r\n" +
+                "hidden \u001b[8mnot drawn\u001b[0m\r\n$ ",
+        )
+    }
+
     /** Reverse, underline, dim, a colour of the 256 and a 24-bit colour. */
     private const val STYLES = "\u001b[7mreverse\u001b[0m \u001b[4munderline\u001b[0m \u001b[2mdim\u001b[0m " +
         "\u001b[38;5;208m256\u001b[0m \u001b[38;2;120;200;255mrgb\u001b[0m"

@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,6 +48,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -130,6 +133,8 @@ fun ShellScreen(
     val focusAfter = remember { FocusAfterOverlay(focus::take) }
     var focusInside by remember { mutableStateOf(false) }
     val actions = remember(onIntent) { actionsOf(onIntent) }
+    // Where the breadcrumb ends, in pixels: a picker opens under it. Only expanded windows have one.
+    var breadcrumb by remember { mutableIntStateOf(0) }
     // With the bar of the writes on top of the keyboard, the keyboard covers nothing of the screen above the bar.
     val aboveWrites = if (writes.isEmpty()) Modifier else Modifier.consumeWindowInsets(keyboard)
     // Another app's request is taken only while the shell is on the screen: not behind the QR scanner, a login's browser
@@ -161,7 +166,11 @@ fun ShellScreen(
                 Row(Modifier.fillMaxSize().clearOfEdges(WindowInsetsSides.Horizontal)) {
                     ContextRail(state.bar, state.rail, actions)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        ContextBreadcrumb(state.bar, actions, Modifier.clearOfEdges(WindowInsetsSides.Top))
+                        ContextBreadcrumb(
+                            state.bar,
+                            actions,
+                            Modifier.onSizeChanged { breadcrumb = it.height }.clearOfEdges(WindowInsetsSides.Top),
+                        )
                         NoticeBar(state.notice, onIntent)
                         OpenedByRequestBar(state.openedByRequest, onIntent)
                         PaneArea(state, layoutClass, routeContent, Modifier.weight(1f).then(aboveWrites))
@@ -188,7 +197,7 @@ fun ShellScreen(
                     ContextDock(state.bar, actions)
                 }
             }
-            state.picker?.let { PickerOverlay(it, layoutClass, onIntent) }
+            state.picker?.let { PickerOverlay(it, layoutClass, onIntent, with(LocalDensity.current) { breadcrumb.toDp() }) }
             if (state.palette != null) palette()
             state.openCluster?.let { OpenClusterOverlay(it, layoutClass, onIntent) }
         }

@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.terminal.InputModes
 import io.github.johnnycube.pock8s.terminal.Terminal
 import io.github.johnnycube.pock8s.terminal.TerminalHost
 import io.github.johnnycube.pock8s.terminal.TerminalLimits
+import io.github.johnnycube.pock8s.terminal.TerminalLine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -85,9 +86,13 @@ class TerminalEngine(
             val length = minOf(CHUNK_BYTES, bytes.size - offset)
             val from = offset
             withContext(confined) {
+                val before = terminal.scrolledOffLines
                 terminal.write(bytes, from, length)
-                // New output while scrolled back keeps the same lines in view.
-                if (scrolledBack > 0) scrolledBack = scrolledBack.coerceAtMost(terminal.scrollbackSize)
+                // New output while scrolled back keeps the same lines in view, until the full scrollback drops them.
+                if (scrolledBack > 0) {
+                    val new = (terminal.scrolledOffLines - before).coerceAtMost(TerminalLimits.MAX_SCROLLBACK_CELLS.toLong()).toInt()
+                    scrolledBack = (scrolledBack + new).coerceAtMost(terminal.scrollbackSize)
+                }
                 publish()
             }
             offset += length
@@ -152,8 +157,10 @@ class TerminalEngine(
                     marked = (marked ?: emptyMap()) + (column to line.text(column))
                 }
             }
-            FrameLine(codes, styles, marked.orEmpty(), line.toText())
+            FrameLine(codes, styles, marked.orEmpty(), line.toText(), line.goesOn())
         }
+        var above = 0
+        while (top - above > -terminal.scrollbackSize && terminal.line(top - above - 1).goesOn()) above++
         return TerminalFrame(
             columns = terminal.columns,
             rows = terminal.rows,
@@ -167,8 +174,14 @@ class TerminalEngine(
             scrolledBack = scrolledBack,
             scrollback = terminal.scrollbackSize,
             generation = terminal.generation,
+            scrolledOff = terminal.scrolledOffLines,
+            startsAbove = above,
         )
     }
+
+    /** The terminal wrapped the line, or it is full: the `sh` of BusyBox feeds a line itself where one that is typed is full. */
+    private fun TerminalLine.goesOn(): Boolean =
+        isWrapped || codePoint(columns - 1) != 0 || style(columns - 1).isWideContinuation
 
     companion object {
         /** Decision 0004 asks for chunks of 16 to 64 KB; the smaller end keeps a frame within reach of every write. */
@@ -184,9 +197,12 @@ class TerminalEngine(
 /** One answer to a query of the program; [number] counts those queued, from 1. */
 class TerminalReport(val number: Long, val bytes: ByteArray)
 
-/** One line in view: code points and packed styles per cell, the cells with combining marks as text, and the plain text. */
+/**
+ * One line in view: code points and packed styles per cell, the cells with combining marks as text, and the plain text.
+ * [goesOn] when what stands on it may go on in the next one, as it reaches the edge.
+ */
 @Immutable
-class FrameLine(val codes: IntArray, val styles: LongArray, val marked: Map<Int, String>, val text: String)
+class FrameLine(val codes: IntArray, val styles: LongArray, val marked: Map<Int, String>, val text: String, val goesOn: Boolean)
 
 /** What the renderer draws: an immutable copy of the lines in view and the cursor, made on the terminal's thread. */
 @Immutable
@@ -206,6 +222,10 @@ class TerminalFrame(
     /** Lines in the scrollback of the screen in view. */
     val scrollback: Int,
     val generation: Long,
+    /** Lines that left the top of the shell's screen so far: with [cursorRow] it says which lines are new. */
+    val scrolledOff: Long,
+    /** How many lines above the first one in view its text began ([FrameLine.goesOn]); 0 when it begins there. */
+    val startsAbove: Int,
 ) {
     /** The lines in view as text, for copy and for a screen reader. */
     val text: String get() = lines.joinToString("\n") { it.text }.trimEnd('\n')
@@ -213,8 +233,8 @@ class TerminalFrame(
     companion object {
         /** A blank screen before the view measured itself. */
         fun blank(columns: Int = 80, rows: Int = 24): TerminalFrame = TerminalFrame(
-            columns, rows, List(rows) { FrameLine(IntArray(columns), LongArray(columns), emptyMap(), "") },
-            0, 0, false, CursorShape.Block, false, false, 0, 0, 0,
+            columns, rows, List(rows) { FrameLine(IntArray(columns), LongArray(columns), emptyMap(), "", false) },
+            0, 0, false, CursorShape.Block, false, false, 0, 0, 0, 0, 0,
         )
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -56,6 +58,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.FailureResolution
@@ -284,7 +287,7 @@ private fun AttentionTitle(count: Int, onRefresh: () -> Unit) {
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         IconButton(onClick = onRefresh, modifier = Modifier.testTag(HomeTags.REFRESH)) {
-            Icon(Pock8sIcons.Refresh, contentDescription = stringResource(Res.string.home_refresh), modifier = Modifier.size(20.dp))
+            Icon(Pock8sIcons.Refresh, contentDescription = stringResource(Res.string.home_refresh), modifier = Modifier.size(iconIn(20.dp)))
         }
     }
 }
@@ -466,9 +469,14 @@ private fun SettingsGear(onClick: () -> Unit, tint: Color = Pock8sTheme.colors.t
             .testTag(HomeTags.SETTINGS),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Pock8sIcons.Settings, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(Pock8sIcons.Settings, contentDescription = null, tint = tint, modifier = Modifier.size(iconIn(22.dp)))
     }
 }
+
+/** The icon of a button, [size] at the normal font size: it grows with the text as far as the button has room ([IconAction]). */
+@Composable
+@ReadOnlyComposable
+private fun iconIn(size: Dp): Dp = minOf(size.scaledLikeText(), Dimensions.MinTouchTarget - 8.dp)
 
 /** Column weights of the cluster table, shared by the header and the rows so they line up. */
 private object Columns {
@@ -527,6 +535,9 @@ private fun ClusterLine(
         asked.ask()
         onHomeIntent(HomeIntent.Check(badge.id))
     }
+    // On a phone with large text the swatch and the code stand above the name, which then has the row's width: beside
+    // them, a name and a version at twice the font size had a few characters a line and broke inside words.
+    val stacked = compact && LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     val raw = healthWord(health.word)
     // A failure's words may be the server's: a screen reader hears them as they are drawn, escaped and cut.
     val word = remember(raw) { UntrustedString.of(raw).visibleText }
@@ -549,9 +560,6 @@ private fun ClusterLine(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // On a phone with large text the swatch and the code stand above the name, which then has the row's width: beside
-            // them, a name and a version at twice the font size had a few characters a line and broke inside words.
-            val stacked = compact && LocalDensity.current.fontScale >= STACKED_FONT_SCALE
             // The table has the environment's name in a column of its own.
             if (!stacked) CodeMark(badge, named = !table)
             Column(Modifier.weight(1f)) {
@@ -572,6 +580,7 @@ private fun ClusterLine(
                         else -> 1
                     }
                     HealthLine(health, now, maxLines = lines, modifier = Modifier.testTag(HomeTags.health(badge.code)))
+                    if (stacked) AccessWords(badge)
                     Facts(health, now)?.let { (facts, spoken) ->
                         UntrustedText(
                             facts,
@@ -628,7 +637,7 @@ private fun ClusterLine(
                 CheckAnnouncement(asked, health.checking, badge.name, word)
             }
         } else {
-            AccessMarks(row, iconsOnly = compact)
+            if (!stacked) AccessMarks(row, iconsOnly = compact)
             // A failure only the user resolves has its action under the name; asking again would fail the same way.
             Box {
                 if (health.resolution == null) {
@@ -847,7 +856,7 @@ private fun CheckButton(checking: Boolean, badge: ClusterBadge, onClick: () -> U
                 Pock8sIcons.Refresh,
                 contentDescription = null,
                 tint = Pock8sTheme.colors.textMuted,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(iconIn(18.dp)),
             )
         }
     }
@@ -901,13 +910,32 @@ private fun CheckAnnouncement(check: AskedCheck, checking: Boolean, name: String
 /** How long the result stays for a screen reader to take it up. */
 private const val SAID_MILLIS = 5_000L
 
+/**
+ * In place of [AccessMarks] on a phone with large text: marks at the row's end would take its text the width, and a lock says
+ * less than its word. A cluster that is writable and whose TLS is verified has no such line.
+ */
+@Composable
+private fun AccessWords(badge: ClusterBadge) {
+    val colors = Pock8sTheme.colors
+    if (badge.readOnly) AccessWord(Pock8sIcons.Lock, colors.textMuted, stringResource(Res.string.home_read_only))
+    if (badge.insecure) AccessWord(Pock8sIcons.Insecure, colors.status(HealthState.WARNING), stringResource(Res.string.home_insecure))
+}
+
+@Composable
+private fun AccessWord(icon: ImageVector, tint: Color, word: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp.scaledLikeText()))
+        Text(word, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** [iconsOnly], on a phone, without the words: the marks are named for a screen reader. */
 @Composable
 private fun AccessMarks(row: ClusterRow, iconsOnly: Boolean = false) {
     val colors = Pock8sTheme.colors
     val readOnly = stringResource(Res.string.home_read_only)
     val insecure = stringResource(Res.string.home_insecure)
-    // They grow with the word beside them; alone at a phone's edge they would only take the row's text its width.
-    val size = if (iconsOnly) 16.dp else 16.dp.scaledLikeText()
+    val size = 16.dp.scaledLikeText()
     Icon(
         if (row.badge.readOnly) Pock8sIcons.Lock else Pock8sIcons.LockOpen,
         contentDescription = if (iconsOnly && row.badge.readOnly) readOnly else null,

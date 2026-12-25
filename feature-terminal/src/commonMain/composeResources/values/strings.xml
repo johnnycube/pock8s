@@ -39,12 +39,14 @@
     <string name="actions">Actions</string>
     <string name="actions_description">Terminal actions</string>
     <string name="copy_screen">Copy screen</string>
+    <string name="keyboard_show">Show keyboard</string>
     <string name="paste">Paste</string>
     <string name="jump_to_bottom">Back to the prompt</string>
     <string name="scroll_up">Scroll up a page</string>
     <string name="scroll_down">Scroll down a page</string>
     <string name="font_smaller">Smaller text</string>
     <string name="font_larger">Larger text</string>
+    <string name="leave_key_hint">Ctrl+Shift+Tab: leave the terminal</string>
     <string name="clipboard_refused">The program tried to set the clipboard. Refused.</string>
     <string name="dismiss">Dismiss</string>
 
@@ -60,7 +62,20 @@
 
     <!-- Surface and key row -->
     <string name="surface_description">Terminal, %1$d columns by %2$d rows</string>
-    <string name="input_description">Terminal input</string>
+    <string name="surface_click">Show the keyboard</string>
+    <string name="row_cursor">Cursor</string>
+    <string name="input_description">Terminal input. Ctrl+Shift+Tab leaves it.</string>
+
+    <!-- Said by a screen reader. What the program printed always comes after the app's own word. -->
+    <string name="output_said">Output: %1$s</string>
+    <plurals name="output_said_last">
+        <item quantity="one">Output, %1$d line. The last %2$d: %3$s</item>
+        <item quantity="other">Output, %1$d lines. The last %2$d: %3$s</item>
+    </plurals>
+    <string name="output_still_coming">Output is still coming.</string>
+    <string name="output_full_screen">Full-screen program. Read the screen line by line.</string>
+    <string name="output_back">Back at the shell.</string>
+
     <string name="keys_more">More keys</string>
     <string name="keys_back">First keys</string>
     <string name="key_esc">Escape</string>

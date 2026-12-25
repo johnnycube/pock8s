@@ -41,11 +41,11 @@ pod and container, and whether it opened. What you type and what the container p
 ## The terminal
 
 At the top a strip shows the cluster's code and colour and whether the shell runs, and under them the namespace, the
-pod and the container, never cut short. **Actions** at its end holds **Copy screen**, **Paste**, **Scroll up a page**
+pod and the container, never cut short. **Actions** at its end holds **Copy screen**, **Show keyboard**, **Paste**, **Scroll up a page**
 and **Scroll down a page** when there is somewhere to go, the text size, **Disconnect** and **Close**. Under the strip
 is the terminal, and under that the key row.
 
-- **Type** by tapping the terminal: the keyboard comes up and types into the shell. Autocorrect is off, and the
+- **Type** by tapping the terminal, or with **Show keyboard** under **Actions**: the keyboard comes up and types into the shell. Autocorrect is off, and the
   keyboard is asked not to learn from what you type, to show no suggestions and to show keys only, as for a visible
   password, since a command can hold a password or a token. It is a request, and the keyboard decides
   ([what that asks](../edit/#the-editor)). With keys only, many keyboards leave out their microphone and their
@@ -54,7 +54,12 @@ is the terminal, and under that the key row.
   itself, so that a word is not sent twice, but this is not yet checked with such a keyboard on a device: look at what the
   shell echoes before you press Enter, above all on a production cluster. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys.
 - **The key row** has two pages. The first has `ESC`, `TAB`, `CTRL`, `ALT` and the arrows; `…` turns to the second,
-  with `|`, `/`, `-`, `~`, `HOME`, `END`, `PGUP` and `PGDN`. `CTRL` and `ALT` stay on both pages.
+  with `|`, `/`, `-`, `~`, `HOME`, `END`, `PGUP` and `PGDN`. `CTRL` and `ALT` stay on both pages. With
+  [large rows and keys](../settings/#rows-and-keys) every key is at least 48 dp in both directions, and the keys take a
+  second line instead of scrolling.
+- **Leave the terminal with a hardware keyboard**: Tab and Esc go to the program in the shell. Ctrl+Shift+Tab goes back to
+  **Actions**, and Ctrl+Tab on to the next control: **Back to the prompt** while you look back, else the key row. While
+  the keys go to the program, the terminal has a ring inside its edge.
 - **Ctrl and Alt** hold for the next key and then let go: tap `CTRL`, then `c` on the keyboard, to send Ctrl-C. Tap
   them again to let go without a key.
 - **Text size**: pinch the terminal, or use **Smaller text** and **Larger text** under **Actions**. The terminal takes as many columns and rows as fit and
@@ -62,10 +67,21 @@ is the terminal, and under that the key row.
   phone or change the size of the window.
 - **Scroll back** by dragging the terminal down, with **Scroll up a page** under **Actions**, or with Shift and Page
   up on a hardware keyboard. The terminal keeps 5,000 lines. Programs that fill the screen, such as `vi` and `less`,
-  have no lines to scroll back to. While you look back, new output does not move the view. **Back to the prompt**, or
+  have no lines to scroll back to. While you look back, new output does not move the view; that also holds it still for
+  reading. **Back to the prompt**, or
   any key you type, brings you back.
+- **Colours**: a program chooses its colours, and pock8s makes text lighter or darker where it would be hard to read
+  on its background (less than 4.5:1), dimmed text included.
 
 {{< screenshot src="feature-terminal/terminal-running/compact-dark.png" alt="A shell in shop/api-7d9c-x1/api: a listing with coloured names, and the key row with ESC, TAB, CTRL, ALT and the arrows" caption="A shell on a phone" >}}
+
+## With a screen reader
+
+A double tap on the terminal opens the keyboard, and each line in view can be read by itself; the one with the cursor
+says so. New output is announced once it stands still, after the word "Output": up to four lines, and of more the last
+four with how many there were. Output that keeps coming is said to be still coming, once. A program that fills the
+screen, such as `vi`, is not read out; read its screen line by line. The line you are on keeps its text while new output
+arrives. This has not been heard with TalkBack on a phone yet.
 
 ## Copy and paste
 

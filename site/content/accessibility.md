@@ -15,9 +15,10 @@ This is about pock8s {{< version >}}.
 - **Status is never shown by colour alone.** Each of the six states, Ready, Progressing, Warning, Failed, Suspended
   and Unknown, has its own shape, and text stands beside it: the word of the state, or the reason the server gives,
   such as `CrashLoopBackOff`.
-- **Font size.** All text follows the font size you set in Android. Status glyphs and the icons beside text in the lists,
-  on Home, in the dock and on the cluster screens grow with it. With large text, names in lists, pickers and the command
-  palette wrap, and a name you must type to confirm is always shown whole. Some parts around it do not grow yet; see below.
+- **Font size.** All text follows the font size you set in Android. Status glyphs, most icons beside text and the icons in
+  buttons grow with it, and so do the rail and the breadcrumb of a wide window. On a phone with large text Home writes
+  "Read-only" and "TLS not verified" in words. With large text, names in lists, pickers and the command
+  palette wrap, and a name you must type to confirm is always shown whole.
 - **Screen readers.** A status badge announces the word of its state, also when it shows the server's reason.
   A row of a resource list has named actions for its details and its action sheet. The sort menu says which key the
   list is sorted by and in which direction, and a CPU or memory header without values says why it does not sort. Loading
@@ -36,6 +37,14 @@ This is about pock8s {{< version >}}.
   The YAML tab's search says how many matches there are.
   Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
   editor's conflict and problem parts are headings.
+- **Terminal.** New output is announced once it stands still, after the word "Output": at most four lines, and how many
+  there were. Output that keeps coming is said to be still coming, once. A program that fills the screen, such as `vi`, is
+  not read out by itself; each line in view can be read by itself. A double tap on the terminal, or **Show keyboard**
+  under **Actions**, opens the keyboard, and Ctrl+Shift+Tab or Ctrl+Tab leaves the terminal. Two things hold output
+  still: scrolling back keeps the view where it is, and the line a screen reader is on keeps its text.
+- **Logs.** **Follow** is a chip that pauses and follows. A line that the keyboard or a screen reader is on pauses the log
+  and stays in place while new lines arrive. The log is one stop for the Tab key. A source that stopped, a log that failed
+  and the limit of sources are announced when they happen.
 - **Confirming without holding.** Many writes on a production cluster, or behind a write window, ask you to hold a button for
   a second. In the settings of a cluster you can choose to [type the object's name](/docs/write-safety/#hold-or-type)
   instead. A screen reader's long press confirms a hold as before.
@@ -44,11 +53,15 @@ This is about pock8s {{< version >}}.
   settings.
 - **The environment in words.** The cluster picker, the palette and the cluster list write Production, Staging,
   Development or Lab beside the patterned square.
-- **Touch targets.** The design system sets 48 dp as the smallest touch target.
+- **Touch targets.** The design system sets 48 dp as the smallest touch target. Rows of text you can tap, in a detail, its
+  YAML and a log, are lower by default; **Settings > Rows and keys > Large** makes each of them, and every key of the
+  terminal, at least 48 dp high.
 - **Contrast.** Text has at least 4.5:1 against its background, also on a selected row, a selected chip and the tinted
   lines of a diff, and the edge of a chip, a text field or an outlined button at least 3:1. A test measures a list of
   colour pairs in the three themes; what is known to fall short is named below. A selected row also has a bar at its
   edge, and a selected chip a thicker edge.
+- **Terminal colours.** Text in the terminal has at least 4.5:1 against the ground it is drawn on, whatever colours the
+  program chose, dimmed text included. Lines and blocks a program draws keep their colour.
 - **Actions without colour.** A text action is underlined, and an action inside a row has an edge.
 - **Reduced motion.** With animations turned off in Android, the activity bar and the spinner stand still and stay
   visible.
@@ -69,15 +82,11 @@ These are known from reading the code and from measuring the colours. Contrast i
 
 - **Sheets and pickers are not closed off for a screen reader.** The command palette, the pickers and the sheets
   are drawn over the screen, but TalkBack can still reach what lies behind them.
-- **Fixed heights.** The breadcrumb and the tiles of the rail (56 dp for a cluster, 44 dp for a kind) on a tablet have a
-  fixed height. They do not grow with the font size, so large text can be cut off.
 - **The environment of a cluster is not written out on Home** on a phone held upright: it is a small patterned square
   without a word there. A screen reader is told the name.
-- **Terminal and followed log.** New output is not announced, and the terminal cannot be paused. A screen reader can
-  read the lines in view.
-- **Small touch targets.** The dense rows of a detail, of its YAML and of a log are lower than 48 dp.
-- **Terminal colours.** Some of the 16 colours a program can choose have less than 4.5:1 against the terminal's
-  ground.
+- **Small touch targets.** With **Rows and keys** on Compact, which is the default, the rows of a detail and the lines of a
+  log are lower than 48 dp, at about 24 dp, the YAML lines that fold are about 17 dp high, and the keys of the terminal
+  are 40 dp wide.
 - **Fixed times.** A write window, the time a Secret's values stay shown, the longest port-forward and the lock while in
   the background end after a fixed or chosen time and cannot be extended while they run. The first three can be started again.
 - **Holding a button to reset the vault.** The reset after a lost key asks you to hold its button for a second. With a
@@ -90,7 +99,8 @@ These are known from reading the code and from measuring the colours. Contrast i
 ### Not checked yet
 
 - pock8s has not been used with TalkBack on a real phone or tablet. What a screen reader is told was read out of the app
-  on an emulator and is checked by tests; how it sounds was not.
+  on an emulator and is checked by tests; how it sounds was not. That holds for the announcements of the terminal and the
+  log above all.
 - Large font sizes, split screen and rotation have not been checked through all core flows.
 
 Both are part of the accessibility, large font and tablet pass that is planned for 1.0; see the

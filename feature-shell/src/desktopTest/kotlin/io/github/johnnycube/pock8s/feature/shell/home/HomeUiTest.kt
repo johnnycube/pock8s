@@ -124,6 +124,42 @@ class HomeUiTest {
         }
     }
 
+    /** The lab's certificate is not checked. */
+    private val withInsecure = shell.clusters.map { if (it.badge.code == "LAB") it.copy(badge = it.badge.copy(insecure = true)) else it }
+
+    private fun largeHome(fontScale: Float, block: DesktopComposeUiTest.() -> Unit) =
+        ScreenshotMatrix.renderWindow(360, 1600, fontScale = fontScale, content = {
+            HomeScreen(withInsecure, true, onIntent = {}, home = HomeSamples.healthy, onHomeIntent = {})
+        }, block = block)
+
+    private fun DesktopComposeUiTest.words(code: String): Pair<List<String>, List<String>> {
+        val row = onNodeWithTag(HomeTags.cluster(code)).fetchSemanticsNode().config
+        return row.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } to
+            row.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    }
+
+    @Test
+    fun `a phone with large text writes read-only and unverified TLS in words`() = largeHome(2f) {
+        val (drawn, spoken) = words("PRD")
+        assertEquals(1, drawn.count { it == "Read-only" }, "$drawn")
+        assertTrue("Read-only" !in spoken, "said once: $spoken")
+        val (its, said) = words("LAB")
+        assertEquals(1, its.count { it == "TLS not verified" }, "$its")
+        assertTrue("TLS not verified" !in said, "said once: $said")
+        // Writable is what a cluster without a mark is.
+        withInsecure.filter { !it.badge.readOnly }.forEach { row ->
+            assertTrue(words(row.badge.code).first.none { it == "Read-only" || it == "Writable" }, row.badge.code)
+        }
+    }
+
+    @Test
+    fun `a phone with normal text keeps the marks as named icons`() = largeHome(1f) {
+        val (drawn, spoken) = words("PRD")
+        assertTrue("Read-only" !in drawn && "Read-only" in spoken, "$drawn, $spoken")
+        val (its, said) = words("LAB")
+        assertTrue("TLS not verified" !in its && "TLS not verified" in said, "$its, $said")
+    }
+
     @Test
     fun `an object that needs attention says since when and its state only beside a reason`() = home(HomeSamples.mixed) { _, _ ->
         val item = HomeSamples.mixed.feed.first().item

@@ -215,7 +215,7 @@ sealed interface LogsIntent {
     /** Back to the newest line: the pill, or scrolling to the end. */
     data object Follow : LogsIntent
 
-    data class OpenLine(val key: Long) : LogsIntent
+    data class OpenLine(val row: LogRow.Line) : LogsIntent
 
     data object CloseLine : LogsIntent
 

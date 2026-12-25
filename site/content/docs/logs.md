@@ -32,8 +32,12 @@ Pods that join or leave a workload are added or removed while you watch, with a 
 ## Follow and pause
 
 The view follows new lines. Scroll up to pause: a pill at the bottom says **Follow**, or how many lines have arrived
-since, such as **12 new lines**. Tap it to jump back to the newest line and follow again. The buffer keeps the last
-5,000 lines, fewer when the lines are very long.
+since, such as **12 new lines**. Tap it to jump back to the newest line and follow again. The **Follow** chip in the toolbar pauses
+and follows too. The buffer keeps the last 5,000 lines, fewer when the lines are very long.
+
+With a hardware keyboard the log is one stop for Tab: the arrows, Page up and Page down, Home and End move from line to
+line, and Enter opens one. A line that the keyboard or a screen reader is on pauses the log and stays in place while
+new lines arrive. A source that stopped, a log that failed and the limit of sources are announced when they happen.
 
 If a stream breaks, pock8s reconnects by itself and marks the gap in the log. Meanwhile the chip of that source says
 **Reconnecting**. A connection that dies without notice is usually found within about a minute. If a container writes
@@ -47,6 +51,7 @@ container never started, the log is empty.
 
 | Control | Does |
 | --- | --- |
+| **Follow** | keeps the newest line in view; tap it to pause, and again to follow |
 | Filter lines | shows only matching lines and highlights the matches; the keyboard is asked not to learn from what you type and to show no suggestions |
 | **Wrap** | wraps long lines; on by default on phones, off on larger windows |
 | **Time** | shows the timestamp of each line |
@@ -57,7 +62,7 @@ Very long lines are cut; the line sheet says where.
 
 ## One line
 
-Tap a line to open it in a sheet with its source, its time in UTC and the full text. A line that is JSON is also
+Tap a line (lines are easier to hit with [large rows](../settings/#rows-and-keys)) to open it in a sheet with its source, its time in UTC and the full text. A line that is JSON is also
 shown formatted. **Copy line** and **Copy JSON** copy it; to copy part of it, long-press the text and drag the handles.
 Log lines can hold tokens and passwords, so every copy of log lines, a selection included, is sensitive and taken off
 the clipboard after 60 seconds. Terminal control codes in a line are left out of the copy, and the menu of a selection

@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.logs
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -179,17 +181,19 @@ private fun SourceRow(item: SourceItem, onIntent: (LogsIntent) -> Unit) {
         Checkbox(checked = item.checked, onCheckedChange = null)
         SourceTagBox(item.style)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            UntrustedText(item.source.pod, style = Pock8sTheme.type.mono, maxLength = NAME_LENGTH)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Pods of one workload differ at the end of their names, which one line cuts at a large font size.
+            UntrustedText(item.source.pod, style = Pock8sTheme.type.mono, maxLength = NAME_LENGTH, maxLines = if (largeFont()) 4 else 1)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 UntrustedText(
                     item.source.container,
-                    Modifier.weight(1f, fill = false),
                     style = Pock8sTheme.type.monoSmall,
                     maxLength = NAME_LENGTH,
                 )
                 if (item.init) Text(stringResource(Res.string.source_init), style = MaterialTheme.typography.labelSmall)
-                StatusGlyph(item.condition.health(), size = 12.dp)
-                Text(word, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted, maxLines = 1)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusGlyph(item.condition.health(), size = 12.dp)
+                    Text(word, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted, maxLines = 1)
+                }
             }
             if (reason != null) {
                 UntrustedText(

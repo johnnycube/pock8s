@@ -26,8 +26,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogPhase
+import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.logs.generated.Res
 import io.github.johnnycube.pock8s.feature.logs.generated.all_hidden
@@ -54,9 +57,12 @@ import io.github.johnnycube.pock8s.feature.logs.generated.all_hidden_title
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_cap_reached
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_choose
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_dismiss
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_failed_said
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_over_cap
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped_more
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped_more_said
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped_said
 import io.github.johnnycube.pock8s.feature.logs.generated.connection_lost_title
 import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible
 import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible_description
@@ -67,6 +73,8 @@ import io.github.johnnycube.pock8s.feature.logs.generated.filter_clear
 import io.github.johnnycube.pock8s.feature.logs.generated.filter_placeholder
 import io.github.johnnycube.pock8s.feature.logs.generated.filtered_empty
 import io.github.johnnycube.pock8s.feature.logs.generated.filtered_empty_title
+import io.github.johnnycube.pock8s.feature.logs.generated.follow
+import io.github.johnnycube.pock8s.feature.logs.generated.follow_chip_description
 import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.logs.generated.lines
@@ -111,11 +119,16 @@ import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.speech.Announcer
+import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
+import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -166,6 +179,8 @@ fun LogsScreen(
     val shown = rememberActivityShown(activity != null)
     val description = activityDescription(state, activity)
     val skeleton = shown && state.content == LogsContent.LOADING
+    val announcer = rememberAnnouncer()
+    BannerSpeech(state, announcer)
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Header(state, horizontal)
@@ -180,6 +195,7 @@ fun LogsScreen(
                     VerticalDivider(color = Pock8sTheme.colors.line)
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    AnnouncerHost(announcer)
                     Banners(state, onIntent, pane, horizontal)
                     if (state.content == LogsContent.LOADING) {
                         if (skeleton) LogsSkeleton(state.multiSource, horizontal, description.orEmpty())
@@ -256,6 +272,13 @@ private fun Toolbar(
     onCopy: (String) -> Unit,
 ) {
     val toggles: @Composable () -> Unit = {
+        val followDescription = stringResource(Res.string.follow_chip_description)
+        ToggleChip(
+            selected = state.following,
+            onClick = { onIntent(if (state.following) LogsIntent.Pause else LogsIntent.Follow) },
+            label = { Text(stringResource(Res.string.follow)) },
+            modifier = Modifier.semantics { contentDescription = followDescription }.testTag(FOLLOW_CHIP_TAG),
+        )
         ToggleChip(
             selected = wrap,
             onClick = { onIntent(LogsIntent.ToggleWrap(wrap)) },
@@ -284,7 +307,8 @@ private fun Toolbar(
             // Wraps instead of scrolling sideways: at large text Previous and Copy were cut at the edge.
             FlowRow(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Closer than elsewhere, so the five stand on one line of a phone 400 dp wide.
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) { toggles() }
         }
@@ -321,7 +345,7 @@ private fun FilterTextField(filter: String, setFilter: (String) -> Unit) {
         singleLine = true,
         placeholder = { Text(hint) },
         suffix = fieldName(hint, filter),
-        leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp.scaledLikeText())) },
         trailingIcon = if (filter.isNotEmpty()) {
             {
                 val clear = stringResource(Res.string.filter_clear)
@@ -348,7 +372,7 @@ private fun BannerAction(failure: LogFailure?, onIntent: (LogsIntent) -> Unit) {
 /** Problems that leave the log readable: a stopped source, the cap, a refused pick. The log itself stays below. */
 @Composable
 private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane: Boolean, horizontal: Dp) {
-    val readable = state.content == LogsContent.LINES || state.content == LogsContent.FILTERED_EMPTY
+    val readable = state.readable
     val phase = state.phase
     if (readable && phase is LogPhase.Failed) {
         Banner(HealthState.FAILED, reasonText(phase.failure), horizontal) { BannerAction(phase.failure, onIntent) }
@@ -375,6 +399,57 @@ private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane
         }
     }
 }
+
+/** Lines are shown, or would be without the filter: what went wrong stands in a banner above them. */
+private val LogsScreenState.readable: Boolean
+    get() = content == LogsContent.LINES || content == LogsContent.FILTERED_EMPTY
+
+/**
+ * Says once what a banner shows when it appears, and not again while it stays; what appears in one moment as one, in the
+ * order of the banners. In the app's words with the names of the sources: a reason may be the server's text, which is read
+ * where it stands.
+ */
+@Composable
+private fun BannerSpeech(state: LogsScreenState, announcer: Announcer) {
+    val capReached = stringResource(Res.string.banner_cap_reached, state.maxSources)
+    val refused = state.notice == LogsNotice.CapReached
+
+    val overCap = stringResource(Res.string.banner_over_cap, state.followed, state.sources.size)
+    val over = state.overCap > 0
+
+    val failed = if (state.readable) state.failed else emptyList()
+    val name = failed.firstOrNull()?.let { UntrustedString.of(it.label).visibleText }.orEmpty()
+    val stopped = if (failed.size > 1) {
+        pluralStringResource(Res.plurals.banner_stopped_more_said, failed.size - 1, name, failed.size - 1)
+    } else {
+        stringResource(Res.string.banner_stopped_said, name)
+    }
+    val sources = failed.map { it.source }.toSet()
+
+    val ended = stringResource(Res.string.banner_failed_said)
+    val streamFailed = state.readable && state.phase is LogPhase.Failed
+
+    val shown = ShownBanners(streamFailed, sources, over, refused)
+    var known by remember { mutableStateOf(ShownBanners()) }
+    LaunchedEffect(shown) {
+        val news = listOfNotNull(
+            ended.takeIf { shown.streamFailed && !known.streamFailed },
+            stopped.takeIf { (shown.stopped - known.stopped).isNotEmpty() },
+            overCap.takeIf { shown.overCap && !known.overCap },
+            capReached.takeIf { shown.refused && !known.refused },
+        )
+        known = shown
+        if (news.isNotEmpty()) announcer.say(news.joinToString(" "))
+    }
+}
+
+/** What the banners say, without their words. */
+private data class ShownBanners(
+    val streamFailed: Boolean = false,
+    val stopped: Set<LogSource> = emptySet(),
+    val overCap: Boolean = false,
+    val refused: Boolean = false,
+)
 
 @Composable
 private fun Banner(health: HealthState, text: String, horizontal: Dp, action: @Composable () -> Unit) {
