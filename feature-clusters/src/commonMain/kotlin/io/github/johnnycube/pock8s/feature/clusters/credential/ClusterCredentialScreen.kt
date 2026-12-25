@@ -11,7 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.feature.clusters.KubeconfigLimits
 import io.github.johnnycube.pock8s.feature.clusters.add.AddNotice
+import io.github.johnnycube.pock8s.feature.clusters.add.MAX_SECRET
 import io.github.johnnycube.pock8s.feature.clusters.add.noticeText
 import io.github.johnnycube.pock8s.feature.clusters.add.noticeTone
 import io.github.johnnycube.pock8s.feature.clusters.common.AuthKind
@@ -161,6 +163,8 @@ private fun FromKubeconfig(state: ClusterCredentialState, onIntent: (ClusterCred
             enabled = !state.busy,
             singleLine = false,
             error = if (paste.tooLarge) stringResource(Res.string.notice_too_large) else null,
+            limit = KubeconfigLimits.MAX_CHARS,
+            refused = paste.tooLarge,
             hint = when {
                 paste.text.isEmpty -> stringResource(Res.string.paste_empty)
                 paste.lines == 1 -> stringResource(Res.string.paste_hint_one, paste.text.value.length)
@@ -204,6 +208,8 @@ private fun Token(state: ClusterCredentialState, onIntent: (ClusterCredentialInt
             tag = CredentialTags.TOKEN,
             enabled = !state.busy,
             error = if (state.tokenTooLarge) stringResource(Res.string.error_secret_too_large) else null,
+            limit = MAX_SECRET,
+            refused = state.tokenTooLarge,
         )
         PrimaryButton(
             stringResource(Res.string.credential_save_token),

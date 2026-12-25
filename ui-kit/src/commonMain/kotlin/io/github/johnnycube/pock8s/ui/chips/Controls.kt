@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
@@ -58,6 +59,7 @@ fun ContextChip(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = Dimensions.MinTouchTarget, minHeight = Dimensions.MinTouchTarget)
+            .focusReturnsHere()
             .combinedClickable(
                 onClickLabel = clickLabel,
                 role = Role.Button,
@@ -102,7 +104,8 @@ fun IconAction(
             .sizeIn(minWidth = Dimensions.MinTouchTarget, minHeight = Dimensions.MinTouchTarget)
             .size(size)
             .clip(CircleShape)
-            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
+            .focusReturnsHere()
+            .clickable(interactionSource = null, indication = shapedIndication(CircleShape), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -120,8 +123,9 @@ fun CommandButton(description: String, onClick: () -> Unit, modifier: Modifier =
     Box(
         modifier = modifier
             .size(Dimensions.MinTouchTarget)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
+            .clip(CommandShape)
+            .focusReturnsHere()
+            .clickable(interactionSource = null, indication = shapedIndication(CommandShape), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -132,6 +136,8 @@ fun CommandButton(description: String, onClick: () -> Unit, modifier: Modifier =
         }
     }
 }
+
+private val CommandShape = RoundedCornerShape(14.dp)
 
 /** A removable scope pill in the palette input: removing the namespace pill searches all namespaces. */
 @Composable
@@ -165,7 +171,8 @@ fun TokenKey(text: String, description: String, onClick: () -> Unit, modifier: M
     Box(
         modifier = modifier
             .sizeIn(minWidth = Dimensions.MinTouchTarget, minHeight = Dimensions.MinTouchTarget)
-            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
+            .focusReturnsHere()
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

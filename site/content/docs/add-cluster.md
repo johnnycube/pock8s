@@ -12,7 +12,7 @@ You add clusters from a kubeconfig or by hand. Open **Add a cluster** from Home,
 | Source | What happens |
 | --- | --- |
 | **Open a kubeconfig file** | You choose the file in the system picker. pock8s reads it once and keeps no copy. Files larger than 512 KB are refused. A file picked while the app is locked is read after you unlock, not before. |
-| **Paste a kubeconfig** | The pasted text stays hidden and is never saved. Paste the whole file, including users and clusters. Of a text over 512 KB nothing is kept, and the field says so. |
+| **Paste a kubeconfig** | The pasted text stays hidden and is never saved. Paste the whole file, including users and clusters. For a long text the field says only how many characters were pasted, with a button that clears it. Of a text over 512 KB nothing is kept, and the field says so. |
 | **Scan a QR code** | The camera is asked for when you choose this source and is used only for this scan. See [Scan a QR code](#scan-a-qr-code). |
 | **Enter by hand** | One cluster: server URL, CA or fingerprint, and a token, a client certificate or an OIDC login. |
 
@@ -20,7 +20,7 @@ A kubeconfig with several contexts becomes several clusters in one step. Credent
 [vault](../app-lock/). In the fields you fill in by hand, here and in a cluster's settings, the keyboard is asked not to
 learn from what you type and to show no suggestions: a server's address and a cluster's name are not words for other
 apps ([what that asks](../edit/#the-editor)). A token or
-a key goes into a password field; one over 64 KB is refused, not cut. If something in the form of **Enter by hand** is missing or wrong, **Add cluster** brings
+a key goes into a password field. A token, a key or a certificate over 64 KB is refused, not cut: the field says so and keeps nothing. If something in the form of **Enter by hand** is missing or wrong, **Add cluster** brings
 the first such field into view.
 
 The file picker is another app. While it is open, pock8s may lock, with the lock time **Immediately** as soon as the

@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -112,6 +114,14 @@ class LowWindowListTest {
         assertEquals(0f, range.value())
         onNodeWithTag(FILTER_FIELD_TAG).assertIsDisplayed()
         onNodeWithTag(APPLY_YAML_TAG).assertIsDisplayed()
+    }
+
+    /** The keyboard reaches a control of the header with Shift+Tab, and must not go on where nothing is seen. */
+    @Test
+    fun theHeaderComesBackWithTheKeyboardsFocus() = scrolledAway({ it }) {
+        onNodeWithTag(APPLY_YAML_TAG).requestFocus()
+        waitForIdle()
+        onNodeWithTag(APPLY_YAML_TAG).assertIsFocused().assertIsDisplayed()
     }
 
     @Test

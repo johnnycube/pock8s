@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_hi
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_look_again
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_looking
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_namespace
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_no_service
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_not_checked
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_not_looked
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_off
@@ -81,6 +83,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_se
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_unknown
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_unreadable
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_use
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_use_named
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_warn
 import io.github.johnnycube.pock8s.navigation.ClusterSettingsSection
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
@@ -88,6 +91,8 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusWarningText
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -99,6 +104,9 @@ import org.jetbrains.compose.resources.stringResource
  * enters, and the warning's switch. Opened for [ClusterSettingsSection.METRICS] the page scrolls here, once, and
  * a screen reader goes on from the heading. The heading takes the focus for that alone: once the focus has moved on, it is
  * no stop of the Tab key.
+ *
+ * An endpoint saved or a check asked for is answered in the status above the fields, so the status comes into view as soon
+ * as it changes.
  */
 @Composable
 internal fun ChartsSection(
@@ -123,6 +131,26 @@ internal fun ChartsSection(
         shown = true
     }
     val mode = charts.setting.mode
+    val status = remember { BringIntoViewRequester() }
+    // What stood there when the user asked, until the answer is there; null while nothing is asked. The answer before stays
+    // on the page until the model looks, and is not taken for the new one.
+    var askedOver by remember { mutableStateOf<DetectionStatus?>(null) }
+    LaunchedEffect(charts.detection, askedOver) {
+        val before = askedOver ?: return@LaunchedEffect
+        val now = charts.detection
+        if (now == DetectionStatus.NotLooked || (now == before && now != DetectionStatus.Looking)) return@LaunchedEffect
+        // From here on any answer is the new one, also one that says the same as before.
+        if (now == DetectionStatus.Looking) askedOver = now
+        withFrameNanos {}
+        status.bringIntoView()
+        if (now is DetectionStatus.Done) askedOver = null
+    }
+    val ask = { intent: ClusterSettingsIntent ->
+        askedOver = charts.detection
+        onIntent(intent)
+    }
+    // Until a Service is saved there is nothing to check.
+    val nothingEntered = mode == PrometheusMode.CUSTOM && charts.setting.endpoint == null
     Section(
         stringResource(Res.string.settings_charts),
         Modifier.bringIntoViewRequester(place).testTag(SettingsTags.CHARTS),
@@ -144,19 +172,29 @@ internal fun ChartsSection(
         ModeChoice(mode, enabled = !busy && !charts.damaged) { onIntent(ClusterSettingsIntent.SetChartsMode(it)) }
         if (mode.reads) {
             Column(
-                Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag(SettingsTags.CHARTS_STATUS),
+                Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(status)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(SettingsTags.CHARTS_STATUS),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { Status(charts, busy, onIntent) }
-            OutlinedButton(
-                onClick = { onIntent(ClusterSettingsIntent.LookAgain) },
-                enabled = !busy && charts.detection != DetectionStatus.Looking,
-                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.CHARTS_LOOK),
             ) {
-                val custom = mode == PrometheusMode.CUSTOM
-                Text(stringResource(if (custom) Res.string.settings_charts_check_again else Res.string.settings_charts_look_again))
+                if (nothingEntered) Words(stringResource(Res.string.settings_charts_no_service)) else Status(charts, busy, ask)
+            }
+            if (!nothingEntered) {
+                OutlinedButton(
+                    onClick = { ask(ClusterSettingsIntent.LookAgain) },
+                    enabled = !busy && charts.detection != DetectionStatus.Looking,
+                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.CHARTS_LOOK),
+                ) {
+                    val custom = mode == PrometheusMode.CUSTOM
+                    Text(stringResource(if (custom) Res.string.settings_charts_check_again else Res.string.settings_charts_look_again))
+                }
             }
         }
-        if (mode == PrometheusMode.CUSTOM) EndpointFields(charts, typed, busy, onIntent)
+        if (mode == PrometheusMode.CUSTOM) {
+            EndpointFields(charts, typed, busy, onIntent, onSave = { ask(ClusterSettingsIntent.SaveEndpoint) })
+        }
         charts.warns?.let { warns ->
             LabelledCheckbox(
                 checked = warns,
@@ -195,7 +233,12 @@ private fun ModeChoice(selected: PrometheusMode, enabled: Boolean, onSelect: (Pr
                 RadioButton(selected = mode == selected, onClick = null, enabled = enabled)
                 Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(meaning), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+                    Text(
+                        stringResource(meaning),
+                        Modifier.spokenInRow(stringResource(meaning)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Pock8sTheme.colors.textMuted,
+                    )
                 }
             }
         }
@@ -222,12 +265,16 @@ private fun ColumnScope.Status(charts: ChartsState, busy: Boolean, onIntent: (Cl
                 if (result is PrometheusDetection.Ambiguous) {
                     result.candidates.forEach { candidate ->
                         WholeUntrustedText(candidate.endpoint.label, style = Pock8sTheme.type.mono)
+                        // Drawn below its Service; a screen reader hears it by itself, so it says which one.
+                        val use =
+                            stringResource(Res.string.settings_charts_use_named, UntrustedString.of(candidate.endpoint.label).visibleText)
                         OutlinedButton(
                             onClick = { onIntent(ClusterSettingsIntent.UseCandidate(candidate.endpoint)) },
                             enabled = !busy,
                             modifier = Modifier
                                 .heightIn(min = Dimensions.MinTouchTarget)
-                                .testTag(SettingsTags.useCandidate(candidate.endpoint)),
+                                .testTag(SettingsTags.useCandidate(candidate.endpoint))
+                                .semantics { contentDescription = use },
                         ) { Text(stringResource(Res.string.settings_charts_use)) }
                     }
                 }
@@ -249,7 +296,13 @@ private fun foundBy(how: FoundBy): StringResource = when (how) {
 
 /** The endpoint's four values: below each other on a phone, two in a row where there is room. */
 @Composable
-private fun EndpointFields(charts: ChartsState, typed: Int, busy: Boolean, onIntent: (ClusterSettingsIntent) -> Unit) {
+private fun EndpointFields(
+    charts: ChartsState,
+    typed: Int,
+    busy: Boolean,
+    onIntent: (ClusterSettingsIntent) -> Unit,
+    onSave: () -> Unit,
+) {
     val field = @Composable { field: PrometheusEndpointField, modifier: Modifier ->
         EndpointField(field, charts, typed, busy, onIntent, modifier)
     }
@@ -261,7 +314,7 @@ private fun EndpointFields(charts: ChartsState, typed: Int, busy: Boolean, onInt
         }
     }
     OutlinedButton(
-        onClick = { onIntent(ClusterSettingsIntent.SaveEndpoint) },
+        onClick = onSave,
         enabled = charts.endpointChanged && !busy,
         modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.CHARTS_SAVE),
     ) { Text(stringResource(Res.string.settings_charts_save)) }

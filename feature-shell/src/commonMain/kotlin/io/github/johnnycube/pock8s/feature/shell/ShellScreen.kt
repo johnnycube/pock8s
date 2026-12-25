@@ -28,21 +28,32 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -72,6 +83,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.clearOfEdges
+import io.github.johnnycube.pock8s.ui.overlay.FocusAfterOverlay
 import io.github.johnnycube.pock8s.ui.overlay.LocalFocusAfterOverlay
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -112,12 +124,12 @@ fun ShellScreen(
     routeContent: @Composable (Route) -> Unit = { ShellRouteContent(it, state, onIntent) },
 ) {
     val layoutClass = LocalLayoutClass.current
-    val focus = remember { FocusRequester() }
+    val focus = remember { RinglessFocus() }
+    val inputMode = LocalInputModeManager.current
+    // Every sheet, a screen's own and the shell's below, gives the keyboard back to the control that opened it.
+    val focusAfter = remember { FocusAfterOverlay(focus::take) }
+    var focusInside by remember { mutableStateOf(false) }
     val actions = remember(onIntent) { actionsOf(onIntent) }
-    // A screen's own sheet hands the keyboard back to the shell when it closes, as the shell's overlays do below.
-    val screens: @Composable (Route) -> Unit = { route ->
-        CompositionLocalProvider(LocalFocusAfterOverlay provides focus) { routeContent(route) }
-    }
     // With the bar of the writes on top of the keyboard, the keyboard covers nothing of the screen above the bar.
     val aboveWrites = if (writes.isEmpty()) Modifier else Modifier.consumeWindowInsets(keyboard)
     // Another app's request is taken only while the shell is on the screen: not behind the QR scanner, a login's browser
@@ -127,60 +139,86 @@ fun ShellScreen(
         currentOnIntent(ShellIntent.ShellOnScreen(true))
         onStopOrDispose { currentOnIntent(ShellIntent.ShellOnScreen(false)) }
     }
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(Pock8sTheme.colors.canvas)
-            .testTag(ShellTags.ROOT)
-            .focusRequester(focus)
-            .focusable()
-            // While another app's request asks, only Back and Esc act, so no key opens anything behind the question.
-            .onKeyEvent { event ->
-                val intent = KeyPress.of(event)?.let(ShellKeys::intentFor)
-                val acts = intent != null && (state.openCluster == null || intent == ShellIntent.Back)
-                if (acts && intent != null) onIntent(intent)
-                acts
-            },
-    ) {
-        if (layoutClass == LayoutClass.EXPANDED) {
-            Row(Modifier.fillMaxSize().clearOfEdges(WindowInsetsSides.Horizontal)) {
-                ContextRail(state.bar, state.rail, actions)
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    ContextBreadcrumb(state.bar, actions, Modifier.clearOfEdges(WindowInsetsSides.Top))
-                    NoticeBar(state.notice, onIntent)
-                    OpenedByRequestBar(state.openedByRequest, onIntent)
-                    PaneArea(state, layoutClass, screens, Modifier.weight(1f).then(aboveWrites))
-                    LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
-                    ActivityPanel(state.bar.activityCount, onIntent)
+    CompositionLocalProvider(LocalFocusAfterOverlay provides focusAfter) {
+        Box(
+            modifier
+                .fillMaxSize()
+                .background(Pock8sTheme.colors.canvas)
+                .testTag(ShellTags.ROOT)
+                .onFocusChanged { focusInside = it.hasFocus }
+                // Without a keyboard the system may give it the focus too, as after another activity: the keys then work at once.
+                .ringlessFocus(focus) { inputMode.inputMode != InputMode.Keyboard }
+                .focusable()
+                // While another app's request asks, only Back and Esc act, so no key opens anything behind the question.
+                .onKeyEvent { event ->
+                    val intent = KeyPress.of(event)?.let(ShellKeys::intentFor)
+                    val acts = intent != null && (state.openCluster == null || intent == ShellIntent.Back)
+                    if (acts && intent != null) onIntent(intent)
+                    acts
+                },
+        ) {
+            if (layoutClass == LayoutClass.EXPANDED) {
+                Row(Modifier.fillMaxSize().clearOfEdges(WindowInsetsSides.Horizontal)) {
+                    ContextRail(state.bar, state.rail, actions)
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        ContextBreadcrumb(state.bar, actions, Modifier.clearOfEdges(WindowInsetsSides.Top))
+                        NoticeBar(state.notice, onIntent)
+                        OpenedByRequestBar(state.openedByRequest, onIntent)
+                        PaneArea(state, layoutClass, routeContent, Modifier.weight(1f).then(aboveWrites))
+                        LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
+                        ActivityPanel(state.bar.activityCount, onIntent)
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    // On a phone held sideways the camera lies over the left or the right edge. The dock keeps clear of it by
+                    // itself, so that its ground and the environment's band reach the edge.
+                    val beside = Modifier.clearOfEdges(WindowInsetsSides.Horizontal)
+                    PaneArea(
+                        state,
+                        layoutClass,
+                        routeContent,
+                        Modifier.weight(1f).then(beside).clearOfEdges(WindowInsetsSides.Top).then(aboveWrites),
+                    )
+                    Column(beside) {
+                        LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
+                        NoticeBar(state.notice, onIntent)
+                        OpenedByRequestBar(state.openedByRequest, onIntent)
+                    }
+                    ContextDock(state.bar, actions)
                 }
             }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                // On a phone held sideways the camera lies over the left or the right edge. The dock keeps clear of it by
-                // itself, so that its ground and the environment's band reach the edge.
-                val beside = Modifier.clearOfEdges(WindowInsetsSides.Horizontal)
-                PaneArea(
-                    state,
-                    layoutClass,
-                    screens,
-                    Modifier.weight(1f).then(beside).clearOfEdges(WindowInsetsSides.Top).then(aboveWrites),
-                )
-                Column(beside) {
-                    LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
-                    NoticeBar(state.notice, onIntent)
-                    OpenedByRequestBar(state.openedByRequest, onIntent)
-                }
-                ContextDock(state.bar, actions)
-            }
+            state.picker?.let { PickerOverlay(it, layoutClass, onIntent) }
+            if (state.palette != null) palette()
+            state.openCluster?.let { OpenClusterOverlay(it, layoutClass, onIntent) }
         }
-        state.picker?.let { PickerOverlay(it, layoutClass, onIntent) }
-        if (state.palette != null) palette()
-        state.openCluster?.let { OpenClusterOverlay(it, layoutClass, onIntent) }
     }
-    // Keys reach the shell only through a focused node. Take focus back whenever no overlay holds it.
+    // Keys reach the shell only through a focused node. Take focus back whenever no overlay holds it and nothing else has it.
     val overlayOpen = state.hasOverlay
-    LaunchedEffect(overlayOpen) { if (!overlayOpen) focus.requestFocus() }
+    LaunchedEffect(overlayOpen) { if (!overlayOpen && !focusInside) focus.take() }
 }
+
+/**
+ * The focus of a place that is no control and draws no ring: the shell's root and a pane. Only the shell puts the focus
+ * there. Tab and Shift+Tab pass it by, because a stop there would show nothing.
+ */
+private class RinglessFocus {
+    val requester = FocusRequester()
+
+    /** No state of Compose: it is read when the focus is asked for, and its change must not take the focus away. */
+    var open = false
+
+    fun take() {
+        open = true
+        open = requester.requestFocus(FocusDirection.Enter)
+    }
+}
+
+/** Before the focus target of the place. [alsoWhen] opens it to others than the shell. */
+private fun Modifier.ringlessFocus(focus: RinglessFocus, alsoWhen: () -> Boolean = { false }): Modifier = this
+    .onFocusChanged { focus.open = it.isFocused }
+    .focusRequester(focus.requester)
+    .focusProperties { canFocus = focus.open || alsoWhen() }
 
 private fun actionsOf(onIntent: (ShellIntent) -> Unit) = ContextBarActions(
     onHome = { onIntent(ShellIntent.GoHome) },
@@ -201,6 +239,10 @@ private fun actionsOf(onIntent: (ShellIntent) -> Unit) = ContextBarActions(
  *
  * Each pane slot has its own [PaneHandoff]: a namespace or kind switch replaces the route in a slot, and the new
  * content can keep what the old one showed on screen until its own data arrives (spec, "Loading and waiting").
+ *
+ * Each pane carries its screen's title, so a screen reader says where the user is when the screen changes and goes on at
+ * the top of it. The keyboard's focus goes to the pane as well, unless something in it took the focus or a sheet is open,
+ * so the next Tab reaches the new screen's first control. A list that stays beside its detail keeps the focus on its row.
  */
 @Composable
 private fun PaneArea(state: ShellState, layoutClass: LayoutClass, routeContent: @Composable (Route) -> Unit, modifier: Modifier) {
@@ -221,21 +263,49 @@ private fun PaneArea(state: ShellState, layoutClass: LayoutClass, routeContent: 
     }
     val primaryHandoff = remember { PaneHandoff() }
     val secondaryHandoff = remember { PaneHandoff() }
-    val pane: @Composable (Route, PaneHandoff) -> Unit = { route, handoff ->
-        CompositionLocalProvider(LocalPaneHandoff provides handoff) {
-            holder.SaveableStateProvider(route.toString()) { routeContent(route) }
+    val paneFocus = remember { RinglessFocus() }
+    var focusInPane by remember { mutableStateOf(false) }
+    val overlayOpen by rememberUpdatedState(state.hasOverlay)
+    // The first screen leaves the focus at the shell's root, where the shell itself puts it.
+    var arrived by remember { mutableStateOf(panes.primary) }
+    LaunchedEffect(panes.primary) {
+        if (arrived == panes.primary) return@LaunchedEffect
+        arrived = panes.primary
+        // A field that asks for the focus as it appears keeps it.
+        withFrameNanos { }
+        if (!focusInPane && !overlayOpen) paneFocus.take()
+    }
+    val pane: @Composable (Route, PaneHandoff, Modifier) -> Unit = { route, handoff, place ->
+        val title = spokenRouteTitle(route, state.bar)
+        Box(
+            place.semantics {
+                paneTitle = title
+                isTraversalGroup = true
+            },
+        ) {
+            CompositionLocalProvider(LocalPaneHandoff provides handoff) {
+                holder.SaveableStateProvider(route.toString()) { routeContent(route) }
+            }
         }
     }
+    val primary = Modifier
+        .testTag(ShellTags.PRIMARY_PANE)
+        .onFocusChanged { focusInPane = it.hasFocus }
+        .ringlessFocus(paneFocus)
+        .focusTarget()
     val secondary = panes.secondary
-    if (secondary == null) {
-        Box(modifier.fillMaxWidth().testTag(ShellTags.PRIMARY_PANE)) { pane(panes.primary, primaryHandoff) }
-    } else {
-        // The list keeps the narrower share; the detail has the long values.
-        val listShare = if (layoutClass == LayoutClass.MEDIUM) 0.45f else 0.4f
-        Row(modifier.fillMaxWidth()) {
-            Box(Modifier.weight(listShare).fillMaxHeight().testTag(ShellTags.PRIMARY_PANE)) { pane(panes.primary, primaryHandoff) }
+    // The list keeps the narrower share; the detail has the long values. One layout for one pane and for two, so a list
+    // that gets a detail beside it is not built again and keeps the focus on its row.
+    val listShare = when {
+        secondary == null -> 1f
+        layoutClass == LayoutClass.MEDIUM -> 0.45f
+        else -> 0.4f
+    }
+    Row(modifier.fillMaxWidth()) {
+        pane(panes.primary, primaryHandoff, Modifier.weight(listShare).fillMaxHeight().then(primary))
+        if (secondary != null) {
             VerticalDivider(color = Pock8sTheme.colors.line)
-            Box(Modifier.weight(1f - listShare).fillMaxHeight().testTag(ShellTags.SECONDARY_PANE)) { pane(secondary, secondaryHandoff) }
+            pane(secondary, secondaryHandoff, Modifier.weight(1f - listShare).fillMaxHeight().testTag(ShellTags.SECONDARY_PANE))
         }
     }
 }
@@ -339,7 +409,7 @@ private fun ActivityPanel(count: Int, onIntent: (ShellIntent) -> Unit) {
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .background(colors.raised)
-                .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.shell_activity)) {
+                .clickable(role = Role.Button) {
                     onIntent(ShellIntent.Navigate(Route.Activity))
                 }
                 .padding(horizontal = 16.dp)

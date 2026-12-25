@@ -38,6 +38,7 @@ import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -68,7 +69,7 @@ internal fun SourceChips(state: LogsScreenState, onIntent: (LogsIntent) -> Unit,
             AssistChip(
                 onClick = { onIntent(LogsIntent.OpenSources) },
                 label = { Text(stringResource(Res.string.sources)) },
-                modifier = Modifier.testTag(SOURCES_BUTTON_TAG),
+                modifier = Modifier.focusReturnsHere().testTag(SOURCES_BUTTON_TAG),
             )
         }
         items(state.sources, key = { it.source.label }) { item ->
@@ -170,7 +171,6 @@ private fun SourceRow(item: SourceItem, onIntent: (LogsIntent) -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .toggleable(value = item.checked, role = Role.Checkbox) { onIntent(LogsIntent.ToggleSource(item.source)) }
-            .semantics { stateDescription = word }
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag(sourceTag(item.source)),
         verticalAlignment = Alignment.CenterVertically,

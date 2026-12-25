@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
@@ -62,6 +62,9 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.metrics.UsageFormat
 import io.github.johnnycube.pock8s.ui.metrics.usageCellText
 import io.github.johnnycube.pock8s.ui.metrics.usageShortText
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenCpu
+import io.github.johnnycube.pock8s.ui.speech.spokenMemory
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
@@ -103,20 +106,22 @@ internal val TableHeaderHeight = Dimensions.MinTouchTarget
 internal val RowTextPadding = 4.dp
 
 /**
- * The phone row: 56dp, two lines. Line one: status glyph, monospace name, primary value. Line two: the status word,
- * then restarts, age, node. The word is never left out, so status does not depend on colour. A row without health has
- * neither; [health] false says that no row of the list has it, so none keeps room for a glyph.
+ * A row of the list, with the same two targets and the same sheet as a phone's row and as a table's. The targets are one
+ * control in both, so a row keeps the keyboard's focus when the table gives way to the phone's rows beside an opened object.
  *
- * At a large font size a phone's line holds half as much, so the name wraps, the status has a line of its own, and the
- * columns follow under it.
+ * It gets what it draws and not the list's state, which changes with every tick: a row that stays as it was is skipped.
  */
 @Composable
-internal fun TwoLineRow(
+internal fun ListRow(
     row: RowModel,
+    columns: List<ColumnModel>,
+    presentation: Presentation,
     drills: Boolean,
     selected: Boolean,
     callbacks: RowCallbacks,
     modifier: Modifier = Modifier,
+    now: Instant = Instant.DISTANT_PAST,
+    usageColumn: Boolean = false,
     usage: Usage? = null,
     health: Boolean = true,
 ) {
@@ -124,7 +129,7 @@ internal fun TwoLineRow(
     RowTargets(
         drills = drills,
         selected = selected,
-        minHeight = TwoLineRowHeight,
+        minHeight = if (presentation is Presentation.Table) TableRowHeight else TwoLineRowHeight,
         drillLabel = stringResource(drillHint),
         detailsLabel = stringResource(Res.string.details_hint),
         actionsLabel = stringResource(Res.string.actions_hint),
@@ -133,16 +138,32 @@ internal fun TwoLineRow(
         onActions = { callbacks.onActions(row) },
         modifier = modifier.testTag(rowTag(row.key)),
     ) {
-        if (health) {
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.width(16.dp.scaledLikeText())) { row.health?.let { StateMark(it, spoken = row.reason != null) } }
-            Spacer(Modifier.width(8.dp))
-        } else {
-            Spacer(Modifier.width(16.dp))
+        when (presentation) {
+            Presentation.TwoLine -> TwoLineCells(row, selected, usage, health)
+            is Presentation.Table -> TableCells(row, columns, presentation.fit, now, usageColumn, usage, health)
         }
-        Column(Modifier.weight(1f).padding(end = if (largeFont()) 2.dp else 8.dp, top = RowTextPadding, bottom = RowTextPadding)) {
-            if (largeFont()) WrappedLines(row, selected, usage) else TwoLines(row, selected, usage)
-        }
+    }
+}
+
+/**
+ * The phone row: 56dp, two lines. Line one: status glyph, monospace name, primary value. Line two: the status word,
+ * then restarts, age, node. The word is never left out, so status does not depend on colour. A row without health has
+ * neither; [health] false says that no row of the list has it, so none keeps room for a glyph.
+ *
+ * At a large font size a phone's line holds half as much, so the name wraps, the status has a line of its own, and the
+ * columns follow under it.
+ */
+@Composable
+private fun RowScope.TwoLineCells(row: RowModel, selected: Boolean, usage: Usage?, health: Boolean) {
+    if (health) {
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.width(16.dp.scaledLikeText())) { row.health?.let { StateMark(it, spoken = row.reason != null) } }
+        Spacer(Modifier.width(8.dp))
+    } else {
+        Spacer(Modifier.width(16.dp))
+    }
+    Column(Modifier.weight(1f).padding(end = if (largeFont()) 2.dp else 8.dp, top = RowTextPadding, bottom = RowTextPadding)) {
+        if (largeFont()) WrappedLines(row, selected, usage) else TwoLines(row, selected, usage)
     }
 }
 
@@ -165,7 +186,8 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
             Spacer(Modifier.width(8.dp))
             RunningText(
                 runs = row.primarySince != null,
-                text = { tick -> row.primaryNow(tick != null).orEmpty() },
+                parts = { tick -> listOfNotNull(row.primaryNow(tick != null)) },
+                columns = listOf(row.primaryColumn),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             )
         }
@@ -177,10 +199,9 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
             if (row.secondary.isNotEmpty()) {
                 RunningText(
                     runs = row.secondarySince.isNotEmpty(),
-                    text = { tick ->
-                        val prefix = if (row.health == null) "" else " · "
-                        row.secondaryNow(tick != null).joinToString(prefix = prefix, separator = " · ")
-                    },
+                    parts = { tick -> row.secondaryNow(tick != null) },
+                    columns = row.secondaryColumns,
+                    prefix = if (row.health == null) "" else " · ",
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodySmall,
                     color = Pock8sTheme.colors.textMuted,
@@ -215,7 +236,8 @@ private fun WrappedLines(row: RowModel, selected: Boolean, usage: Usage?) {
     if (row.primary != null || row.secondary.isNotEmpty()) {
         RunningText(
             runs = row.primarySince != null || row.secondarySince.isNotEmpty(),
-            text = { tick -> (listOfNotNull(row.primaryNow(tick != null)) + row.secondaryNow(tick != null)).joinToString(" · ") },
+            parts = { tick -> listOfNotNull(row.primaryNow(tick != null)) + row.secondaryNow(tick != null) },
+            columns = listOfNotNull(row.primaryColumn.takeIf { row.primary != null }) + row.secondaryColumns,
             style = MaterialTheme.typography.bodySmall,
             color = Pock8sTheme.colors.textMuted,
             maxLines = COLUMN_LINES,
@@ -408,81 +430,67 @@ internal fun SortDirectionIcon(descending: Boolean, contentDescription: String?,
 
 /** One table row on wide windows. Same two targets and the same sheet as the phone row. */
 @Composable
-internal fun TableRow(
+private fun RowScope.TableCells(
     row: RowModel,
     columns: List<ColumnModel>,
     fit: TableFit,
-    drills: Boolean,
-    selected: Boolean,
-    callbacks: RowCallbacks,
-    modifier: Modifier = Modifier,
-    now: Instant = Instant.DISTANT_PAST,
-    usageColumn: Boolean = false,
-    usage: Usage? = null,
-    health: Boolean = true,
+    now: Instant,
+    usageColumn: Boolean,
+    usage: Usage?,
+    health: Boolean,
 ) {
-    val (_, drillHint) = drillWords(row.ref.kind)
-    RowTargets(
-        drills = drills,
-        selected = selected,
-        minHeight = TableRowHeight,
-        drillLabel = stringResource(drillHint),
-        detailsLabel = stringResource(Res.string.details_hint),
-        actionsLabel = stringResource(Res.string.actions_hint),
-        onBody = { callbacks.onBody(row) },
-        onInfo = { callbacks.onInfo(row) },
-        onActions = { callbacks.onActions(row) },
-        modifier = modifier.testTag(rowTag(row.key)),
-    ) {
-        Spacer(Modifier.width(TableStart))
-        if (health) {
-            Box(Modifier.weight(fit.health).padding(horizontal = 6.dp)) {
-                // The state's own word as a reason, which stays on one line and is cut: a wrapped word made its row taller.
-                row.health?.let { StatusBadge(it, reason = row.reason ?: statusWord(it), style = MaterialTheme.typography.bodySmall) }
-            }
+    Spacer(Modifier.width(TableStart))
+    if (health) {
+        Box(Modifier.weight(fit.health).padding(horizontal = 6.dp)) {
+            // The state's own word as a reason, which stays on one line and is cut: a wrapped word made its row taller.
+            row.health?.let { StatusBadge(it, reason = row.reason ?: statusWord(it), style = MaterialTheme.typography.bodySmall) }
         }
-        fit.visible.forEachIndexed { place, index ->
-            val column = columns[index]
-            val isName = !column.descriptor && column.name.equals("name", ignoreCase = true)
-            Box(
-                Modifier.weight(fit.weights[place]).padding(horizontal = 6.dp),
-                contentAlignment = if (column.numeric) Alignment.CenterEnd else Alignment.CenterStart,
-            ) {
-                val time = row.times[index]
-                val style = if (isName) Pock8sTheme.type.mono else MaterialTheme.typography.bodyMedium
-                // A descriptor's status column shows its word only: whether True is good depends on the condition
-                // (`Stalled=True` is not), and the row's own glyph already says the state.
-                RunningText(
-                    runs = !isName && (time != null || index in row.since),
-                    text = { tick ->
+    }
+    fit.visible.forEachIndexed { place, index ->
+        val column = columns[index]
+        val isName = !column.descriptor && column.name.equals("name", ignoreCase = true)
+        Box(
+            Modifier.weight(fit.weights[place]).padding(horizontal = 6.dp),
+            contentAlignment = if (column.numeric) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            val time = row.times[index]
+            val style = if (isName) Pock8sTheme.type.mono else MaterialTheme.typography.bodyMedium
+            // A descriptor's status column shows its word only: whether True is good depends on the condition
+            // (`Stalled=True` is not), and the row's own glyph already says the state.
+            RunningText(
+                runs = !isName && (time != null || index in row.since),
+                parts = { tick ->
+                    listOf(
                         when {
                             isName -> row.ref.name
                             time != null -> formatAge(time, tick ?: now)
                             else -> row.cellNow(index, tick != null)
-                        }
-                    },
-                    style = style,
-                )
-            }
-        }
-        if (usageColumn) {
-            val cells = listOf(
-                fit.cpu to usage?.let { UsageFormat.cpu(it.cpuNanocores) },
-                fit.memory to usage?.let { UsageFormat.memory(it.memoryBytes) },
-            )
-            cells.forEach { (weight, value) ->
-                Box(Modifier.weight(weight).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterEnd) {
-                    // No value is an empty cell, never a zero.
-                    Text(
-                        value.orEmpty(),
-                        modifier = Modifier.testTag(USAGE_CELL_TAG),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        softWrap = false,
-                        // The column has room for it; a value longer than any seen shows that it was cut.
-                        overflow = TextOverflow.Ellipsis,
+                        },
                     )
-                }
+                },
+                columns = listOf(CellColumn(column.name, column.holdsAges)),
+                spoken = !isName,
+                style = style,
+            )
+        }
+    }
+    if (usageColumn) {
+        val cells = listOf(
+            Triple(fit.cpu, usage?.let { UsageFormat.cpu(it.cpuNanocores) }, usage?.let { spokenCpu(it.cpuNanocores) }),
+            Triple(fit.memory, usage?.let { UsageFormat.memory(it.memoryBytes) }, usage?.let { spokenMemory(it.memoryBytes) }),
+        )
+        cells.forEach { (weight, value, spoken) ->
+            Box(Modifier.weight(weight).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterEnd) {
+                // No value is an empty cell, never a zero.
+                Text(
+                    value.orEmpty(),
+                    modifier = Modifier.testTag(USAGE_CELL_TAG).spokenAs(spoken),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    // The column has room for it; a value longer than any seen shows that it was cut.
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -501,7 +509,7 @@ internal fun StateText(text: String, modifier: Modifier = Modifier) {
     // It names the kind, and a kind's name is the cluster's text.
     UntrustedText(
         text,
-        modifier,
+        modifier.semantics { heading() },
         style = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
         allowLineBreaks = true,
         maxLines = Int.MAX_VALUE,

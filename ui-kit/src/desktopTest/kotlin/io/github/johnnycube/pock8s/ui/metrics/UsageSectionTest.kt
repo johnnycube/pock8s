@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -112,15 +113,26 @@ class UsageSectionTest {
                 .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
             assertEquals(
                 listOf(
-                    "CPU, last 12 reads: lowest 120m, highest 260m, now 251m",
-                    "Memory, last 12 reads: lowest 300Mi, highest 366Mi, now 366Mi",
+                    "CPU, last 12 reads: lowest 120 millicores, highest 260 millicores, now 251 millicores",
+                    "Memory, last 12 reads: lowest 300 mebibytes, highest 366 mebibytes, now 366 mebibytes",
                 ),
                 descriptions,
             )
-            onNodeWithText("CPU 251m").assertExists()
-            onNodeWithText("100% of the request 250m").assertExists()
+            onNodeWithText("CPU 251m").assertContentDescriptionEquals("CPU 251 millicores")
+            onNodeWithText("100% of the request 250m").assertContentDescriptionEquals("100% of the request 250 millicores")
             onNodeWithText("50% of the limit 500m").assertExists()
         }
+    }
+
+    @Test
+    fun oneIsNotSeveral() = ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+        Column {
+            UsageSection(ready.copy(pods = 1), podCapacity, now, onCopy = {})
+            UsageSection(ready.copy(pods = 2), podCapacity, now, onCopy = {})
+        }
+    }) {
+        onNodeWithText("Sum of 1 pod").assertExists()
+        onNodeWithText("Sum of 2 pods").assertExists()
     }
 
     @Test
@@ -202,8 +214,9 @@ class UsageSectionTest {
             onNodeWithText("20% of the request 10m").assertExists()
             val spoken = onAllNodesWithTag(SPARKLINE_TAG).fetchSemanticsNodes()
                 .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
-            assertEquals("CPU, one read: 2m", spoken.first())
-            onNodeWithText("Read 0s ago. The last read failed: The server answered 503.").assertExists()
+            assertEquals("CPU, one read: 2 millicores", spoken.first())
+            onNodeWithText("Read 0s ago. The last read failed: The server answered 503.")
+                .assertContentDescriptionEquals("Read 0 seconds ago. The last read failed: The server answered 503.")
         }
     }
 }

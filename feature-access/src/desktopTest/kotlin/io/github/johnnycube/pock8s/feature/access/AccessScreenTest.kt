@@ -89,7 +89,7 @@ class AccessScreenTest {
         onNodeWithText("This list is incomplete").assertIsDisplayed()
         onNodeWithText(AccessHarness.WEBHOOK_REASON).assertIsDisplayed()
         onNodeWithTag(ACCESS_LIST_TAG).performScrollToNode(hasText("Everything else"))
-        onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unknown")).assertExists()
+        onNodeWithText("Unknown").assertExists()
         assertEquals(0, onAllNodes(hasText("Not listed means not granted in this namespace.")).fetchSemanticsNodes().size)
     }
 

@@ -83,6 +83,7 @@ import io.github.johnnycube.pock8s.feature.logs.generated.source_waiting
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.launch
@@ -190,6 +191,7 @@ private fun LineRow(
     val open = stringResource(Res.string.open_line)
     Row(
         modifier
+            .focusReturnsHere()
             .clickable(onClickLabel = open) { onIntent(LogsIntent.OpenLine(row.key)) }
             .padding(horizontal = horizontal, vertical = 2.dp)
             .testTag(logRowTag(row.key)),

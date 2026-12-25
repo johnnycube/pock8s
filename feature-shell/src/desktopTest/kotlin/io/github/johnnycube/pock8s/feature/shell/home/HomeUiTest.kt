@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -56,6 +57,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -104,6 +106,33 @@ class HomeUiTest {
             onNodeWithTag(HomeTags.attention(1)).assertIsDisplayed().performClick()
             assertEquals(listOf<ShellIntent>(ShellIntent.OpenObject(first.item.cluster, first.item.ref)), shell)
         }
+    }
+
+    /** The words of a row, as a screen reader hears them: the health once, and every number with what it counts. */
+    @Test
+    fun `a cluster's row says its health once and what its numbers are`() = ScreenshotSize.entries.forEach { size ->
+        home(HomeSamples.mixed, size) { _, _ ->
+            val row = onNodeWithTag(HomeTags.cluster("PRD")).fetchSemanticsNode().config
+            assertNull(row.getOrNull(SemanticsProperties.StateDescription), "$size: the health is one of the row's texts")
+            val spoken = row.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(", ")
+            assertTrue(Regex("[0-9]+ of [0-9]+ nodes ready").containsMatchIn(spoken), "$size: $spoken")
+            assertTrue(Regex("[0-9]+ milliseconds?").containsMatchIn(spoken), "$size: $spoken")
+            assertTrue(Regex("checked [0-9]+ (second|minute|hour|day)s? ago").containsMatchIn(spoken), "$size: $spoken")
+            // On a tablet the name stands in a column of its own, so the square beside the code stays quiet.
+            val named = row.getOrNull(SemanticsProperties.ContentDescription).orEmpty().count { it == "Production" }
+            assertEquals(if (size == ScreenshotSize.EXPANDED) 0 else 1, named, "$size: $spoken")
+        }
+    }
+
+    @Test
+    fun `an object that needs attention says since when and its state only beside a reason`() = home(HomeSamples.mixed) { _, _ ->
+        val item = HomeSamples.mixed.feed.first().item
+        val row = onNodeWithTag(HomeTags.attention(0)).fetchSemanticsNode().config
+        val spoken = row.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(", ")
+        assertTrue(Regex("for [0-9]+ (second|minute|hour|day)s?").containsMatchIn(spoken), spoken)
+        val word = row.getOrNull(SemanticsProperties.StateDescription)
+        val texts = row.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        assertTrue(word == null || word !in texts, "${item.ref.name}: $word in $texts")
     }
 
     @Test
@@ -249,8 +278,10 @@ class HomeUiTest {
             home(state, size) { _, _ ->
                 val said = onNode(hasText("no‹U+202E›way‹U+0007›", substring = true), useUnmergedTree = true)
                 assertTrue(said.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString().length < 5_000, "$size")
-                val row = onNodeWithTag(HomeTags.cluster("PRD")).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-                assertTrue('\u202E' !in row && row.length < 5_000, "$size: a screen reader hears it escaped and cut as well")
+                val config = onNodeWithTag(HomeTags.cluster("PRD")).fetchSemanticsNode().config
+                val row = config[SemanticsProperties.Text].joinToString() +
+                    config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+                assertTrue('\u202E' !in row && row.length < 10_000, "$size: a screen reader hears it escaped and cut as well")
             }
         }
     }

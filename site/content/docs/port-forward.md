@@ -69,7 +69,8 @@ A forward keeps running when you switch to another app, so that app can use it. 
 as any forward runs: both ports first, then the cluster, the namespace and pod, how long it has run, and **Stop**
 (**Stop all** when several run). Tapping the notification opens pock8s, behind the app lock as always.
 
-pock8s asks for permission to show notifications after your first forward starts. Without it Android would hide the
+pock8s asks for permission to show notifications after your first forward starts, and shows the notification as soon as
+you allow it. Without it Android would hide the
 notification, and nothing would show that a pod is reachable from the phone, so pock8s then stops every forward when
 it leaves the screen, and Activity says so with **Allow notifications**, or **Open settings** once Android no longer
 asks. The same happens when you turn notifications off for pock8s or its Port-forwards channel, or swipe the

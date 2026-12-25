@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -20,12 +22,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -177,6 +182,30 @@ class AndroidNotificationAccessTest {
 
         shadowOf(application.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
         assertEquals(NotificationPermission.BLOCKED, access.permission())
+    }
+
+    /** What the service waits for: the user allowed the notification in Android's own dialog. */
+    @Test
+    fun `the answer to the question is told on`() = runTest(UnconfinedTestDispatcher()) {
+        shadowOf(application).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java)
+        val access = AndroidNotificationAccess(application).also { it.attach(controller.get()) }
+        controller.setup()
+        val told = mutableListOf<Unit>()
+        backgroundScope.launch { access.granted.collect { told += it } }
+        val request = backgroundScope.launch(Dispatchers.Main.immediate) { access.request() }
+        ShadowLooper.idleMainLooper()
+        assertTrue("nothing before the answer", told.isEmpty())
+        val asked = shadowOf(controller.get()).lastRequestedPermission
+        shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        controller.get().onRequestPermissionsResult(
+            asked.requestCode,
+            asked.requestedPermissions,
+            intArrayOf(PackageManager.PERMISSION_GRANTED),
+        )
+        ShadowLooper.idleMainLooper()
+        assertTrue(request.isCompleted)
+        assertEquals(1, told.size)
     }
 
     @Test

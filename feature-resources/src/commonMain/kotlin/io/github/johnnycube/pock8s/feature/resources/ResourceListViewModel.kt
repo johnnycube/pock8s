@@ -190,7 +190,7 @@ class ResourceListViewModel(
     private var heldKeys: List<String> = emptyList()
 
     /** The namespaces the list covers: of a kind without namespaces the cluster, whatever namespace it was opened from. */
-    private var covered: NamespaceScope = if (args.kind in CLUSTER_KINDS) NamespaceScope.ClusterWide else args.scope
+    private var covered: NamespaceScope = if (args.kind in GroupKind.CLUSTER_KINDS) NamespaceScope.ClusterWide else args.scope
 
     /** The interval of a list that cannot be watched, kept between its Ready states ([build]). */
     private var refreshEvery: Duration? = null
@@ -664,9 +664,6 @@ class ResourceListViewModel(
     private companion object {
         /** Keeps the watch through a rotation or a short trip to another app. */
         const val STOP_TIMEOUT_MILLIS = 5_000L
-
-        /** Kinds known to have no namespace before the server's answer says so. */
-        val CLUSTER_KINDS = setOf(GroupKind.NODE, GroupKind.NAMESPACE, GroupKind.CUSTOM_RESOURCE_DEFINITION)
 
         /** Kinds whose actions depend on a field of the object: pause or resume, cordon or uncordon, suspend or resume. */
         val TOGGLED = setOf(GroupKind.DEPLOYMENT, GroupKind.NODE, GroupKind.CRON_JOB)

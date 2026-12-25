@@ -17,8 +17,8 @@ import kotlin.test.fail
  * golden is looked at. Translucent tokens are measured composited over the ground they are drawn on, as Skia draws them.
  *
  * The list is kept by hand: a new pair on a screen is measured once it is added. Not in it, because they fall short, are
- * the hint on a hold-to-confirm button, a Home row of a cluster that did not answer, the focus tint and the stripes of
- * the production band; the site's accessibility page lists them as known gaps. Disabled controls are exempt (1.4.3).
+ * the hint on a hold-to-confirm button, a Home row of a cluster that did not answer and the stripes of the production
+ * band; the site's accessibility page lists them as known gaps. The focus ring is measured as drawn (FocusRingTest). Disabled controls are exempt (1.4.3).
  */
 class Pock8sColorsContrastTest {
     private val themes = mapOf("dark" to Pock8sColors.Dark, "true black" to Pock8sColors.TrueBlack, "light" to Pock8sColors.Light)

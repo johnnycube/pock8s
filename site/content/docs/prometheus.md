@@ -68,7 +68,8 @@ Choose **Custom** and fill in:
 - **Path prefix**, only when Prometheus's API is not at the top of the Service. For example `/select/0/prometheus` for
   VictoriaMetrics' cluster version, on the Service `vmselect-…` and port 8481.
 
-**Save and check** stores it and asks the Service at once. Custom reads whatever that Service points at, also an outside
+**Save and check** stores it, asks the Service at once and shows the answer above the fields. Until a Service is entered,
+Custom reads nothing and says so. Prometheus's answer HTTP 404 usually means that the path prefix is wrong. Custom reads whatever that Service points at, also an outside
 address, so enter only one you trust. pock8s talks http to it, as the API server does by default; a Prometheus that only
 speaks https cannot be read.
 
@@ -82,7 +83,8 @@ prefix if you set one.
 The overview of a node, a pod or a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet, Job) has a **Prometheus**
 section under **Usage**:
 
-- **CPU** and **Memory** over the last hour, a point a minute, with the latest, lowest and highest value as text. CPU is
+- **CPU** and **Memory** over the last hour, a point a minute, with the latest, lowest and highest value as text. The width
+  is always the whole hour: a line that starts late or has a gap shows when Prometheus had no value. CPU is
   written in millicores and memory in MiB, as `kubectl top` writes them. A screen reader reads each line as lowest,
   highest and current value.
 - **Restarts in the last hour**, for a workload.

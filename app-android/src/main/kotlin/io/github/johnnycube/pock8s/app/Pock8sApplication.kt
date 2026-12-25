@@ -45,7 +45,13 @@ class Pock8sApplication :
             LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) graph.clipboard.onBackground() },
         )
         // After the lock's triggers: on the way to the background the window closes first, then forwards nobody sees stop.
-        forwardHost = PortForwardHost(this, graph.portForwards, graph.notificationAccess, clusterCodes { graph.clusterRepository })
+        forwardHost = PortForwardHost(
+            this,
+            graph.portForwards,
+            graph.notificationAccess,
+            clusterCodes { graph.clusterRepository },
+            granted = graph.notificationAccess.granted,
+        )
         forwardHost.register()
         BuildVariant.onCreate(this)
         // Off the main thread. The user's trusted files follow the open of the database, and the shell waits for them.

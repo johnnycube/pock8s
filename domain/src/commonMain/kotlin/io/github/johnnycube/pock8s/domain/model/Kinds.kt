@@ -58,6 +58,9 @@ class GroupKind(group: String, kind: String) {
         val JOB: GroupKind = GroupKind("batch", "Job")
         val CRON_JOB: GroupKind = GroupKind("batch", "CronJob")
         val CUSTOM_RESOURCE_DEFINITION: GroupKind = GroupKind("apiextensions.k8s.io", "CustomResourceDefinition")
+
+        /** Kinds known to have no namespace before the server's answer says so. */
+        val CLUSTER_KINDS: Set<GroupKind> = setOf(NODE, NAMESPACE, CUSTOM_RESOURCE_DEFINITION)
     }
 }
 

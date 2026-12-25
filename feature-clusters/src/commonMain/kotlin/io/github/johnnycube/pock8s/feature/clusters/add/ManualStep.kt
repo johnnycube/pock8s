@@ -14,6 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -110,7 +113,10 @@ internal fun ManualStep(form: ManualForm, typed: Int, errors: Set<ManualError>, 
             clean = field::clean,
             label = stringResource(label),
             tag = AddTags.manual(field),
-            error = error,
+            // Said at once and not after the first attempt: the field has just become empty by itself.
+            error = if (field in form.tooLarge) errorText(ManualError.CERTIFICATE_TOO_LARGE) else error,
+            limit = if (field.whole) field.maxLength else Int.MAX_VALUE,
+            refused = field in form.tooLarge,
             mono = mono,
             enabled = !busy,
             singleLine = field != ManualField.CA_PEM && field != ManualField.CERTIFICATE_PEM,
@@ -127,6 +133,8 @@ internal fun ManualStep(form: ManualForm, typed: Int, errors: Set<ManualError>, 
             tag = AddTags.secret(field),
             // Said at once and not after the first attempt: the field has just become empty by itself.
             error = if (field in form.secrets.tooLarge) errorText(ManualError.SECRET_TOO_LARGE) else error,
+            limit = MAX_SECRET,
+            refused = field in form.secrets.tooLarge,
             enabled = !busy,
             singleLine = field != SecretField.PRIVATE_KEY,
             modifier = place(
@@ -266,7 +274,7 @@ private fun TlsSection(
                 if (ManualError.HOMELAB_NOT_ACKNOWLEDGED in errors) {
                     Text(
                         errorText(ManualError.HOMELAB_NOT_ACKNOWLEDGED),
-                        place(listOf(ManualError.HOMELAB_NOT_ACKNOWLEDGED)),
+                        place(listOf(ManualError.HOMELAB_NOT_ACKNOWLEDGED)).semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -309,7 +317,7 @@ private fun errorText(error: ManualError): String = stringResource(
         ManualError.KEY_MISSING -> Res.string.error_key_missing
         ManualError.ISSUER_NOT_HTTPS -> Res.string.error_issuer_not_https
         ManualError.CLIENT_ID_MISSING -> Res.string.error_client_id_missing
-        ManualError.SECRET_TOO_LARGE -> Res.string.error_secret_too_large
+        ManualError.SECRET_TOO_LARGE, ManualError.CA_TOO_LARGE, ManualError.CERTIFICATE_TOO_LARGE -> Res.string.error_secret_too_large
         ManualError.HOMELAB_NOT_ACKNOWLEDGED -> Res.string.error_homelab_ack
     },
 )
@@ -318,7 +326,8 @@ private fun errorText(error: ManualError): String = stringResource(
 private val ERRORS_AT: Map<ManualField, List<ManualError>> = mapOf(
     ManualField.NAME to listOf(ManualError.NAME_BLANK),
     ManualField.SERVER to listOf(ManualError.SERVER_INVALID, ManualError.SERVER_NEEDS_HTTP, ManualError.HTTP_NEEDS_OPT_IN),
-    ManualField.CERTIFICATE_PEM to listOf(ManualError.CERTIFICATE_MISSING),
+    ManualField.CA_PEM to listOf(ManualError.CA_TOO_LARGE),
+    ManualField.CERTIFICATE_PEM to listOf(ManualError.CERTIFICATE_TOO_LARGE, ManualError.CERTIFICATE_MISSING),
     ManualField.ISSUER to listOf(ManualError.ISSUER_NOT_HTTPS),
     ManualField.CLIENT_ID to listOf(ManualError.CLIENT_ID_MISSING),
 )

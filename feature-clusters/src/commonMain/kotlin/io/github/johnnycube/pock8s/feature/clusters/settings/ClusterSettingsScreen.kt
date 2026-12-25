@@ -87,6 +87,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -205,7 +206,6 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
                         color = Pock8sTheme.colors.textMuted,
                     )
                 }
-                RemoveSection(onIntent)
             },
             second = {
                 ServerSection(cluster, onIntent)
@@ -213,6 +213,8 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
                 state.charts?.let { ChartsSection(it, state.typed, state.busy, section, onIntent) }
             },
         )
+        // Last on the page, below both columns: nobody passes it on the way to a setting.
+        RemoveSection(onIntent)
     }
 }
 
@@ -289,7 +291,7 @@ private fun RemoveSection(onIntent: (ClusterSettingsIntent) -> Unit) {
         OutlinedButton(
             onClick = { onIntent(ClusterSettingsIntent.AskRemove) },
             colors = ButtonDefaults.outlinedButtonColors(contentColor = danger),
-            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.REMOVE),
+            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).focusReturnsHere().testTag(SettingsTags.REMOVE),
         ) { Text(stringResource(Res.string.settings_remove)) }
     }
 }

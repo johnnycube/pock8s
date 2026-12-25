@@ -34,8 +34,15 @@ enum class ManualField(val maxLength: Int, val saved: Boolean = true) {
     SCOPES(MAX_URL),
     ;
 
+    /** A PEM block: its start alone would be another certificate, so a longer one is refused and not cut. */
+    val whole: Boolean get() = this == CA_PEM || this == CERTIFICATE_PEM
+
     /** What the field takes of [text], for the text field and the form alike. */
-    fun clean(text: String): String = (if (this == CODE) text.uppercase() else text).take(maxLength)
+    fun clean(text: String): String = when {
+        whole -> text
+        this == CODE -> text.uppercase().take(maxLength)
+        else -> text.take(maxLength)
+    }
 }
 
 /** The secret fields of the manual form: memory only, never saved, dropped when the vault locks. */
@@ -89,7 +96,9 @@ enum class ManualError {
     SERVER_NEEDS_HTTP,
     HTTP_NEEDS_OPT_IN,
     PIN_INVALID,
+    CA_TOO_LARGE,
     TOKEN_MISSING,
+    CERTIFICATE_TOO_LARGE,
     CERTIFICATE_MISSING,
     KEY_MISSING,
     ISSUER_NOT_HTTPS,
@@ -109,6 +118,8 @@ data class ManualForm(
     /** The explicit homelab opt-in: the user read the warning and accepts it for this cluster. */
     val homelabAcknowledged: Boolean = false,
     val secrets: ManualSecrets = ManualSecrets(),
+    /** The [ManualField.whole] fields whose last text was over the limit. Nothing of it is kept, so the field is empty. */
+    val tooLarge: Set<ManualField> = emptySet(),
 ) {
     operator fun get(field: ManualField): String = values[field].orEmpty()
 
@@ -125,6 +136,10 @@ data class ManualForm(
 
     fun with(field: ManualField, value: String): ManualForm {
         val text = field.clean(value)
+        if (field.whole) {
+            val long = text.length > field.maxLength
+            return copy(values = values + (field to if (long) "" else text), tooLarge = if (long) tooLarge + field else tooLarge - field)
+        }
         return when (field) {
             ManualField.NAME -> copy(values = values + (field to text)).let {
                 if (codeEdited) it else it.copy(values = it.values + (ManualField.CODE to ClusterProfile.defaultCode(text.trim())))
@@ -154,12 +169,14 @@ data class ManualForm(
         }
         val pin = this@ManualForm[ManualField.PIN]
         if (tls == ManualTls.VERIFIED && pin.isNotBlank() && CaFingerprint.parse(pin) == null) add(ManualError.PIN_INVALID)
+        if (tls == ManualTls.VERIFIED && ManualField.CA_PEM in tooLarge) add(ManualError.CA_TOO_LARGE)
         if (tls != ManualTls.VERIFIED && !homelabAcknowledged) add(ManualError.HOMELAB_NOT_ACKNOWLEDGED)
         // Also an optional one: without it the cluster would be added with less than what was entered.
         if (secrets.tooLarge.any { it in secretsOf(auth) }) add(ManualError.SECRET_TOO_LARGE)
         when (auth) {
             ManualAuth.TOKEN -> if (secrets.token.isBlank) add(ManualError.TOKEN_MISSING)
             ManualAuth.CLIENT_CERTIFICATE -> {
+                if (ManualField.CERTIFICATE_PEM in tooLarge) add(ManualError.CERTIFICATE_TOO_LARGE)
                 if (this@ManualForm[ManualField.CERTIFICATE_PEM].isBlank()) add(ManualError.CERTIFICATE_MISSING)
                 if (secrets.privateKey.isBlank) add(ManualError.KEY_MISSING)
             }

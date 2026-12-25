@@ -96,12 +96,6 @@ enum class OverlayPlacement {
 }
 
 /**
- * Where the keyboard's focus goes when a sheet closes: the shell's root, so its shortcuts and Esc work again. Null where
- * a sheet stands alone, as in a test.
- */
-val LocalFocusAfterOverlay = staticCompositionLocalOf<FocusRequester?> { null }
-
-/**
  * Runs its argument when the system's Back is pressed, while it is composed: the app hands in Android's `BackHandler`,
  * which this module does not depend on. The handler composed last wins, so an open sheet goes before the screen and the
  * shell below it. Nothing where the system has no Back.
@@ -112,8 +106,8 @@ val LocalSystemBack = staticCompositionLocalOf<@Composable (() -> Unit) -> Unit>
  * A sheet, popover or dialog drawn in the window's own layout instead of a platform popup. That keeps one focus and
  * semantics tree (screen readers announce [title] as a pane) and makes every state screenshot-testable. The system's Back
  * and the keyboard's Esc close it before they reach the screen below, the focus moves into it when it opens (unless a
- * field in it takes it), and Tab and the arrows stay in it. The scrim closes it on tap; it is invisible to screen readers, which use the close
- * button.
+ * field in it takes it), Tab and the arrows stay in it, and the control that opened it has the focus again when it closes
+ * ([FocusAfterOverlay]). The scrim closes it on tap; it is invisible to screen readers, which use the close button.
  *
  * [bottomInset] keeps an anchored sheet above the dock; [popoverOffset] places a popover under the breadcrumb. A sheet stands
  * on the [keyboard], the platform's by default, and not a dock's height above it; it ends below the status bar, and what is
@@ -137,7 +131,11 @@ fun Overlay(
     val panelFocus = remember { FocusRequester() }
     var focusInside by remember { mutableStateOf(false) }
     LocalSystemBack.current(onDismiss)
-    DisposableEffect(focusAfter) { onDispose { focusAfter?.requestFocus() } }
+    DisposableEffect(focusAfter) {
+        // The focus moves into the panel a frame from now, so this is still the control that opened it.
+        val sheet = focusAfter?.opened()
+        onDispose { if (sheet != null) focusAfter.closed(sheet) }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(
             Modifier

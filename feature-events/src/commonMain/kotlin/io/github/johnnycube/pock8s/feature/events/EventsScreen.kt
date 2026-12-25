@@ -80,8 +80,12 @@ import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenTimes
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -141,7 +145,10 @@ fun EventsScreen(
                     StatusGlyph(HealthState.UNKNOWN, size = 16.dp)
                     Text(
                         stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)),
-                        Modifier.weight(1f).padding(start = 8.dp),
+                        Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp)
+                            .spokenAs(stringResource(Res.string.unreachable_banner, spokenAge(phase.since, state.now))),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     TextAction(onClick = { onIntent(EventsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
@@ -315,6 +322,10 @@ private fun lastSeen(row: EventRow, now: Instant): String =
     row.lastSeen?.let { stringResource(Res.string.last_seen, formatAge(it, now)) } ?: "–"
 
 @Composable
+private fun spokenLastSeen(row: EventRow, now: Instant): String? =
+    row.lastSeen?.let { stringResource(Res.string.last_seen, spokenAge(it, now)) }
+
+@Composable
 private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizontal: Dp) {
     Row(
         modifier.heightIn(min = 64.dp).padding(horizontal = horizontal, vertical = 8.dp),
@@ -329,8 +340,19 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
                     Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 )
-                if (row.count > 1) Text(stringResource(Res.string.count, row.count), style = MaterialTheme.typography.labelMedium)
-                Text(lastSeen(row, now), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
+                if (row.count > 1) {
+                    Text(
+                        stringResource(Res.string.count, row.count),
+                        Modifier.spokenAs(spokenTimes(row.count)),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                Text(
+                    lastSeen(row, now),
+                    Modifier.spokenAs(spokenLastSeen(row, now)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Pock8sTheme.colors.textMuted,
+                )
             }
             UntrustedText(row.involved.label, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             ExpandableUntrustedText(
@@ -375,11 +397,16 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
         UntrustedText(row.reason, Modifier.weight(0.9f), style = style.copy(fontWeight = FontWeight.Medium))
         Text(
             if (row.count > 1) stringResource(Res.string.count, row.count) else "",
-            Modifier.width(CountWidth),
+            Modifier.width(CountWidth).spokenAs(if (row.count > 1) spokenTimes(row.count) else null),
             style = style,
             textAlign = TextAlign.End,
         )
-        Text(lastSeen(row, now), Modifier.width(SeenWidth), style = style, color = Pock8sTheme.colors.textMuted)
+        Text(
+            lastSeen(row, now),
+            Modifier.width(SeenWidth).spokenAs(spokenLastSeen(row, now)),
+            style = style,
+            color = Pock8sTheme.colors.textMuted,
+        )
         ExpandableUntrustedText(
             row.message,
             collapsedLines = 2,
@@ -396,9 +423,12 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
  */
 @Composable
 private fun Headline(state: HealthState, title: String) {
-    val word = statusWord(state)
+    val word = stateBeside(title, statusWord(state))
     Row(
-        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+        Modifier.semantics(mergeDescendants = true) {
+            heading()
+            word?.let { stateDescription = it }
+        },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

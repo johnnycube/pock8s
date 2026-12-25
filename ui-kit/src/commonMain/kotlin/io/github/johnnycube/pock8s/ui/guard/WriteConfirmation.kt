@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -165,7 +166,7 @@ fun WriteConfirmation(
     keyboard: WindowInsets = WindowInsets.ime,
 ) {
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
+        WholeUntrustedText(action, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         WriteTargetHeader(target)
         WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
         if (call != null) CallBlock(call)
@@ -255,7 +256,7 @@ fun DiffConfirmation(
     val body: @Composable ColumnScope.() -> Unit = {
         lead()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
+            WholeUntrustedText(action, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             WriteTargetHeader(target)
             if (consequence != null) WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
             diff()

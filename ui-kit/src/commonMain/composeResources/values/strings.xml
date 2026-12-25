@@ -465,7 +465,9 @@
     <string name="prometheus_problem_no_endpoints">No ready Prometheus stands behind the Service. The API server also says this when the Service has no port of that name.</string>
     <string name="prometheus_problem_unreachable">The API server could not reach Prometheus: it is down, refuses the connection, or a network policy keeps the API server out.</string>
     <string name="prometheus_problem_timeout">Prometheus did not answer in time.</string>
-    <string name="prometheus_problem_rejected">It answered with HTTP %1$s. A 401 or 403 comes from a proxy in front of it, not from your sign-in. A 404 often means another path prefix.</string>
+    <string name="prometheus_problem_rejected">It answered with HTTP %1$s.</string>
+    <string name="prometheus_problem_rejected_auth">It answered with HTTP %1$s. This comes from a proxy in front of it, not from your sign-in.</string>
+    <string name="prometheus_problem_rejected_path">It answered with HTTP 404: nothing is at this path. Check the path prefix.</string>
     <string name="prometheus_problem_not_prometheus">Something answered, but not as Prometheus's query API does. Check the port and the path prefix.</string>
     <string name="prometheus_several_title">No charts: several Prometheus Services found</string>
     <string name="prometheus_several">pock8s found %1$s and reads none of them until you choose one.</string>
@@ -513,9 +515,59 @@
     <string name="usage_against_limit">%1$s of the limit %2$s</string>
     <string name="usage_against_allocatable">%1$s of %2$s allocatable</string>
     <string name="usage_no_limit">no limit</string>
-    <string name="usage_pods">Sum of %1$s pods</string>
+    <plurals name="usage_pods">
+        <item quantity="one">Sum of %1$d pod</item>
+        <item quantity="other">Sum of %1$d pods</item>
+    </plurals>
     <string name="usage_sparkline_one">%1$s, one read: %2$s</string>
     <string name="usage_sparkline">%1$s, last %2$s reads: lowest %3$s, highest %4$s, now %5$s</string>
     <string name="usage_cell_short">%1$s CPU · %2$s</string>
     <string name="usage_cell">CPU %1$s, memory %2$s</string>
+    <!-- What a screen reader says for the short written forms: 5m31s, 250m, 980Mi, 0/1. Nothing of it is drawn. -->
+    <plurals name="spoken_seconds">
+        <item quantity="one">%1$s second</item>
+        <item quantity="other">%1$s seconds</item>
+    </plurals>
+    <plurals name="spoken_minutes">
+        <item quantity="one">%1$s minute</item>
+        <item quantity="other">%1$s minutes</item>
+    </plurals>
+    <plurals name="spoken_hours">
+        <item quantity="one">%1$s hour</item>
+        <item quantity="other">%1$s hours</item>
+    </plurals>
+    <plurals name="spoken_days">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <plurals name="spoken_years">
+        <item quantity="one">%1$s year</item>
+        <item quantity="other">%1$s years</item>
+    </plurals>
+    <plurals name="spoken_milliseconds">
+        <item quantity="one">%1$s millisecond</item>
+        <item quantity="other">%1$s milliseconds</item>
+    </plurals>
+    <plurals name="spoken_millicores">
+        <item quantity="one">%1$s millicore</item>
+        <item quantity="other">%1$s millicores</item>
+    </plurals>
+    <plurals name="spoken_mebibytes">
+        <item quantity="one">%1$s mebibyte</item>
+        <item quantity="other">%1$s mebibytes</item>
+    </plurals>
+    <plurals name="spoken_times">
+        <item quantity="one">%1$s time</item>
+        <item quantity="other">%1$s times</item>
+    </plurals>
+    <plurals name="spoken_restarts">
+        <item quantity="one">%1$s restart</item>
+        <item quantity="other">%1$s restarts</item>
+    </plurals>
+    <string name="spoken_two">%1$s %2$s</string>
+    <string name="spoken_restarts_last">%1$s, last %2$s ago</string>
+    <string name="spoken_ready">%1$s of %2$s ready</string>
+    <string name="spoken_of">%1$s of %2$s</string>
+    <string name="spoken_named">%1$s %2$s</string>
+    <string name="spoken_age">age %1$s</string>
 </resources>

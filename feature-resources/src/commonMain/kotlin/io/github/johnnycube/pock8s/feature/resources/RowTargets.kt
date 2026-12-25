@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
 /** Width of the trailing info zone: 48dp, the touch target floor (research "Row interaction", exact sizes). */
@@ -78,6 +79,7 @@ internal fun RowTargets(
                     },
                 )
             }
+            .focusReturnsHere()
             // The whole row is the body's target; the info zone below sits on top and takes its own taps first.
             .combinedClickable(
                 onClickLabel = if (drills) drillLabel else detailsLabel,

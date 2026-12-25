@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -161,7 +162,12 @@ fun DelayedWriteSnackbar(
     ) {
         // Code and message above, countdown and Cancel below: at twice the font size a row of all four leaves the
         // message a column of syllables.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            // One sentence to a screen reader: the environment, the cluster's code and what is about to happen.
+            Modifier.semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             EnvironmentSwatch(environment)
             Text(clusterCode, style = Pock8sTheme.type.code)
             WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -267,7 +273,11 @@ fun ReadOnlyNotice(target: WriteTarget, minutes: Int, onOpenWindow: () -> Unit, 
                 modifier = Modifier.size(20.dp.scaledLikeText()),
                 tint = Pock8sTheme.colors.textMuted,
             )
-            Text(stringResource(Res.string.guard_read_only_title, target.clusterCode), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(Res.string.guard_read_only_title, target.clusterCode),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
         }
         WriteTargetHeader(target)
         Text(stringResource(Res.string.guard_read_only_body, minutes), style = MaterialTheme.typography.bodyMedium)

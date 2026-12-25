@@ -11,6 +11,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import io.github.johnnycube.pock8s.app.Pock8sApplication
+import io.github.johnnycube.pock8s.domain.forward.PortForwardEntry
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -38,12 +40,19 @@ class PortForwardService : Service() {
     private var promoted = false
     private val host: PortForwardHost get() = (application as Pock8sApplication).forwardHost
 
-    /** Android says the app's notifications or the forwards' channel were blocked or unblocked: check again at once. */
+    /**
+     * Android says the app's notifications or the forwards' channel were blocked or unblocked: check again at once, and post
+     * the notification again, which Android drops while it is blocked.
+     */
     private val blocked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             host.checkVisible()
+            post(running(), host.codes.value)
         }
     }
+
+    private fun running(): List<PortForwardEntry> = (application as Pock8sApplication).graph.portForwards.entries.value
+        .filter { it.running }
 
     override fun onCreate() {
         super.onCreate()
@@ -66,7 +75,7 @@ class PortForwardService : Service() {
             ACTION_STOP_ALL -> forwards.stopAll(PortForwardStopReason.USER)
             ACTION_DISMISSED -> host.notificationDismissed()
         }
-        val running = forwards.entries.value.filter { it.running }
+        val running = running()
         if (running.isEmpty()) {
             // A service started in the foreground must call startForeground even when it ends at once; it never shows
             // "0 port-forwards running": Stop removes the notification instead of redrawing it.
@@ -85,14 +94,21 @@ class PortForwardService : Service() {
                     if (now.isEmpty()) {
                         end()
                     } else {
-                        val notification = ForwardNotifications.build(this@PortForwardService, now, codes, System.currentTimeMillis())
-                        getSystemService(NotificationManager::class.java)?.notify(ForwardNotifications.ID, notification)
+                        post(now, codes)
                     }
                 }
             }
+            // The first forward starts before the user has answered Android's question about the notification.
+            scope.launch { host.granted.collect { post(running(), host.codes.value) } }
         }
         // A process that died took every forward with it: nothing to restart.
         return START_NOT_STICKY
+    }
+
+    private fun post(running: List<PortForwardEntry>, codes: Map<ClusterId, String>) {
+        if (running.isEmpty()) return
+        val notification = ForwardNotifications.build(this, running, codes, System.currentTimeMillis())
+        getSystemService(NotificationManager::class.java)?.notify(ForwardNotifications.ID, notification)
     }
 
     private fun promote(notification: Notification) {

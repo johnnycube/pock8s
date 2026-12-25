@@ -10,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -196,7 +198,11 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
     Section(title = null, modifier = Modifier.testTag(TrustTags.VERDICT)) {
         when (check.verdict) {
             TrustVerdict.FIRST_USE -> {
-                Text(stringResource(Res.string.trust_first_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(Res.string.trust_first_title),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 check.presented?.let { FingerprintBlock(fingerprint, it) }
                 Text(stringResource(Res.string.trust_first_body), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                 ObscuredTouchGuard {
@@ -216,7 +222,11 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
             }
             TrustVerdict.CA_CHANGED -> {
                 IconLine(Pock8sIcons.Blocked, colors.status(HealthState.FAILED)) {
-                    Text(stringResource(Res.string.trust_changed_title), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(Res.string.trust_changed_title),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                 }
                 Text(stringResource(Res.string.trust_changed_body), style = MaterialTheme.typography.bodyMedium)
                 check.pinned?.let { FingerprintBlock(stringResource(Res.string.trust_pinned), it, tag = ClusterTags.FINGERPRINT_PINNED) }

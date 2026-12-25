@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -31,6 +32,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** The start screen of a forward with a screen reader and with a finger. */
 @OptIn(ExperimentalTestApi::class)
@@ -70,6 +72,41 @@ class PortForwardAccessibilityTest {
         }
         shows(ready.copy(step = StartStep.Planning)) { assertAnnounced("Checking what this forward needs") }
         shows(ready.copy(step = StartStep.Connecting)) { assertAnnounced("Starting the forward") }
+    }
+
+    /** The word appears under the field while the focus is still in it. */
+    @Test
+    fun aPortThatIsNoneIsAnnounced() {
+        for (state in listOf(ready.copy(localPort = "99999"), ready.copy(selected = null, customPort = "99999"))) {
+            shows(state) {
+                onNode(announced and hasText("Not a port number in that range"), useUnmergedTree = true).assertExists("$state")
+            }
+        }
+    }
+
+    /** The coloured square is the only sign of the environment in a row of Activity, and the times are short forms. */
+    @Test
+    fun aRowOfActivityNamesItsEnvironmentAndSaysItsTimesInWords() {
+        val row = ForwardRow(
+            id = "pf-1",
+            clusterCode = "PRD",
+            environment = Environment.PRODUCTION,
+            namespace = "shop",
+            pod = "api-1",
+            via = null,
+            podPort = 8080,
+            requestedLocalPort = 0,
+            url = null,
+            state = PortForwardState.Active(41873, PortForwardTraffic(0, 0)),
+            elapsed = 4.minutes,
+            remaining = 26.minutes,
+        )
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+            ActivityScreen(ActivityScreenState(listOf(row)), onIntent = {})
+        }) {
+            onNode(hasContentDescription("Production") and hasText("PRD", substring = true)).assertExists()
+            onNode(hasContentDescription("Running for 4 minutes, ends in 26 minutes at the latest")).assertExists()
+        }
     }
 
     /** The words of the cluster or a webhook are shown and read when reached; what is announced is that it failed. */

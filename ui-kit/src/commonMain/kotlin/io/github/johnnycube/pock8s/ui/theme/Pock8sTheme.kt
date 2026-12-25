@@ -1,13 +1,19 @@
 package io.github.johnnycube.pock8s.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -34,9 +40,36 @@ fun Pock8sTheme(variant: ThemeVariant = ThemeVariant.DARK, content: @Composable 
         LocalPock8sType provides type,
         LocalTextSelectionColors provides TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.35f)),
     ) {
-        MaterialTheme(colorScheme = colors.toColorScheme(), typography = typography, shapes = Pock8sShapes, content = content)
+        MaterialTheme(colorScheme = colors.toColorScheme(), typography = typography, shapes = Pock8sShapes) {
+            FocusRing(content)
+        }
     }
 }
+
+/**
+ * The one mark of the keyboard's focus, for every control of the app: a ring at the control's edge in ink with a line of the
+ * canvas inside it, so it stands out on a plain row, a filled button and a selected chip alike. Material's own mark, a tenth
+ * of the content colour over the control, was at 1.2:1. The ink and not the accent: the accent is the edge of what is
+ * selected, and the two must be told apart.
+ */
+@Composable
+private fun FocusRing(content: @Composable () -> Unit) {
+    val colors = Pock8sTheme.colors
+    val ring = remember(colors) {
+        RippleConfiguration(
+            focus = RippleConfiguration.Focus.InsetRing(outerStrokeColor = colors.text, innerStrokeColor = colors.canvas),
+        )
+    }
+    CompositionLocalProvider(
+        LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
+        LocalRippleConfiguration provides ring,
+        // A plain `clickable` takes this one; a control with a shape of its own names it (`shapedIndication`).
+        LocalIndication provides remember { ripple(focusRingShape = PlainFocusShape) },
+        content = content,
+    )
+}
+
+private val PlainFocusShape = RoundedCornerShape(8.dp)
 
 /**
  * The palette of the user's [choice]. [ThemeChoice.SYSTEM] follows Android's dark theme setting, [systemDark]: dark or

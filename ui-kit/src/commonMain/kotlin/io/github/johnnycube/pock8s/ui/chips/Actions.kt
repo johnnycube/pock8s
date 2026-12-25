@@ -15,9 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
 /**
@@ -35,7 +39,7 @@ fun TextAction(
 ) {
     TextButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.focusReturnsHere(),
         enabled = enabled,
         colors = ButtonDefaults.textButtonColors(contentColor = Pock8sTheme.colors.text).keptWhileBusy(busy),
     ) {
@@ -65,7 +69,7 @@ fun RowAction(
     }
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.focusReturnsHere(),
         enabled = enabled,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
         border = BorderStroke(1.dp, edge),
@@ -74,7 +78,10 @@ fun RowAction(
     )
 }
 
-/** A filter or a choice as a chip. Selected, it has the accent's tint and an edge twice as wide, never the tint alone. */
+/**
+ * A filter or a choice as a chip. Selected, it has the accent's tint and an edge twice as wide, never the tint alone. One of
+ * several of which only one can be chosen has the [role] of a radio button and stands in a `selectableGroup`.
+ */
 @Composable
 fun ToggleChip(
     selected: Boolean,
@@ -84,24 +91,27 @@ fun ToggleChip(
     enabled: Boolean = true,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
+    role: Role = Role.Checkbox,
 ) {
     val colors = Pock8sTheme.colors
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = label,
-        modifier = modifier,
-        enabled = enabled,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.selectedChip, selectedLabelColor = colors.text),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = enabled,
+    FocusRingInsideEdge(selected) {
+        FilterChip(
             selected = selected,
-            selectedBorderColor = colors.accent,
-            selectedBorderWidth = 2.dp,
-        ),
-    )
+            onClick = onClick,
+            label = label,
+            modifier = modifier.focusReturnsHere().semantics { this.role = role },
+            enabled = enabled,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.selectedChip, selectedLabelColor = colors.text),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = enabled,
+                selected = selected,
+                selectedBorderColor = colors.accent,
+                selectedBorderWidth = 2.dp,
+            ),
+        )
+    }
 }
 
 /** The look of a selected row: a thin tint of the accent and a bar of it at the leading edge. Draws nothing otherwise. */

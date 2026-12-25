@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.ui.speech.isAgeColumn
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Instant
 
@@ -39,6 +40,7 @@ internal object RowModels {
                 key = column.key,
                 descriptor = descriptor,
                 replacedBy = column.replacedBy,
+                holdsAges = column.holdsAges,
             )
         }
         return if (namespaces) listOf(NamespaceColumn) + columns else columns
@@ -54,6 +56,7 @@ internal object RowModels {
         val namespace = ref.namespace.orEmpty()
         return copy(
             secondary = if (namespace.isEmpty()) secondary else listOf(namespace) + secondary,
+            secondaryColumns = if (namespace.isEmpty()) secondaryColumns else listOf(CellColumn("")) + secondaryColumns,
             cells = listOf(namespace) + cells,
             times = if (times.isEmpty()) times else times.mapKeys { it.key + 1 },
             since = since.mapKeys { it.key + 1 },
@@ -71,11 +74,13 @@ internal object RowModels {
         val since = row.since.filter { (index, _) -> cells.getOrNull(index)?.let(RunningAges::runs) == true }
         val secondarySince = mutableMapOf<Int, ComparableTimeMark>()
         val secondary = mutableListOf<String>()
+        val secondaryColumns = mutableListOf<CellColumn>()
         layout.secondary.forEach { index ->
             val value = row.cells.getOrNull(index) ?: return@forEach
             if (value is CellValue.Missing || value is CellValue.Time || value.display.isEmpty()) return@forEach
             val column = layout.columns[index]
             since[index]?.let { secondarySince[secondary.size] = it }
+            secondaryColumns += column.forCells
             secondary += when {
                 column.name.equals("age", ignoreCase = true) -> value.display
                 value is CellValue.Integer || value is CellValue.Decimal || value is CellValue.LargeInteger ->
@@ -97,8 +102,16 @@ internal object RowModels {
             since = since,
             secondarySince = secondarySince,
             primarySince = layout.primary?.let(since::get),
+            primaryColumn = layout.primary?.let { layout.columns[it].forCells } ?: CellColumn(""),
+            secondaryColumns = secondaryColumns,
         )
     }
+
+    /** A CRD declares a printer column of ages as a `date`, whatever its name; the server's own tables have them by name. */
+    private val TableColumn.holdsAges: Boolean
+        get() = type == "date" || cellFormat == CellFormat.AGE || isAgeColumn(name)
+
+    private val TableColumn.forCells: CellColumn get() = CellColumn(name, holdsAges)
 
     /**
      * Which columns feed line one and line two; computed once per table, not per row. A descriptor's `primary` column

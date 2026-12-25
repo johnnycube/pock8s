@@ -450,7 +450,7 @@ private fun TargetStrip(state: ApplyState, showNamespace: Boolean, onIntent: (Ap
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EnvironmentSwatch(target.environment)
+                EnvironmentSwatch(target.environment, named = false)
                 Text(target.code, style = Pock8sTheme.type.code)
                 Text(environmentName(target.environment), style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
             }

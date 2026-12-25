@@ -91,6 +91,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.source_qr
 import io.github.johnnycube.pock8s.feature.clusters.resources.source_qr_body
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -230,7 +231,12 @@ private fun SourceCard(source: Source, enabled: Boolean, modifier: Modifier, onC
             Icon(source.icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(source.title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(source.body), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                Text(
+                    stringResource(source.body),
+                    Modifier.spokenInRow(stringResource(source.body)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                )
             }
             Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
         }
@@ -321,7 +327,7 @@ internal fun LabelledCheckbox(checked: Boolean, onChange: (Boolean) -> Unit, tex
             text,
             style = MaterialTheme.typography.bodyMedium,
             color = if (enabled) Pock8sTheme.colors.text else Pock8sTheme.colors.textMuted,
-            modifier = Modifier.padding(start = 12.dp),
+            modifier = Modifier.padding(start = 12.dp).then(if (text.endsWith(".")) Modifier.spokenInRow(text) else Modifier),
         )
     }
 }

@@ -66,7 +66,7 @@ fun ClusterChip(
         border = colors.environment(cluster.environment),
         modifier = modifier,
     ) {
-        EnvironmentSwatch(cluster.environment, size = 10.dp.scaledLikeText())
+        EnvironmentSwatch(cluster.environment, size = 10.dp.scaledLikeText(), named = false)
         val window = cluster.writeWindowLeft
         val code = @Composable { Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1) }
         val timeLeft = @Composable { left: Duration ->

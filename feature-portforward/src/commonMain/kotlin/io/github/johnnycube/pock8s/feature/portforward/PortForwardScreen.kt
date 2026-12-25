@@ -351,7 +351,12 @@ private fun PortField(
         isError = invalid,
         enabled = enabled,
         singleLine = true,
-        supportingText = if (invalid) ({ Text(stringResource(Res.string.start_port_invalid)) }) else null,
+        // Also spoken when it appears, for someone whose focus is still in the field.
+        supportingText = if (invalid) {
+            { Text(stringResource(Res.string.start_port_invalid), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        } else {
+            null
+        },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier.fillMaxWidth(),
     )

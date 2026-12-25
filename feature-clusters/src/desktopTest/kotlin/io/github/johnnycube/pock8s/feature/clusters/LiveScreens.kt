@@ -5,6 +5,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialScreen
+import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsScreen
@@ -39,4 +41,10 @@ internal fun LiveLogin(viewModel: ClusterLoginViewModel) {
 internal fun LiveSettings(viewModel: ClusterSettingsViewModel) {
     val state by viewModel.state.collectAsState()
     ClusterSettingsScreen(state, viewModel::onIntent)
+}
+
+@Composable
+internal fun LiveCredential(viewModel: ClusterCredentialViewModel) {
+    val state by viewModel.state.collectAsState()
+    ClusterCredentialScreen(state, viewModel::onIntent)
 }

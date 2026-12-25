@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.ui.resources.context_namespace_all
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_all_description
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_cluster_scoped
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_description
+import io.github.johnnycube.pock8s.ui.speech.spokenCountdown
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
 
@@ -110,7 +111,7 @@ internal fun clusterDescription(cluster: ClusterBadge): String {
         add(environmentName(cluster.environment))
         val window = cluster.writeWindowLeft
         if (window != null) {
-            add(stringResource(Res.string.context_cluster_write_window, countdown(window)))
+            add(stringResource(Res.string.context_cluster_write_window, spokenCountdown(window)))
         } else if (cluster.readOnly) {
             add(stringResource(Res.string.context_cluster_read_only))
         }

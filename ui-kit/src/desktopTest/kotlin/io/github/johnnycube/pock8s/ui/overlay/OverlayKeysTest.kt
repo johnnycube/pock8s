@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
@@ -39,11 +42,12 @@ import kotlin.test.assertEquals
 /** A sheet over a screen holds the keyboard while it is open, and Esc closes it. */
 class OverlayKeysTest {
     private var dismissed = 0
+    private var behind by mutableIntStateOf(3)
 
     @Composable
     private fun Screen(open: Boolean, field: Boolean = false) = Pock8sTheme(ThemeVariant.DARK) {
         val root = remember { FocusRequester() }
-        CompositionLocalProvider(LocalFocusAfterOverlay provides root) {
+        CompositionLocalProvider(LocalFocusAfterOverlay provides remember { FocusAfterOverlay { root.requestFocus() } }) {
             Box(Modifier.fillMaxSize().focusRequester(root).testTag("root").focusable()) { Content(open, field) }
         }
     }
@@ -52,7 +56,7 @@ class OverlayKeysTest {
     private fun Content(open: Boolean, field: Boolean) {
         Box {
             Column {
-                repeat(3) { TextButton(onClick = {}, modifier = Modifier.testTag("behind-$it")) { Text("Behind $it") } }
+                repeat(3) { if (it < behind) TextAction(onClick = {}, modifier = Modifier.testTag("behind-$it")) { Text("Behind $it") } }
             }
             if (open) {
                 Overlay("Delete", OverlayPlacement.DIALOG, onDismiss = { dismissed++ }) {
@@ -101,7 +105,7 @@ class OverlayKeysTest {
     }
 
     @Test
-    fun theFocusGoesBackToTheShellWhenTheSheetCloses() = runDesktopComposeUiTest {
+    fun theFocusGoesBackToTheControlThatOpenedTheSheet() = runDesktopComposeUiTest {
         var open by mutableStateOf(false)
         setContent { Screen(open) }
         onNodeWithTag("behind-1").requestFocus()
@@ -109,6 +113,73 @@ class OverlayKeysTest {
         open = true
         waitForIdle()
         onNodeWithTag("behind-1").assertIsNotFocused()
+        open = false
+        waitForIdle()
+        onNodeWithTag("behind-1").assertIsFocused()
+    }
+
+    /** A row's actions, then the confirmation of one: the first sheet's control is gone when the second one closes. */
+    @Test
+    fun theFocusGoesBackAfterASheetThatFollowedAnother() = runDesktopComposeUiTest {
+        var sheets by mutableStateOf(emptyList<String>())
+        setContent { Sheets(sheets) }
+        for (between in listOf(listOf("Second"), listOf("First", "Second"), emptyList())) {
+            onNodeWithTag("opener").requestFocus()
+            sheets = listOf("First")
+            waitForIdle()
+            onNodeWithTag("in-First").requestFocus()
+            sheets = between
+            waitForIdle()
+            sheets = listOf("Second")
+            waitForIdle()
+            onNodeWithTag("opener").assertIsNotFocused()
+            sheets = emptyList()
+            waitForIdle()
+            onNodeWithTag("opener").assertIsFocused()
+        }
+    }
+
+    @Composable
+    private fun Sheets(open: List<String>) = Pock8sTheme(ThemeVariant.DARK) {
+        val root = remember { FocusRequester() }
+        CompositionLocalProvider(LocalFocusAfterOverlay provides remember { FocusAfterOverlay { root.requestFocus() } }) {
+            Box(Modifier.fillMaxSize().focusRequester(root).testTag("root").focusable()) {
+                TextAction(onClick = {}, modifier = Modifier.testTag("opener")) { Text("Open") }
+                for (title in open) {
+                    key(title) {
+                        Overlay(title, OverlayPlacement.DIALOG, onDismiss = {}) {
+                            TextAction(onClick = {}, modifier = Modifier.testTag("in-$title")) { Text("Next") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The control is gone (its row went with an update): the shell gets the keyboard, so its keys and Esc work. */
+    @Test
+    fun theFocusGoesToTheShellWhenTheControlIsGone() = runDesktopComposeUiTest {
+        var open by mutableStateOf(false)
+        setContent { Screen(open) }
+        onNodeWithTag("behind-1").requestFocus()
+        open = true
+        waitForIdle()
+        behind = 1
+        waitForIdle()
+        open = false
+        waitForIdle()
+        onNodeWithTag("root").assertIsFocused()
+    }
+
+    /** Opened by a key of the shell: no control had the focus, and none gets it. */
+    @Test
+    fun theFocusGoesBackToTheShellThatHadIt() = runDesktopComposeUiTest {
+        var open by mutableStateOf(false)
+        setContent { Screen(open) }
+        onNodeWithTag("behind-1").requestFocus()
+        onNodeWithTag("root").requestFocus()
+        open = true
+        waitForIdle()
         open = false
         waitForIdle()
         onNodeWithTag("root").assertIsFocused()

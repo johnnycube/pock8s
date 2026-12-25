@@ -216,8 +216,14 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
 import io.github.johnnycube.pock8s.ui.metrics.UsageSection
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.sentences
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenTimes
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -473,6 +479,9 @@ private const val STACKED_FONT_SCALE = 1.5f
 
 @Composable
 private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Unit, retrying: Boolean) {
+    val spoken = (phase as? DetailPhase.Unreachable)?.let {
+        stringResource(Res.string.unreachable_banner, spokenAge(it.since, state.now))
+    }
     val text = when {
         phase is DetailPhase.Deleted && state.overview != null -> stringResource(Res.string.deleted_banner)
         phase is DetailPhase.Unreachable && state.overview != null -> stringResource(
@@ -484,7 +493,7 @@ private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Uni
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusGlyph(if (phase is DetailPhase.Deleted) HealthState.SUSPENDED else HealthState.UNKNOWN, size = 16.dp)
-            Text(text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+            Text(text, Modifier.weight(1f).padding(start = 8.dp).spokenAs(spoken), style = MaterialTheme.typography.bodySmall)
             if (phase is DetailPhase.Unreachable) {
                 TextAction(
                     // Enabled while it retries, so a focus on it is kept; a tap then does nothing.
@@ -529,6 +538,7 @@ private fun Unavailable(
                 resolve,
                 retrying,
                 HealthState.UNKNOWN,
+                spokenTitle = stringResource(Res.string.unreachable_nothing_loaded, spokenAge(phase.since, state.now)),
             )
             is DetailPhase.Failed -> FailureBlock(stringResource(Res.string.failed_title), phase.failure, retry, resolve, retrying)
         }
@@ -543,8 +553,9 @@ private fun FailureBlock(
     resolve: () -> Unit,
     retrying: Boolean,
     health: HealthState = HealthState.FAILED,
+    spokenTitle: String? = null,
 ) {
-    Headline(health, title)
+    Headline(health, title, spokenTitle)
     UntrustedText(
         failureAdvice(failure),
         allowLineBreaks = true,
@@ -827,14 +838,20 @@ private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun KeyValue(key: String, value: String, onDescribe: () -> Unit, tap: Pair<String, () -> Unit>? = null) {
+private fun KeyValue(
+    key: String,
+    value: String,
+    onDescribe: () -> Unit,
+    tap: Pair<String, () -> Unit>? = null,
+    spoken: String? = null,
+) {
     val row = Modifier.fillMaxWidth().describes(key, tap, onDescribe).padding(vertical = DENSE_ROW_PADDING)
     // With large text the value goes under its key: in its column beside it, "Namespace" broke inside the word.
     if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
-        Column(row) { KeyAndValue(key, value, Modifier, Modifier) }
+        Column(row) { KeyAndValue(key, value, Modifier, Modifier.spokenAs(spoken)) }
     } else {
         Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyAndValue(key, value, Modifier.weight(0.45f), Modifier.weight(0.55f))
+            KeyAndValue(key, value, Modifier.weight(0.45f), Modifier.weight(0.55f).spokenAs(spoken))
         }
     }
 }
@@ -899,6 +916,7 @@ private fun Metadata(state: DetailState, overview: OverviewModel, describe: (Fie
                 stringResource(Res.string.meta_created),
                 stringResource(Res.string.meta_age, formatAge(it, state.now)) + "  ($it)",
                 field("creationTimestamp"),
+                spoken = stringResource(Res.string.meta_age, spokenAge(it, state.now)) + ", $it",
             )
         }
         overview.deletionRequestedAt?.let { KeyValue(stringResource(Res.string.meta_deletion), it.toString(), field("deletionTimestamp")) }
@@ -1226,7 +1244,7 @@ private fun ActionButton(
         if (checking) stringResource(Res.string.action_checking) else null,
         if (blocked != null && !checking) stringResource(Res.string.action_unavailable) else null,
         blocked?.let { blockText(it) },
-    ).joinToString(". ")
+    ).let(::sentences)
     val failure = Pock8sTheme.colors.status(HealthState.FAILED)
     val defaults = ButtonDefaults.outlinedButtonColors()
     val colors = when {
@@ -1238,7 +1256,7 @@ private fun ActionButton(
         onClick = { if (blocked != null) onExplain() else onClick() },
         // Disabled only while checking; a blocked one stays tappable, also for a screen reader, for its hint.
         enabled = !checking,
-        modifier = modifier.semantics {
+        modifier = modifier.focusReturnsHere().semantics {
             if (greyed) stateDescription = reason
         },
         colors = colors,
@@ -1446,7 +1464,9 @@ private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, descr
             Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(Res.string.events_unreachable, formatAge(state.since, now)),
-                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    Modifier
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .spokenAs(stringResource(Res.string.events_unreachable, spokenAge(state.since, now))),
                 )
             }
         }
@@ -1477,10 +1497,15 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 )
-                Text(stringResource(Res.string.event_count, group.count), style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(Res.string.event_count, group.count),
+                    Modifier.spokenAs(spokenTimes(group.count)),
+                    style = MaterialTheme.typography.labelMedium,
+                )
                 group.lastSeen?.let {
                     Text(
                         stringResource(Res.string.event_last_seen, formatAge(it, now)),
+                        Modifier.spokenAs(stringResource(Res.string.event_last_seen, spokenAge(it, now))),
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -1611,14 +1636,17 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
  * The glyph is decorative; the status word is the spoken state, so the headline still never relies on colour.
  */
 @Composable
-internal fun Headline(state: HealthState, title: String) {
-    val word = statusWord(state)
+internal fun Headline(state: HealthState, title: String, spoken: String? = null) {
+    val word = stateBeside(title, statusWord(state))
     Row(
-        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+        Modifier.semantics(mergeDescendants = true) {
+            heading()
+            word?.let { stateDescription = it }
+        },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusGlyph(state, size = 20.dp)
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, Modifier.spokenAs(spoken), style = MaterialTheme.typography.titleMedium)
     }
 }

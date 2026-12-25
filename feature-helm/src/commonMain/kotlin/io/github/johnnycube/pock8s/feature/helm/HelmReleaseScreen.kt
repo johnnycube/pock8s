@@ -172,6 +172,7 @@ import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -439,9 +440,7 @@ private fun Owner(owner: HelmOwner, onIntent: (HelmReleaseIntent) -> Unit) {
         Text(
             stringResource(Res.string.owner_title),
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.semantics {
-                heading()
-            },
+            modifier = Modifier.semantics { heading() },
         )
         when (owner) {
             is HelmOwner.Flux -> RowAction(onClick = { onIntent(HelmReleaseIntent.OpenOwner) }) {
@@ -521,8 +520,10 @@ private fun HistoryRow(
         Column(modifier.semantics(mergeDescendants = true) {}) {
             Text(stringResource(Res.string.list_revision, entry.revision), style = MaterialTheme.typography.bodyMedium)
             StatusBadge(entry.status.health(), reason = entry.statusWord.ifEmpty { null })
+            val shown = if (current) stringResource(Res.string.history_shown) else null
             Text(
-                updated + if (current) " · " + stringResource(Res.string.history_shown) else "",
+                listOfNotNull(updated, shown).joinToString(" · "),
+                Modifier.spokenAs(spokenUpdate(entry.modifiedAt, now)?.let { listOfNotNull(it, shown).joinToString(", ") }),
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
             )

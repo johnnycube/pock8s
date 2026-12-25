@@ -303,6 +303,8 @@ class ClusterSettingsViewModelTest {
         assertEquals(listOf("probe monitoring/prometheus:web"), harness.sessions.session(lab.id).prometheus.calls)
         assertEquals(DetectionStatus.Done(PrometheusDetection.Found(endpoint, FoundBy.CUSTOM)), viewModel.charts().detection)
         assertFalse(viewModel.charts().endpointChanged)
+        // The answer stands in the section; a notice at the top of the page would cover it.
+        assertNull(viewModel.state.value.notice)
     }
 
     @Test

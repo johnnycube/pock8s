@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,11 +62,15 @@ fun EnvironmentBand(environment: Environment, modifier: Modifier = Modifier) {
     Canvas(modifier) { drawPattern(environment.pattern(), colour) }
 }
 
-/** A small square in the environment's pattern, used next to the cluster code and in legends. */
+/**
+ * A small square in the environment's pattern, used next to the cluster code and in legends. A screen reader says the
+ * environment's name for it; [named] is false only where the name stands beside it or the control's own description has it.
+ */
 @Composable
-fun EnvironmentSwatch(environment: Environment, modifier: Modifier = Modifier, size: Dp = 12.dp) {
+fun EnvironmentSwatch(environment: Environment, modifier: Modifier = Modifier, size: Dp = 12.dp, named: Boolean = true) {
     val colour = Pock8sTheme.colors.environment(environment)
-    Canvas(modifier.size(size)) {
+    val name = if (named) environmentName(environment) else null
+    Canvas(modifier.size(size).then(if (name == null) Modifier else Modifier.semantics { contentDescription = name })) {
         when (environment.pattern()) {
             // A swatch is too small for dashes or dots to read; use the shape of the mark instead.
             EnvironmentPattern.HATCHED -> drawPattern(EnvironmentPattern.HATCHED, colour, stripe = this.size.minDimension / 3f)
@@ -86,7 +91,7 @@ fun EnvironmentTag(environment: Environment, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EnvironmentSwatch(environment)
+        EnvironmentSwatch(environment, named = false)
         Text(environmentName(environment), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.text)
     }
 }

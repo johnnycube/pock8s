@@ -213,7 +213,11 @@ private fun IdentityStrip(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.semantics(mergeDescendants = true) {},
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         identity.environment?.let { EnvironmentSwatch(it) }
                         UntrustedText(identity.clusterCode, style = MaterialTheme.typography.labelLarge)
                     }

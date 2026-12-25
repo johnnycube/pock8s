@@ -67,6 +67,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -418,9 +419,12 @@ private fun Failure(failure: KubeFailure, retry: () -> Unit, resolve: () -> Unit
  */
 @Composable
 private fun Headline(state: HealthState, title: String) {
-    val word = statusWord(state)
+    val word = stateBeside(title, statusWord(state))
     Row(
-        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+        Modifier.semantics(mergeDescendants = true) {
+            heading()
+            word?.let { stateDescription = it }
+        },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

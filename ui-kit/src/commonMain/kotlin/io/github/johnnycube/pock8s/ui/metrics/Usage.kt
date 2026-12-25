@@ -23,9 +23,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.ChartPoint
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.MetricsLimits
 import io.github.johnnycube.pock8s.domain.model.MetricsUnavailable
+import io.github.johnnycube.pock8s.domain.model.PrometheusLimits
 import io.github.johnnycube.pock8s.domain.model.Usage
 import io.github.johnnycube.pock8s.domain.model.UsageCapacity
 import io.github.johnnycube.pock8s.domain.model.UsageState
@@ -63,6 +65,10 @@ import io.github.johnnycube.pock8s.ui.resources.usage_unavailable_not_served
 import io.github.johnnycube.pock8s.ui.resources.usage_unavailable_stale
 import io.github.johnnycube.pock8s.ui.resources.usage_unavailable_title
 import io.github.johnnycube.pock8s.ui.resources.usage_unavailable_unreadable
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenCpu
+import io.github.johnnycube.pock8s.ui.speech.spokenMemory
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -70,6 +76,7 @@ import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
@@ -88,7 +95,9 @@ object UsageFormat {
 
     fun millicores(nanocores: Long): Long = nanocores / NANOS_PER_MILLI + if (nanocores % NANOS_PER_MILLI > 0) 1 else 0
 
-    fun memory(bytes: Long): String = "${bytes / BYTES_PER_MIB}Mi"
+    fun memory(bytes: Long): String = "${mebibytes(bytes)}Mi"
+
+    fun mebibytes(bytes: Long): Long = bytes / BYTES_PER_MIB
 
     /**
      * The share of [capacity] that [used] is, or null for an unknown or empty capacity. Exact while `used * 100` fits a
@@ -106,10 +115,10 @@ object UsageFormat {
 /** The kubectl line a user checks an unavailable metrics API with; it names the APIService and says why it is not available. */
 const val METRICS_CHECK: String = "kubectl get apiservice ${MetricsLimits.API_SERVICE}"
 
-/** A list row's usage: `CPU 250m, memory 980Mi`. */
+/** What a screen reader says for a list row's usage: `CPU 250 millicores, memory 980 mebibytes`. */
 @Composable
 fun usageCellText(usage: Usage): String =
-    stringResource(Res.string.usage_cell, UsageFormat.cpu(usage.cpuNanocores), UsageFormat.memory(usage.memoryBytes))
+    stringResource(Res.string.usage_cell, spokenCpu(usage.cpuNanocores), spokenMemory(usage.memoryBytes))
 
 /** A row's usage where room is short: `250m CPU · 980Mi`. Its content description is [usageCellText]. */
 @Composable
@@ -206,7 +215,7 @@ private fun Ready(state: UsageState.Ready, capacity: UsageCapacity, now: Instant
         val memoryName = stringResource(Res.string.usage_memory)
         Measure(
             cpuName,
-            UsageFormat.cpu(usage.cpuNanocores),
+            usage.cpuNanocores,
             listOfNotNull(
                 againstCpu(usage.cpuNanocores, capacity.cpuRequest, Res.string.usage_against_request),
                 againstCpu(usage.cpuNanocores, capacity.cpuLimit, Res.string.usage_against_limit),
@@ -214,23 +223,26 @@ private fun Ready(state: UsageState.Ready, capacity: UsageCapacity, now: Instant
             ),
             state.history.map { it.usage.cpuNanocores },
             UsageFormat::cpu,
+            { spokenCpu(it) },
         )
         Measure(
             memoryName,
-            UsageFormat.memory(usage.memoryBytes),
+            usage.memoryBytes,
             listOfNotNull(
-                against(usage.memoryBytes, capacity.memoryRequest, Res.string.usage_against_request, UsageFormat::memory),
-                against(usage.memoryBytes, capacity.memoryLimit, Res.string.usage_against_limit, UsageFormat::memory),
-                against(usage.memoryBytes, capacity.memoryAllocatable, Res.string.usage_against_allocatable, UsageFormat::memory),
+                againstMemory(usage.memoryBytes, capacity.memoryRequest, Res.string.usage_against_request),
+                againstMemory(usage.memoryBytes, capacity.memoryLimit, Res.string.usage_against_limit),
+                againstMemory(usage.memoryBytes, capacity.memoryAllocatable, Res.string.usage_against_allocatable),
             ),
             state.history.map { it.usage.memoryBytes },
             UsageFormat::memory,
+            { spokenMemory(it) },
         )
     }
-    state.pods?.let { Muted(stringResource(Res.string.usage_pods, it.toString())) }
+    state.pods?.let { Muted(pluralStringResource(Res.plurals.usage_pods, it, it)) }
     state.stale?.let { failure ->
         UntrustedText(
             stringResource(Res.string.usage_stale, formatAge(state.readAt, now), staleText(failure)),
+            spoken = stringResource(Res.string.usage_stale, spokenAge(state.readAt, now), staleText(failure)),
             allowLineBreaks = true,
             maxLines = Int.MAX_VALUE,
             color = Pock8sTheme.colors.textMuted,
@@ -238,38 +250,59 @@ private fun Ready(state: UsageState.Ready, capacity: UsageCapacity, now: Instant
     }
 }
 
+/** A line as it is drawn and as a screen reader says it. */
+private data class Said(val drawn: String, val spoken: String)
+
 /** Of the numbers on the screen, which are whole millicores. */
 @Composable
-private fun againstCpu(used: Long, capacity: Long?, text: StringResource): String? =
-    against(UsageFormat.millicores(used), capacity?.let(UsageFormat::millicores), text) { "${it}m" }
-
-@Composable
-private fun against(used: Long, capacity: Long?, text: StringResource, format: (Long) -> String): String? {
-    val share = UsageFormat.percent(used, capacity) ?: return null
-    return stringResource(text, "$share%", format(capacity ?: return null))
+private fun againstCpu(used: Long, capacity: Long?, text: StringResource): Said? {
+    val share = UsageFormat.percent(UsageFormat.millicores(used), capacity?.let(UsageFormat::millicores)) ?: return null
+    return against(share, text, UsageFormat.cpu(capacity ?: return null), spokenCpu(capacity))
 }
 
 @Composable
-private fun Measure(name: String, value: String, against: List<String>, history: List<Long>, format: (Long) -> String) {
+private fun againstMemory(used: Long, capacity: Long?, text: StringResource): Said? {
+    val share = UsageFormat.percent(used, capacity) ?: return null
+    return against(share, text, UsageFormat.memory(capacity ?: return null), spokenMemory(capacity))
+}
+
+@Composable
+private fun against(share: Long, text: StringResource, drawn: String, spoken: String): Said =
+    Said(stringResource(text, "$share%", drawn), stringResource(text, "$share%", spoken))
+
+@Composable
+private fun Measure(
+    name: String,
+    value: Long,
+    against: List<Said>,
+    history: List<Long>,
+    format: (Long) -> String,
+    spoken: @Composable (Long) -> String,
+) {
     val text: @Composable () -> Unit = {
-        Text("$name $value", style = MaterialTheme.typography.bodyLarge, color = Pock8sTheme.colors.text)
-        against.forEach { Muted(it) }
+        Text(
+            "$name ${format(value)}",
+            Modifier.spokenAs("$name ${spoken(value)}"),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Pock8sTheme.colors.text,
+        )
+        against.forEach { Muted(it.drawn, Modifier.spokenAs(it.spoken)) }
     }
     val line: @Composable (Modifier) -> Unit = { modifier ->
         if (history.isNotEmpty()) {
             val description = if (history.size == 1) {
-                stringResource(Res.string.usage_sparkline_one, name, format(history.single()))
+                stringResource(Res.string.usage_sparkline_one, name, spoken(history.single()))
             } else {
                 stringResource(
                     Res.string.usage_sparkline,
                     name,
                     history.size.toString(),
-                    format(history.min()),
-                    format(history.max()),
-                    format(history.last()),
+                    spoken(history.min()),
+                    spoken(history.max()),
+                    spoken(history.last()),
                 )
             }
-            Sparkline(history, description, modifier.width(SPARKLINE_WIDTH).height(32.dp))
+            Sparkline(evenLine(history), description, modifier.width(SPARKLINE_WIDTH).height(32.dp))
         }
     }
     // With a large font the text needs the whole width; the line then goes under it.
@@ -286,39 +319,68 @@ private fun Measure(name: String, value: String, against: List<String>, history:
     }
 }
 
+/** One point of a line: [at] is its place from the left edge, 0, to the right one, 1. */
+data class LinePoint(val at: Float, val value: Long)
+
+/** [values] side by side at even distances, the latest at the right edge: reads that follow each other. */
+fun evenLine(values: List<Long>): List<List<LinePoint>> {
+    if (values.isEmpty()) return emptyList()
+    val last = values.lastIndex
+    return listOf(values.mapIndexed { index, value -> LinePoint(if (last == 0) 1f else index / last.toFloat(), value) })
+}
+
 /**
- * A small line of [values], oldest left, from zero at the bottom to the highest value at the top. [description] says in
- * words what it shows, for screen readers; the values around it say it on screen.
+ * [points] where their time puts them in the [range] that ends at [until], in as many lines as there are stretches without
+ * a gap: a pod that started five minutes ago takes the last twelfth of the hour, and minutes nobody measured stay empty
+ * instead of being bridged. A gap is more than one and a half times [step], so a point that comes a little late is none.
+ */
+fun lineOverTime(
+    points: List<ChartPoint>,
+    until: Instant,
+    range: Duration = PrometheusLimits.RANGE,
+    step: Duration = PrometheusLimits.STEP,
+): List<List<LinePoint>> {
+    val from = until - range
+    val lines = mutableListOf<MutableList<LinePoint>>()
+    points.forEachIndexed { index, point ->
+        val gap = index == 0 || point.at - points[index - 1].at > step * GAP_STEPS
+        if (gap) lines += mutableListOf<LinePoint>()
+        lines.last() += LinePoint(((point.at - from) / range).toFloat().coerceIn(0f, 1f), point.value)
+    }
+    return lines
+}
+
+private const val GAP_STEPS = 1.5
+
+/**
+ * A small chart of [lines], oldest left, from zero at the bottom to the highest value at the top. A line of a single point
+ * is a dot, and the latest point of all has one. [description] says in words what it shows, for screen readers; the values
+ * around it say it on screen.
  */
 @Composable
-fun Sparkline(values: List<Long>, description: String, modifier: Modifier = Modifier) {
+fun Sparkline(lines: List<List<LinePoint>>, description: String, modifier: Modifier = Modifier) {
     val color = Pock8sTheme.colors.text
     val floor = Pock8sTheme.colors.line
     Canvas(modifier.padding(vertical = 2.dp).semantics { contentDescription = description }.testTag(SPARKLINE_TAG)) {
         val stroke = 1.5.dp.toPx()
         drawLine(floor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
-        val top = values.max().coerceAtLeast(1).toFloat()
-        fun point(index: Int): Offset {
-            val x = if (values.size == 1) size.width else size.width * index / (values.size - 1)
-            val y = size.height - (size.height - stroke) * (values[index] / top)
-            return Offset(x, y)
+        val top = (lines.maxOfOrNull { line -> line.maxOf { it.value } } ?: return@Canvas).coerceAtLeast(1).toFloat()
+        fun place(point: LinePoint) = Offset(size.width * point.at, size.height - (size.height - stroke) * (point.value / top))
+        lines.forEachIndexed { index, line ->
+            val places = line.map(::place)
+            val path = Path().apply {
+                moveTo(places.first().x, places.first().y)
+                places.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            if (line.size == 1 || index == lines.lastIndex) drawCircle(color, radius = stroke * 1.5f, center = places.last())
         }
-        if (values.size == 1) {
-            drawCircle(color, radius = stroke * 1.5f, center = point(0))
-            return@Canvas
-        }
-        val path = Path().apply {
-            moveTo(point(0).x, point(0).y)
-            for (index in 1 until values.size) lineTo(point(index).x, point(index).y)
-        }
-        drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(color, radius = stroke * 1.5f, center = point(values.lastIndex))
     }
 }
 
 @Composable
-private fun Muted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+private fun Muted(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
 }
 
 private val SPARKLINE_WIDTH = 120.dp

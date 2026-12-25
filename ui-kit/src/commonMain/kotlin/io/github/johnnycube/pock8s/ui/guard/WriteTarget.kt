@@ -78,7 +78,7 @@ fun WriteTargetHeader(target: WriteTarget, modifier: Modifier = Modifier) {
         EnvironmentBand(target.environment, Modifier.width(10.dp).fillMaxHeight())
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                EnvironmentSwatch(target.environment)
+                EnvironmentSwatch(target.environment, named = false)
                 Text(target.clusterCode, style = Pock8sTheme.type.code)
                 Text(environmentName(target.environment), style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
             }

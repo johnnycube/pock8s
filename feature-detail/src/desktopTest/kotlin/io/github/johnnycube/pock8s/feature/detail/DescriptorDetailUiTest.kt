@@ -44,7 +44,7 @@ class DescriptorDetailUiTest {
         )
         for ((tag, word) in words) {
             onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(tag))
-            onNodeWithTag(tag).assert(stateIs(word))
+            onNodeWithTag(tag).assert(hasText(word))
         }
         onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasText("9 of 212 shown"))
         onNodeWithText("9 of 212 shown").assertExists()

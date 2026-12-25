@@ -62,6 +62,8 @@ import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_no_endpoints
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_not_prometheus
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_port_not_found
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_rejected
+import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_rejected_auth
+import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_rejected_path
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_service_not_found
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_timeout
 import io.github.johnnycube.pock8s.ui.resources.prometheus_problem_unreachable
@@ -80,6 +82,9 @@ import io.github.johnnycube.pock8s.ui.resources.prometheus_source_found
 import io.github.johnnycube.pock8s.ui.resources.prometheus_unreadable
 import io.github.johnnycube.pock8s.ui.resources.usage_cpu
 import io.github.johnnycube.pock8s.ui.resources.usage_memory
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenCpu
+import io.github.johnnycube.pock8s.ui.speech.spokenMemory
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
@@ -89,6 +94,7 @@ import kotlinx.coroutines.flow.Flow
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 /**
  * Where a screen gets the Prometheus charts from: `ObservePrometheus` and `DismissPrometheusWarning` in the app, scripted
@@ -134,7 +140,7 @@ fun PrometheusSection(
                     color = Pock8sTheme.colors.textMuted,
                 )
                 SettingsAction(Res.string.prometheus_open_settings, onOpenSettings)
-                state.charts.forEach { Chart(it) }
+                state.charts.forEach { Chart(it, state.readAt) }
             }
         }
     }
@@ -229,7 +235,7 @@ fun PrometheusWarningText(detection: PrometheusDetection, onCopy: (String) -> Un
             Sentence(
                 when (val why = detection.why) {
                     is NoAnswerReason.Proxy -> stringResource(problemText(why.problem))
-                    is NoAnswerReason.Rejected -> stringResource(Res.string.prometheus_problem_rejected, why.code.toString())
+                    is NoAnswerReason.Rejected -> rejectedText(why.code)
                     NoAnswerReason.NotPrometheus -> stringResource(Res.string.prometheus_problem_not_prometheus)
                 },
             )
@@ -264,8 +270,29 @@ fun chartValue(measure: PrometheusMeasure, value: Long): String = when (measure)
     PrometheusMeasure.RESTARTS -> value.toString()
 }
 
+/** [chartValue] as a screen reader says it: with its unit in words. */
 @Composable
-private fun Chart(chart: PrometheusChart) {
+private fun spokenChartValue(measure: PrometheusMeasure, value: Long): String = when (measure) {
+    PrometheusMeasure.CPU -> spokenCpu(value)
+    PrometheusMeasure.MEMORY -> spokenMemory(value)
+    PrometheusMeasure.RESTARTS -> value.toString()
+}
+
+/** An answer with an HTTP status: where to look depends on the status, so each says only what is about it. */
+@Composable
+private fun rejectedText(code: Int): String = when (code) {
+    HTTP_NOT_FOUND -> stringResource(Res.string.prometheus_problem_rejected_path)
+    HTTP_UNAUTHORIZED, HTTP_FORBIDDEN -> stringResource(Res.string.prometheus_problem_rejected_auth, code.toString())
+    else -> stringResource(Res.string.prometheus_problem_rejected, code.toString())
+}
+
+private const val HTTP_UNAUTHORIZED = 401
+private const val HTTP_FORBIDDEN = 403
+private const val HTTP_NOT_FOUND = 404
+
+/** The chart of one measure over the hour that ends at [readAt], when Prometheus was asked. */
+@Composable
+private fun Chart(chart: PrometheusChart, readAt: Instant) {
     val name = when (chart.measure) {
         PrometheusMeasure.CPU -> stringResource(Res.string.usage_cpu)
         PrometheusMeasure.MEMORY -> stringResource(Res.string.usage_memory)
@@ -276,23 +303,28 @@ private fun Chart(chart: PrometheusChart) {
             is ChartState.Values -> {
                 val values = state.points.map { it.value }
                 val format = { value: Long -> chartValue(chart.measure, value) }
+                val spoken = @Composable { value: Long -> spokenChartValue(chart.measure, value) }
                 val latest = values.lastOrNull()
                 Text(
                     if (latest != null) "$name ${format(latest)}" else name,
+                    Modifier.spokenAs(latest?.let { "$name ${spoken(it)}" }),
                     style = MaterialTheme.typography.bodyLarge,
                     color = Pock8sTheme.colors.text,
                 )
                 if (values.size > 1) {
-                    Muted(stringResource(Res.string.prometheus_range, format(values.min()), format(values.max())))
+                    Muted(
+                        stringResource(Res.string.prometheus_range, format(values.min()), format(values.max())),
+                        Modifier.spokenAs(stringResource(Res.string.prometheus_range, spoken(values.min()), spoken(values.max()))),
+                    )
                     val description = stringResource(
                         Res.string.prometheus_chart,
                         name,
                         values.size.toString(),
-                        format(values.min()),
-                        format(values.max()),
-                        format(values.last()),
+                        spoken(values.min()),
+                        spoken(values.max()),
+                        spoken(values.last()),
                     )
-                    Sparkline(values, description, Modifier.fillMaxWidth().height(CHART_HEIGHT))
+                    Sparkline(lineOverTime(state.points, readAt), description, Modifier.fillMaxWidth().height(CHART_HEIGHT))
                 }
                 if (state.skipped > 0) Muted(pluralStringResource(Res.plurals.prometheus_skipped, state.skipped, state.skipped))
             }
@@ -331,8 +363,8 @@ private fun Chart(chart: PrometheusChart) {
 }
 
 @Composable
-private fun Muted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+private fun Muted(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
 }
 
 private val CHART_HEIGHT = 48.dp

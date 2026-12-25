@@ -39,8 +39,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.chips.CommandButton
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_clusters
 import io.github.johnnycube.pock8s.ui.resources.context_command
@@ -143,7 +145,7 @@ private fun RailTile(
 ) {
     val colors = Pock8sTheme.colors
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = TileShape,
         color = if (active) colors.selected else Color.Transparent,
         border = if (active) BorderStroke(2.dp, colors.accent) else BorderStroke(1.dp, colors.outline),
         contentColor = colors.text,
@@ -151,8 +153,9 @@ private fun RailTile(
             .width(Dimensions.RailWidth - 16.dp)
             .heightIn(min = Dimensions.MinTouchTarget)
             .height(height)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClickLabel = description, role = Role.Tab, onClick = onClick)
+            .clip(TileShape)
+            .focusReturnsHere()
+            .clickable(interactionSource = null, indication = shapedIndication(TileShape), role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = description
                 selected = active
@@ -161,3 +164,5 @@ private fun RailTile(
         content()
     }
 }
+
+private val TileShape = RoundedCornerShape(10.dp)

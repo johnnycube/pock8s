@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -56,6 +57,9 @@ private const val SUPPLEMENTARY = 0x10000
  * [breakAtSpacesOnly] is for a command: a line that ends after `--` or after a hyphen inside a word reads as if there
  * were a space, and a command is read before it is pasted. A word longer than the line still breaks somewhere, as the
  * last resort. This too is the renderer's own and invisible to screen readers and tests.
+ *
+ * [spoken] is what a screen reader says instead, for a short written form such as `0/1` or `5m31s` (`ui.speech`). It is
+ * escaped as the value is.
  */
 @Composable
 fun UntrustedText(
@@ -71,11 +75,23 @@ fun UntrustedText(
     highlight: Regex? = null,
     softBreakAfter: String = "",
     breakAtSpacesOnly: Boolean = false,
+    spoken: String? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val untrusted = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
     UntrustedText(
-        untrusted, modifier, style, color, maxLines, overflow, highlights, highlight, softBreakAfter, breakAtSpacesOnly, onTextLayout,
+        untrusted,
+        modifier,
+        style,
+        color,
+        maxLines,
+        overflow,
+        highlights,
+        highlight,
+        softBreakAfter,
+        breakAtSpacesOnly,
+        spoken,
+        onTextLayout,
     )
 }
 
@@ -125,6 +141,7 @@ fun UntrustedText(
     highlight: Regex? = null,
     softBreakAfter: String = "",
     breakAtSpacesOnly: Boolean = false,
+    spoken: String? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val colors = Pock8sTheme.colors
@@ -137,10 +154,15 @@ fun UntrustedText(
     ) {
         render(value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle, softBreakAfter, breakAtSpacesOnly)
     }
-    val spoken = value.visibleText + (omittedText?.let { " $it" } ?: "")
+    val whole = value.visibleText + (omittedText?.let { " $it" } ?: "")
+    // What is said in place of the value may hold the words of the cluster too, so it is escaped as they are.
+    val inWords = remember(spoken) { spoken?.let { UntrustedString.of(it, WHOLE_MAX_LENGTH).visibleText } }
     Text(
         text = rendered,
-        modifier = modifier.clearAndSetSemantics { text = AnnotatedString(spoken) },
+        modifier = modifier.clearAndSetSemantics {
+            text = AnnotatedString(whole)
+            inWords?.let { contentDescription = it }
+        },
         style = style,
         color = color,
         maxLines = maxLines,

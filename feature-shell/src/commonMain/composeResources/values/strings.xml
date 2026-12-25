@@ -132,6 +132,10 @@
     <string name="home_health_no_access">No access</string>
     <string name="home_health_lists_not_read">Lists could not be read</string>
     <string name="home_nodes">%1$d/%2$d nodes</string>
+    <!-- Said by a screen reader for "5/6 nodes" and "2m ago". -->
+    <string name="home_nodes_spoken">%1$d of %2$d nodes ready</string>
+    <string name="home_checked_spoken">checked %1$s ago</string>
+    <string name="home_attention_since">for %1$s</string>
     <string name="home_latency">%1$d ms</string>
     <string name="home_checked_ago">%1$s ago</string>
     <string name="home_last_answer">last answer %1$s ago</string>
@@ -167,6 +171,20 @@
     <string name="pending_access">My access</string>
     <string name="pending_helm">Helm releases</string>
     <string name="pending_apply">Apply a manifest</string>
+    <!-- The title of a screen, announced by a screen reader when it opens. -->
+    <string name="pane_logs">Logs of %1$s</string>
+    <string name="pane_terminal">Shell in %1$s</string>
+    <string name="pane_port_forward">Port-forward to %1$s</string>
+    <string name="pane_edit">Edit %1$s</string>
+    <string name="pane_helm_release">Helm release %1$s</string>
+    <string name="pane_cluster_settings">Cluster settings</string>
+    <string name="pane_server_trust">Server trust</string>
+    <string name="pane_login">Login</string>
+    <string name="pane_confirm_identity">Confirm it is you</string>
+    <string name="pane_credential">Add the credential again</string>
+    <string name="pane_lock">Locked</string>
+    <string name="pane_licences">Licences</string>
+    <string name="pane_descriptors">Descriptors</string>
     <string name="pending_body">This view is not built yet. The context above is live: switch cluster, namespace or kind and this pane follows.</string>
 
     <!-- Lock screen. Shows nothing about clusters. -->

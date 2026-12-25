@@ -40,6 +40,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.add.MAX_SECRET
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualTls
 import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
@@ -62,7 +63,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /**
  * States of every cluster screen, produced by the real ViewModels over the domain-testing fakes, so a golden shows what
@@ -99,6 +99,17 @@ object ClustersSamples {
     fun addPaste(): AddClusterState = add {
         onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
         onIntent(AddClusterIntent.Paste("apiVersion: v1\nkind: Config\nclusters:\n- name: lab\n  cluster:\n    server: https://lab:6443\n"))
+    }
+
+    fun addPasteLarge(): AddClusterState = add {
+        onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
+        onIntent(AddClusterIntent.Paste("# a context more\n".repeat(22_000)))
+    }
+
+    fun addManualTooLarge(): AddClusterState = add {
+        onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
+        onIntent(AddClusterIntent.EditManual(ManualField.CA_PEM, "A".repeat(MAX_SECRET + 1)))
+        onIntent(AddClusterIntent.EditSecret(SecretField.TOKEN, "t".repeat(MAX_SECRET + 1)))
     }
 
     /** Half filled, after a first attempt: the token is still missing. */
@@ -269,6 +280,8 @@ object ClustersSamples {
         endpointDraft = prometheus.copy(port = "90900"),
         endpointErrors = setOf(PrometheusEndpointField.PORT),
     )
+    val chartsNoService = ChartsState(PrometheusSetting(PrometheusMode.CUSTOM))
+
     val chartsSeveral = ChartsState(
         detection = DetectionStatus.Done(
             PrometheusDetection.Ambiguous(

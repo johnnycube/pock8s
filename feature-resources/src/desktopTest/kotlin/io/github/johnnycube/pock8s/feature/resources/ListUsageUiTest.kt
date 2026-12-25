@@ -32,7 +32,7 @@ class ListUsageUiTest {
             val cells = onAllNodesWithTag(USAGE_CELL_TAG, useUnmergedTree = true).fetchSemanticsNodes()
             assertEquals(7, cells.size, "eight pods, one without a value")
             assertEquals(
-                "CPU 37m, memory 122Mi",
+                "CPU 37 millicores, memory 122 mebibytes",
                 cells.first().config.getOrNull(SemanticsProperties.ContentDescription)?.single(),
             )
             onNodeWithTag(USAGE_NOTE_TAG).assertDoesNotExist()

@@ -154,7 +154,15 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **The Helm pages say how old their answers are**, for example "Answers from 12m ago", and a release's page has **Refresh**.
 - **The server's name in a certificate.** The import review and the server review show the kubeconfig's
   `tls-server-name`, and the server review says what to do when the cluster's CA was renewed.
-- **Screen readers.** The YAML editor and the port forward announce their outcome, and Home the result of a check.
+- **Screen readers.** The YAML editor and the port forward announce their outcome, Home the result of a check, and a form an
+  error under a field, a forward's ports included. Ages,
+  restarts, ready counts, CPU, memory and times left are spoken in words, such as "17 restarts, last 5 minutes ago" for
+  `17 (5m31s ago)`. Each screen has a title Android can announce, titles are headings, the search fields keep their name
+  while they hold text, and the environment is named wherever the screen shows only its coloured square. States are no
+  longer said twice.
+- **Keyboard focus** has a ring that is easy to see, also on the button you hold, returns to the control that opened a sheet,
+  and stays on a list's row when its object opens beside the list.
+- **Remove cluster** stands at the end of a cluster's settings.
 - **The QR scanner** has a **Close** button and says what helps when nothing was read.
 - **What to do next.** A screen that shows only a failed connection or refused credentials says what to do, and a new
   forward says that the lock ends it.
@@ -215,6 +223,14 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **A server's message is always shown as text of the server**, with invisible characters marked and its length limited:
   on Home, over a Secret's values, in the message after a failed jump and on a Helm release's values.
 - **Long diffs no longer hold up the phone.** They are drawn in parts.
+- **A forward's notification** shows as soon as you allow notifications, also for the first forward, so **Stop** is at hand
+  outside pock8s.
+- **Pasting a very large kubeconfig** no longer freezes the app. The field says how many characters were pasted.
+- **Forms for clusters.** A CA or client certificate over 64 KB is refused with a message instead of being cut without a word,
+  and such a message is brought into view above the keyboard.
+- **Prometheus charts** show each value at its time: a few minutes of data no longer fill the whole hour, and a gap is a gap.
+  In the settings, **Custom** says when no Service is entered yet, the answer of **Save and check** is brought into view, and
+  an HTTP 404 points at the path prefix.
 - **Large text in lists.** The rows of a list, the dock and the chips grow instead of cutting their text off, and the dock
   keeps the namespace. On Home a phone no longer cuts the age of old news or a long cluster name.
 - **No health where there is none.** A kind without health, such as a ConfigMap, no longer says Unknown. An object's

@@ -54,6 +54,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -80,6 +81,7 @@ private const val PROBLEM_MAX_LINES = 4
 @Composable
 internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modifier: Modifier = Modifier) {
     val draft = rememberFieldText(filter.draft, filter.typed) { text, edit -> onIntent(ListIntent.FilterChanged(text, edit)) }
+    val hint = stringResource(Res.string.filter_placeholder)
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         // Names and label selectors: technical text the keyboard is asked not to suggest from or learn, on a keyboard of
         // keys (PrivateKeyboard).
@@ -89,7 +91,8 @@ internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modi
                 onValueChange = draft::change,
                 modifier = Modifier.fillMaxWidth().testTag(FILTER_FIELD_TAG),
                 singleLine = true,
-                placeholder = { Text(stringResource(Res.string.filter_placeholder)) },
+                placeholder = { Text(hint) },
+                suffix = fieldName(hint, draft.text),
                 isError = filter.selectorProblem != null,
                 supportingText = when {
                     filter.selectorProblem != null -> {

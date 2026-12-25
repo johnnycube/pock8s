@@ -28,8 +28,10 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_breadcrumb
 import io.github.johnnycube.pock8s.ui.resources.context_command
@@ -111,7 +113,7 @@ private fun CommandField(onClick: () -> Unit) {
     val colors = Pock8sTheme.colors
     val description = stringResource(Res.string.context_command)
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = FieldShape,
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outline),
         contentColor = colors.textMuted,
@@ -119,8 +121,9 @@ private fun CommandField(onClick: () -> Unit) {
             .padding(start = 8.dp)
             .height(Dimensions.MinTouchTarget - 4.dp)
             .widthIn(min = 220.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
+            .clip(FieldShape)
+            .focusReturnsHere()
+            .clickable(interactionSource = null, indication = shapedIndication(FieldShape), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
             .testTag(ContextTags.COMMAND),
     ) {
@@ -145,3 +148,5 @@ private fun CommandField(onClick: () -> Unit) {
         }
     }
 }
+
+private val FieldShape = RoundedCornerShape(10.dp)

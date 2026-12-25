@@ -18,9 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,23 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.feature.detail.FoldMarker
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
@@ -73,7 +66,7 @@ import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
-import io.github.johnnycube.pock8s.ui.text.UntrustedString
+import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.yaml.render
 import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
@@ -183,12 +176,14 @@ fun YamlViewer(
             // editor's search (PrivateKeyboard).
             Box(Modifier.weight(1f)) {
                 PrivateKeyboard {
+                    val hint = stringResource(Res.string.yaml_search)
                     OutlinedTextField(
                         value = state.query,
                         onValueChange = state::search,
                         modifier = Modifier.fillMaxWidth().testTag(YAML_SEARCH_TAG),
                         singleLine = true,
-                        placeholder = { Text(stringResource(Res.string.yaml_search)) },
+                        placeholder = { Text(hint) },
+                        suffix = fieldName(hint, state.query),
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { state.step(1, matches.size) }),
                         textStyle = MaterialTheme.typography.bodyMedium,
@@ -206,7 +201,8 @@ fun YamlViewer(
                             matches.size,
                         )
                     },
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    // Said as it changes: the focus stays in the field while the user types.
+                    modifier = Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall,
                 )
                 val previous = stringResource(Res.string.yaml_previous)

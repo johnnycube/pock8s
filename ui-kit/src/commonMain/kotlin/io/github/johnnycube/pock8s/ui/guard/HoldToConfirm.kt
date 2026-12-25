@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -60,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_hold_hint
 import io.github.johnnycube.pock8s.ui.resources.guard_hold_ready
@@ -138,11 +141,14 @@ private fun HoldButton(label: String, onConfirmed: () -> Unit, modifier: Modifie
     }
     val spoken = remember(label) { UntrustedString.of(label, WHOLE_MAX_LENGTH).visibleText }
     val shape = RoundedCornerShape(20.dp)
+    val interactions = remember { MutableInteractionSource() }
     Box(
         modifier
             .defaultMinSize(minHeight = 48.dp, minWidth = 120.dp)
             .clip(shape)
             .background(fill.copy(alpha = 0.25f))
+            // Above the fill, so the focus stays visible while the button is held.
+            .indication(interactions, shapedIndication(shape))
             .semantics {
                 role = Role.Button
                 contentDescription = spoken
@@ -160,7 +166,7 @@ private fun HoldButton(label: String, onConfirmed: () -> Unit, modifier: Modifie
                 hold.buttonFocusedSince = if (it.isFocused) stamps.now() else null
                 if (!it.isFocused) hold.endKeyPress()
             }
-            .focusable()
+            .focusable(interactionSource = interactions)
             .pointerInput(hold) { holdByTouch(hold) },
         contentAlignment = Alignment.CenterStart,
     ) {

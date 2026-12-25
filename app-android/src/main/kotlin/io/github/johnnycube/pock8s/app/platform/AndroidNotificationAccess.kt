@@ -19,6 +19,9 @@ import io.github.johnnycube.pock8s.domain.model.NotificationPermission
 import io.github.johnnycube.pock8s.domain.port.NotificationAccess
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -44,6 +47,11 @@ class AndroidNotificationAccess(
     private var activity: WeakReference<ComponentActivity>? = null
     private var requestPermission: ActivityResultLauncher<String>? = null
     private var pending: CompletableDeferred<Unit>? = null
+
+    private val allowed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Each time the user has just allowed the notification. Android dropped the one posted before, so it is posted again. */
+    val granted: Flow<Unit> = allowed.asSharedFlow()
 
     /** Call from the activity's `onCreate`, before it is started. */
     fun attach(activity: ComponentActivity) {
@@ -77,7 +85,13 @@ class AndroidNotificationAccess(
         pending = answered
         launcher.launch(PERMISSION)
         answered.await()
-        permission()
+        tellGranted()
+    }
+
+    private fun tellGranted(): NotificationPermission = permission().also {
+        if (it == NotificationPermission.GRANTED) {
+            allowed.tryEmit(Unit)
+        }
     }
 
     /** The app's notification settings; returns once the app is back in the foreground. */
@@ -100,7 +114,7 @@ class AndroidNotificationAccess(
                 if (continuation.isActive) continuation.resume(Unit)
             }
         }
-        permission()
+        tellGranted()
     }
 
     companion object {

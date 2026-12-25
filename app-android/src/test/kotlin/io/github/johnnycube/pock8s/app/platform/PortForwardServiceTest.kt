@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
@@ -141,6 +142,41 @@ class PortForwardServiceTest {
         val service = Robolectric.buildService(PortForwardService::class.java).create().startCommand(0, 1).get()
         val line = lines(shadowOf(service).lastForegroundNotification).single()
         assertTrue(line, line.startsWith("8080 → ") && line.endsWith(" · shop/api-1"))
+    }
+
+    /**
+     * The first forward starts before the user has answered Android's question. Android drops the notification that was
+     * posted without the permission, so the answer posts it again: Stop is at hand outside the app from then on.
+     */
+    @Test
+    fun `the notification shows as soon as the permission is given`() {
+        val granted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val host = PortForwardHost(application, forwards, notifications, emptyFlow(), scope, granted) { }.also { it.register(screen) }
+        screen.lifecycle.currentState = Lifecycle.State.RESUMED
+        app.forwardHost = host
+        ForwardRig(forwards).forward()
+        Robolectric.buildService(PortForwardService::class.java).create().startCommand(0, 1)
+        ShadowLooper.idleMainLooper()
+        val manager = application.getSystemService(NotificationManager::class.java)
+        manager.cancelAll()
+        assertTrue("dropped by Android", shadowOf(manager).allNotifications.isEmpty())
+
+        granted.tryEmit(Unit)
+        eventually { shadowOf(manager).allNotifications.isNotEmpty() }
+        assertEquals("Stop", shadowOf(manager).allNotifications.single().actions.single().title.toString())
+    }
+
+    /** Unblocked in the system's settings, the notification comes back as well. */
+    @Test
+    fun `notifications allowed again in the settings bring the notification back`() {
+        host(onScreen = true)
+        ForwardRig(forwards).forward()
+        Robolectric.buildService(PortForwardService::class.java).create().startCommand(0, 1)
+        ShadowLooper.idleMainLooper()
+        val manager = application.getSystemService(NotificationManager::class.java)
+        manager.cancelAll()
+        application.sendBroadcast(Intent(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED))
+        eventually { shadowOf(manager).allNotifications.isNotEmpty() }
     }
 
     /** On the lock screen only the count shows: no cluster, namespace, pod or port. */

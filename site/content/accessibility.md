@@ -21,8 +21,19 @@ This is about pock8s {{< version >}}.
 - **Screen readers.** A status badge announces the word of its state, also when it shows the server's reason.
   A row of a resource list has named actions for its details and its action sheet. The sort menu says which key the
   list is sorted by and in which direction, and a CPU or memory header without values says why it does not sort. Loading
-  indicators have a description.
+  indicators have a description. The environment of a cluster is named wherever the screen shows only its coloured
+  square: Home, the cluster picker, the palette, the terminal, Activity and a delete that still waits.
+- **Values in words.** A screen reader says "17 restarts, last 5 minutes ago", "0 of 1 ready", "age 63 minutes",
+  "250 millicores" and "980 mebibytes" where the screen shows `17 (5m31s ago)`, `0/1`, `63m`, `250m` and `980Mi`. The
+  same holds for the time left of a write window, how long a cluster takes to answer, and how often an event was seen.
+- **Moving between screens.** Each screen has a title that Android can announce when it opens, and the keyboard's
+  focus goes to the screen that opened. After a sheet closes, the focus goes back to the control that opened it. The
+  titles of lists, confirmations and failures are headings.
+- **Forms.** The search and filter fields keep their name while they hold text, a choice of one among several is spoken as
+  radio buttons, an error of a field in a cluster's forms or of a forward's port is announced, and a text that is too long is
+  brought into view with its message.
 - **Announcements.** The YAML editor and the port forward say by themselves what became of a check, a save or a forward.
+  The YAML tab's search says how many matches there are.
   Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
   editor's conflict and problem parts are headings.
 - **Touch targets.** The design system sets 48 dp as the smallest touch target.
@@ -37,8 +48,9 @@ This is about pock8s {{< version >}}.
   [Settings](/docs/settings/) and applied at once, the lock screen included. The choices there are radio buttons that
   a screen reader speaks with their meaning.
 - **Typeface.** Atkinson Hyperlegible Next and Mono keep `0` and `O`, and `1`, `l` and `I`, apart.
-- **Keyboard.** With a hardware keyboard a few keys work outside text fields: `:` opens the command palette, `/`
-  opens it with `/` to filter the list, `0` shows all namespaces, `l` opens the logs and Esc goes back.
+- **Keyboard.** The focused control has a ring around it of at least 3:1 in every theme. With a hardware keyboard a few
+  keys work outside text fields: `:` opens the command palette, `/` opens it with `/` to filter the list, `0` shows all
+  namespaces, `l` opens the logs and Esc goes back.
   [Navigate](/docs/navigate/#keyboard) lists all of them.
 
 ### Known not to work yet
@@ -51,13 +63,20 @@ These are known from reading the code and from measuring the colours. Contrast i
   are drawn over the screen, but TalkBack can still reach what lies behind them.
 - **Fixed heights.** The breadcrumb and the tiles of the rail (56 dp for a cluster, 44 dp for a kind) on a tablet have a
   fixed height. They do not grow with the font size, so large text can be cut off.
-- **The environment of a cluster.** In the cluster picker and in the palette it is a small patterned square
-  without a name, on a phone and on a tablet alike, and a screen reader is told nothing. Home shows only the square
-  on a phone held upright and names the environment beside it in any wider window. The cluster list names it only
-  in the widest layout, a tablet held sideways. The cluster chip and the tiles of the rail tell a screen reader the
-  environment.
-- **Keyboard focus is hard to see.** The focused element has no outline, only a faint tint with 1.3:1 against what
-  is around it.
+- **The environment of a cluster is not always written out.** In the cluster picker and in the palette it is a small
+  patterned square without a word. Home shows only the square on a phone held upright, and the cluster list writes the
+  name only in the widest layout, a tablet held sideways. A screen reader is told the name everywhere.
+- **Terminal and followed log.** New output is not announced, and the terminal cannot be paused. A screen reader can
+  read the lines in view.
+- **Small touch targets.** The dense rows of a detail, of its YAML and of a log are lower than 48 dp.
+- **Terminal colours.** Some of the 16 colours a program can choose have less than 4.5:1 against the terminal's
+  ground.
+- **Fixed times.** A write window, the time a Secret's values stay shown, the longest port-forward, a login in the
+  browser (5 minutes), a request of another app to open a cluster that waits for the unlock (60 seconds) and the lock
+  while in the background end after a fixed or chosen time and cannot be extended while they run. The wait before a
+  delete is sent follows Android's setting for the time to take action.
+- **Holding a button.** Some writes are confirmed by holding a button for a second. With a screen reader, its long
+  press confirms. Without one there is no other way yet for someone who cannot keep a finger or a key still.
 - **The production band.** Its stripes have 2.9:1 against their own ground.
 - **The hint on a button you hold.** The small line under the action's name has between 3.7:1 and 4.4:1 in the dark and
   the light theme. The name itself has more than 7:1 until the fill runs under it.
@@ -65,7 +84,8 @@ These are known from reading the code and from measuring the colours. Contrast i
 
 ### Not checked yet
 
-- No walk-through with TalkBack has been done yet, neither on a phone nor on a tablet.
+- pock8s has not been used with TalkBack on a real phone or tablet. What a screen reader is told was read out of the app
+  on an emulator and is checked by tests; how it sounds was not.
 - Large font sizes, split screen and rotation have not been checked through all core flows.
 
 Both are part of the accessibility, large font and tablet pass that is planned for 1.0; see the

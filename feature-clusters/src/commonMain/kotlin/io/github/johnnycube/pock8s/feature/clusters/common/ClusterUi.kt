@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -134,6 +136,7 @@ import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
@@ -316,7 +319,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         enabled = enabled && !busy,
         colors = ButtonDefaults.buttonColors(containerColor = Pock8sTheme.colors.accent, contentColor = Pock8sTheme.colors.onAccent)
             .keptWhileBusy(busy),
-        modifier = modifier.heightIn(min = Dimensions.MinTouchTarget),
+        modifier = modifier.heightIn(min = Dimensions.MinTouchTarget).focusReturnsHere(),
     ) {
         ButtonProgress(busy) { Text(text) }
     }
@@ -372,15 +375,20 @@ fun FingerprintBlock(label: String, fingerprint: CaFingerprint, modifier: Modifi
 /** One environment per chip, each with its swatch and name, never colour alone. */
 @Composable
 fun EnvironmentChoice(selected: Environment, onSelect: (Environment) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Environment.entries.forEach { environment ->
             ToggleChip(
                 selected = environment == selected,
                 onClick = { onSelect(environment) },
                 enabled = enabled,
                 label = { Text(environmentName(environment)) },
-                leadingIcon = { EnvironmentSwatch(environment, size = 10.dp.scaledLikeText()) },
+                leadingIcon = { EnvironmentSwatch(environment, size = 10.dp.scaledLikeText(), named = false) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(ClusterTags.environment(environment)),
+                role = Role.RadioButton,
             )
         }
     }
@@ -397,7 +405,11 @@ fun <T> ChoiceChips(
     enabled: (T) -> Boolean = { true },
     tag: (T) -> String,
 ) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         options.forEach { option ->
             ToggleChip(
                 selected = option == selected,
@@ -405,6 +417,7 @@ fun <T> ChoiceChips(
                 enabled = enabled(option),
                 label = { Text(label(option)) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(tag(option)),
+                role = Role.RadioButton,
             )
         }
     }

@@ -280,7 +280,8 @@ class ClusterSettingsViewModel(
 
     private fun useEndpoint(endpoint: PrometheusEndpoint) {
         val before = drafts.value.endpoint
-        changeCharts({ it.saveEndpoint(cluster, endpoint) }) { prometheus ->
+        // No "Saved": the answer to the check says it, in the section itself, and the notice would cover it.
+        changeCharts({ it.saveEndpoint(cluster, endpoint) }, notice = null) { prometheus ->
             // What was typed while it was saved stays, as with the name.
             edit { drafts -> drafts.copy(endpoint = drafts.endpoint.filter { (field, text) -> before[field] != text }) }
             ask(prometheus)
@@ -293,17 +294,22 @@ class ClusterSettingsViewModel(
         changeCharts({ it.dismissWarning(cluster, if (shown) null else cause) }) {}
     }
 
-    private fun changeCharts(change: suspend (PrometheusSettingUseCases) -> Outcome<Unit>, saved: (PrometheusSettingUseCases) -> Unit) {
+    /** [notice] is what a change that was saved says. */
+    private fun changeCharts(
+        change: suspend (PrometheusSettingUseCases) -> Outcome<Unit>,
+        notice: SettingsNotice? = SettingsNotice.Saved,
+        saved: (PrometheusSettingUseCases) -> Unit,
+    ) {
         val prometheus = useCases.prometheus ?: return
         if (local.value.busy) return
         local.update { it.copy(busy = true, notice = null, endpointErrors = emptySet()) }
         viewModelScope.launch {
             val outcome = change(prometheus)
-            val notice = when (outcome) {
-                is Outcome.Success -> SettingsNotice.Saved
+            val said = when (outcome) {
+                is Outcome.Success -> notice
                 is Outcome.Failure -> SettingsNotice.Failed(outcome.failure)
             }
-            local.update { it.copy(busy = false, notice = notice) }
+            local.update { it.copy(busy = false, notice = said) }
             if (outcome is Outcome.Success) saved(prometheus)
         }
     }

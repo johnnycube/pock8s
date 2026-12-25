@@ -97,6 +97,27 @@ class PrometheusSectionTest {
         }
     }
 
+    /** A pod that started five minutes ago, and one Prometheus lost for a while: neither line fills what was not measured. */
+    @Composable
+    private fun Gaps() = Column(Modifier.padding(16.dp).widthIn(max = 640.dp)) {
+        val state = PrometheusState.Ready(
+            endpoint,
+            FoundBy.CUSTOM,
+            listOf(
+                PrometheusChart(PrometheusMeasure.CPU, ChartState.Values(cpu.takeLast(6))),
+                PrometheusChart(PrometheusMeasure.MEMORY, ChartState.Values(memory.take(20) + memory[30] + memory.takeLast(15))),
+            ),
+            now,
+        )
+        PrometheusSection(state, {}, {}, {})
+    }
+
+    @Test
+    fun gaps() = ScreenshotMatrix.capture("prometheus-gaps", height = 330) { Gaps() }
+
+    @Test
+    fun gapsLargeFont() = ScreenshotMatrix.captureLargeFont("prometheus-gaps", height = 700) { Gaps() }
+
     @Test
     fun charts() = ScreenshotMatrix.capture("prometheus-charts", height = 900) { Charts() }
 
@@ -112,8 +133,8 @@ class PrometheusSectionTest {
                 .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
             assertEquals(
                 listOf(
-                    "CPU over the last hour, 61 points: lowest 120m, highest 362m, now 180m",
-                    "Memory over the last hour, 61 points: lowest 300Mi, highest 330Mi, now 330Mi",
+                    "CPU over the last hour, 61 points: lowest 120 millicores, highest 362 millicores, now 180 millicores",
+                    "Memory over the last hour, 61 points: lowest 300 mebibytes, highest 330 mebibytes, now 330 mebibytes",
                 ),
                 descriptions,
             )
@@ -156,7 +177,10 @@ class PrometheusSectionTest {
                     "monitoring/prometheus-operated:web",
                     "No ready Prometheus stands behind the Service.",
                 ),
-            silent(NoAnswerReason.Rejected(404)) to listOf("HTTP 404", "another path prefix"),
+            silent(NoAnswerReason.Rejected(404)) to listOf("It answered with HTTP 404: nothing is at this path. Check the path prefix."),
+            silent(NoAnswerReason.Rejected(403)) to
+                listOf("It answered with HTTP 403. This comes from a proxy in front of it, not from your sign-in."),
+            silent(NoAnswerReason.Rejected(502)) to listOf("It answered with HTTP 502."),
             silent(NoAnswerReason.NotPrometheus) to listOf("not as Prometheus's query API does"),
         )
         for ((detection, words) in texts) {

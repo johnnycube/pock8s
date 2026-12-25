@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -120,6 +121,8 @@ import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -448,7 +451,7 @@ private fun ListHeader(
 
 @Composable
 private fun ListTitle(state: ResourceListState, countPending: Boolean, shown: Boolean) {
-    val kind = @Composable { UntrustedText(state.kindLabel, style = MaterialTheme.typography.titleLarge) }
+    val kind = @Composable { UntrustedText(state.kindLabel, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
     val scope = @Composable {
         UntrustedText(scopeLabel(state.scope), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
     }
@@ -589,29 +592,19 @@ internal fun Rows(
             }
             items(state.rows, key = { it.key }, contentType = { "row" }) { row ->
                 val selected = row.ref == selection
-                when (presentation) {
-                    Presentation.TwoLine -> TwoLineRow(
-                        row,
-                        state.drills,
-                        selected,
-                        callbacks,
-                        health = state.health,
-                        usage = state.usageOf(row.ref),
-                    )
-                    // Only a row with an age cell of a descriptor follows the clock; the others skip the tick.
-                    is Presentation.Table -> TableRow(
-                        row,
-                        state.columns,
-                        presentation.fit,
-                        state.drills,
-                        selected,
-                        callbacks,
-                        now = if (row.times.isEmpty()) Instant.DISTANT_PAST else state.now,
-                        usageColumn = state.usage != null,
-                        usage = state.usageOf(row.ref),
-                        health = state.health,
-                    )
-                }
+                ListRow(
+                    row,
+                    state.columns,
+                    presentation,
+                    state.drills,
+                    selected,
+                    callbacks,
+                    // Only a table's row with an age cell of a descriptor follows the clock; the others skip the tick.
+                    now = if (presentation is Presentation.Table && row.times.isNotEmpty()) state.now else Instant.DISTANT_PAST,
+                    usageColumn = state.usage != null,
+                    usage = state.usageOf(row.ref),
+                    health = state.health,
+                )
             }
             if (state.unread > 0) {
                 item(key = "unread-counter", contentType = "counter") {
@@ -731,7 +724,11 @@ private fun UnreachableBar(phase: ListPhase.Unreachable, now: Instant, retrying:
                     }
                 },
             )
-            Text(stringResource(Res.string.unreachable_banner, formatAge(phase.since, now)), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(Res.string.unreachable_banner, formatAge(phase.since, now)),
+                Modifier.spokenAs(stringResource(Res.string.unreachable_banner, spokenAge(phase.since, now))),
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
     Box(Modifier.fillMaxWidth().background(Pock8sTheme.colors.raised).padding(start = 16.dp, end = 8.dp)) {

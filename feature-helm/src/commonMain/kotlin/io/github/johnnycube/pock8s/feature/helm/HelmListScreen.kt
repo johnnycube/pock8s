@@ -70,6 +70,8 @@ import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -126,7 +128,11 @@ fun HelmListScreen(
                 Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(Res.string.list_failed_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(Res.string.list_failed_title),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 UntrustedText(failureAdvice(failure), style = MaterialTheme.typography.bodyMedium, maxLines = Int.MAX_VALUE)
                 FailureAction(failure, onRetry = { onIntent(HelmListIntent.Refresh) }, onResolve = { onIntent(HelmListIntent.Resolve) })
             }
@@ -241,6 +247,7 @@ private fun ReleaseRow(
     val revisions = pluralStringResource(Res.plurals.list_revisions, release.revisions, release.revisions)
     val updated = latest.modifiedAt?.let { stringResource(Res.string.list_updated, formatAge(Instant.fromEpochSeconds(it), now)) }
         ?: stringResource(Res.string.list_updated_unknown)
+    val spoken = spokenUpdate(latest.modifiedAt, now)
     val status: @Composable () -> Unit = {
         StatusBadge(latest.status.health(), reason = latest.statusWord.ifEmpty { null })
     }
@@ -261,7 +268,12 @@ private fun ReleaseRow(
             if (!wide) {
                 if (chartsAsked) ChartText(chart, MaterialTheme.typography.bodySmall)
                 status()
-                Text("$revision · $revisions · $updated", style = MaterialTheme.typography.bodySmall, color = muted)
+                Text(
+                    "$revision · $revisions · $updated",
+                    Modifier.spokenAs(spoken?.let { "$revision, $revisions, $it" }),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                )
             }
             if (release.mayBeIncomplete) Incomplete()
         }
@@ -270,10 +282,15 @@ private fun ReleaseRow(
             Column(Modifier.width(160.dp)) { status() }
             Text(revision, Modifier.width(112.dp), style = MaterialTheme.typography.bodyMedium)
             Text(revisions, Modifier.width(112.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
-            Text(updated, Modifier.width(160.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
+            Text(updated, Modifier.width(160.dp).spokenAs(spoken), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
     }
 }
+
+/** "updated 5 minutes ago" for a screen reader, or null where the screen says that the time is not known. */
+@Composable
+internal fun spokenUpdate(modifiedAt: Long?, now: Instant): String? =
+    modifiedAt?.let { stringResource(Res.string.list_updated, spokenAge(Instant.fromEpochSeconds(it), now)) }
 
 /** The chart as `helm list` writes it (name-version) and its app version; both are the cluster's text. */
 @Composable
@@ -304,7 +321,11 @@ private fun Forbidden(failure: KubeFailure.Forbidden, horizontal: Dp, onCopy: (S
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusGlyph(HealthState.SUSPENDED)
-            Text(stringResource(Res.string.list_forbidden_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(Res.string.list_forbidden_title),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
         // The namespace is the cluster's text.
         WholeUntrustedText(stringResource(Res.string.list_forbidden_body, failure.missingPermission()))

@@ -62,6 +62,37 @@ class ClustersScreenshotTest {
     @Test
     fun addPaste() = add("add-paste", ClustersSamples.addPaste())
 
+    /** Too long to lay out as dots: the field says how much it holds. */
+    @Test
+    fun addPasteLarge() = ScreenshotMatrix.capture("add-paste-large", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.MEDIUM)) {
+        AddClusterScreen(ClustersSamples.addPasteLarge(), onIntent = {})
+    }
+
+    @Test
+    fun addPasteLargeLargeFont() = ScreenshotMatrix.captureLargeFont("add-paste-large") {
+        AddClusterScreen(ClustersSamples.addPasteLarge(), onIntent = {})
+    }
+
+    @Test
+    fun addPasteLargeSideways() = ScreenshotMatrix.captureSideways("add-paste-large") {
+        AddClusterScreen(ClustersSamples.addPasteLarge(), onIntent = {})
+    }
+
+    /** A certificate and a token over the limit: both fields are empty and say why. */
+    @Test
+    fun addManualTooLarge() = ScreenshotMatrix.capture(
+        "add-manual-too-large",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.MEDIUM),
+        height = 1500,
+    ) {
+        AddClusterScreen(ClustersSamples.addManualTooLarge(), onIntent = {})
+    }
+
+    @Test
+    fun addManualTooLargeLargeFont() = ScreenshotMatrix.captureLargeFont("add-manual-too-large", height = 3600) {
+        AddClusterScreen(ClustersSamples.addManualTooLarge(), onIntent = {})
+    }
+
     @Test
     fun addManual() = add("add-manual", ClustersSamples.addManual())
 
@@ -303,6 +334,22 @@ class ClustersScreenshotTest {
         val state = ClustersSamples.settings(charts = ClustersSamples.chartsCustom)
         ScreenshotMatrix.capture("cluster-settings-prometheus-custom", height = 2900) { ClusterSettingsScreen(state, onIntent = {}) }
     }
+
+    /** Custom was just chosen: the section says what is missing, and there is nothing to check yet. */
+    @Test
+    fun settingsPrometheusNoService() = ScreenshotMatrix.capture(
+        "cluster-settings-prometheus-no-service",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.MEDIUM),
+        height = 2700,
+    ) {
+        ClusterSettingsScreen(ClustersSamples.settings(charts = ClustersSamples.chartsNoService), onIntent = {})
+    }
+
+    @Test
+    fun settingsPrometheusNoServiceLargeFont() =
+        ScreenshotMatrix.captureLargeFont("cluster-settings-prometheus-no-service", height = 7000) {
+            ClusterSettingsScreen(ClustersSamples.settings(charts = ClustersSamples.chartsNoService), onIntent = {})
+        }
 
     /** Several Services found: each with its own button, and none read. */
     @Test

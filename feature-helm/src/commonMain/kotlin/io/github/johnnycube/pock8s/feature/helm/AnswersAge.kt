@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import io.github.johnnycube.pock8s.feature.helm.generated.Res
 import io.github.johnnycube.pock8s.feature.helm.generated.answers_from
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.stringResource
@@ -30,7 +32,10 @@ internal const val HELM_ANSWERS_AGE_TAG = "helm-answers-age"
 internal fun AnswersAge(answeredAt: Instant?, now: Instant) {
     Box {
         AgeLine(formatAge(LONGEST), Modifier.alpha(0f).clearAndSetSemantics {})
-        if (answeredAt != null && now - answeredAt >= OLD) AgeLine(formatAge(answeredAt, now), Modifier.testTag(HELM_ANSWERS_AGE_TAG))
+        if (answeredAt != null && now - answeredAt >= OLD) {
+            val spoken = stringResource(Res.string.answers_from, spokenAge(answeredAt, now))
+            AgeLine(formatAge(answeredAt, now), Modifier.testTag(HELM_ANSWERS_AGE_TAG).spokenAs(spoken))
+        }
     }
 }
 

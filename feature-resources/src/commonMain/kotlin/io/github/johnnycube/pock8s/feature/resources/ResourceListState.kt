@@ -151,9 +151,18 @@ data class ColumnModel(
     val descriptor: Boolean = false,
     /** A server column a descriptor column replaces: that column's name. It is kept in the wide set, marked. */
     val replacedBy: String? = null,
+    /** Its short values are ages, not amounts ([CellColumn]). */
+    val holdsAges: Boolean = false,
 ) {
     val sortKey: SortKey get() = SortKey.Column(key)
 }
+
+/**
+ * The column a value of a row comes from, for what a screen reader says of it. [holdsAges] tells `5m`, five minutes, from
+ * `5m`, five thousandths of a core. [name] is empty for a value that names itself.
+ */
+@Immutable
+data class CellColumn(val name: String, val holdsAges: Boolean = false)
 
 /**
  * One row, display-ready. [key] is the stable row key from the table, so scroll position and selection survive live
@@ -180,6 +189,10 @@ data class RowModel(
     val secondarySince: Map<Int, ComparableTimeMark> = emptyMap(),
     /** The same for [primary]. */
     val primarySince: ComparableTimeMark? = null,
+    /** The column [primary] comes from, for what a screen reader says of a short value. Empty when it names itself. */
+    val primaryColumn: CellColumn = CellColumn(""),
+    /** The same for each of [secondary]. */
+    val secondaryColumns: List<CellColumn> = emptyList(),
 ) {
     /** [primary] as it reads now when its age [runs], and as the server wrote it otherwise. */
     fun primaryNow(runs: Boolean): String? = primary?.let { running(it, primarySince, runs) }

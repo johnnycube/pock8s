@@ -90,6 +90,8 @@
     <string name="paste_hint">Hidden. %1$d lines, %2$d characters.</string>
     <string name="paste_hint_one">Hidden. 1 line, %1$d characters.</string>
     <string name="paste_empty">Paste the whole file, including users and clusters.</string>
+    <string name="secret_pasted">%1$d characters pasted</string>
+    <string name="secret_clear">Clear the pasted text</string>
     <string name="paste_review">Review</string>
     <string name="add_activity_reading">Reading the kubeconfig</string>
     <string name="add_activity_adding">Adding the cluster</string>
@@ -138,6 +140,7 @@
     <string name="error_key_missing">Enter the private key.</string>
     <string name="error_issuer_not_https">The issuer must be an https:// URL.</string>
     <string name="error_client_id_missing">Enter the client ID.</string>
+    <!-- A token, a key, a client secret or a certificate. -->
     <string name="error_secret_too_large">Longer than 64 KB, so nothing of it was kept.</string>
     <string name="error_homelab_ack">Confirm the homelab warning, or verify TLS.</string>
 
@@ -322,6 +325,7 @@
     <string name="settings_charts_unreadable">This version of pock8s cannot read the saved choice, so it sends nothing for the charts. Choose again.</string>
     <string name="settings_charts_not_looked">Not looked yet. pock8s looks when you open a node, a pod or a workload.</string>
     <string name="settings_charts_not_checked">Not checked yet. pock8s asks the Service when you open a node, a pod or a workload.</string>
+    <string name="settings_charts_no_service">No Service is entered yet, so there are no charts. Enter one below, then tap Save and check.</string>
     <string name="settings_charts_looking">Looking for Prometheus</string>
     <string name="settings_charts_found">Found:</string>
     <string name="settings_charts_by_stack">By the label app=kube-prometheus-stack-prometheus.</string>
@@ -331,6 +335,7 @@
     <string name="settings_charts_by_user">It answers as Prometheus does.</string>
     <string name="settings_charts_unknown">The cluster could not be asked. %1$s</string>
     <string name="settings_charts_use">Use this</string>
+    <string name="settings_charts_use_named">Use this: %1$s</string>
     <string name="settings_charts_look_again">Look again</string>
     <string name="settings_charts_check_again">Check again</string>
     <string name="settings_charts_namespace">Namespace</string>

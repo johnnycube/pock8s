@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import io.github.johnnycube.pock8s.domain.time.ServerAge
+import io.github.johnnycube.pock8s.ui.speech.spokenCell
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -40,26 +41,43 @@ internal object RunningAges {
 internal val LocalListClock = staticCompositionLocalOf<(() -> Instant)?> { null }
 
 /**
- * The words [text] makes of the time, drawn as the cluster's text. [text] gets null where there is no clock or nothing
- * [runs]; it may change from one composition to the next, as any parameter does.
+ * The words [parts] makes of the time, one after the other after a [prefix], drawn as the cluster's text. [parts] gets
+ * null where there is no clock or nothing [runs]; it may change from one composition to the next, as any parameter does.
+ * [columns] are the columns the parts come from, for what a screen reader says of `17 (5m ago)` or `0/1`.
  */
 @Composable
 internal fun RunningText(
     runs: Boolean,
-    text: (Instant?) -> String,
+    parts: (Instant?) -> List<String>,
+    columns: List<CellColumn>,
     modifier: Modifier = Modifier,
     style: TextStyle,
     color: Color = Color.Unspecified,
     maxLines: Int = 1,
+    prefix: String = "",
+    /** False for a name, which may look like an age. */
+    spoken: Boolean = true,
 ) {
     val clock = LocalListClock.current.takeIf { runs }
-    val shown = if (clock == null) text(null) else ticking(clock, text)
-    UntrustedText(shown, modifier = modifier, style = style, color = color, maxLines = maxLines)
+    val shown = if (clock == null) parts(null) else ticking(clock, parts)
+    val words = if (spoken) {
+        shown.mapIndexed { index, part -> columns.getOrNull(index)?.let { spokenCell(it.name, part, it.holdsAges) } }
+    } else {
+        emptyList()
+    }
+    UntrustedText(
+        shown.joinToString(prefix = prefix, separator = " · "),
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        spoken = if (words.all { it == null }) null else shown.indices.joinToString { words[it] ?: shown[it] },
+    )
 }
 
 @Composable
-private fun ticking(clock: () -> Instant, text: (Instant?) -> String): String {
-    val latest by rememberUpdatedState(text)
+private fun ticking(clock: () -> Instant, parts: (Instant?) -> List<String>): List<String> {
+    val latest by rememberUpdatedState(parts)
     val shown by remember(clock) { derivedStateOf { latest(clock()) } }
     return shown
 }

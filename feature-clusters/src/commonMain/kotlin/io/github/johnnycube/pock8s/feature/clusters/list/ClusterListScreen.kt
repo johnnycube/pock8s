@@ -97,7 +97,7 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            EnvironmentSwatch(cluster.environment, size = 12.dp)
+            EnvironmentSwatch(cluster.environment, size = 12.dp, named = !wide)
             Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
             Column(Modifier.weight(1f)) {
                 UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium, maxLines = lines)

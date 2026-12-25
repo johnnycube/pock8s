@@ -52,6 +52,8 @@ class PortForwardHost(
     private val notifications: NotificationAccess,
     private val clusterCodes: Flow<Map<ClusterId, String>> = emptyFlow(),
     private val scope: CoroutineScope = MainScope(),
+    /** The user has just allowed the notification ([AndroidNotificationAccess.granted]): the service posts it again. */
+    val granted: Flow<Unit> = emptyFlow(),
     private val startService: (Context) -> Unit = { it.startForegroundService(Intent(it, PortForwardService::class.java)) },
 ) : DefaultLifecycleObserver {
     private val latestCodes = MutableStateFlow<Map<ClusterId, String>>(emptyMap())

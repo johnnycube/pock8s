@@ -204,4 +204,31 @@ class ManualAddTest {
             assertFalse(ManualError.SECRET_TOO_LARGE in viewModel.state.value.manualErrors, "$field")
         }
     }
+
+    /** Regression: a certificate over 64 KiB was cut without a word and sent as it was cut. */
+    @Test
+    fun `a certificate over the limit is refused and not cut`() = manualTest { harness, viewModel ->
+        viewModel.type(ManualField.NAME, "north")
+        viewModel.type(ManualField.SERVER, "https://north.example.com:6443")
+        viewModel.onIntent(AddClusterIntent.EditSecret(SecretField.TOKEN, "sample"))
+        val long = "A".repeat(MAX_SECRET + 1)
+        viewModel.type(ManualField.CA_PEM, long)
+        assertEquals("", viewModel.state.value.manual[ManualField.CA_PEM])
+        viewModel.onIntent(AddClusterIntent.SubmitManual)
+        assertEquals(setOf(ManualError.CA_TOO_LARGE), viewModel.state.value.manualErrors)
+        assertTrue(harness.clusters.clusters.value.isEmpty())
+        // The field is not part of a cluster without a certificate check.
+        assertFalse(ManualError.CA_TOO_LARGE in viewModel.state.value.manual.copy(tls = ManualTls.SKIP_VERIFY).errors())
+        viewModel.type(ManualField.CA_PEM, long.drop(1))
+        assertEquals(MAX_SECRET, viewModel.state.value.manual[ManualField.CA_PEM].length)
+        assertFalse(ManualError.CA_TOO_LARGE in viewModel.state.value.manualErrors)
+
+        viewModel.onIntent(AddClusterIntent.ManualAuthChoice(ManualAuth.CLIENT_CERTIFICATE))
+        viewModel.type(ManualField.CERTIFICATE_PEM, long)
+        assertEquals("", viewModel.state.value.manual[ManualField.CERTIFICATE_PEM])
+        viewModel.onIntent(AddClusterIntent.SubmitManual)
+        assertTrue(ManualError.CERTIFICATE_TOO_LARGE in viewModel.state.value.manualErrors)
+        viewModel.type(ManualField.CERTIFICATE_PEM, "")
+        assertFalse(ManualError.CERTIFICATE_TOO_LARGE in viewModel.state.value.manualErrors)
+    }
 }

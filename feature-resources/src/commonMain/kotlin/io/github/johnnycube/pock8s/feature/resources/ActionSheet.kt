@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -52,6 +51,7 @@ import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.speech.sentences
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -230,7 +230,7 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
     val label = if (standard == null) stringResource(Res.string.action_edit) else standardActionTitle(standard)
     val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
     val checking = if (!action.checked) stringResource(Res.string.action_checking) else null
-    val reason = listOfNotNull(checking, missing).joinToString(". ")
+    val reason = sentences(listOfNotNull(checking, missing))
     val enabled = action.enabled
     val alpha = if (enabled) 1f else 0.38f
     Row(

@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.feature.portforward.generated.Res
@@ -47,6 +46,8 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -127,7 +128,11 @@ private fun ForwardCard(
     val word = stateWord(row.state)
     OutlinedCard(Modifier.widthIn(max = 720.dp).fillMaxWidth(), border = BorderStroke(1.dp, Pock8sTheme.colors.line)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 row.environment?.let { EnvironmentSwatch(it) }
                 UntrustedText(row.clusterCode, style = MaterialTheme.typography.labelLarge)
                 UntrustedText(
@@ -154,7 +159,7 @@ private fun ForwardCard(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(
-                Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+                Modifier.semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -164,6 +169,7 @@ private fun ForwardCard(
             if (row.running) {
                 Text(
                     stringResource(Res.string.tray_running_for, formatAge(row.elapsed), formatAge(row.remaining)),
+                    Modifier.spokenAs(stringResource(Res.string.tray_running_for, spokenAge(row.elapsed), spokenAge(row.remaining))),
                     style = MaterialTheme.typography.bodySmall,
                     color = Pock8sTheme.colors.textMuted,
                 )

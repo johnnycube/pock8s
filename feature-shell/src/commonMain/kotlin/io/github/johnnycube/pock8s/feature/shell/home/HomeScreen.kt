@@ -1,9 +1,6 @@
 package io.github.johnnycube.pock8s.feature.shell.home
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,9 +76,11 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_open
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_remembered
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_all
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_fewer
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_since
 import io.github.johnnycube.pock8s.feature.shell.resources.home_check
 import io.github.johnnycube.pock8s.feature.shell.resources.home_check_result
 import io.github.johnnycube.pock8s.feature.shell.resources.home_checked_ago
+import io.github.johnnycube.pock8s.feature.shell.resources.home_checked_spoken
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_access
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_checked
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_cluster
@@ -125,6 +123,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_latency
 import io.github.johnnycube.pock8s.feature.shell.resources.home_log_in
 import io.github.johnnycube.pock8s.feature.shell.resources.home_manage
 import io.github.johnnycube.pock8s.feature.shell.resources.home_nodes
+import io.github.johnnycube.pock8s.feature.shell.resources.home_nodes_spoken
 import io.github.johnnycube.pock8s.feature.shell.resources.home_partial
 import io.github.johnnycube.pock8s.feature.shell.resources.home_partial_known
 import io.github.johnnycube.pock8s.feature.shell.resources.home_pinned
@@ -141,6 +140,7 @@ import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
@@ -150,7 +150,11 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
+import io.github.johnnycube.pock8s.ui.speech.spokenAge
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenLatency
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -340,13 +344,15 @@ private fun FeedLine(
     val state = item.verdict.state
     val word = statusWord(state)
     val asOf = if (row.stale) stringResource(Res.string.home_attention_as_of, formatAge(row.checkedAt, now)) else null
+    val spokenAsOf = if (row.stale) stringResource(Res.string.home_attention_as_of, spokenAge(row.checkedAt, now)) else null
     val since = item.since?.let { formatAge(it, now) }
+    val spokenSince = item.since?.let { stringResource(Res.string.home_attention_since, spokenAge(it, now)) }
     val reason = item.verdict.reason ?: word
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (wide) 48.dp else 56.dp)
-            .semantics(mergeDescendants = true) { stateDescription = word }
+            .semantics(mergeDescendants = true) { stateBeside(reason, word)?.let { stateDescription = it } }
             .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_attention_open), onClick = onClick)
             .alpha(if (row.stale) STALE_ALPHA else 1f)
             .padding(horizontal = 20.dp, vertical = 6.dp),
@@ -366,10 +372,10 @@ private fun FeedLine(
             UntrustedText(reason, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
             Text(
                 listOfNotNull(since, asOf).joinToString(" · "),
+                Modifier.weight(0.7f).spokenAs(listOfNotNull(spokenSince, spokenAsOf).joinToString(", ")),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted,
                 maxLines = 2,
-                modifier = Modifier.weight(0.7f),
             )
         } else {
             Column(Modifier.weight(1f)) {
@@ -380,6 +386,7 @@ private fun FeedLine(
                     if (tail.isNotEmpty()) {
                         UntrustedText(
                             tail.joinToString(" · ", prefix = "· "),
+                            spoken = listOfNotNull(item.ref.namespace, spokenSince).joinToString(", "),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMuted,
                             modifier = Modifier.weight(1f, fill = false),
@@ -387,7 +394,14 @@ private fun FeedLine(
                     }
                 }
                 // On a line of its own: at the end of the one above, the age of old news was what got cut.
-                if (asOf != null) Text(asOf, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                if (asOf != null) {
+                    Text(
+                        asOf,
+                        Modifier.spokenAs(spokenAsOf),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted,
+                    )
+                }
             }
             ClusterCode(badge)
         }
@@ -438,21 +452,16 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
 
 /**
  * The app's settings from Home, with clusters and without, at every width; the rail keeps its own button. A 48 dp
- * target named "Settings", in [tint] (the ink of the actions beside it in the title row), with a ring when it has
- * keyboard or switch focus: the ripple's focus tint alone is too faint to find.
+ * target named "Settings", in [tint] (the ink of the actions beside it in the title row).
  */
 @Composable
 private fun SettingsGear(onClick: () -> Unit, tint: Color = Pock8sTheme.colors.text) {
     val label = stringResource(Res.string.home_settings)
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val colors = Pock8sTheme.colors
     Box(
         Modifier
             .size(Dimensions.MinTouchTarget)
-            .then(if (focused) Modifier.border(2.dp, colors.accent, CircleShape) else Modifier)
             .clip(CircleShape)
-            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = shapedIndication(CircleShape), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .testTag(HomeTags.SETTINGS),
         contentAlignment = Alignment.Center,
@@ -526,10 +535,8 @@ private fun ClusterLine(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .testTag(HomeTags.cluster(badge.code))
-            .semantics(mergeDescendants = true) {
-                selected = row.active
-                stateDescription = word
-            }
+            // Its health is no state description: the row's own text says it already (HealthLine).
+            .semantics(mergeDescendants = true) { selected = row.active }
             .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_switch_cluster)) {
                 onIntent(ShellIntent.SelectCluster(badge.id))
             }
@@ -545,7 +552,8 @@ private fun ClusterLine(
             // On a phone with large text the swatch and the code stand above the name, which then has the row's width: beside
             // them, a name and a version at twice the font size had a few characters a line and broke inside words.
             val stacked = compact && LocalDensity.current.fontScale >= STACKED_FONT_SCALE
-            if (!stacked) CodeMark(badge)
+            // The table has the environment's name in a column of its own.
+            if (!stacked) CodeMark(badge, named = !table)
             Column(Modifier.weight(1f)) {
                 if (stacked) {
                     // The star and Active go beside the code, so the name has the whole line.
@@ -564,9 +572,10 @@ private fun ClusterLine(
                         else -> 1
                     }
                     HealthLine(health, now, maxLines = lines, modifier = Modifier.testTag(HomeTags.health(badge.code)))
-                    Facts(health, now)?.let { facts ->
+                    Facts(health, now)?.let { (facts, spoken) ->
                         UntrustedText(
                             facts,
+                            spoken = spoken,
                             style = Pock8sTheme.type.monoSmall,
                             color = colors.textMuted,
                             maxLines = when {
@@ -589,9 +598,22 @@ private fun ClusterLine(
             }
             Row(Modifier.weight(Columns.ENVIRONMENT)) { EnvironmentTag(badge.environment) }
             Cell(health.numbers?.serverVersion, Columns.VERSION, health.stale)
-            Cell(health.numbers?.nodes?.let { "${it.ready}/${it.total}" }, Columns.NODES, health.stale)
-            Cell(health.latency?.let { stringResource(Res.string.home_latency, it.inWholeMilliseconds.toInt()) }, Columns.LATENCY)
-            Cell(health.checkedAt?.let { stringResource(Res.string.home_checked_ago, formatAge(it, now)) }, Columns.CHECKED)
+            Cell(
+                health.numbers?.nodes?.let { "${it.ready}/${it.total}" },
+                Columns.NODES,
+                health.stale,
+                spoken = health.numbers?.nodes?.let { stringResource(Res.string.home_nodes_spoken, it.ready, it.total) },
+            )
+            Cell(
+                health.latency?.let { stringResource(Res.string.home_latency, it.inWholeMilliseconds.toInt()) },
+                Columns.LATENCY,
+                spoken = health.latency?.let { spokenLatency(it.inWholeMilliseconds) },
+            )
+            Cell(
+                health.checkedAt?.let { stringResource(Res.string.home_checked_ago, formatAge(it, now)) },
+                Columns.CHECKED,
+                spoken = health.checkedAt?.let { stringResource(Res.string.home_checked_spoken, spokenAge(it, now)) },
+            )
             Row(
                 Modifier.weight(Columns.ACCESS),
                 verticalAlignment = Alignment.CenterVertically,
@@ -622,11 +644,11 @@ private fun ClusterLine(
 
 /** The swatch and the code of a cluster's row. A code is never broken over lines; with large text its column grows instead. */
 @Composable
-private fun CodeMark(badge: ClusterBadge, after: (@Composable () -> Unit)? = null) {
+private fun CodeMark(badge: ClusterBadge, named: Boolean = true, after: (@Composable () -> Unit)? = null) {
     // A flow, so the marks go under the code when they do not fit beside it.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            EnvironmentSwatch(badge.environment, size = 12.dp.scaledLikeText())
+            EnvironmentSwatch(badge.environment, size = 12.dp.scaledLikeText(), named = named)
             Text(badge.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
         }
         if (after != null) {
@@ -661,7 +683,7 @@ private fun Marks(pinned: Boolean, active: Boolean) {
 }
 
 @Composable
-private fun RowScope.Cell(text: String?, weight: Float, stale: Boolean = false) {
+private fun RowScope.Cell(text: String?, weight: Float, stale: Boolean = false, spoken: String? = null) {
     if (text == null) {
         Spacer(Modifier.weight(weight))
     } else {
@@ -670,6 +692,7 @@ private fun RowScope.Cell(text: String?, weight: Float, stale: Boolean = false) 
             style = Pock8sTheme.type.monoSmall,
             color = if (stale) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.text,
             modifier = Modifier.weight(weight),
+            spoken = spoken,
         )
     }
 }
@@ -687,13 +710,14 @@ private fun PinMark() {
 
 /**
  * Glyph and word; for a cluster that did not answer, how old the numbers beside it are. Part of its row for a screen
- * reader, which says the word as the row's state.
+ * reader, which hears the word here and nowhere else in the row.
  */
 @Composable
 private fun HealthLine(health: ClusterHealth, now: Instant, maxLines: Int, modifier: Modifier = Modifier) {
     val word = healthWord(health.word)
-    val lastAnswer = health.checkedAt?.takeIf { health.stale && (health.resolution != null || health.word.isFailure) }
-        ?.let { stringResource(Res.string.home_last_answer, formatAge(it, now)) }
+    val answeredAt = health.checkedAt?.takeIf { health.stale && (health.resolution != null || health.word.isFailure) }
+    val lastAnswer = answeredAt?.let { stringResource(Res.string.home_last_answer, formatAge(it, now)) }
+    val spokenAnswer = answeredAt?.let { stringResource(Res.string.home_last_answer, spokenAge(it, now)) }
     val style = MaterialTheme.typography.bodySmall
     val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -703,6 +727,7 @@ private fun HealthLine(health: ClusterHealth, now: Instant, maxLines: Int, modif
         }
         UntrustedText(
             listOfNotNull(word, lastAnswer).joinToString(" · "),
+            spoken = spokenAnswer?.let { "$word, $it" },
             style = style,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
@@ -741,16 +766,23 @@ private fun healthWord(word: HealthWord): String = when (word) {
     is HealthWord.Failed -> failureText(word.failure)
 }
 
-/** Version, nodes ready, latency and the age of the numbers, on one line of a compact row. */
+/** Version, nodes ready, latency and the age of the numbers, on one line of a compact row, as drawn and as spoken. */
 @Composable
-private fun Facts(health: ClusterHealth, now: Instant): String? {
+private fun Facts(health: ClusterHealth, now: Instant): Pair<String, String>? {
     val numbers = health.numbers ?: return null
-    return listOfNotNull(
+    val drawn = listOfNotNull(
         numbers.serverVersion,
         numbers.nodes?.let { stringResource(Res.string.home_nodes, it.ready, it.total) },
         health.latency?.let { stringResource(Res.string.home_latency, it.inWholeMilliseconds.toInt()) },
         stringResource(Res.string.home_checked_ago, formatAge(numbers.checkedAt, now)),
     ).joinToString(" · ")
+    val spoken = listOfNotNull(
+        numbers.serverVersion,
+        numbers.nodes?.let { stringResource(Res.string.home_nodes_spoken, it.ready, it.total) },
+        health.latency?.let { spokenLatency(it.inWholeMilliseconds) },
+        stringResource(Res.string.home_checked_spoken, spokenAge(numbers.checkedAt, now)),
+    ).joinToString(", ")
+    return drawn to spoken
 }
 
 /** What a partial summary could not read, so a smaller number is never taken for the whole cluster. */

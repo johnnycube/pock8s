@@ -108,9 +108,11 @@ import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -311,12 +313,14 @@ private fun FilterField(filter: String, setFilter: (String) -> Unit, modifier: M
 
 @Composable
 private fun FilterTextField(filter: String, setFilter: (String) -> Unit) {
+    val hint = stringResource(Res.string.filter_placeholder)
     OutlinedTextField(
         value = filter,
         onValueChange = setFilter,
         modifier = Modifier.fillMaxWidth().testTag(LOG_FILTER_TAG),
         singleLine = true,
-        placeholder = { Text(stringResource(Res.string.filter_placeholder)) },
+        placeholder = { Text(hint) },
+        suffix = fieldName(hint, filter),
         leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
         trailingIcon = if (filter.isNotEmpty()) {
             {
@@ -535,10 +539,11 @@ private fun Empty(icon: ImageVector, title: StringResource, body: StringResource
  */
 @Composable
 private fun Headline(health: HealthState, title: String, live: Boolean = false, detail: String? = null) {
-    val word = statusWord(health)
+    val word = stateBeside(title, statusWord(health))
     Column(
         Modifier.semantics(mergeDescendants = true) {
-            stateDescription = word
+            heading()
+            word?.let { stateDescription = it }
             if (live) liveRegion = LiveRegionMode.Polite
         },
         verticalArrangement = Arrangement.spacedBy(8.dp),

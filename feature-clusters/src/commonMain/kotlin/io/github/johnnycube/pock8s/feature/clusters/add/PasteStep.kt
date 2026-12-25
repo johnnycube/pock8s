@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import io.github.johnnycube.pock8s.feature.clusters.KubeconfigLimits
 import io.github.johnnycube.pock8s.feature.clusters.common.PrimaryButton
 import io.github.johnnycube.pock8s.feature.clusters.common.SecretFormField
 import io.github.johnnycube.pock8s.feature.clusters.resources.Res
@@ -31,6 +32,8 @@ internal fun PasteStep(paste: PasteState, typed: Int, busy: Boolean, onIntent: (
         enabled = !busy,
         singleLine = false,
         error = if (paste.tooLarge) stringResource(Res.string.notice_too_large) else null,
+        limit = KubeconfigLimits.MAX_CHARS,
+        refused = paste.tooLarge,
         hint = when {
             paste.text.isEmpty -> stringResource(Res.string.paste_empty)
             paste.lines == 1 -> stringResource(Res.string.paste_hint_one, paste.text.value.length)

@@ -98,9 +98,12 @@ import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenCountdown
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
@@ -441,6 +444,7 @@ private fun WriteWindowItem(window: WriteWindowRow, onClick: () -> Unit) {
                 } else {
                     stringResource(Res.string.picker_close_write_window_detail, countdown(open))
                 },
+                Modifier.spokenAs(open?.let { stringResource(Res.string.picker_close_write_window_detail, spokenCountdown(it)) }),
                 style = MaterialTheme.typography.bodySmall,
                 color = Pock8sTheme.colors.textMuted,
             )
@@ -624,6 +628,7 @@ private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> 
             leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onGo = { onDone() }),
+            suffix = fieldName(hint, query),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag(PickerTags.SEARCH),
         )
     }

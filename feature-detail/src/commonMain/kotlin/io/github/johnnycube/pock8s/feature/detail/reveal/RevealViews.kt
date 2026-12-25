@@ -72,6 +72,8 @@ import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenCountdown
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -79,6 +81,7 @@ import io.github.johnnycube.pock8s.ui.text.sensitiveValue
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.seconds
 
 /** Test tags. They name the key's path, never a value. */
 internal fun revealShowTag(path: ObjectPath): String = "reveal-show:" + pathText(path)
@@ -139,7 +142,10 @@ internal fun RevealBar(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.Center) {
                 Text(
                     stringResource(Res.string.reveal_countdown, clock(reveal.secondsLeft)),
-                    modifier = Modifier.testTag(REVEAL_COUNTDOWN_TAG).padding(vertical = 14.dp),
+                    modifier = Modifier
+                        .testTag(REVEAL_COUNTDOWN_TAG)
+                        .padding(vertical = 14.dp)
+                        .spokenAs(stringResource(Res.string.reveal_countdown, spokenCountdown(reveal.secondsLeft.seconds))),
                     style = Pock8sTheme.type.monoSmall,
                     color = Pock8sTheme.colors.textMuted,
                 )
