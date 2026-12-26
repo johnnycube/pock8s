@@ -52,6 +52,12 @@ import kotlin.test.Test
 class ShellScreenshotTest {
     private fun shell(name: String, state: ShellState) = ScreenshotMatrix.capture("shell-$name") { ShellScreen(state, onIntent = {}) }
 
+    /** A picture of the guide: behind the picker stands a list, as in the app. */
+    private fun overList(name: String, state: ShellState) = ScreenshotMatrix.capture(
+        "shell-$name",
+        interact = { assertListBehind() },
+    ) { OverSampleList(state) }
+
     @Test fun home() = shell("home", ShellSamples.home)
 
     @Test fun `home without clusters`() = shell("home-empty", ShellSamples.emptyHome)
@@ -88,7 +94,7 @@ class ShellScreenshotTest {
         ShellScreen(ShellSamples.listShown, onIntent = {}, writes = ShellSamples.leftWrites.reversed())
     }
 
-    @Test fun `namespace picker`() = shell("picker-namespace", ShellSamples.namespacePicker)
+    @Test fun `namespace picker`() = overList("picker-namespace", ShellSamples.namespacePicker)
 
     /** Spec, "Loading and waiting": the bar at the top of the sheet, placeholder rows where the names will be. */
     @Test fun `namespace picker while the namespaces load`() = shell("picker-namespace-loading", ShellSamples.namespacePickerLoading)
@@ -135,7 +141,7 @@ class ShellScreenshotTest {
         onNodeWithTag(PickerTags.LIST).performScrollToNode(hasTestTag(PickerTags.RESTRICTED))
     }
 
-    @Test fun `cluster picker`() = shell("picker-cluster", ShellSamples.clusterPicker)
+    @Test fun `cluster picker`() = overList("picker-cluster", ShellSamples.clusterPicker)
 
     @Test
     fun `namespace picker with a typed name`() = ScreenshotMatrix.capture(
@@ -242,12 +248,12 @@ class ShellScreenshotTest {
     /** At twice the font a name wraps instead of losing its middle, and a code stays one word. */
     @Test
     fun `cluster picker in large text`() = ScreenshotMatrix.captureLargeFont("shell-picker-cluster", height = 1100) {
-        ShellScreen(ShellSamples.clusterPicker, onIntent = {})
+        OverSampleList(ShellSamples.clusterPicker)
     }
 
     @Test
     fun `namespace picker in large text`() = ScreenshotMatrix.captureLargeFont("shell-picker-namespace", height = 1300) {
-        ShellScreen(ShellSamples.longNamespaces, onIntent = {})
+        OverSampleList(ShellSamples.longNamespaces)
     }
 
     /** On a tablet at twice the font: under the breadcrumb, whose lines stay in view. */
@@ -258,7 +264,8 @@ class ShellScreenshotTest {
         1280,
         800,
         fontScale = 2f,
-    ) { ShellScreen(ShellSamples.namespacePickerOverCrumbs, onIntent = {}) }
+        interact = { assertListBehind() },
+    ) { OverSampleList(ShellSamples.namespacePickerOverCrumbs) }
 
     /**
      * Two-line rows as the resource list draws them on a phone, to see how many the chrome leaves room for. The list itself

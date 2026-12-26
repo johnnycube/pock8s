@@ -88,7 +88,13 @@ class OpenClusterScreenshotTest {
         ScreenshotMatrix.captureLargeFont(name) { ShellScreen(state, onIntent = {}) }
     }
 
-    @Test fun question() = capture("shell-open-cluster-question", question)
+    /** A picture of the guide: the request came while the user looked at a list. */
+    private fun captureOverList(name: String, state: ShellState) {
+        ScreenshotMatrix.capture(name, interact = { assertListBehind() }) { OverSampleList(state) }
+        ScreenshotMatrix.captureLargeFont(name) { OverSampleList(state) }
+    }
+
+    @Test fun question() = captureOverList("shell-open-cluster-question", question)
 
     @Test fun chooser() = capture("shell-open-cluster-chooser", chooser)
 
@@ -97,7 +103,7 @@ class OpenClusterScreenshotTest {
     @Test fun hostile() = capture("shell-open-cluster-hostile", hostile)
 
     /** The notice after a request opened a cluster without a question, with a long name. */
-    @Test fun opened() = capture(
+    @Test fun opened() = captureOverList(
         "shell-open-cluster-opened",
         ShellSamples.listShown.copy(
             openedByRequest = ShellBadges.cluster(prodAdmin).copy(name = "prod-eu-1 admin (break glass) for the payments team"),
