@@ -26,8 +26,8 @@ and you change it with `kubectl edit`.
 
 **Undo** and **Redo** step back and forth through every change, inside the open block first, then block by block, up
 to 50 closed blocks. Search finds every place of a text, ignoring case, and opens the fold it is in. With a hardware
-keyboard, **Ctrl+Z** undoes, **Ctrl+Shift+Z** redoes, **Ctrl+F** goes to the search, **Esc** closes the open block, and
-**Ctrl+Enter** does what **Review changes** does. Cmd works for Ctrl.
+keyboard, **Ctrl+Z** undoes, **Ctrl+Shift+Z** or **Ctrl+Y** redoes, **Ctrl+F** goes to the search, **Esc** closes the
+open block, and **Ctrl+Enter** does what **Review changes** does. Cmd works for Ctrl.
 
 Characters that hide or reorder text, such as direction overrides and zero-width spaces, show as `¤` in the open
 block, one for each, so you see that they are there; the YAML keeps them as they are.

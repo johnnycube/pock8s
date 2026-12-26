@@ -117,8 +117,10 @@ the operator gives them; the superuser Secret exists only when the cluster allow
 links to its cluster, and to its deployment and service by the pooler's name only: a pooler named like one of its
 cluster's services (`<cluster>-rw`, `-ro` or `-r`) gets no service of its own, so its **Service** reads **Found** and
 opens the cluster's service, which does not go through PgBouncer. Such a pooler shows **Failed** only if the operator
-had already marked it inactive for another reason; otherwise it shows no health at all. The service's overview says
-whose it is: a pooler's own service belongs to the pooler, not to the cluster.
+had already marked it inactive for another reason. Otherwise the operator writes no status for it: the list shows it as
+**Unknown** when another pooler there has a health such as Ready or Failed, and without a health when none has; its
+detail shows no health. The service's overview says whose it is: a pooler's own service belongs to the pooler, not to
+the cluster.
 
 A scheduled backup does not link to its backups: open **Backups** and filter by the name.
 

@@ -32,7 +32,8 @@ shell in a container and forward a port; every cluster stays read-only until you
 20. [Port-forward](port-forward/): reach a pod or a service from the phone.
 21. [Read-only and admin registrations](registrations/): one cluster twice, a reader to browse and an admin to change.
 22. [Open from another app](open-from-another-app/): another app, such as poctos, asks pock8s to open a cluster.
-23. [Settings](settings/): the theme, the lock time and the export of the action log.
+23. [Settings](settings/): the theme, the size of rows and keys, the lock time, the action log's export, your
+    descriptors and the licences.
 24. [Licences in the app](app-licences/): the fonts and libraries inside pock8s, and their licence texts.
 25. [Android 17 local network access](local-network/): clusters on your LAN.
 26. [Troubleshooting and FAQ](troubleshooting/): what the messages mean and what to do.

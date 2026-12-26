@@ -20,7 +20,8 @@ pock8s collects nothing about you and sends nothing to the project.
   Off sends none of this.
 - Another app can ask pock8s to open a cluster by its server's address ([Open from another
   app](/docs/open-from-another-app/)). pock8s answers nothing, so that app does not learn which clusters you have. The
-  request stays in memory for at most a minute.
+  request is held in memory only and waits for one minute, or up to two when you set a longer **Time to take action** in
+  Android's accessibility settings.
 
 ### What stays on your phone
 
@@ -31,7 +32,8 @@ pock8s collects nothing about you and sends nothing to the project.
   client ID and scopes of OIDC logins, the servers you allowed, favourites, recent values, palette history, sort and
   filters, the descriptor files you imported, for each cluster where its Prometheus charts come from (automatic, the Service
   you entered, or off) and which warning about them you hid, and the last answer Home got from each cluster: the time, the Kubernetes version and the counts, no object names. Plain files of the app hold
-  the theme, the lock time and whether you once refused a permission (camera, local network, notifications).
+  the theme, the size of rows and keys, the lock time and whether you once refused a permission (camera, local network,
+  notifications).
 - **Two logs** are in the same database. The [action log](/docs/write-safety/#the-action-log) says which change you
   sent to which object of which cluster, when, as whom, and what came of it; it keeps the newest 5,000 lines, and a
   write that was sent takes two. It leaves the phone only when you export it as CSV to a place you choose. The

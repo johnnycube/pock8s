@@ -158,7 +158,9 @@ screens:
       Home on a tablet: what needs attention in every cluster, beside the rail and under the breadcrumb.
   strip:
     - shot: feature-detail/detail-deployment/compact
-      alt: Deployment detail with the tabs Overview, Events and YAML, disabled write actions, metadata and conditions
+      alt: >-
+        Deployment detail with the tabs Overview, Events and YAML, its write actions with a lock on Delete only, metadata
+        and conditions
       caption: Object detail
     - shot: feature-palette/palette-namespaces/compact
       ratio: "400/610"

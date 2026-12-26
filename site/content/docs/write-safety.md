@@ -96,20 +96,22 @@ example because Android ended it: the write may have reached the cluster, so che
 
 Right before a write, a shell or a port-forward goes out, pock8s checks that the connection it is about to use is to
 the server you confirmed: the same address, TLS server name and certificate authority. If the cluster's server or trust
-changed since you confirmed, nothing is sent, pock8s says **The write would have gone to another server than the one
-you confirmed. Open the cluster and confirm again.** (for a shell, "The shell would have gone…"; for a port-forward,
-"The forward would have gone…"), and the log records it as **refused** with `SERVER_CHANGED`. The certificate
-authority is compared certificate by certificate, as the connection reads the cluster's CA bundle and as pock8s reads
-it: a bundle whose blocks the two read differently, such as `X509 CERTIFICATE`, `TRUSTED CERTIFICATE` or PKCS #7 blocks
+changed since you confirmed, nothing is sent, and the log records it as **refused** with `SERVER_CHANGED`. pock8s says
+for example **Scale of web was not sent: it would have gone to another server than the one you confirmed. Open the
+cluster and confirm again.** For a shell it says "The shell would have gone…", for a port-forward "The forward would
+have gone…", and when you edit or apply YAML **The cluster now answers from another server. Nothing was sent. Your
+draft is kept; review it again.** The certificate authority is compared certificate by certificate, as the connection
+reads the cluster's CA bundle and as pock8s reads it: a bundle whose blocks the two read differently, such as `X509 CERTIFICATE`, `TRUSTED CERTIFICATE` or PKCS #7 blocks
 next to the plain `CERTIFICATE` ones, refuses every write this way. Reads still work.
 
 pock8s also checks, right before a write goes out, that your confirmation still holds. If pock8s locked or went to the
-background, the write window closed, or the confirmation ran out while pock8s prepared the write, nothing is sent:
-pock8s says **Not sent: the app locked or went to the background, the write window closed, or the confirmation ran out
-before it went out. Nothing was sent.**, and the log records it as **refused** with `LAPSED`. A shell or a
+background, the write window closed, or the confirmation ran out while pock8s prepared the write, nothing is sent, and
+the log records it as **refused** with `LAPSED`. pock8s says for example **Scale of web was not sent: the app locked or
+went to the background, the write window closed, or the cluster answered too slowly.** When you edit or apply YAML it
+says **Not sent: the confirmation lapsed before it went out. Nothing was sent. Confirm again.** A shell or a
 port-forward that does not start for that reason says that the confirmation ran out before it opened, and the log
 records `LAPSED` too. When the first try of a write could not connect and the confirmation ran out before the second
-try, pock8s says **Nothing more was sent** instead, as that first try had already been handed on, and the log records
+try, pock8s says that the write was not sent again, as that first try had already been handed on, and the log records
 `LAPSED_AFTER_ATTEMPT`. Confirm again to send it.
 
 ## Outcome unknown
