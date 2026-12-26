@@ -538,6 +538,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   between light and dark.
 - **The cluster's code after a return.** When Android had ended pock8s behind a detail or another screen, the line under the
   title showed the cluster's internal id. It shows the code as soon as the clusters are read, and nothing until then.
+- **A cluster that is renamed while it is lost,** or has the same code as another, is reported lost and back once each to a
+  screen reader. A write window that fails to open a second time over **Edit YAML** or **Apply** is read out again.
+- **The prompt for a client key** says when the cluster's name could not be read, instead of naming none.
 - **A message over a review in Apply**, such as that the confirmation lapsed, is read out, as in Edit YAML.
 - **Smaller points of a screen reader.** Home begins at **Needs attention**. The environments of a new cluster are a named
   group. "Not selected" is no longer said after each row, the restricted kinds say whether they are open, and a kind that is

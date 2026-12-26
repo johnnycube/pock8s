@@ -44,7 +44,13 @@ class ListLoadingTest {
     private val intents = mutableListOf<ListIntent>()
 
     private fun syncing(scope: String = "shop") =
-        ResourceListState(kindLabel = "pods", scope = NamespaceScope.Named(scope), cluster = "LAB", now = ListFixtures.now)
+        ResourceListState(
+            clusterId = ListFixtures.lab,
+            kindLabel = "pods",
+            scope = NamespaceScope.Named(scope),
+            cluster = "LAB",
+            now = ListFixtures.now,
+        )
 
     @Test
     fun aFastListGoesFromBlankStraightToRows() = uiTest(compactLight) {

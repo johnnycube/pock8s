@@ -82,7 +82,12 @@ data class ApplyState(
     val message: EditMessage? = null,
     /** How many checks and applies began: what follows one is a new step, also where it ended before the screen drew it. */
     val attempt: Int = 0,
-    /** The user ended the last check by typing on: the focus is in the text and stays there. */
+    /** How often the window's prompt failed over a review, as on the edit screen: the same [message] again is heard again. */
+    val prompts: Int = 0,
+    /**
+     * A change of the text ended the last check (typing, undo or redo, or pock8s took a typed Secret value out of it): the focus
+     * stays where it is.
+     */
     val fromField: Boolean = false,
 ) {
     /** "Remove the server's fields" is offered: a server's field stands in the text, per the reading of it as it is. */

@@ -201,7 +201,7 @@ androidComponents {
         val taskName = "verify${variant.name.replaceFirstChar { it.uppercase() }}Manifest"
         val verify = tasks.register<VerifyReleaseManifest>(taskName) {
             group = "verification"
-            description = "Fails if the merged ${variant.name} manifest is debuggable, or exports or asks for what is not allowed."
+            description = "Fails if the merged ${variant.name} manifest is debuggable, or allows, exports or asks for what it must not."
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
             // See docs/decisions/0003.
             allowedExported.set(
@@ -222,7 +222,9 @@ androidComponents {
             allowedPermissions.set(ReleasePermissions.allowed.keys)
             report.set(layout.buildDirectory.file("reports/release-manifest/${variant.name}.txt"))
         }
-        tasks.matching { it.name == "check" || it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
+        // The signing task too: it takes the APK from packageRelease, past check and assembleRelease.
+        val judged = setOf("check", "assemble${variant.name.replaceFirstChar { it.uppercase() }}", ReleaseSigning.SIGNING_TASK)
+        tasks.matching { it.name in judged }
             .configureEach { dependsOn(verify) }
     }
 

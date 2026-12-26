@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
@@ -33,6 +34,8 @@ import kotlin.time.Instant
 @Immutable
 data class DetailState(
     val ref: ObjectRef,
+    /** Which cluster it is, also when its code changes. The id is never drawn or read out. */
+    val clusterId: ClusterId,
     /** The cluster's short code; null while it is not known, as after a restore. */
     val cluster: String?,
     val tab: DetailTab = DetailTab.OVERVIEW,

@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.events
 
 import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -11,6 +12,8 @@ import kotlin.time.Instant
 /** What the event stream of one cluster and namespace draws. */
 @Immutable
 data class EventsScreenState(
+    /** Which cluster it is, also when its code changes. The id is never drawn or read out. */
+    val clusterId: ClusterId,
     /** The cluster's short code; null while it is not known, as after a restore. */
     val cluster: String?,
     val scope: NamespaceScope,

@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -340,7 +340,8 @@ private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Uni
 private object FieldKeyboard : TerminalKeyboard {
     @Composable
     override fun Input(onIntent: (TerminalIntent) -> Unit, link: TerminalInputLink, modifier: Modifier) {
-        val state = rememberTextFieldState(SENTINEL, TextRange(SENTINEL.length))
+        // Not rememberTextFieldState: a word held open here can be part of a password, and that would go into the saved state.
+        val state = remember { TextFieldState(SENTINEL, TextRange(SENTINEL.length)) }
         val latest by rememberUpdatedState(onIntent)
         val keys = remember {
             InputTransformation { edits(originalText.toString(), asCharSequence().toString()).forEach { latest(it) } }

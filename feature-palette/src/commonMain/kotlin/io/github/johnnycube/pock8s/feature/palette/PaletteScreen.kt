@@ -186,11 +186,11 @@ object PaletteTags {
     const val NOTICE = "palette-notice"
     const val COPY = "palette-copy-command"
     const val SELECTOR_PROBLEM = "palette-selector-problem"
-    fun row(row: PaletteRow): String = "palette-row-${row.key}"
-    fun insert(row: PaletteRow): String = "palette-insert-${row.key}"
+    fun row(row: PaletteRow): String = "palette-row-${row.tag}"
+    fun insert(row: PaletteRow): String = "palette-insert-${row.tag}"
     fun token(token: String): String = "palette-token-$token"
     fun scope(scope: SearchScope): String = "palette-scope-$scope"
-    fun resolve(row: PaletteRow.ClusterResult): String = "palette-resolve-${row.cluster.id.value}"
+    fun resolve(row: PaletteRow.ClusterResult): String = "palette-resolve-${row.cluster.code}"
 }
 
 /**

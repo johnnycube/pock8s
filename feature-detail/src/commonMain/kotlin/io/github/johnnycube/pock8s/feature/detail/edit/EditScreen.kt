@@ -241,7 +241,7 @@ private fun EditColumn(
         }
         UnfoldProblems(state, typing)
         // A reader says nothing of a sentence it is on already, so the same answer again has one of its own.
-        state.message?.let { key(state.attempt) { Message(it, state.step) } }
+        state.message?.let { key(state.attempt, state.prompts) { Message(it, state.step) } }
         FocusOnStep(state.step.shown()?.let { it to state.attempt }, fromField = (state.step as? EditStep.Editing)?.fromField == true)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val step = state.step) {

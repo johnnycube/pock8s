@@ -151,13 +151,12 @@ class TerminalEngine(
             val line = terminal.line(top + index)
             val codes = IntArray(line.columns) { line.codePoint(it) }
             val styles = LongArray(line.columns) { line.style(it).bits }
-            var marked: Map<Int, String>? = null
-            for (column in 0 until line.columns) {
-                if (line.combiningMarks(column) != null) {
-                    marked = (marked ?: emptyMap()) + (column to line.text(column))
+            val marked = buildMap {
+                for (column in 0 until line.columns) {
+                    if (line.combiningMarks(column) != null) put(column, line.text(column))
                 }
             }
-            FrameLine(codes, styles, marked.orEmpty(), line.toText(), line.goesOn())
+            FrameLine(codes, styles, marked, line.toText(), line.goesOn())
         }
         var above = 0
         while (top - above > -terminal.scrollbackSize && terminal.line(top - above - 1).goesOn()) above++

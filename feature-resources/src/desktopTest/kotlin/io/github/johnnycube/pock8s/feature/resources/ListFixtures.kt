@@ -20,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.CellValue
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ColumnSource
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
@@ -51,6 +52,7 @@ import kotlin.time.Duration.Companion.minutes
 
 /** Display states built the way the ViewModel builds them, for screen tests that need no use cases. */
 object ListFixtures {
+    val lab = ClusterId("lab")
     val now = Fixtures.Now
 
     val pods: ResourceTable = Fixtures.podTable(
@@ -102,6 +104,7 @@ object ListFixtures {
     ): ResourceListState {
         val visible = RowView.apply(table, prefs, allNamespaces)
         return ResourceListState(
+            clusterId = lab,
             kindLabel = table.type.plural,
             scope = if (allNamespaces) NamespaceScope.All else NamespaceScope.Named("shop"),
             phase = ListPhase.Ready,
@@ -271,6 +274,7 @@ object ListFixtures {
         ready().copy(phase = ListPhase.Unreachable(now - 3.minutes, KubeFailure.Unreachable("no route"), reconnecting))
 
     fun forbidden(): ResourceListState = ResourceListState(
+        clusterId = lab,
         kindLabel = "secrets",
         scope = NamespaceScope.Named("shop"),
         phase = ListPhase.Forbidden(

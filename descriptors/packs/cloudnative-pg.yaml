@@ -287,8 +287,9 @@ spec:
   # -ro, -r) gets no Service of its own, as the operator stops at that clash, and its Service link finds the
   # Cluster's Service, which does not go through PgBouncer. Its health then depends on what the operator
   # wrote before the clash: inactive (failed), with a reason that may be stale, when a prerequisite was
-  # missing first (pooler-inactive.json); no phase and so no health when nothing was missing
-  # (pooler-name-clash.json).
+  # missing first (pooler-inactive.json); no phase when nothing was missing (pooler-name-clash.json). Without
+  # a phase the detail shows no health; the list shows Unknown when another pooler there has a health such as
+  # Ready or Failed, and none when no other has.
   relations:
     - name: Cluster
       byName: .spec.cluster.name

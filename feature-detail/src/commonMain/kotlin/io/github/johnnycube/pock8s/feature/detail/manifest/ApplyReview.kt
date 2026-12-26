@@ -306,7 +306,7 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
             cancelLabel = stringResource(Res.string.edit_keep_editing),
             lead = {
                 // The reader goes to the review's title or stays where it is, so the message is said from where it stands.
-                state.message?.let { key(state.attempt) { StepMessage(it, answer = false) } }
+                state.message?.let { key(state.attempt, state.prompts) { StepMessage(it, answer = false) } }
                 if (step.windowClosed) {
                     ReadOnlyNotice(target, WINDOW_MINUTES, onOpenWindow = {
                         onIntent(ApplyIntent.OpenWindow)

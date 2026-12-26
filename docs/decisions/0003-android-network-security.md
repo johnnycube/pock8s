@@ -164,10 +164,14 @@ the same nine domains. `PlatformConfigTest` checks both files.
   `Log.isLoggable` false so guarded blocks disappear. The release APK of this change contains no `android.util.Log`
   invocation (checked with `dexdump`). Ktor logging is never installed in release builds.
 - A release build type with `isDebuggable` or `isJniDebuggable` fails configuration (`androidComponents.finalizeDsl`).
-- `verifyReleaseManifest` (task class in `build-logic`, run by `check` and `assembleRelease`) reads the merged release
-  manifest and fails if it is debuggable, if a component is exported that is not on the allow-list (`MainActivity`,
-  `LoginLinkActivity` and `OpenClusterActivity`; components guarded by `android.permission.DUMP`, such as the androidx profile installer receiver,
-  are accepted because only the system holds it), or if an exported activity lacks `android:taskAffinity=""`.
+- `verifyReleaseManifest` (task class in `build-logic`, run by `check`, `assembleRelease` and `releaseApk`) reads the merged
+  release manifest and fails if it is debuggable or `testOnly`, if it lacks `allowBackup="false"` or this network security
+  config, if it allows cleartext traffic, if a component is exported that is not on the allow-list (`MainActivity`,
+  `LoginLinkActivity` and `OpenClusterActivity`; components guarded by `android.permission.DUMP`, such as the androidx
+  profile installer receiver, are accepted because only the system holds it), or if an exported activity lacks
+  `android:taskAffinity=""`. A component whose `android:exported` is anything but a plain `false`, such as a resource,
+  counts as exported. It also fails when the permissions the manifest asks for or declares, or the other apps it wants to
+  see, are not exactly those of `ReleasePermissions` (docs/RELEASING.md, "The permissions").
 - The OAuth redirect activity, `LoginLinkActivity`, is the second exported component. It is on
   `allowedExported` in `app-android/build.gradle.kts`, has `android:taskAffinity=""`,
   `android:excludeFromRecents="true"`, `android:noHistory="true"` and one `autoVerify` filter for exactly

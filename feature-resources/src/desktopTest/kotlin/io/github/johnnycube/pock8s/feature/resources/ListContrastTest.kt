@@ -40,7 +40,13 @@ class ListContrastTest {
     @Test
     fun theRowsOfTheNamespaceBeforeAreFadedUnderTheBar() {
         val state =
-            ResourceListState(kindLabel = "pods", scope = NamespaceScope.Named("kube-system"), cluster = "LAB", now = ListFixtures.now)
+            ResourceListState(
+                clusterId = ListFixtures.lab,
+                kindLabel = "pods",
+                scope = NamespaceScope.Named("kube-system"),
+                cluster = "LAB",
+                now = ListFixtures.now,
+            )
         for (size in listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
             everyTheme(state, size, previous = ListFixtures.ready()) { theme ->
                 assertFadedWhileLoading(theme, hasTestTag(LIST_STALE_TAG), "Loading pods in kube-system")

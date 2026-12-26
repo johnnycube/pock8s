@@ -85,6 +85,9 @@ sealed interface Preview {
 sealed interface PaletteRow {
     val key: String
 
+    /** [key] for a test tag, which Android shows other apps as a resource id: a cluster by its code, never by its id. */
+    val tag: String get() = key
+
     /** The input after completing this row; null for rows that only act. */
     val edit: PaletteEdit? get() = null
 
@@ -150,6 +153,7 @@ sealed interface PaletteRow {
         override val ghost: String?,
     ) : PaletteRow {
         override val key: String get() = "cluster-${cluster.id.value}"
+        override val tag: String get() = "cluster-${cluster.code}"
     }
 
     /** A part of the grammar that may follow: `@`, `/` or `-l`. Tapping inserts it; there is nothing to run yet. */
@@ -167,8 +171,10 @@ sealed interface PaletteRow {
         val reason: String?,
         val cluster: ClusterBadge? = null,
     ) : PaletteRow {
-        override val key: String
-            get() = "object-" + cluster?.let { "${it.id.value}-${ref.kind}-" }.orEmpty() + "${ref.namespace}/${ref.name}"
+        override val key: String get() = keyIn(cluster?.id?.value)
+        override val tag: String get() = keyIn(cluster?.code)
+
+        private fun keyIn(cluster: String?) = "object-" + cluster?.let { "$it-${ref.kind}-" }.orEmpty() + "${ref.namespace}/${ref.name}"
     }
 
     /**
@@ -194,6 +200,7 @@ sealed interface PaletteRow {
         val cutAt: Int? = null,
     ) : PaletteRow {
         override val key: String get() = "result-${cluster.id.value}"
+        override val tag: String get() = "result-${cluster.code}"
     }
 
     data class Recent(val input: String, val pinned: Boolean) : PaletteRow {

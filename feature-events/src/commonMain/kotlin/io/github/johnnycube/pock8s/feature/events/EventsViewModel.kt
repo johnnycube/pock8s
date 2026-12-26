@@ -94,7 +94,7 @@ class EventsViewModel(
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            EventsScreenState(args.clusterLabel, args.scope, grouped = grouped.value, warningsOnly = warningsOnly.value),
+            EventsScreenState(args.cluster, args.clusterLabel, args.scope, grouped = grouped.value, warningsOnly = warningsOnly.value),
         )
 
     fun onIntent(intent: EventsIntent) {
@@ -138,6 +138,7 @@ class EventsViewModel(
         }
         val shown = if (warningsOnly) events.filter { it.type == EventType.WARNING } else events
         return EventsScreenState(
+            clusterId = args.cluster,
             cluster = args.clusterLabel,
             scope = args.scope,
             phase = phase,

@@ -455,6 +455,7 @@ class DetailViewModel(
         if (hint == null && timed.hinted != null) hinted.compareAndSet(timed.hinted, null)
         DetailState(
             ref = ref,
+            clusterId = args.cluster,
             cluster = args.clusterLabel,
             tab = tab,
             phase = core.phase,
@@ -477,7 +478,11 @@ class DetailViewModel(
         )
     }.combine(clusterCode) { shown, code ->
         shown.copy(cluster = code)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DetailState(ref, args.clusterLabel, tab = tab.value))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        DetailState(ref, args.cluster, args.clusterLabel, tab = tab.value),
+    )
 
     init {
         tabOpened(tab.value)

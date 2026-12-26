@@ -28,4 +28,13 @@ class TerminalEngineTest {
         engine.feed((1..30).joinToString("\r\n").encodeToByteArray())
         assertEquals(25, engine.frame.value.scrolledOff)
     }
+
+    /** Each cell with a combining mark is in the line's map, at its column, on a line full of them too. */
+    @Test
+    fun everyMarkedCellOfALineIsKept() = runTest {
+        val engine = TerminalEngine(20, 5, UnconfinedTestDispatcher(testScheduler))
+        engine.feed(("ab" + "e\u0301".repeat(18)).encodeToByteArray())
+        assertEquals((2 until 20).associateWith { "e\u0301" }, engine.frame.value.lines.first().marked)
+        assertEquals(emptyMap(), engine.frame.value.lines.last().marked)
+    }
 }

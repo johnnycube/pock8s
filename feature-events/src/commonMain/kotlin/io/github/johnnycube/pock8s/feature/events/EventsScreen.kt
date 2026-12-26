@@ -167,7 +167,7 @@ fun EventsScreen(
         // On the header's hairline, taking no height. A skeleton or stale rows below carry the description instead.
         val describedBelow = syncing && held == null && (stale != null || shown)
         ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
-        ConnectionAnnouncer(state.cluster, state.connection)
+        ConnectionAnnouncer(state.clusterId, state.cluster, state.connection)
         // The answer to a filter chip and to a list that cannot be read shows below what the reader is on.
         val answer = when (state.content) {
             EventsContent.Rows -> pluralStringResource(Res.plurals.shown, state.rows.size, state.rows.size)

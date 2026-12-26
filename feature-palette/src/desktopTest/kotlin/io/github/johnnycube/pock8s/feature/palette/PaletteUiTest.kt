@@ -35,6 +35,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -43,8 +45,10 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SearchScope
 import io.github.johnnycube.pock8s.domain.model.SearchStatus
+import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
@@ -362,6 +366,26 @@ class PaletteUiTest {
             onNodeWithTag(PaletteTags.resolve(prod)).performClick()
             waitForIdle()
             assertEquals(Route.ClusterLogin(harness.prod.id), harness.navigator.stack.value.top)
+        }
+    }
+
+    /** Android gives a test tag to other apps as a resource id, and a cluster's id is not to be read anywhere. */
+    @Test
+    fun `no tag holds the id of a cluster`() {
+        val badge = ClusterBadge(ClusterId("secret-id"), "PRD", "prod-eu-1", Environment.PRODUCTION, readOnly = false)
+        val rows = listOf(
+            PaletteRow.Cluster(badge, null, null, active = false, PaletteEdit("@prod-eu-1 ", 11), ghost = null),
+            PaletteRow.ClusterResult(badge, SearchStatus.SIGN_IN, found = 0, more = 0),
+            PaletteRow.Object(ObjectRef(GroupKind.POD, "shop", "api"), null, null, badge),
+        )
+        assertEquals(rows.size, rows.map { it.key }.count { "secret-id" in it }, "the list still tells clusters apart by id")
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+            PaletteScreen(PaletteState(rows = rows), onIntent = {})
+        }) {
+            val tags = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.TestTag), useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+            assertTrue(rows.all { PaletteTags.row(it) in tags } && "palette-resolve-PRD" in tags, "$tags")
+            assertEquals(emptyList(), tags.filter { "secret-id" in it })
         }
     }
 

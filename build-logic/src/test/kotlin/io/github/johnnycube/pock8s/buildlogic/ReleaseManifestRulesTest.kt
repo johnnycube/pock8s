@@ -7,7 +7,11 @@ import kotlin.test.assertTrue
 class ReleaseManifestRulesTest {
     private val launcher = "io.github.johnnycube.pock8s.app.MainActivity"
 
-    private fun manifest(application: String, components: String) = """
+    private val hardened = """android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config""""
+
+    private fun manifest(application: String, components: String) = unhardened("$hardened $application", components)
+
+    private fun unhardened(application: String, components: String = "") = """
         <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.johnnycube.pock8s">
             <application $application>
                 $components
@@ -38,6 +42,30 @@ class ReleaseManifestRulesTest {
     }
 
     @Test
+    fun `a debuggable or testOnly value that only a resource answers fails`() {
+        val xml = manifest("""android:debuggable="@bool/debug" android:testOnly="@bool/test"""", "")
+        assertEquals(listOf("The release manifest is debuggable.", "The release manifest is testOnly."), violations(xml))
+    }
+
+    @Test
+    fun `an application open to backups, to cleartext or for tests only fails`() {
+        val network = "The release manifest must set android:networkSecurityConfig=\"@xml/network_security_config\"."
+        val backup = "The release manifest must set android:allowBackup=\"false\"."
+        assertEquals(listOf(backup, network), violations(unhardened("")))
+        assertEquals(
+            listOf("The release manifest is testOnly.", backup, network, "The release manifest allows cleartext traffic."),
+            violations(
+                unhardened(
+                    """android:testOnly="true" android:allowBackup="true" android:usesCleartextTraffic="true"
+                    android:networkSecurityConfig="@xml/other"""",
+                ),
+            ),
+        )
+        val plain = """android:debuggable="false" android:testOnly="false" android:usesCleartextTraffic="false""""
+        assertEquals(emptyList(), violations(manifest(plain, "")))
+    }
+
+    @Test
     fun `an exported activity without an empty task affinity fails`() {
         val xml = manifest("", """<activity android:name="$launcher" android:exported="true" />""")
         assertEquals(1, violations(xml).size)
@@ -54,6 +82,29 @@ class ReleaseManifestRulesTest {
             """,
         )
         assertEquals(2, violations(xml).size)
+    }
+
+    /** The merged manifest keeps a library's `@bool/…` as it is, and what it is only the resources of a device say. */
+    @Test
+    fun `a component that does not plainly say it is not exported counts as exported`() {
+        val xml = manifest(
+            "",
+            """
+            <service android:name="com.example.ByResource" android:exported="@bool/exported" />
+            <receiver android:name="com.example.Unsaid"><intent-filter><action android:name="x" /></intent-filter></receiver>
+            <activity android:name="$launcher" android:exported="@bool/exported" />
+            <service android:name="com.example.Quiet" />
+            <service android:name="com.example.Closed" android:exported="false" />
+            """,
+        )
+        assertEquals(
+            listOf(
+                "Exported activity $launcher must set android:taskAffinity=\"\".",
+                "service com.example.ByResource is exported but not on the allow-list.",
+                "receiver com.example.Unsaid is exported but not on the allow-list.",
+            ),
+            violations(xml),
+        )
     }
 
     @Test

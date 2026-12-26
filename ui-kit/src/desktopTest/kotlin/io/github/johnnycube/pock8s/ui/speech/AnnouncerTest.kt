@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
 import io.github.johnnycube.pock8s.ui.keys.ReaderPlace
 import kotlin.test.Test
@@ -183,15 +184,68 @@ class AnnouncerTest {
     /** After a restore the loss can come before the name: it is said once, with the name. */
     @Test
     fun theLossOfAClusterIsSaidOnceItsNameIsKnown() = runComposeUiTest {
-        var cluster by mutableStateOf<String?>(null)
-        setContent { Column { ConnectionAnnouncer(cluster, Connection.LOST) } }
+        var label by mutableStateOf<String?>(null)
+        setContent { Column { ConnectionAnnouncer(ClusterId("upc"), label, Connection.LOST) } }
         mainClock.autoAdvance = false
         mainClock.advanceTimeBy(2_500)
         assertEquals(emptyList(), said())
-        cluster = "UPC"
+        label = "UPC"
         mainClock.advanceTimeBy(2_500)
         assertEquals(listOf("Connection to UPC lost. Showing the last known data."), said())
         mainClock.advanceTimeBy(10_000)
         assertEquals(emptyList(), said())
+    }
+
+    /** What a screen says in the time that a short break is waited for, and that its sentence is gone after. */
+    private fun ComposeUiTest.hears(change: () -> Unit): List<String> {
+        runOnIdle(change)
+        mainClock.advanceTimeBy(2_500)
+        return said().also { mainClock.advanceTimeBy(3_500) }
+    }
+
+    /** Regression: a cluster renamed while it was lost was lost a second time, and its old code stayed among the lost. */
+    @Test
+    fun aClusterRenamedWhileItIsLostIsSaidOnceAndByItsNewCode() = runComposeUiTest {
+        var label by mutableStateOf("UPC")
+        var connection by mutableStateOf(Connection.LIVE)
+        setContent { Column { ConnectionAnnouncer(ClusterId("upc"), label, connection) } }
+        mainClock.autoAdvance = false
+        assertEquals(listOf("Connection to UPC lost. Showing the last known data."), hears { connection = Connection.LOST })
+        assertEquals(emptyList(), hears { label = "NEW" })
+        assertEquals(listOf("Connected to NEW again."), hears { connection = Connection.LIVE })
+        assertEquals(emptyList(), hears { label = "UPC" })
+        assertEquals(listOf("Connection to UPC lost. Showing the last known data."), hears { connection = Connection.LOST })
+    }
+
+    /** Codes are not unique: the loss of the second cluster was silent. */
+    @Test
+    fun twoClustersWithOneCodeAreLostEachForItself() = runComposeUiTest {
+        var second by mutableStateOf<Connection?>(null)
+        val speech = ConnectionSpeech()
+        setContent {
+            CompositionLocalProvider(LocalConnectionSpeech provides speech) {
+                Column {
+                    ConnectionAnnouncer(ClusterId("a"), "LAB", Connection.LOST)
+                    ConnectionAnnouncer(ClusterId("b"), "LAB", second)
+                }
+            }
+        }
+        mainClock.autoAdvance = false
+        val lost = listOf("Connection to LAB lost. Showing the last known data.")
+        assertEquals(lost, hears {})
+        assertEquals(lost, hears { second = Connection.LOST })
+    }
+
+    /** A list and the detail beside it are one cluster: one of them says it. */
+    @Test
+    fun twoScreensOfOneClusterSayItsLossOnce() = runComposeUiTest {
+        val speech = ConnectionSpeech()
+        setContent {
+            CompositionLocalProvider(LocalConnectionSpeech provides speech) {
+                Column { repeat(2) { ConnectionAnnouncer(ClusterId("a"), "LAB", Connection.LOST) } }
+            }
+        }
+        mainClock.autoAdvance = false
+        assertEquals(1, hears {}.size)
     }
 }

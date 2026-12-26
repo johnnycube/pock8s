@@ -42,6 +42,11 @@ data class EditState(
     val confirmingDiscard: Boolean = false,
     /** How often the object was opened, checked or saved: what follows one is a new step, also where it ended before the screen drew it. */
     val attempt: Int = 0,
+    /**
+     * How often the window's prompt failed. It begins no step, so the reader stays where it is, but the same [message]
+     * again is heard again.
+     */
+    val prompts: Int = 0,
 )
 
 /** A one-line notice above the editor or the diff, about the last step. */
@@ -87,7 +92,7 @@ sealed interface EditStep {
      * those of a webhook's refusal, under it); [owners] the field managers of a conflict pock8s does not force (none
      * listed: [ownersUnlisted]); [refusal] another refusal, of the dry run or, [atSave], of the save itself: a webhook's
      * or a policy's whole, and a 422 that named no field, so a refusal never leaves the user without a word; [rejected]
-     * the guard's reason. [fromField] when the user ended a check by typing on: the focus is in the text and stays there.
+     * the guard's reason. [fromField] when a change of the text ended a check (typing, undo or redo): the focus stays where it is.
      */
     data class Editing(
         val problems: List<EditProblem> = emptyList(),

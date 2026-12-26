@@ -15,8 +15,8 @@ that use that address:
 
 - **One cluster** opens, as a tap on it on [Home](../home/) does, when the request brought a locked pock8s to the front
   and you unlocked it for the request. A bar at the bottom says that it opened because another app asked, and which
-  cluster it is, until you dismiss it. If you leave pock8s without unlocking and come back within the minute, it asks
-  first. In every other case pock8s asks first (below).
+  cluster it is, until you dismiss it. If you leave pock8s without unlocking and come back within the time a
+  request waits (see [Limits](#limits)), it asks first. In every other case pock8s asks first (below).
 - **Several clusters**, for example a [read-only and an admin registration](../registrations/) of the same server, or
   a cluster whose server has a path after the address: pock8s asks which one to open, with each cluster's environment,
   code, name, server and how it signs in. It never picks one for you.
@@ -39,7 +39,7 @@ everything as it was. The buttons take a tap only after the question has been on
 newer request that replaces it cannot catch a tap meant for the old one.
 
 Nothing opens while pock8s is not on the screen, for example while the QR scanner or a sign-in page is open over it:
-the request waits until you are back in pock8s, within its minute.
+the request waits until you are back in pock8s, within the time under [Limits](#limits).
 
 {{< screenshot src="feature-shell/shell-open-cluster-question/compact-dark.png" alt="A sheet titled Open this cluster? over a screen of deployments: another app asked pock8s to open this cluster; Staging STG staging, its server staging.example.com on port 6443, Token; opening a cluster closes what you have open here, such as an edit, a manifest, a shell, a port-forward, a sign-in or adding a cluster, and what you typed and did not save is lost; Stay here and Open" caption="Asked first while you work in pock8s" >}}
 

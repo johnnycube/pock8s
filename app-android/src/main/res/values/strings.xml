@@ -6,6 +6,8 @@
     <string name="prompt_unlock_title">Unlock pock8s</string>
     <string name="prompt_unlock_subtitle">Confirm it is you to open your clusters</string>
     <string name="prompt_client_key_title">Confirm it is you</string>
+    <!-- Under the client key's title in place of the cluster, when its name cannot be read. -->
+    <string name="prompt_client_key_subtitle_unnamed">The cluster\'s name could not be read.</string>
     <string name="prompt_write_window_title">Open a write window</string>
     <string name="qr_scan_hint">Fill the picture with the QR code of a kubeconfig, then move slowly closer</string>
     <string name="qr_scan_not_read">Not read yet. Make the code larger on the screen, or go back and open the file.</string>

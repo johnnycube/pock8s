@@ -1040,8 +1040,9 @@ internal object BuiltInPackTexts {
                 "  # -ro, -r) gets no Service of its own, as the operator stops at that clash, and its Service link finds the\n" +
                 "  # Cluster's Service, which does not go through PgBouncer. Its health then depends on what the operator\n" +
                 "  # wrote before the clash: inactive (failed), with a reason that may be stale, when a prerequisite was\n" +
-                "  # missing first (pooler-inactive.json); no phase and so no health when nothing was missing\n" +
-                "  # (pooler-name-clash.json).\n" +
+                "  # missing first (pooler-inactive.json); no phase when nothing was missing (pooler-name-clash.json). Without\n" +
+                "  # a phase the detail shows no health; the list shows Unknown when another pooler there has a health such as\n" +
+                "  # Ready or Failed, and none when no other has.\n" +
                 "  relations:\n" +
                 "    - name: Cluster\n" +
                 "      byName: .spec.cluster.name\n" +

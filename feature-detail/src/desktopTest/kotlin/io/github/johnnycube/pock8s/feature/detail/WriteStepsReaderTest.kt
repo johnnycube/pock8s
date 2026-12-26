@@ -205,12 +205,35 @@ class WriteStepsReaderTest {
         live.viewModel.onIntent(ApplyIntent.Confirm(Confirmation.DiffAccepted(review.preview.receipt, held = true)))
         readerSettles()
         rig.reauth = { Outcome.Failure(KubeFailure.Unreachable("no prompt")) }
-        reader.goTo("Open")
-        live.viewModel.onIntent(ApplyIntent.OpenWindow)
+        failsTwice({ live.viewModel.onIntent(ApplyIntent.OpenWindow) }) { live.viewModel.state.value.message }
+    }
+
+    /** A live region says nothing of words that stay, so the second failure needs a node of its own. */
+    private fun DesktopComposeUiTest.failsTwice(openWindow: () -> Unit, message: () -> EditMessage?) {
+        val messages = List(2) {
+            reader.goTo("Open")
+            openWindow()
+            readerSettles()
+            assertEquals(EditMessage.WINDOW_NOT_OPENED, message())
+            assertEquals("Open", reader.on, "the reader stays")
+            assertEquals(1, liveRegions().size, "${liveRegions()}")
+            onNodeWithText(liveRegions().single()).fetchSemanticsNode().id
+        }
+        assertNotEquals(messages.first(), messages.last(), "the second failure is said too")
+    }
+
+    @Test
+    fun aWindowThatDidNotOpenIsSaidEachTimeInEditYaml() = uiTest(compactLight) {
+        val rig = EditRig()
+        val live = EditFixtures.Live(EditCluster(rig, rig.prod.profile.id))
+        edit(live)
+        live.type("replicas: 2", "replicas: 3")
+        waitForIdle()
+        live.viewModel.onIntent(EditIntent.Review)
         readerSettles()
-        assertEquals(EditMessage.WINDOW_NOT_OPENED, live.viewModel.state.value.message)
-        assertEquals("Open", reader.on, "the reader stays")
-        assertEquals(1, liveRegions().size, "${liveRegions()}")
+        assertEquals(EditStep.NeedsWindow, live.viewModel.state.value.step)
+        rig.reauth = { Outcome.Failure(KubeFailure.Unreachable("no prompt")) }
+        failsTwice({ live.viewModel.onIntent(EditIntent.OpenWindow) }) { live.viewModel.state.value.message }
     }
 
     @Test

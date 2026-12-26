@@ -61,7 +61,13 @@ class UnwatchableListTest {
     @Test
     fun aRefusedWatchNamesTheWatch() = uiTest(compactLight) {
         val refused = KubeFailure.NotAllowed("watch", "PodMetrics", "watch is not supported on resources of kind pods.metrics.k8s.io")
-        val state = ResourceListState(kindLabel = "pods", scope = NamespaceScope.Named("shop"), phase = ListPhase.Failed(refused))
+        val state =
+            ResourceListState(
+                clusterId = ListFixtures.lab,
+                kindLabel = "pods",
+                scope = NamespaceScope.Named("shop"),
+                phase = ListPhase.Failed(refused),
+            )
         setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = {}) } }
         onNodeWithText("The server does not allow watching PodMetrics.").assertIsDisplayed()
     }
@@ -70,6 +76,7 @@ class UnwatchableListTest {
         fun polled(): ResourceListState = ListFixtures.ready().copy(refreshEvery = 30.seconds, cluster = "LAB", now = ListFixtures.now)
 
         fun notAllowed(): ResourceListState = ResourceListState(
+            clusterId = ListFixtures.lab,
             kindLabel = "tokenreviews",
             scope = NamespaceScope.ClusterWide,
             phase = ListPhase.Failed(KubeFailure.NotAllowed("list", "TokenReview")),

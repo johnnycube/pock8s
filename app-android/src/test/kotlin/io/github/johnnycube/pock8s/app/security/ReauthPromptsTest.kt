@@ -79,7 +79,7 @@ class ReauthPromptsTest {
             ReauthPurpose.RevealSecretValues(ClusterId("gone"), ObjectRef(GroupKind.SECRET, "shop", "db"), "uid"),
         )
         assertEquals("In shop, for two minutes. The cluster's name could not be read.", prompt.subtitle)
-        assertEquals(null, prompts.promptFor(ReauthPurpose.UseClientKey(ClusterId("gone"))).subtitle)
+        assertEquals("The cluster's name could not be read.", prompts.promptFor(ReauthPurpose.UseClientKey(ClusterId("gone"))).subtitle)
     }
 
     @Test

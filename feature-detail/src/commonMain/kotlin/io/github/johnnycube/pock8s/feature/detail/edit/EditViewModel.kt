@@ -364,7 +364,8 @@ class EditViewModel(
                     preview(edit)
                 }
                 WindowRequest.Cancelled -> Unit
-                WindowRequest.ProofRejected, is WindowRequest.Failed -> mutable.update { it.copy(message = EditMessage.WINDOW_NOT_OPENED) }
+                WindowRequest.ProofRejected, is WindowRequest.Failed ->
+                    mutable.update { it.copy(message = EditMessage.WINDOW_NOT_OPENED, prompts = it.prompts + 1) }
             }
         }
     }

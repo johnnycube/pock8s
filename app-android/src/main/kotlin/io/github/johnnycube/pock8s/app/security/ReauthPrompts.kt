@@ -20,8 +20,8 @@ import kotlinx.coroutines.CancellationException
  * mark stacked on the text could hide what it says), and at most [MAX_NAME] characters, cut in the middle so the start
  * and the end show.
  *
- * Looking the cluster up must not keep the prompt from showing: when the repository fails, the prompt names the
- * cluster by nothing, never by its internal id, and nothing but cancellation leaves [promptFor].
+ * Looking the cluster up must not keep the prompt from showing: when the repository fails, the prompt says that the
+ * cluster's name could not be read, never its internal id, and nothing but cancellation leaves [promptFor].
  */
 internal class ReauthPrompts(private val context: Context, private val clusters: ClusterRepository) {
     suspend fun promptFor(purpose: ReauthPurpose): AuthPrompt = when (purpose) {
@@ -30,7 +30,7 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
         is ReauthPurpose.LengthenLockTimeout -> AuthPrompt(context.getString(R.string.prompt_lock_timeout_title))
         is ReauthPurpose.UseClientKey -> AuthPrompt(
             context.getString(R.string.prompt_client_key_title),
-            subtitle = clusterNamed(purpose.cluster),
+            subtitle = clusterNamed(purpose.cluster) ?: context.getString(R.string.prompt_client_key_subtitle_unnamed),
         )
         is ReauthPurpose.RevealSecretValues -> AuthPrompt(
             // A manifest's sealed Secret: the values are the text the user entered, not the cluster's object.

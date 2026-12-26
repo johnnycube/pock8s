@@ -432,6 +432,7 @@ class ResourceListViewModel(
     }
 
     private fun initialState(): ResourceListState = ResourceListState(
+        clusterId = args.cluster,
         kindLabel = args.kind.likelyPlural,
         scope = covered,
         filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector, labelFilter = args.labelFilter),
@@ -489,6 +490,7 @@ class ResourceListViewModel(
         val type = shown?.type
         if (type != null) covered = NamespaceScope.effective(type, args.scope)
         return ResourceListState(
+            clusterId = args.cluster,
             // An aggregated API names its kinds itself, and the label goes into sentences and descriptions as it is.
             kindLabel = type?.plural?.let(::spokenName) ?: args.kind.likelyPlural,
             scope = covered,

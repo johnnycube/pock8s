@@ -1173,7 +1173,7 @@ class ApplyViewModel(
                 }
                 WindowRequest.Cancelled -> Unit
                 WindowRequest.ProofRejected, is WindowRequest.Failed -> if (review != null) {
-                    mutable.update { it.copy(message = EditMessage.WINDOW_NOT_OPENED) }
+                    mutable.update { it.copy(message = EditMessage.WINDOW_NOT_OPENED, prompts = it.prompts + 1) }
                 } else {
                     outcome(ObjectOutcome(index, ObjectOutcome.Kind.WINDOW_NOT_OPENED))
                 }

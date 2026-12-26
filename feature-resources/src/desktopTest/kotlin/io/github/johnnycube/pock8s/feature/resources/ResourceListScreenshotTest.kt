@@ -138,14 +138,23 @@ class ResourceListScreenshotTest {
 
     @Test
     fun syncing() = ScreenshotMatrix.capture("list-syncing") {
-        ListFixtures.Screen(ResourceListState(kindLabel = "pods", scope = ListFixtures.ready().scope), withPane = false)
+        ListFixtures.Screen(
+            ResourceListState(clusterId = ListFixtures.lab, kindLabel = "pods", scope = ListFixtures.ready().scope),
+            withPane = false,
+        )
     }
 
     /** Pods in shop, then the namespace switched to kube-system: shop's rows stay, dimmed, until kube-system's arrive. */
     @Test
     fun scopeChange() = ScreenshotMatrix.capture("list-scope-change") {
         ListFixtures.Screen(
-            ResourceListState(kindLabel = "pods", scope = NamespaceScope.Named("kube-system"), cluster = "LAB", now = ListFixtures.now),
+            ResourceListState(
+                clusterId = ListFixtures.lab,
+                kindLabel = "pods",
+                scope = NamespaceScope.Named("kube-system"),
+                cluster = "LAB",
+                now = ListFixtures.now,
+            ),
             withPane = false,
             previous = ListFixtures.ready(),
         )
@@ -319,7 +328,10 @@ class ResourceListScreenshotTest {
 
     @Test
     fun syncingLargeFont() = ScreenshotMatrix.captureLargeFont("list-syncing", height = 1400) {
-        ListFixtures.Screen(ResourceListState(kindLabel = "pods", scope = ListFixtures.ready().scope), withPane = false)
+        ListFixtures.Screen(
+            ResourceListState(clusterId = ListFixtures.lab, kindLabel = "pods", scope = ListFixtures.ready().scope),
+            withPane = false,
+        )
     }
 
     /** Every action in full, with what it needs under it. */
@@ -361,6 +373,7 @@ class ResourceListScreenshotTest {
     fun failed() = ScreenshotMatrix.capture("list-failed", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         ListFixtures.Screen(
             ResourceListState(
+                clusterId = ListFixtures.lab,
                 kindLabel = "widgets",
                 scope = ListFixtures.ready().scope,
                 phase = ListPhase.Failed(KubeFailure.Server(500, "etcdserver: request timed out")),
@@ -374,6 +387,7 @@ class ResourceListScreenshotTest {
     fun loginRequired() = ScreenshotMatrix.capture("list-login-required") {
         ListFixtures.Screen(
             ResourceListState(
+                clusterId = ListFixtures.lab,
                 kindLabel = "widgets",
                 scope = ListFixtures.ready().scope,
                 phase = ListPhase.Failed(KubeFailure.LoginRequired(IdentityId("ada"))),
@@ -399,6 +413,7 @@ class ResourceListScreenshotTest {
         val lab = ServerOrigin(ServerScheme.HTTPS, "192.168.10.100", 6443)
         ListFixtures.Screen(
             ResourceListState(
+                clusterId = ListFixtures.lab,
                 kindLabel = "pods",
                 scope = ListFixtures.ready().scope,
                 phase = ListPhase.Failed(KubeFailure.LocalNetworkDenied(lab, permission)),

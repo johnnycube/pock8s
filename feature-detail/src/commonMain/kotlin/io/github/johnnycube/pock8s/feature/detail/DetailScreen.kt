@@ -420,7 +420,7 @@ private fun DetailContent(
         // On the edge under the tabs; it takes no height, so nothing below moves when it comes or goes. A skeleton
         // that is shown carries the description itself.
         ActivityBar(activity != null, if (skeletonShown) null else description, shown = shown)
-        ConnectionAnnouncer(state.cluster, state.connection)
+        ConnectionAnnouncer(state.clusterId, state.cluster, state.connection)
         PhaseBanner(state, held ?: state.phase, retry, retrying = held != null)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val overview = state.overview

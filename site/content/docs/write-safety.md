@@ -101,8 +101,9 @@ for example **Scale of web was not sent: it would have gone to another server th
 cluster and confirm again.** For a shell it says "The shell would have gone…", for a port-forward "The forward would
 have gone…", and when you edit or apply YAML **The cluster now answers from another server. Nothing was sent. Your
 draft is kept; review it again.** The certificate authority is compared certificate by certificate, as the connection
-reads the cluster's CA bundle and as pock8s reads it: a bundle whose blocks the two read differently, such as `X509 CERTIFICATE`, `TRUSTED CERTIFICATE` or PKCS #7 blocks
-next to the plain `CERTIFICATE` ones, refuses every write this way. Reads still work.
+reads the cluster's CA bundle and as pock8s reads it: a bundle whose blocks the two read differently, such as
+`X509 CERTIFICATE`, `TRUSTED CERTIFICATE` or PKCS #7 blocks next to the plain `CERTIFICATE` ones, refuses every write
+this way. Reads still work.
 
 pock8s also checks, right before a write goes out, that your confirmation still holds. If pock8s locked or went to the
 background, the write window closed, or the confirmation ran out while pock8s prepared the write, nothing is sent, and

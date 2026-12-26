@@ -414,7 +414,7 @@ private fun ListPane(
             // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
             val describedBelow = syncingEmpty && held == null && (stale != null || shown)
             ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
-            ConnectionAnnouncer(state.cluster, state.connection)
+            ConnectionAnnouncer(state.clusterId, state.cluster, state.connection)
             ListAnnouncements(state)
             HorizontalDivider(color = Pock8sTheme.colors.line)
             val scope = scopeLabel(state.scope)

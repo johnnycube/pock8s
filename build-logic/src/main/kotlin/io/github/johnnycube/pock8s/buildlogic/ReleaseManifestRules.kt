@@ -26,9 +26,12 @@ object ReleaseManifestRules {
 
     /**
      * Returns one line per broken rule:
-     * - the application is not debuggable;
+     * - the application is not debuggable, not `testOnly`, keeps out of backups (`allowBackup="false"`), names the network
+     *   security configuration of docs/decisions/0003 and does not allow cleartext traffic beside it;
      * - every exported component is on [allowedExported], or guarded by a permission in [allowedGuardPermissions]
-     *   that only the system holds (for example `android.permission.DUMP` on the profile installer receiver);
+     *   that only the system holds (for example `android.permission.DUMP` on the profile installer receiver). A
+     *   component counts as exported unless it says `false`: a reference such as `@bool/exported` can be true. One that says
+     *   nothing is exported when it has an intent filter;
      * - every exported activity sets `android:taskAffinity=""`, so another app cannot place it in its task;
      * - only the components in [allowedBrowsable] have an intent filter with the `BROWSABLE` category, so no web page can
      *   start any other (the entry that opens a cluster for another app must never become a link).
@@ -44,9 +47,7 @@ object ReleaseManifestRules {
         val result = mutableListOf<String>()
 
         val application = manifest.getElementsByTagName("application").item(0) as Element?
-        if (application?.getAttributeNS(ANDROID_NS, "debuggable") == "true") {
-            result += "The release manifest is debuggable."
-        }
+        result += applicationViolations(application)
 
         for (tag in componentTags) {
             val nodes = manifest.getElementsByTagName(tag)
@@ -56,7 +57,7 @@ object ReleaseManifestRules {
                 if (name !in allowedBrowsable && component.hasCategory(BROWSABLE)) {
                     result += "$tag $name takes BROWSABLE intents but is not on the allow-list for them."
                 }
-                if (component.getAttributeNS(ANDROID_NS, "exported") != "true") continue
+                if (!component.mayBeExported()) continue
                 val permission = component.getAttributeNS(ANDROID_NS, "permission")
                 if (name !in allowedExported && permission !in allowedGuardPermissions) {
                     result += "$tag $name is exported but not on the allow-list."
@@ -67,6 +68,26 @@ object ReleaseManifestRules {
             }
         }
         return result
+    }
+
+    /** An absent attribute has Android's default: part of backups, no network rules of the app's, not debuggable, not `testOnly`. */
+    private fun applicationViolations(application: Element?): List<String> {
+        fun value(name: String): String? = application?.getAttributeNodeNS(ANDROID_NS, name)?.value
+        fun off(name: String): Boolean = value(name).let { it == null || it == "false" }
+        return listOfNotNull(
+            "The release manifest is debuggable.".takeUnless { off("debuggable") },
+            "The release manifest is testOnly.".takeUnless { off("testOnly") },
+            "The release manifest must set android:allowBackup=\"false\".".takeUnless { value("allowBackup") == "false" },
+            "The release manifest must set android:networkSecurityConfig=\"$NETWORK_SECURITY\"."
+                .takeUnless { value("networkSecurityConfig") == NETWORK_SECURITY },
+            "The release manifest allows cleartext traffic.".takeUnless { off("usesCleartextTraffic") },
+        )
+    }
+
+    private fun Element.mayBeExported(): Boolean = when (getAttributeNodeNS(ANDROID_NS, "exported")?.value) {
+        "false" -> false
+        null -> getElementsByTagName("intent-filter").length > 0
+        else -> true
     }
 
     /**
@@ -122,6 +143,7 @@ object ReleaseManifestRules {
         setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
     }.newDocumentBuilder().parse(manifestXml.byteInputStream()).documentElement
 
+    private const val NETWORK_SECURITY = "@xml/network_security_config"
     private const val BROWSABLE = "android.intent.category.BROWSABLE"
 
     private fun Element.hasCategory(category: String): Boolean {

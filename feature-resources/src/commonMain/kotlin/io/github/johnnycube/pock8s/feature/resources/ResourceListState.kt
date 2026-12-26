@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.resources
 import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.FilterLine
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -32,6 +33,8 @@ import kotlin.time.Instant
  */
 @Immutable
 data class ResourceListState(
+    /** Which cluster it is, also when its code changes. The id is never drawn or read out. */
+    val clusterId: ClusterId,
     /** Lower-case plural from discovery, for example `pods`; the kind name until discovery answered. */
     val kindLabel: String,
     val scope: NamespaceScope,
