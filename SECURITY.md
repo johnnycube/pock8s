@@ -27,7 +27,7 @@ security policy. If you are unsure where a problem lives, report it here.
 
 ## Supported versions
 
-Only the latest release receives security fixes. The app is at 0.x: there are no long-term support branches.
+Only the latest release receives security fixes. There are no long-term support branches.
 
 ## Verifying a release
 
@@ -49,7 +49,8 @@ connected; one that stays on the computer undoes all of this. A computer that is
 that is taken ([docs/RELEASING.md](docs/RELEASING.md), "The key comes from OpenBao").
 
 This is so after 0.4.0. Older releases have no SBOM and no attestation, not all of them were built by the
-workflow, and the workflow signed some of them with a key kept in GitHub's secrets.
+workflow, and the workflow signed some of them with a key kept in GitHub's secrets. They were made before the source was public; GitHub
+shows only 0.4.0 of them.
 
 There are two ways to check the APK. The first is the certificate. Every release is signed with the same key; its
 certificate's SHA-256 fingerprint is

@@ -4,6 +4,7 @@ description: The licence of pock8s and the licences of the software and fonts th
 ---
 
 pock8s and this website are licensed under the [Apache License 2.0](/licenses/Apache-2.0.txt) (full text).
+The source is on [GitHub](https://github.com/johnnycube/pock8s).
 
 pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but
 no guarantees are given.

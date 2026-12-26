@@ -24,14 +24,14 @@ The app is a Kubernetes admin client for Android first, built with Kotlin Multip
 | RBAC in the UI | Forbidden resource kinds are hidden behind a permanent, visible counter row that reveals them in one tap. Forbidden actions stay visible, disabled, with the missing verb. |
 | Backup | Passphrase-encrypted export file. No sync backend. |
 | Local data | Configs, favourites, history, descriptors and discovery cache in SQLDelight. Resource snapshots only as opt-in per cluster, encrypted, never with Secret contents; they come after 1.0. |
-| License and distribution | Apache 2.0 for app and library. GitHub Releases with Obtainium is the first-class channel. F-Droid, through reproducible builds, is to follow and is not part of 1.0; both carry the same signature, the project's own. Google Play is not part of 1.0. It can follow later with its own signing key (Play App Signing with an app signing key that Google generates, plus a separate upload key) and the same package name, so there are no updates across Play and the other channels. See `docs/ROADMAP.md`, "Distribution and signing". |
+| License and distribution | Apache 2.0 for app and library. GitHub Releases with Obtainium is the first-class channel. F-Droid, through reproducible builds, is to follow later, without a date; both carry the same signature, the project's own. Google Play is not part of 1.0 either. It is planned after 1.0, once there is a demo mode, with its own signing key (Play App Signing with an app signing key that Google generates, plus a separate upload key) and the same package name, so there are no updates across Play and the other channels. See `docs/ROADMAP.md`, "Distribution and signing". |
 | Names | The app is pock8s with the application ID io.github.johnnycube.pock8s, the library is kube-kmp in the Maven group io.github.johnnycube. Store listings use the form pock8s for Kubernetes. |
 | Oldest Android | Android 11, API level 30: a vault key that asks for strong biometrics or the device credential on each use needs it. See `docs/decisions/0001`. |
 | Empty states | An empty list or pane says why it is empty and what helps, never with made-up rows: one shared component, ui-kit's `EmptyState`, the same shape in pock8s and poctos (an icon of the app's set, a short title, one sentence, at most one action). A blank pane looks like a fault. See "Lists and drill-down". |
 
 ## Product scope
 
-Version 1 is an Android app for phones and tablets that covers daily cluster administration without a laptop. The code is structured for iOS, desktop and web from the first commit, in that order. The order in which version 1 is reached, and what comes after it, is in `docs/ROADMAP.md`.
+Version 1 is an Android app for phones and tablets that covers daily cluster administration without a laptop. The code is structured for iOS, desktop and web from the first commit. Apps for them are planned, but there is no date for them, and no promise of one. The order in which version 1 is reached, and what comes after it, is in `docs/ROADMAP.md`.
 
 ### Principles
 
@@ -776,7 +776,7 @@ One type per concept, shared by every package of the domain:
 ### Targets
 
 - Android and desktop run on the JVM. iOS uses Kotlin/Native. Web uses Kotlin/Wasm.
-- The browser cannot talk to an API server with a private CA or client certificate, and API servers rarely allow cross-origin calls. The web target therefore needs a small gateway deployed in the cluster. That is why web comes last.
+- The browser cannot talk to an API server with a private CA or client certificate, and API servers rarely allow cross-origin calls. The web app therefore needs a small gateway deployed in the cluster.
 
 ## Standalone Kotlin Kubernetes client library
 
@@ -1092,7 +1092,8 @@ Read-only: pock8s lists and shows releases and never changes one.
   decoder (`HelmDecoder`, the module `data-helm`) within `HelmLimits`: the stored value at most 1 MiB, inflated a chunk at a time and
   stopped at 8 MiB (a gzip bomb costs no more), the JSON measured before it is parsed (at most 128 deep, 200,000 values). A value
   without gzip's magic bytes is read as JSON, as Helm does. A release whose JSON names another release, namespace or revision than its
-  Secret is refused. The gzip is inflated with java.util.zip in the JVM source set of `data-helm`; iOS gets an inflater after 1.0.
+  Secret is refused. The gzip is inflated with java.util.zip in the JVM source set of `data-helm`; the iOS app needs an
+  inflater of its own.
 - **Memory of a read.** One decoding runs at a time in the process (a read, a reveal, a second tap or a list row's chart after
   Show charts wait their turn; the gate is shared by every decoder, and the app has one), so the peak is one release's. A row's
   chart is a whole release read, `config` and the notes parsed into memory as below, of which only the chart is kept.
@@ -1437,7 +1438,7 @@ The app settings (theme, size of rows and keys, lock timeout) are the exception:
 - Schema changes ship as SQLDelight migration files. CI verifies every migration against the stored schema history.
 - Snapshot views show a stale badge with the age of the data and never offer write actions.
 - Disabling snapshots for a cluster deletes its rows at once. Removing a cluster closes its write window first, then deletes its rows and its vault entries.
-- Drivers: Android SQLite driver, native driver for iOS, JDBC driver for desktop. The web target uses the worker driver later.
+- Drivers: Android SQLite driver, native driver for iOS, JDBC driver for desktop. The web app will use the worker driver.
 
 The database is a SQLCipher file in `noBackupFilesDir`. Its 32-byte key is stored wrapped by a Keystore key that needs an
 unlocked device but no user authentication (decision 0003). It holds no credentials, but it holds the cluster list with

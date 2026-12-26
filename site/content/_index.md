@@ -128,7 +128,7 @@ rows:
     name: Terminal and port-forward
     text: >-
       A shell in a container with a key row, and port-forward to a pod or a service that keeps running behind a
-      notification. Attach is not planned.
+      notification. Attach comes after 1.0, without a date.
     link: docs/port-forward/
     linkText: Port-forward
   - state: notyet
@@ -139,9 +139,9 @@ rows:
     linkText: After 1.0
   - state: notyet
     name: Store listing
-    text: No Play Store or F-Droid listing. The APK is attached to each GitHub Release. F-Droid follows once the repository is public.
+    text: No Play Store or F-Droid listing. The APK is attached to each GitHub Release. Google Play is planned after 1.0, F-Droid is to follow later.
     link: docs/roadmap/#where-to-get-it
-    linkText: F-Droid after the repository is public
+    linkText: Where to get pock8s
 
 screens:
   intro: >-
@@ -224,5 +224,4 @@ install:
         pock8s starts locked: unlock it with your fingerprint, with face unlock where the phone rates it as strong,
         or with the screen lock. Then
         [add a cluster](/docs/add-cluster/).
-  note: While the repository is private, Obtainium needs a GitHub token that can read it.
 ---

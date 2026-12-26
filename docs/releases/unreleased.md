@@ -1,12 +1,46 @@
 <!--
-  Draft for the next release. Rename to v<version>.md when the release is cut; the site and the release workflow read
+  Draft for 1.0.0, the next release. Rename to v<version>.md when the release is cut; the site and the release workflow read
   only v*.md.
 -->
 
-pock8s 0.4.1 was never released: a check of its build on an emulator found faults in the line numbers at the largest
-font size, in the keyboard's suggestions and in the terminal, so it was not tagged. Its fixes come with this release,
-under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release until then. The build still says 0.4.1
-(`versionName`) and 10 (`versionCode`); the release sets the next version.
+pock8s is an Android app for people who run Kubernetes clusters and know `kubectl` and k9s. You look after your clusters with it from
+a phone or a tablet, and change them only inside a write window. 1.0.0 is the first release made in public: the source is public,
+and anyone can download the APK.
+
+**pock8s can change and delete things in real clusters. You are responsible for what you do with it.** Try it on a non-production
+cluster first, and use read-only credentials unless you need more. pock8s is provided as is, without warranty. It is developed with the
+best intentions and with security in mind, but no guarantees are given. It is an unofficial app, not affiliated with or endorsed by the
+Kubernetes project.
+
+## What it does
+
+- **Import clusters** from a kubeconfig file, pasted text, a QR code or by hand, and review them before anything is stored. Sign in with
+  a token, a client certificate or OIDC.
+- **Home** lists what needs attention in all your clusters.
+- **Every kind,** custom resources included: lists with filters, details, events and YAML, and a command palette (`deploy kube-system`).
+- **Logs** of a container, a pod or a whole workload, followed as they are written.
+- **Changes** inside a write window of 10 minutes that your fingerprint or screen lock opens: scale, restart, undo a rollout, cordon, run
+  a CronJob now, edit labels, delete, edit YAML and apply a manifest, the last two with the server's dry run as a diff before you confirm.
+- **A shell** in a container, and **port-forward** to the phone itself. They count as changes; outside production you can let those of a
+  cluster start without the window.
+- **Packs** for Flux, Argo CD, cert-manager, CloudNativePG and Cilium, and descriptor files of your own.
+- **Helm releases,** read-only, and **CPU and memory** from metrics-server and a Prometheus in the cluster.
+
+## How it keeps your clusters safe
+
+- Credentials lie in an encrypted vault that opens with your fingerprint, face or screen lock. The app starts locked, and locks again when
+  the screen goes off and after a time in the background.
+- For a cluster that verifies TLS, you compare the fingerprint of its CA before it is trusted. A changed CA blocks the connection.
+- It talks only to your clusters and login providers. No account, no analytics, no crash upload. Screenshots are blocked.
+
+## What it does not do
+
+- No cloud logins (EKS, GKE, AKS) and no exec plugins but kubelogin's `oidc-login`, which pock8s replaces.
+- No drain, no attach, no Helm rollback and no new Secret values in **Edit YAML**.
+- No iOS, desktop or web app yet. They are planned, but there is no date for them, and no promise of one.
+- Not in the Play Store or on F-Droid. Google Play is planned after 1.0, F-Droid is to follow later.
+
+The rest of these notes says what is new since 0.4.0, the release before. "Known problems" is near the end, "Install and verify" is last.
 
 ## Added
 
@@ -233,6 +267,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 
 - The README and the website say what pock8s can do to a cluster, that you are responsible for it, that pock8s is provided as
   is, without guarantees, and that it is unofficial.
+- The source is public at [github.com/johnnycube/pock8s](https://github.com/johnnycube/pock8s), under the Apache License 2.0. The website
+  links to it, bugs and ideas go to its issues, and security problems can be reported there privately. Obtainium needs no GitHub token.
 
 ## Licences
 
@@ -240,12 +276,13 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   that it contains database code of Android, under the Apache License 2.0. Both were missing.
   SQLCipher's row shows both of its notices.
 - The intro of **Licences** and its page in the guide say that pock8s is provided as is, without warranty, as the README
-  and the website do.
+  and the website do. The intro also names the address of the source.
 
 ## Building and releasing
 
-- The Kubernetes client library, kube-kmp, comes from Maven Central, in version 1.0.0, checked against checksums in this repository. The
-  app builds from this repository alone. Releases up to 0.4.0 built the library from a checkout beside it.
+- The Kubernetes client library, [kube-kmp](https://github.com/johnnycube/kube-kmp), is public too. It comes from Maven Central,
+  in version 1.0.0, checked against checksums in this repository. The app builds from this repository alone. Releases up to 0.4.0
+  built the library from a checkout beside it.
 - `releaseApk` signs only with the keystore that `POCK8S_RELEASE_KEYSTORE` names. The build no longer looks for one in a folder
   of its own; without the setting `releaseApk` stops and says why (`docs/RELEASING.md`).
 - GitHub builds the APK of a release from its signed tag, and the maintainer signs that very file on their own computer with
@@ -598,7 +635,7 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 
 ## Fixes found by the checks of 0.4.0
 
-These were to be 0.4.1, which was never released.
+These were to be 0.4.1, which was never released: a check of its build on an emulator found more faults, which are repaired here too.
 
 ### The clipboard
 
@@ -737,3 +774,21 @@ These were to be 0.4.1, which was never released.
   the YAML tab within one layout. The fixes made after it, the four-digit line numbers and the keyboard and terminal
   above, were not on an emulator yet. No check on a device is recorded for the release build, a hardware keyboard, freeform
   windows and the return from an OIDC sign-in.
+
+## Install and verify
+
+pock8s needs Android 11 or newer, a screen lock, and a Keystore in secure hardware. Install `pock8s-1.0.0.apk` from this release, or let
+[Obtainium](https://github.com/ImranR98/Obtainium) follow the releases of this repository. It is signed with the same key as
+0.4.0, so it installs over it. Before you install, check the signing certificate on a computer:
+
+```
+apksigner verify --print-certs pock8s-1.0.0.apk
+```
+
+The certificate SHA-256 digest must be `eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d5336005e7`
+(EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7), the same as every earlier release.
+`pock8s-1.0.0.apk.sha256` holds the checksum of the file, and `pock8s-1.0.0.cdx.json` lists what the app is built from, with versions and
+licences, in the format CycloneDX. The [installation guide](https://pock8s.johanneskueber.com/docs/install/) has every step.
+
+You can also build the APK yourself and compare it: `docs/RELEASING.md`, "Reproduce a release". Report security problems privately, see
+[SECURITY.md](https://github.com/johnnycube/pock8s/blob/main/SECURITY.md).

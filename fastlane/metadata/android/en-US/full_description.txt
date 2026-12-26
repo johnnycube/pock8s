@@ -47,6 +47,6 @@ pock8s needs Android 11 or newer, a screen lock, and a Keystore in secure hardwa
 
 pock8s is an unofficial app, not affiliated with or endorsed by the Kubernetes project or the other projects named here. Kubernetes is a registered trademark of The Linux Foundation.
 
-The source is under the Apache License 2.0. pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but no guarantees are given.
+The source is public, under the Apache License 2.0. pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but no guarantees are given.
 
 User guide: https://pock8s.johanneskueber.com

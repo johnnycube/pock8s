@@ -11,10 +11,10 @@ Gradle checks its files against the sums in `gradle/verification-metadata.xml`. 
 Central first. Releases up to 0.4.0 built it from `../kube-kmp`, at the tag named in `.github/kube-kmp-ref` of their commit: up to
 0.1.4 the tag of the same name, for 0.1.5 `v0.2.0`, for 0.2.0 `v0.3.1`, for 0.3.0 `v0.4.0` and for 0.4.0 `v0.5.0`.
 
-F-Droid is not part of 1.0: it is to follow later, and then carries the same signature as the GitHub releases, through reproducible builds
-(`docs/ROADMAP.md`, "Distribution and signing"). Google Play is not part of 1.0. If it follows later, it gets its own
-key, Play App Signing with a key that Google generates plus a separate upload key; the release key below is never
-uploaded to Google ("Google Play").
+Google Play is planned after 1.0, once there is a demo mode. It gets its own key, Play App Signing with a key that Google generates plus a
+separate upload key; the release key below is never uploaded to Google ("Google Play"). F-Droid is to follow later, without a date, and
+then carries the same signature as the GitHub releases, through reproducible builds (`docs/ROADMAP.md`, "Distribution and signing").
+`docs/fdroid/` holds the draft of the app's file for fdroiddata, `fastlane/metadata/android/en-US` the listing for the stores.
 
 ## The release key
 
@@ -89,9 +89,14 @@ uninstall, which deletes the vault and all imported clusters. A leaked key lets 
 ## Settings on GitHub
 
 These settings keep anybody else from making a tag or a release here. The checks in the workflow do not: GitHub takes the workflow
-from the tagged commit ("Who may sign a tag"). They are made before the first tag is pushed. GitHub refuses some of them for a
-private repository on a free plan. What keeps anybody else from an update that installs over the app is the key, and that is not
-there.
+from the tagged commit ("Who may sign a tag"). They are made before the first tag that this `release.yml` builds is pushed. GitHub
+refuses some of them for a private repository on a free plan. What keeps anybody else from an update that installs over the app is the
+key, and that is not there.
+
+The nine releases up to 0.4.0 were made before the source was public. The repository has the tags of all of them, but shows only the
+release 0.4.0. When the tags are pushed to a new repository or a mirror, switch Actions off there before the first push, and on again only
+when all tags are there: a tag runs the workflows of its own commit. These tags hold an older `release.yml`, which would try to build, sign
+and publish, and from 0.1.4 on an older workflow that deploys the website of that time.
 
 - **Ruleset for `main`:** no deletion, no force push.
 - **Ruleset for the tags `v*`:** only the maintainer may create one, nobody may move or delete one.
@@ -224,20 +229,12 @@ is for: once a release was signed with the key from there, and the backup is che
 
    For 1.0.0 the same commit also sets, on the website:
 
-   - Before the cut, in `site/content`: `docs/roadmap.md` and its `description`, which speak of the way up to 1.0, and
-     "pock8s is at 0.x" in `security.md`.
-   - Before the cut, once the repository is public: the sentences that say it is not, or that the source is still to be
-     published (`grep -rnE 'is private|is public|will be published' site/content`).
-   - Once the repository is public, in `site/hugo.yaml`: `sourcePublic: true`, `codeRepository` under `seo.software` and the
-     GitHub entry of the menu; the comments there have the lines.
-   - After the cut, the guide of 0.4. Expected for 1.0.0 is to remove it; this is open until the maintainer confirms it:
+   - Before the cut, in `site/content`: `docs/roadmap.md` and its `description`, which speak of the way up to 1.0.
+   - After the cut, the guide of 0.4 goes:
      1. Delete `site/versions/v0.4/` and its line in `site/versions/versions.json`, with the comma that is then left at the
         end of the line before.
      2. Run `site/shared/versions.py config`.
      3. Run `A11Y=require site/check-offline.sh`, then `git add site`.
-
-     To keep it under `/v0.4/` instead, the tag `v0.4.0` must exist in the repository that deploys. Without it
-     `versions.py labels` stops the deployment of `v1.0.0`.
 
 3. **Run the minified check** on an emulator, on the commit to be tagged and without `-Pkubekmp.local`: the walk counts for the
    library the release is built with (see "The minified check").
@@ -591,7 +588,9 @@ git clone --branch "$(cat pock8s/.github/kube-kmp-ref)" https://github.com/johnn
 git clone --branch "v$V" https://github.com/johnnycube/kube-kmp                                    # 0.1.0 to 0.1.4
 ```
 
-They were built with the Temurin 27 that `setup-java` chose that day and have no SBOM; whether they can be matched was not tried.
+They were built with the Temurin 27 that `setup-java` chose that day and have no SBOM. They were also built before the source was public,
+from commits that were made again for the public repository, so the tag of today does not name the very commit of that build. Whether
+they can be matched was not tried.
 
 ## Versions
 

@@ -49,11 +49,13 @@ None of these is part of 1.0. The first five were planned for version 1 at first
 | Pinned objects on Home with their live status | The spec's "Home across clusters" says how they will work |
 | Field editing and action forms | Editing one value from the detail, and forms for the image tag, environment and resources. Until then the YAML editor does this. Scale and the labels have their own actions |
 | Port-forward presets | Saved per cluster |
+| Attach | Attaching to a running container, as `kubectl attach` does. No date |
 | A demo mode | Sample clusters, so that the app can be tried without a real cluster. A release on the Play Store needs it |
-| F-Droid, Google Play | See "Distribution and signing" |
+| Google Play, F-Droid | See "Distribution and signing" |
+| iOS, desktop and web apps | Planned. There is no date for them, and no promise of one |
 
-Not part of version 1 either, as the spec's "Scope" says: the iOS, desktop and web apps, SSH
-tunnels and proxies, drain, debug containers, cp and attach, native Helm rollback, further descriptor packs,
+Not part of version 1 either, as the spec's "Scope" says: SSH
+tunnels and proxies, drain, debug containers, cp, native Helm rollback, further descriptor packs,
 descriptors loaded from a ConfigMap, session recording, custom dashboards, fully merged multi-cluster lists, a push
 relay and any sync backend.
 
@@ -62,12 +64,13 @@ relay and any sync backend.
 | Channel | When | Signed with |
 | --- | --- | --- |
 | GitHub Releases, followed by Obtainium | Today | pock8s's release key (`docs/RELEASING.md`) |
-| F-Droid | Not part of 1.0. It is to follow later | The same release key. With a reproducible build F-Droid can build the app from source and ship the APK that carries the same signature |
-| Google Play | Not part of 1.0. It can follow later, once there is a demo mode | A key of its own: Play App Signing with an app signing key that Google generates, and a separate upload key |
+| Google Play | After 1.0, once there is a demo mode | A key of its own: Play App Signing with an app signing key that Google generates, and a separate upload key |
+| F-Droid | Later, without a date | The same release key. With a reproducible build (`docs/RELEASING.md`, "Reproduce a release") F-Droid can build the app from source and ship the APK that carries the same signature |
 
-GitHub Releases with Obtainium are the first-class channel today, and F-Droid is to join it. Both carry the same signature.
+GitHub Releases with Obtainium are the first-class channel. Google Play is planned after 1.0, and F-Droid is to join later, with the
+signature of the releases on GitHub.
 
-Google Play is not part of 1.0. If it follows, it gets its own signing key; the release key is never handed to
+Google Play gets a signing key of its own; the release key is never handed to
 Google, and the upload key is used for uploads to Play and for nothing else. The package name is the same as on the
 other channels, without a suffix. So there are no updates across Play and the other channels.
 

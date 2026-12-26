@@ -7,8 +7,8 @@ cascade:
   type: docs
 ---
 
-The notes of every pock8s release, newest first. They are the same text as on the
-[GitHub Releases](https://github.com/johnnycube/pock8s/releases) page, where the APKs are.
+The notes of every pock8s release, newest first. The [GitHub Releases](https://github.com/johnnycube/pock8s/releases)
+page has the releases from 0.4.0 on, with the same text and the APKs.
 
 {{< release-list >}}
 

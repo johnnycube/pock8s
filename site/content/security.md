@@ -139,6 +139,7 @@ to the reply.
 You can also use GitHub's private vulnerability reporting: open the repository's **Security** tab and choose **Report
 a vulnerability**
 ([github.com/johnnycube/pock8s/security/advisories/new](https://github.com/johnnycube/pock8s/security/advisories/new)).
+The full policy is in [SECURITY.md](https://github.com/johnnycube/pock8s/blob/main/SECURITY.md).
 {{% /source-public %}}
 
 Do not open a public issue, pull request or discussion for a vulnerability.

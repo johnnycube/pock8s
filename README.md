@@ -8,7 +8,7 @@
 # pock8s
 
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
-Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
+Android first. Kotlin Multiplatform, Compose Multiplatform.
 
 Website and user guide: <https://pock8s.johanneskueber.com>
 
@@ -93,8 +93,11 @@ What it does:
 - **Terminal and port-forward:** a shell in a container with a key row for Esc, Tab, Ctrl, Alt and the arrows, and
   port-forward from a pod or a service to `127.0.0.1` on the phone, kept running behind a notification until you
   stop it, pock8s locks or 30 minutes pass. Both count as writes.
-- **Settings:** the theme (follow the system, dark, light or true black), the lock time, the action log and the
-  licences of everything in the app.
+- **Settings:** for the app, the theme (follow the system, dark, light or true black), the size of rows and keys, the
+  lock time, the action log, your descriptors and the licences of everything in the app. For each cluster, its name,
+  code and environment, whether exec and port-forward count as writes (in production they always do), whether a write
+  that asks you to hold its button asks for the typed name instead, and where its Prometheus charts come from, or that
+  it has none. The size of rows and keys, your descriptors, the typed name and the charts are new in the next release.
 - **Secure by default:** no account, no analytics, no crash upload, no user-installed CAs, screenshots and screen
   recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
   with credentials.
@@ -117,8 +120,10 @@ What it does not do yet:
 - No attach.
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
-- No iOS, desktop or web app yet; the shared modules compile for iOS, but there is no app for it.
-- No Play Store or F-Droid listing. The APK is attached to each GitHub Release. F-Droid follows once the repository is public.
+- No iOS, desktop or web app yet. They are planned, but there is no date for them, and no promise of one. The shared modules
+  are Kotlin Multiplatform and also compile for iOS, but there is no app for it.
+- No store listing. The APK is attached to each GitHub Release; Google Play is planned after 1.0, F-Droid is to
+  follow later.
 
 The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md).
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says on one page how the app is put together, and [docs/spec.md](docs/spec.md)
@@ -131,23 +136,30 @@ refuse devices whose Keystore is software only, which includes the Android emula
 
 ## Install
 
-Download `pock8s-<version>.apk` from the GitHub Releases and check its signature before installing it; the
-certificate fingerprint is in [SECURITY.md](SECURITY.md). Obtainium can follow the releases and install updates;
-each release has exactly one APK. While the repository is private, Obtainium needs a GitHub token that can read it.
+Download `pock8s-<version>.apk` from the [GitHub Releases](https://github.com/johnnycube/pock8s/releases) and
+check its signature before installing it; the certificate fingerprint is in [SECURITY.md](SECURITY.md). Obtainium can
+follow the releases and install updates; each release has exactly one APK.
 
 ## Build
 
-For people with access to this repository, which stays private until the source is published. The app takes
-[kube-kmp](https://github.com/johnnycube/kube-kmp), the Kubernetes client library, from Maven Central. On Linux, with JDK 27 and the
-Android SDK:
+The app takes [kube-kmp](https://github.com/johnnycube/kube-kmp), the Kubernetes client library, from Maven Central. On
+Linux, with JDK 27 and the Android SDK:
 
 ```
 ./gradlew build                          tests, screenshot comparison, lint, debug and unsigned release APKs
 ./gradlew :app-android:assembleDebug     debug APK with demo clusters
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change, how to build against a checkout of the library, and describes the modules and the rules of the code base,
-[docs/RELEASING.md](docs/RELEASING.md) how a release is built, signed and checked.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build against a checkout of the library instead.
+[docs/RELEASING.md](docs/RELEASING.md) says how a release is built, signed and checked, and how to check that a published APK was
+built from this source.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the app, how to send a change and which rules the code follows. Bugs and
+ideas go to the [issues](https://github.com/johnnycube/pock8s/issues), vulnerabilities do not (see "Security").
+
+pock8s was developed with the help of AI: Anthropic's Claude Fable and Claude Opus.
 
 ## Security
 
@@ -156,3 +168,11 @@ Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 ## License
 
 Copyright 2026 Johannes Küber. Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but no guarantees
+are given.
+
+## Trademarks
+
+Kubernetes® is a registered trademark of The Linux Foundation in the United States and/or other countries. The names of the other
+projects and products belong to their owners. They are used here only to say what pock8s works with.

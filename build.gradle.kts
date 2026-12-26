@@ -868,3 +868,12 @@ licenceReaders.forEach { (path, name) ->
         }
     }
 }
+// feature-settings' desktop tests also read what the README and the website say of the licence, the warranty and the source.
+val publicTexts = repositoryFiles.matching {
+    include("README.md", "SECURITY.md", "CONTRIBUTING.md", "docs/releases/*.md", "site/hugo.yaml", "site/content/**/*.md")
+}
+project(":feature-settings") {
+    tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+        inputs.files(publicTexts).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("publicTexts")
+    }
+}

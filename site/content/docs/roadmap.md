@@ -23,11 +23,12 @@ planned before 1.0. The versions are an order, not dates, and nothing on this pa
 
 1.0 is released only after independent security, usability and architecture reviews.
 
-Which Kubernetes versions pock8s can talk to follows its client library, kube-kmp. The library aims at the four
-newest Kubernetes minors, 1.34 to 1.37 as of 9 December 2026, and counts a minor as tested only where a live run
-against a cluster of that minor is recorded; as of that date no run is recorded, so all four are "expected", not
-"tested". Older minors work on a best-effort basis down to the features the library needs; nothing is promised for
-them.
+Which Kubernetes versions pock8s can talk to follows its client library,
+[kube-kmp](https://github.com/johnnycube/kube-kmp). The library aims at the four newest Kubernetes minors, 1.34 to 1.37
+as of 24 December 2026, and counts a minor as tested only where a live run against a cluster of that minor is recorded.
+kube-kmp 1.0.0 has such a run for all four ([its compatibility
+table](https://github.com/johnnycube/kube-kmp/blob/main/docs/COMPATIBILITY.md)). That is a test of the library, not of
+the app. Older minors work on a best-effort basis down to the features the library needs; nothing is promised for them.
 
 ## Not planned before 1.0
 
@@ -39,21 +40,24 @@ These come after 1.0:
 - A widget for the phone's home screen.
 - Snapshots of a cluster for reading offline.
 - Pinned objects on Home, with their live status. Today you pin clusters and kinds.
+- Attach, that is attaching to a running container as `kubectl attach` does. There is no date for it.
 - A demo mode with sample clusters, to try pock8s without a real cluster.
 - Google Play, once there is a demo mode. See "Where to get it".
-- F-Droid. See "Where to get it".
+- F-Droid, later and without a date. See "Where to get it".
 
-Not planned: apps for iOS, desktop and web, SSH tunnels and proxies, drain, debug containers, `cp` and attach, a
-native Helm rollback, pack actions that need more than one call, an account, a sync service and a push relay.
+Apps for iOS, desktop and web are planned too. There is no date for them, and no promise of one.
+
+Not planned: SSH tunnels and proxies, drain, debug containers, `cp`, a native Helm rollback, pack
+actions that need more than one call, an account, a sync service and a push relay.
 
 ## Where to get it
 
 Today each release is one signed APK on GitHub Releases, which [Obtainium](../install/#obtainium) can follow.
-F-Droid is to follow later; it is not part of 1.0. Both carry the same signature, the project's own.
+Google Play is planned after 1.0, once there is a demo mode. F-Droid is to follow later, without a date, with the same
+signature as on GitHub, the project's own.
 
-Google Play is not part of 1.0; it can follow later, once there is a demo mode. A Google Play version would be signed with a different key: the
-project's release key is not handed to Google. Android does not let an app signed with one key update an app signed
-with another, so an install from Play and an install from GitHub or F-Droid could not update each other. Moving from
+A Google Play version will be signed with a different key: the project's release key is not handed to Google. Android
+does not let an app signed with one key update an app signed with another, so an install from Play and an install from GitHub or F-Droid could not update each other. Moving from
 one to the other would mean uninstalling pock8s, which deletes its vault and your clusters. The export and import of
 0.7 carries your clusters and settings across. Credentials are in the export only if you choose so, and client
 certificate keys held by the Keystore cannot be exported: you import those certificates again.

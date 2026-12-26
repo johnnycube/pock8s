@@ -96,6 +96,7 @@ menu:
     - { name: Privacy, pageRef: /privacy, weight: 3 }
     - { name: Releases, pageRef: /releases, weight: 4 }
     - { name: Search, weight: 5, params: { type: search } }
+    - { name: GitHub, weight: 6, url: "https://github.com/johnnycube/pock8s", params: { icon: github } }
 
 params:
   # og:image and twitter:image of every page.
@@ -115,7 +116,7 @@ params:
   releaseURL: /releases/v{version}/
 
   # What search engines and answer engines read (shared/layouts/_partials/docs/seo.html, shared/layouts/llms.txt).
-  # Facts only. Once the source is public, add codeRepository: https://github.com/johnnycube/pock8s to software.
+  # Facts only.
   author: { name: Johannes Küber, url: "https://johanneskueber.com/" }
   seo:
     homeTitle: pock8s – Kubernetes admin app for Android
@@ -124,6 +125,7 @@ params:
       applicationCategory: DeveloperApplication
       operatingSystem: Android 11 or newer
       license: https://www.apache.org/licenses/LICENSE-2.0
+      codeRepository: https://github.com/johnnycube/pock8s
     summary: |
       pock8s is an Android app for phones and tablets, Android 11 or newer, for people who run Kubernetes clusters and know
       kubectl and k9s. It lists every kind the server serves, unknown custom resources included, and shows objects, their
@@ -137,15 +139,9 @@ params:
   # follows the system's theme; leave this out to show the light goldens on the light page.
   screenshotTheme: dark
   repoURL: https://github.com/johnnycube/pock8s
-  # The source is not public yet. true shows the footer link "Source on GitHub".
-  sourcePublic: false
-  # When the source goes public, set sourcePublic to true. The {{% source-public %}} blocks in the content and the
-  # footer link then return by themselves. The navbar entry is a static menu item that cannot read the param, so it
-  # was removed while the repository is private. Restore it at the end of menu.main:
-  #     - name: GitHub
-  #       weight: 6
-  #       url: https://github.com/johnnycube/pock8s
-  #       params: { icon: github }
+  # The source is public: true shows the footer's link "Source on GitHub" and the {{% source-public %}} blocks in the content.
+  # The navbar's entry is in menu.main.
+  sourcePublic: true
 
   navbar:
     # The lockup already spells the name, two-tone; a text title beside it would say it twice.

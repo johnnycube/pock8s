@@ -32,10 +32,6 @@ https://github.com/johnnycube/pock8s
 
 Each release has exactly one APK, so Obtainium needs no filter. Releases are never marked as prereleases.
 
-{{< callout type="info" >}}
-While the repository is private, Obtainium needs a GitHub token that can read it.
-{{< /callout >}}
-
 ## Verify the APK
 
 Check the signature before you install. Every pock8s release is signed with the same key. The SHA-256 fingerprint

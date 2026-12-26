@@ -197,5 +197,4 @@ install:
         pock8s starts locked: unlock it with your fingerprint, with face unlock where the phone rates it as strong,
         or with the device credential. Then
         [add a cluster](/docs/add-cluster/).
-  note: While the repository is private, Obtainium needs a GitHub token that can read it.
 ---

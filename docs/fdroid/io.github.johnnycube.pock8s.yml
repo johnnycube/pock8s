@@ -1,5 +1,5 @@
 # Draft of pock8s's file for fdroiddata (metadata/io.github.johnnycube.pock8s.yml), after F-Droid's Build Metadata
-# Reference. Nothing in this repository reads it. README.md beside it says what must be true before it is sent.
+# Reference. Nothing in this repository reads it, and it has not been sent. README.md beside it says what must be true first.
 # Before the merge request: drop these comments and put the full commit hash of the tag v1.0.0 into commit.
 #
 # F-Droid builds from this repository alone. The libraries, kube-kmp among them, come from Maven Central and Google's Maven
