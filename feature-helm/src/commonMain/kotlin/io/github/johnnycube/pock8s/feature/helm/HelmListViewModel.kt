@@ -27,14 +27,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-data class HelmListArgs(val cluster: ClusterId, val scope: NamespaceScope, val clusterLabel: String = cluster.value) {
+data class HelmListArgs(val cluster: ClusterId, val scope: NamespaceScope, val clusterLabel: String? = null) {
     companion object {
-        fun of(route: Route.HelmReleases, clusterLabel: String = route.cluster.value): HelmListArgs =
+        fun of(route: Route.HelmReleases, clusterLabel: String? = null): HelmListArgs =
             HelmListArgs(route.cluster, route.scope, clusterLabel)
     }
 }
@@ -62,7 +63,8 @@ sealed interface HelmChartCell {
  */
 @Immutable
 data class HelmListState(
-    val clusterLabel: String,
+    /** Null while it is not known, as after a restore. */
+    val clusterLabel: String?,
     val scope: NamespaceScope,
     val phase: HelmListPhase = HelmListPhase.Loading,
     /** Kept while a refresh runs, so the list does not go blank. */
@@ -145,6 +147,8 @@ class HelmListViewModel(
     private val clock: Clock = Clock.System,
     ages: Flow<Instant>,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The cluster's short code, followed as the cluster list loads and changes; null while it is not known. */
+    clusterCode: Flow<String?> = flowOf(args.clusterLabel),
 ) : ViewModel(scope) {
     private val prompt = FailurePrompt(navigator)
     private val mutable = MutableStateFlow(HelmListState(args.clusterLabel, args.scope, now = clock.now()))
@@ -157,6 +161,7 @@ class HelmListViewModel(
 
     init {
         viewModelScope.launch { ages.collect { now -> mutable.update { it.copy(now = now) } } }
+        viewModelScope.launch { clusterCode.collect { code -> mutable.update { it.copy(clusterLabel = code) } } }
         refresh()
     }
 

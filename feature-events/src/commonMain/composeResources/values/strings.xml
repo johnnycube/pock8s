@@ -6,6 +6,7 @@
     <string name="grouped">Grouped</string>
     <string name="loading">Loading events in %1$s</string>
     <string name="reconnecting">Reconnecting to %1$s</string>
+    <string name="reconnecting_unnamed">Reconnecting to the cluster</string>
     <string name="empty_title">No events</string>
     <string name="empty">The server keeps events for about an hour by default. New ones appear here as they happen.</string>
     <string name="filtered_empty_title">No warnings</string>

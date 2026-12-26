@@ -651,12 +651,13 @@ interface AppGraph {
         resolveDrill: ResolveDrill,
         switchNamespace: SwitchNamespace,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
+        observeClusters: ObserveClusters,
         checkAccess: CheckAccess,
         standardActions: StandardActionUseCases,
         observeUsage: ObserveUsage,
     ): ResourceListUseCases = ResourceListUseCases(
         observeDescribedList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
-        requestLocalNetworkAccess, checkAccess, standardActions,
+        requestLocalNetworkAccess, observeClusters, checkAccess, standardActions,
         observeUsage = UsageFeed { cluster, target -> observeUsage(cluster, target) },
     )
 
@@ -719,6 +720,7 @@ interface AppGraph {
         resolveDrill: ResolveDrill,
         switchNamespace: SwitchNamespace,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
+        observeClusters: ObserveClusters,
         checkAccess: CheckAccess,
         observeAccessChanges: ObserveAccessChanges,
         describeField: DescribeField,
@@ -731,8 +733,9 @@ interface AppGraph {
         observePrometheus: ObservePrometheus,
         dismissPrometheusWarning: DismissPrometheusWarning,
     ): DetailUseCases = DetailUseCases(
-        observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
-        observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue, observeDescribedObject, packActions,
+        observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
+        observeClusters, checkAccess, observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue,
+        observeDescribedObject, packActions,
         observeUsage = UsageFeed { cluster, target -> observeUsage(cluster, target) },
         prometheus = object : PrometheusFeed {
             override fun observe(cluster: ClusterId, target: UsageTarget) = observePrometheus(cluster, target)
@@ -791,6 +794,7 @@ interface AppGraph {
         requestSecretReveal: RequestSecretReveal,
         revealHelmValues: RevealHelmValues,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
+        observeClusters: ObserveClusters,
     ): HelmUseCases = HelmUseCases(
         listHelmReleases,
         readHelmHistory,
@@ -799,6 +803,7 @@ interface AppGraph {
         requestSecretReveal,
         revealHelmValues,
         requestLocalNetworkAccess,
+        observeClusters,
     )
 
     @Provides
@@ -806,15 +811,22 @@ interface AppGraph {
         observeAccess: ObserveAccess,
         invalidateAccess: InvalidateAccess,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
-    ): AccessUseCases = AccessUseCases(observeAccess, invalidateAccess, requestLocalNetworkAccess)
+        observeClusters: ObserveClusters,
+    ): AccessUseCases = AccessUseCases(observeAccess, invalidateAccess, requestLocalNetworkAccess, observeClusters)
 
     @Provides
-    fun provideEventsUseCases(observeEvents: ObserveEvents, requestLocalNetworkAccess: RequestLocalNetworkAccess): EventsUseCases =
-        EventsUseCases(observeEvents, requestLocalNetworkAccess)
+    fun provideEventsUseCases(
+        observeEvents: ObserveEvents,
+        requestLocalNetworkAccess: RequestLocalNetworkAccess,
+        observeClusters: ObserveClusters,
+    ): EventsUseCases = EventsUseCases(observeEvents, requestLocalNetworkAccess, observeClusters)
 
     @Provides
-    fun provideLogsUseCases(followLogs: FollowLogs, requestLocalNetworkAccess: RequestLocalNetworkAccess): LogsUseCases =
-        LogsUseCases(followLogs, requestLocalNetworkAccess)
+    fun provideLogsUseCases(
+        followLogs: FollowLogs,
+        requestLocalNetworkAccess: RequestLocalNetworkAccess,
+        observeClusters: ObserveClusters,
+    ): LogsUseCases = LogsUseCases(followLogs, requestLocalNetworkAccess, observeClusters)
 
     /** The terminal reaches the exec port only through the write gate (`OpenExecSession`), after the guard's plan. */
     @Provides
@@ -822,7 +834,8 @@ interface AppGraph {
         planWrite: PlanWrite,
         requestWriteWindow: RequestWriteWindow,
         openExecSession: OpenExecSession,
-    ): TerminalUseCases = TerminalUseCases(planWrite, requestWriteWindow, openExecSession)
+        observeClusters: ObserveClusters,
+    ): TerminalUseCases = TerminalUseCases(planWrite, requestWriteWindow, openExecSession, observeClusters)
 
     /** The start screen and the tray reach the port-forward port only through the write gate (`StartPortForward`). */
     @Provides

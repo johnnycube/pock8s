@@ -53,8 +53,8 @@ import io.github.johnnycube.pock8s.feature.detail.edit.DiffViewChooser
 import io.github.johnnycube.pock8s.feature.detail.edit.EditNoticeRow
 import io.github.johnnycube.pock8s.feature.detail.edit.LocatedCause
 import io.github.johnnycube.pock8s.feature.detail.edit.SideBySideDiff
+import io.github.johnnycube.pock8s.feature.detail.edit.StepMessage
 import io.github.johnnycube.pock8s.feature.detail.edit.UnifiedDiff
-import io.github.johnnycube.pock8s.feature.detail.edit.editMessageText
 import io.github.johnnycube.pock8s.feature.detail.edit.reviewShortcut
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_applied
@@ -305,11 +305,8 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
             // Cancelling keeps the text: the button says where it goes, as on the edit screen.
             cancelLabel = stringResource(Res.string.edit_keep_editing),
             lead = {
-                state.message?.let { message ->
-                    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
-                        Text(editMessageText(message), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                // The reader goes to the review's title or stays where it is, so the message is said from where it stands.
+                state.message?.let { key(state.attempt) { StepMessage(it, answer = false) } }
                 if (step.windowClosed) {
                     ReadOnlyNotice(target, WINDOW_MINUTES, onOpenWindow = {
                         onIntent(ApplyIntent.OpenWindow)

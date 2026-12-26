@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -49,10 +50,10 @@ data class LogsArgs(
     val cluster: ClusterId,
     val target: LogTarget,
     val options: LogOptions = LogOptions(),
-    val clusterLabel: String = cluster.value,
+    val clusterLabel: String? = null,
 ) {
     companion object {
-        fun of(route: Route.Logs, clusterLabel: String = route.cluster.value): LogsArgs =
+        fun of(route: Route.Logs, clusterLabel: String? = null): LogsArgs =
             LogsArgs(route.cluster, route.target, route.options, clusterLabel)
     }
 }
@@ -82,6 +83,8 @@ class LogsViewModel(
     private val limits: LogLimits = LogLimits(),
     computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The cluster's short code, followed as the cluster list loads and changes; null while it is not known. */
+    clusterCode: Flow<String?> = flowOf(args.clusterLabel),
 ) : ViewModel(scope) {
     /** What the user chose and sees, apart from the sources. */
     private data class View(
@@ -151,6 +154,7 @@ class LogsViewModel(
                 screen.content == LogsContent.LINES -> prompt.recovered()
             }
         }
+        .combine(clusterCode) { screen, code -> screen.copy(cluster = code) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initial())
 
     fun onIntent(intent: LogsIntent) {

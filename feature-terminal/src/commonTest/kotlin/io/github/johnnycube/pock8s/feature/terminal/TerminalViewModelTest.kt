@@ -602,4 +602,18 @@ class TerminalViewModelTest {
         type(vm, "x")
         assertEquals(0, vm.frame.value.scrolledBack)
     }
+
+    /** Restored after the process died: the route is there before the cluster list has loaded. */
+    @Test
+    fun aRestoredTerminalNamesItsClusterOnceTheListIsThereAndNeverByItsId() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val saved = h.clusters.clusters.value
+        h.clusters.clusters.value = emptyMap()
+        val vm = h.viewModel(dispatcher, savedState = SavedStateHandle(mapOf("terminal.opened" to true)), scope = vmScope(), label = null)
+        runCurrent()
+        assertEquals(null, vm.state.value.identity.clusterCode)
+        h.clusters.clusters.value = saved
+        runCurrent()
+        assertEquals("LAB", vm.state.value.identity.clusterCode)
+    }
 }

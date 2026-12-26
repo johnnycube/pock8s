@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.helm
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.helm.DiffHelmRevisions
 import io.github.johnnycube.pock8s.domain.usecase.helm.ListHelmReleases
@@ -31,6 +32,7 @@ class HelmUseCases(
     val requestSecretReveal: RequestSecretReveal,
     val revealHelmValues: RevealHelmValues,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    val observeClusters: ObserveClusters,
 ) {
     fun listViewModel(
         args: HelmListArgs,
@@ -47,6 +49,7 @@ class HelmUseCases(
         clock,
         ages,
         scope,
+        observeClusters.code(args.cluster, args.clusterLabel),
     )
 
     fun releaseViewModel(

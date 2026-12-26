@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLogPort
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.LogFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import io.github.johnnycube.pock8s.navigation.DrillStack
@@ -53,12 +54,14 @@ class LogsHarness(val time: TestTime = TestTime()) {
         options: LogOptions = LogOptions(),
         savedState: SavedStateHandle = SavedStateHandle(),
         limits: LogLimits = LogLimits(),
+        label: String? = "LAB",
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): LogsViewModel = LogsUseCases(
         FollowLogs(sessions, time),
         RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
+        ObserveClusters(clusters),
     ).viewModel(
-        args = LogsArgs(cluster, target, options, clusterLabel = "LAB"),
+        args = LogsArgs(cluster, target, options, clusterLabel = label),
         navigator = navigator,
         savedState = savedState,
         limits = limits,

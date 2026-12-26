@@ -28,6 +28,7 @@ import io.github.johnnycube.pock8s.feature.events.generated.all_namespaces
 import io.github.johnnycube.pock8s.feature.events.generated.cluster_scope
 import io.github.johnnycube.pock8s.feature.events.generated.loading
 import io.github.johnnycube.pock8s.feature.events.generated.reconnecting
+import io.github.johnnycube.pock8s.feature.events.generated.reconnecting_unnamed
 import io.github.johnnycube.pock8s.ui.activity.Skeleton
 import io.github.johnnycube.pock8s.ui.activity.SkeletonBlock
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
@@ -49,7 +50,8 @@ internal fun scopeLabel(scope: NamespaceScope): String = when (scope) {
 @Composable
 internal fun activityDescription(state: EventsScreenState, activity: EventsActivity?): String? = when (activity) {
     EventsActivity.LOADING -> stringResource(Res.string.loading, scopeLabel(state.scope))
-    EventsActivity.RECONNECTING -> stringResource(Res.string.reconnecting, state.cluster)
+    EventsActivity.RECONNECTING -> state.cluster?.let { stringResource(Res.string.reconnecting, it) }
+        ?: stringResource(Res.string.reconnecting_unnamed)
     null -> null
 }
 

@@ -175,7 +175,7 @@ private fun Header(state: HelmListState, where: String, horizontal: Dp, onIntent
         // The whole width under the title and the button: beside the button, "all namespaces" at large text had less room
         // than its longest word and broke inside it.
         UntrustedText(
-            "$where · ${state.clusterLabel}",
+            listOfNotNull(where, state.clusterLabel).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = Pock8sTheme.colors.textMuted,
             maxLines = 3,

@@ -254,7 +254,7 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
         }
         val place = @Composable { modifier: Modifier ->
             UntrustedText(
-                if (large) "$scope · ${state.cluster}" else "  $scope · ${state.cluster}",
+                listOfNotNull(if (large) scope else "  $scope", state.cluster).joinToString(" · "),
                 modifier,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Pock8sTheme.colors.textMuted,

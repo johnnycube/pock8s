@@ -176,7 +176,8 @@ data class ActivityScreenState(
 @Immutable
 data class ForwardRow(
     val id: String,
-    val clusterCode: String,
+    /** Null while the clusters are being read, and once the cluster was removed. */
+    val clusterCode: String?,
     val environment: Environment?,
     val namespace: String,
     val pod: String,

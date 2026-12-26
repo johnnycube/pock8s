@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.navigation.DrillStack
@@ -75,11 +76,13 @@ class EventsHarness(val time: TestTime = TestTime()) {
         scope: NamespaceScope = shop,
         savedState: SavedStateHandle = SavedStateHandle(),
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        label: String? = "LAB",
     ): EventsViewModel = EventsUseCases(
         ObserveEvents(sessions, time),
         RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
+        ObserveClusters(clusters),
     ).viewModel(
-        args = EventsArgs(cluster, scope, clusterLabel = "LAB"),
+        args = EventsArgs(cluster, scope, clusterLabel = label),
         navigator = navigator,
         savedState = savedState,
         clock = time,

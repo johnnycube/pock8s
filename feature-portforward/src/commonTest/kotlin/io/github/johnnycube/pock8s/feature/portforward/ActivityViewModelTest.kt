@@ -149,4 +149,19 @@ class ActivityViewModelTest {
         tray.onIntent(ActivityIntent.Refresh)
         assertFalse(tray.state.value.showNotificationNotice)
     }
+
+    /** Before the clusters are read, and once the cluster was removed. */
+    @Test
+    fun aForwardOfAClusterThatIsNotKnownNamesNoneAndNeverItsId() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val tray = tray(h)
+        h.forward()
+        val saved = h.clusters.clusters.value
+        h.clusters.clusters.value = emptyMap()
+        runCurrent()
+        assertEquals(null, tray.state.value.rows.single().clusterCode)
+        h.clusters.clusters.value = saved
+        runCurrent()
+        assertEquals("LAB", tray.state.value.rows.single().clusterCode)
+    }
 }

@@ -11,7 +11,8 @@ import kotlin.time.Instant
 /** What the event stream of one cluster and namespace draws. */
 @Immutable
 data class EventsScreenState(
-    val cluster: String,
+    /** The cluster's short code; null while it is not known, as after a restore. */
+    val cluster: String?,
     val scope: NamespaceScope,
     val phase: EventsPhase = EventsPhase.Syncing,
     val rows: List<EventRow> = emptyList(),

@@ -546,4 +546,16 @@ class LogsViewModelTest {
         assertEquals(SourceCondition.HIDDEN, second.item("api-b").condition)
         assertNotNull(restored.sources.firstOrNull { it.source.pod == "api-a" && it.followed })
     }
+
+    /** Restored after the process died: the route is there before the cluster list has loaded. */
+    @Test
+    fun theClusterIsNamedByItsCodeOnceTheListIsThereAndNeverByItsId() = runTest(dispatcher) {
+        val saved = harness.clusters.clusters.value
+        harness.clusters.clusters.value = emptyMap()
+        val viewModel = harness.viewModel(dispatcher, label = null).also { show(it) }
+        assertEquals(null, viewModel.state.value.cluster)
+        harness.clusters.clusters.value = saved
+        settle()
+        assertEquals("LAB", viewModel.state.value.cluster)
+    }
 }

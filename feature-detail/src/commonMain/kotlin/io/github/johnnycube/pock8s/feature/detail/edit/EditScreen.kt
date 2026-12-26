@@ -406,8 +406,12 @@ private fun UnfoldProblems(state: EditState, typing: Boolean) {
  * is the answer to a prompt, which begins no step.
  */
 @Composable
-private fun Message(message: EditMessage, step: EditStep) {
-    val answer = step is EditStep.Editing && message != EditMessage.WINDOW_NOT_OPENED
+private fun Message(message: EditMessage, step: EditStep) =
+    StepMessage(message, answer = step is EditStep.Editing && message != EditMessage.WINDOW_NOT_OPENED)
+
+/** A message above a step, said once: an [answer] is what the reader is brought to, any other a live region. Apply has it too. */
+@Composable
+internal fun StepMessage(message: EditMessage, answer: Boolean) {
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
         Text(
             editMessageText(message),

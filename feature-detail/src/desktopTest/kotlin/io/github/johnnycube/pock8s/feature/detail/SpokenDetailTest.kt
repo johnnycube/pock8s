@@ -67,6 +67,6 @@ class SpokenDetailTest {
     fun theLossOfTheClusterAndItsReturnAreSaid() {
         val live = DetailFixtures.deploymentOverview()
         val lost = DetailFixtures.unreachable().copy(cluster = live.cluster)
-        assertSaysLossAndReturn(live.cluster) { DetailFixtures.Screen(if (it) lost else live, ScreenshotSize.COMPACT) }
+        assertSaysLossAndReturn(checkNotNull(live.cluster)) { DetailFixtures.Screen(if (it) lost else live, ScreenshotSize.COMPACT) }
     }
 }

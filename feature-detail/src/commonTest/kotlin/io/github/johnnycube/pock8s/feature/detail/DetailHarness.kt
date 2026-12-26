@@ -215,6 +215,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
+        observeClusters = ObserveClusters(clusters),
         checkAccess = CheckAccess(sessions),
         observeAccessChanges = ObserveAccessChanges(sessions),
         describeField = DescribeField(sessions),

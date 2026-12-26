@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.events_loading
 import io.github.johnnycube.pock8s.feature.detail.generated.loading
 import io.github.johnnycube.pock8s.feature.detail.generated.reconnecting
+import io.github.johnnycube.pock8s.feature.detail.generated.reconnecting_unnamed
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_loading
 import io.github.johnnycube.pock8s.ui.activity.Skeleton
 import io.github.johnnycube.pock8s.ui.activity.SkeletonBlock
@@ -47,7 +48,8 @@ internal const val DETAIL_SKELETON_TAG = "detail-skeleton"
 @Composable
 internal fun activityDescription(state: DetailState, activity: DetailActivity?): String? = when (activity) {
     DetailActivity.LOADING -> stringResource(Res.string.loading, state.ref.label)
-    DetailActivity.RECONNECTING -> stringResource(Res.string.reconnecting, state.cluster)
+    DetailActivity.RECONNECTING -> state.cluster?.let { stringResource(Res.string.reconnecting, it) }
+        ?: stringResource(Res.string.reconnecting_unnamed)
     DetailActivity.LOADING_EVENTS -> stringResource(Res.string.events_loading, state.ref.label)
     DetailActivity.LOADING_YAML -> stringResource(Res.string.yaml_loading, state.ref.label)
     null -> null

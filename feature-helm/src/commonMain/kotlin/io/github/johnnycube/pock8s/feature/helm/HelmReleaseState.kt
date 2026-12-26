@@ -18,10 +18,10 @@ data class HelmReleaseArgs(
     val release: String,
     /** The revision to open, or null for the newest. */
     val revision: Int? = null,
-    val clusterLabel: String = cluster.value,
+    val clusterLabel: String? = null,
 ) {
     companion object {
-        fun of(route: Route.HelmRelease, clusterLabel: String = route.cluster.value): HelmReleaseArgs =
+        fun of(route: Route.HelmRelease, clusterLabel: String? = null): HelmReleaseArgs =
             HelmReleaseArgs(route.cluster, route.namespace, route.release, route.revision, clusterLabel)
     }
 }
@@ -69,7 +69,8 @@ sealed interface HelmDiffState {
 /** What the release screen draws. Nothing of a value is in it but [reveal]'s, which is never saved. */
 @Immutable
 data class HelmReleaseState(
-    val clusterLabel: String,
+    /** Null while it is not known, as after a restore. */
+    val clusterLabel: String?,
     val namespace: String,
     val release: String,
     val tab: HelmTab = HelmTab.OVERVIEW,

@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -34,6 +35,7 @@ class ResourceListUseCases(
     val resolveDrill: ResolveDrill,
     val switchNamespace: SwitchNamespace,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    val observeClusters: ObserveClusters,
     val checkAccess: CheckAccess,
     /** The standard actions of the sheet (spec, "The standard actions"). */
     val standardActions: ActionSteps,
@@ -51,5 +53,6 @@ class ResourceListUseCases(
     ): ResourceListViewModel = ResourceListViewModel(
         args, observeDescribedList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
         requestLocalNetworkAccess, navigator, standardActions, access, clock, ages, computation, scope, observeUsage,
+        clusterCode = observeClusters.code(args.cluster, args.clusterLabel),
     )
 }

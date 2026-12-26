@@ -455,6 +455,17 @@ class HelmReleaseViewModelTest {
         assertFalse(viewModel.reveal.notesOpen, "a new reveal starts collapsed")
     }
 
+    /** Restored after the process died: the route is there before the cluster list has loaded. */
+    @Test
+    fun theClusterIsNamedByItsCodeOnceTheListIsThereAndNeverByItsId() = runTest(dispatcher) {
+        val saved = harness.clusters.clusters.value
+        harness.clusters.clusters.value = emptyMap()
+        val viewModel = release()
+        assertEquals(null, viewModel.state.value.clusterLabel)
+        harness.clusters.clusters.value = saved
+        assertEquals("LAB", viewModel.state.value.clusterLabel)
+    }
+
     private companion object {
         const val VALUES = "auth:\n  password: hunter2\n"
         const val NOTES = "Log in with s3cret."

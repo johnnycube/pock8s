@@ -301,8 +301,8 @@ class SpokenListTest {
 
     @Test
     fun theLossOfTheClusterAndItsReturnAreSaid() {
-        val live = ListFixtures.ready()
-        val lost = ListFixtures.unreachable().copy(cluster = live.cluster)
-        assertSaysLossAndReturn(live.cluster) { ResourceListScreen(if (it) lost else live, onIntent = {}) }
+        val live = ListFixtures.ready().copy(cluster = "LAB")
+        val lost = ListFixtures.unreachable().copy(cluster = "LAB")
+        assertSaysLossAndReturn("LAB") { ResourceListScreen(if (it) lost else live, onIntent = {}) }
     }
 }

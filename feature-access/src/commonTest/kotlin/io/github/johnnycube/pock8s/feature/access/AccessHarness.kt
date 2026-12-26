@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.domain.usecase.access.InvalidateAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccess
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -64,12 +65,14 @@ class AccessHarness(role: AccessRole? = null) {
     fun viewModel(
         computation: CoroutineDispatcher,
         namespace: String = NAMESPACE,
+        label: String? = "LAB",
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): AccessViewModel = AccessUseCases(
         observeAccess = ObserveAccess(sessions),
         invalidateAccess = InvalidateAccess(sessions),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
-    ).viewModel(AccessArgs(cluster, namespace, clusterLabel = "homelab"), navigator, computation, viewModelScope)
+        observeClusters = ObserveClusters(clusters),
+    ).viewModel(AccessArgs(cluster, namespace, clusterLabel = label), navigator, computation, viewModelScope)
 
     companion object {
         const val NAMESPACE = "shop"

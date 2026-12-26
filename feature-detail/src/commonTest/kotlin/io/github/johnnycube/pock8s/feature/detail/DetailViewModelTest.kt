@@ -772,6 +772,25 @@ class DetailViewModelTest {
         assertEquals(1, harness.session.writes.sent.size, "nothing is sent again")
     }
 
+    /** A restored detail can start a write before the cluster list has loaded: the confirmation asks the store itself. */
+    @Test
+    fun aConfirmationNamesTheStoredClusterWhateverTheHeaderKnows() = runTest(dispatcher) {
+        val saved = harness.clusters.clusters.value
+        harness.clusters.clusters.value = emptyMap()
+        val viewModel = detailOf(deployment)
+        harness.obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        assertNull(viewModel.state.value.cluster)
+        viewModel.onIntent(DetailIntent.Act(StandardAction.RESTART))
+        val step = viewModel.state.value.action.step
+        assertTrue(step !is ActionStep.Confirm && step !is ActionStep.ReadOnly, "no target without the stored profile: $step")
+        assertTrue(harness.session.writes.sent.isEmpty() && harness.session.writes.dryRuns.isEmpty())
+
+        harness.clusters.clusters.value = saved
+        assertEquals("LAB", viewModel.state.value.cluster)
+        viewModel.onIntent(DetailIntent.Act(StandardAction.RESTART))
+        assertEquals("LAB", assertIs<ActionStep.ReadOnly>(viewModel.state.value.action.step).target.clusterCode)
+    }
+
     private companion object {
         /** A deployment nobody read yet: both sides of the pause toggle, the YAML edit (null) before delete. */
         val DEPLOYMENT_WRITES: List<StandardAction?> = listOf(

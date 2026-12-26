@@ -121,10 +121,10 @@ data class DetailArgs(
     val cluster: ClusterId,
     val ref: ObjectRef,
     val tab: DetailTab = DetailTab.OVERVIEW,
-    val clusterLabel: String = cluster.value,
+    val clusterLabel: String? = null,
 ) {
     companion object {
-        fun of(route: Route.Detail, clusterLabel: String = route.cluster.value): DetailArgs =
+        fun of(route: Route.Detail, clusterLabel: String? = null): DetailArgs =
             DetailArgs(route.cluster, route.ref, route.tab, clusterLabel)
     }
 }
@@ -183,6 +183,8 @@ class DetailViewModel(
     usageFeed: UsageFeed? = null,
     /** The Prometheus charts; null where none is wired, and then the overview has no Prometheus section. */
     private val prometheusFeed: PrometheusFeed? = null,
+    /** The cluster's short code, followed as the cluster list loads and changes; null while it is not known. */
+    clusterCode: Flow<String?> = flowOf(args.clusterLabel),
 ) : ViewModel(scope) {
     private val ref = args.ref
     private val tab = MutableStateFlow(
@@ -473,6 +475,8 @@ class DetailViewModel(
             usage = shown.usage,
             prometheus = shown.prometheus,
         )
+    }.combine(clusterCode) { shown, code ->
+        shown.copy(cluster = code)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DetailState(ref, args.clusterLabel, tab = tab.value))
 
     init {

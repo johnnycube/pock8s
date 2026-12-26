@@ -956,7 +956,7 @@ class ResourceListViewModelTest {
 
         table.value = ListState.Unreachable(pods, harness.time.now(), KubeFailure.Unreachable("no route to host"))
         assertEquals(ListActivity.RECONNECTING, viewModel.state.value.activity)
-        assertEquals("lab", viewModel.state.value.cluster, "for \"Reconnecting to lab\"")
+        assertEquals("LAB", viewModel.state.value.cluster, "for \"Reconnecting to LAB\"")
 
         table.value = ListState.Failed(KubeFailure.Unreachable("no route to host"))
         assertFalse(assertIs<ListPhase.Unreachable>(viewModel.state.value.phase).reconnecting)

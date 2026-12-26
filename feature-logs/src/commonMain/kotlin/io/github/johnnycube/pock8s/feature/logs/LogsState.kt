@@ -14,7 +14,8 @@ import kotlin.time.Instant
 /** What the log viewer draws. Lines live in memory only; nothing of [rows] is ever saved. */
 @Immutable
 data class LogsScreenState(
-    val cluster: String,
+    /** The cluster's short code; null while it is not known, as after a restore. */
+    val cluster: String?,
     val target: LogTarget,
     val previous: Boolean = false,
     val timestamps: Boolean = false,

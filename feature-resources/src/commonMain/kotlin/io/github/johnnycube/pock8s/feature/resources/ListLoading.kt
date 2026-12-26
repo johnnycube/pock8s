@@ -47,11 +47,8 @@ internal const val LIST_STALE_TAG = "list-stale"
 internal fun activityDescription(state: ResourceListState, activity: ListActivity?): String? = when (activity) {
     ListActivity.LOADING -> stringResource(Res.string.activity_loading, state.kindLabel, scopeLabel(state.scope))
     ListActivity.RECONNECTING ->
-        if (state.cluster.isBlank()) {
-            stringResource(Res.string.activity_reconnecting_unnamed)
-        } else {
-            stringResource(Res.string.activity_reconnecting, state.cluster)
-        }
+        state.cluster?.let { stringResource(Res.string.activity_reconnecting, it) }
+            ?: stringResource(Res.string.activity_reconnecting_unnamed)
     null -> null
 }
 

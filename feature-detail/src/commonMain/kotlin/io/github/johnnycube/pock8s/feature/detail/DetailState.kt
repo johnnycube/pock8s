@@ -33,7 +33,8 @@ import kotlin.time.Instant
 @Immutable
 data class DetailState(
     val ref: ObjectRef,
-    val cluster: String,
+    /** The cluster's short code; null while it is not known, as after a restore. */
+    val cluster: String?,
     val tab: DetailTab = DetailTab.OVERVIEW,
     val tabs: List<DetailTab> = DetailTabs.of(ref),
     val phase: DetailPhase = DetailPhase.Loading,

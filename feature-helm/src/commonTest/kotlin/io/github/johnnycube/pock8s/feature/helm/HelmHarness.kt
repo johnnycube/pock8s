@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.HelmFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.helm.DiffHelmRevisions
 import io.github.johnnycube.pock8s.domain.usecase.helm.ListHelmReleases
@@ -109,6 +110,7 @@ class HelmHarness(val time: TestTime = TestTime()) {
         RequestSecretReveal({ purpose -> prompt.authenticate(purpose) }, authority.openSecretReveal),
         RevealHelmValues(authority.revealSecretValue(sessions, securityLog, time), decoder),
         RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
+        ObserveClusters(clusters),
     )
 
     /** Revisions 1 to [count] of `web` in `team-a`, the newest deployed; each GET decodes to its revision with [manifest]. */

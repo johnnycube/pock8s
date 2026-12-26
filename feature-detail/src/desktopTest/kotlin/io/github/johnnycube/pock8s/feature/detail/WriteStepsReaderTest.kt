@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.EditRig
@@ -31,6 +32,7 @@ import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.TestReader
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.ui.testing.readerSettles
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -159,6 +161,55 @@ class WriteStepsReaderTest {
         readerSettles()
         assertEquals(EditMessage.LAPSED, live.viewModel.state.value.message)
         assertTrue(reader.on.orEmpty().startsWith("Save"), "${reader.on}")
+        assertEquals(1, liveRegions().size, "${liveRegions()}")
+    }
+
+    /** As over the review of an edit: the reader goes to the review's title, and the message is said from where it stands. */
+    @Test
+    fun aMessageOverTheReviewOfAnApplyIsSaidBesideItsTitle() = uiTest(compactLight) {
+        val live = ApplyFixtures.start()
+        reader.attach(this)
+        setContent { Themed(compactLight) { reader.ProvideScreen { live.Screen() } } }
+        live.paste(ApplyCluster.TWO)
+        readerSettles()
+        live.viewModel.onIntent(ApplyIntent.Review)
+        readerSettles()
+        assertEquals(emptyList(), liveRegions())
+        live.server.applyResult = WriteResult.Lapsed
+        val messages = List(2) {
+            reader.goTo(null)
+            val review = live.viewModel.state.value.step as ApplyStep.Review
+            live.viewModel.onIntent(ApplyIntent.Confirm(Confirmation.DiffAccepted(review.preview.receipt)))
+            readerSettles()
+            assertEquals(EditMessage.LAPSED, live.viewModel.state.value.message)
+            assertTrue(reader.on.orEmpty().startsWith("Apply deployment"), "${reader.on}")
+            onNodeWithText(liveRegions().single()).fetchSemanticsNode().id
+        }
+        assertNotEquals(messages.first(), messages.last(), "the second lapse is said too")
+    }
+
+    /** The prompt's answer begins no step: the reader stays, and hears it once. */
+    @Test
+    fun aWindowThatDidNotOpenIsSaidOverTheReviewOfAnApply() = uiTest(compactLight) {
+        val live = ApplyFixtures.Live(ApplyCluster { it.prod.id })
+        val rig = live.server.rig
+        runBlocking { rig.openWindow() }
+        reader.attach(this)
+        setContent { Themed(compactLight) { reader.ProvideScreen { live.Screen() } } }
+        live.paste(ApplyCluster.TWO)
+        readerSettles()
+        live.viewModel.onIntent(ApplyIntent.Review)
+        readerSettles()
+        val review = live.viewModel.state.value.step as ApplyStep.Review
+        rig.authority.window.close(live.server.cluster)
+        live.viewModel.onIntent(ApplyIntent.Confirm(Confirmation.DiffAccepted(review.preview.receipt, held = true)))
+        readerSettles()
+        rig.reauth = { Outcome.Failure(KubeFailure.Unreachable("no prompt")) }
+        reader.goTo("Open")
+        live.viewModel.onIntent(ApplyIntent.OpenWindow)
+        readerSettles()
+        assertEquals(EditMessage.WINDOW_NOT_OPENED, live.viewModel.state.value.message)
+        assertEquals("Open", reader.on, "the reader stays")
         assertEquals(1, liveRegions().size, "${liveRegions()}")
     }
 

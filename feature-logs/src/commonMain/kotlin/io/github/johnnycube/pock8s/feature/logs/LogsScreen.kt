@@ -227,7 +227,7 @@ private fun Header(state: LogsScreenState, horizontal: Dp) {
     val ownLine = LocalDensity.current.fontScale >= TARGET_OWN_LINE_FONT_SCALE
     val target: @Composable (Modifier, Int) -> Unit = { modifier, lines ->
         UntrustedText(
-            "${state.target.describe()} · ${state.cluster}",
+            listOfNotNull(state.target.describe(), state.cluster).joinToString(" · "),
             modifier,
             style = MaterialTheme.typography.bodyMedium,
             color = Pock8sTheme.colors.textMuted,

@@ -12,7 +12,8 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
  */
 @Immutable
 data class AccessScreenState(
-    val cluster: String,
+    /** The cluster's short code; null while it is not known, as after a restore. */
+    val cluster: String?,
     val namespace: String,
     val phase: AccessPhase = AccessPhase.Loading,
     /** Null when the server does not say who the credential is. */

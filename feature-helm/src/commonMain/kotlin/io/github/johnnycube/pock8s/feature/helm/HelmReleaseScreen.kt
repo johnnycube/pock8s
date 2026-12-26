@@ -299,7 +299,7 @@ private fun Header(state: HelmReleaseState, horizontal: Dp, onIntent: (HelmRelea
             state.shown?.let { StatusBadge(it.entry.status.health(), reason = it.entry.statusWord.ifEmpty { null }) }
         }
         UntrustedText(
-            "${state.namespace} · ${state.clusterLabel}" + (state.revision?.let { " · $revision" } ?: ""),
+            listOfNotNull(state.namespace, state.clusterLabel, state.revision?.let { revision }).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = Pock8sTheme.colors.textMuted,
             maxLines = 2,

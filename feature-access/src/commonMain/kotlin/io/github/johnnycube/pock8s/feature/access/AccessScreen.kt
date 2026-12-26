@@ -169,7 +169,7 @@ private fun Header(
         val place = @Composable { modifier: Modifier ->
             // Two lines before it cuts: which namespace this list is for is the one thing the header must say in full.
             UntrustedText(
-                "${state.namespace} · ${state.cluster}",
+                listOfNotNull(state.namespace, state.cluster).joinToString(" · "),
                 modifier,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Pock8sTheme.colors.textMuted,

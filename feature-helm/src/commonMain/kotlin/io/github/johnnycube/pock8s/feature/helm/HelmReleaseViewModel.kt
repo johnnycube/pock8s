@@ -76,6 +76,11 @@ class HelmReleaseViewModel(
 
     init {
         viewModelScope.launch { ages.collect { now -> mutable.update { it.copy(now = now) } } }
+        viewModelScope.launch {
+            useCases.observeClusters.code(args.cluster, args.clusterLabel).collect { code ->
+                mutable.update { it.copy(clusterLabel = code) }
+            }
+        }
         viewModelScope.launch { reveal.state.collect { model -> mutable.update { it.copy(reveal = model) } } }
         viewModelScope.launch {
             navigator.stack.collect { stack ->

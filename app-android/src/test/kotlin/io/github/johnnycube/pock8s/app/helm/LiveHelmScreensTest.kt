@@ -45,6 +45,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.LiveClusterGuard
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.helm.DiffHelmRevisions
 import io.github.johnnycube.pock8s.domain.usecase.helm.ListHelmReleases
@@ -216,6 +217,7 @@ class LiveHelmScreensTest {
             RequestSecretReveal({ purpose -> Outcome.Success(verifier.issue(purpose)) }, authority.openSecretReveal),
             RevealHelmValues(authority.revealSecretValue(sessions, FakeSecurityLog(), time), decoder),
             RequestLocalNetworkAccess(FakeLocalNetworkAccess(), sessions, authority.clusters, FakeIdentityRepository()),
+            ObserveClusters(authority.clusters),
         )
         val navigator = PlainNavigator()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

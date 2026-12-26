@@ -15,7 +15,8 @@ import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 /** Who and where the shell runs, for the identity strip. Cluster data until a plan names the stored profile. */
 @Immutable
 data class TerminalIdentity(
-    val clusterCode: String,
+    /** Null while it is not known, as after a restore: the strip then names no cluster. */
+    val clusterCode: String?,
     val environment: Environment?,
     val namespace: String,
     val pod: String,

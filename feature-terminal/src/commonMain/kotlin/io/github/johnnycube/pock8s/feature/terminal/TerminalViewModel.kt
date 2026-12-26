@@ -35,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -52,13 +54,13 @@ data class TerminalArgs(
     val cluster: ClusterId,
     val pod: ObjectRef,
     val container: String,
-    val clusterLabel: String = cluster.value,
+    val clusterLabel: String? = null,
 ) {
     val route: Route.Terminal get() = Route.Terminal(cluster, pod, container)
     val target: ExecTarget get() = ExecTarget(pod, container)
 
     companion object {
-        fun of(route: Route.Terminal, clusterLabel: String = route.cluster.value): TerminalArgs =
+        fun of(route: Route.Terminal, clusterLabel: String? = null): TerminalArgs =
             TerminalArgs(route.cluster, route.pod, route.container, clusterLabel)
     }
 }
@@ -95,6 +97,8 @@ class TerminalViewModel(
     terminal: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     private val resizeDelay: Duration = RESIZE_DELAY,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The cluster's short code, followed as the cluster list loads and changes; null while it is not known. */
+    clusterCode: Flow<String?> = flowOf(args.clusterLabel),
 ) : ViewModel(scope) {
     /** One shell: its scope, its input in order, and the connection once it runs. */
     private class Session(val scope: CoroutineScope, val clipboardBefore: Int) {
@@ -139,6 +143,10 @@ class TerminalViewModel(
 
     init {
         if (savedState.get<Boolean>(OPENED_KEY) == true) mutableState.update { it.copy(phase = RESTORED_PHASE) }
+        // The plan's own profile names it too; a list that has not loaded takes nothing away.
+        viewModelScope.launch {
+            clusterCode.filterNotNull().collect { code -> mutableState.update { it.copy(identity = it.identity.copy(clusterCode = code)) } }
+        }
         viewModelScope.launch {
             var onTop = false
             var depth: Int? = null

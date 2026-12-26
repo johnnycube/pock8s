@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
@@ -64,6 +65,7 @@ class TerminalHarness(time: TimeSource.WithComparableMarks = TimeSource.Monotoni
         PlanWrite(clusters, guard, FakeClusterSettingsStore()),
         RequestWriteWindow(clusters, prompt, authority.openWriteWindow),
         OpenExecSession(gate),
+        ObserveClusters(clusters),
     )
 
     /** The shells the sessions run, in the order they opened. */
@@ -87,10 +89,11 @@ class TerminalHarness(time: TimeSource.WithComparableMarks = TimeSource.Monotoni
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         drill: Boolean = true,
         container: String = "api",
+        label: String? = clusters[cluster]?.profile?.code,
     ): TerminalViewModel {
         if (drill) navigator.drill(route(cluster, container))
         return TerminalViewModel(
-            TerminalArgs.of(route(cluster, container), clusterLabel = cluster.value.uppercase()),
+            TerminalArgs.of(route(cluster, container), clusterLabel = label),
             useCases.planWrite,
             useCases.requestWriteWindow,
             useCases.openExecSession,
@@ -99,6 +102,7 @@ class TerminalHarness(time: TimeSource.WithComparableMarks = TimeSource.Monotoni
             terminal,
             resizeDelay,
             scope,
+            useCases.observeClusters.code(cluster, label),
         )
     }
 

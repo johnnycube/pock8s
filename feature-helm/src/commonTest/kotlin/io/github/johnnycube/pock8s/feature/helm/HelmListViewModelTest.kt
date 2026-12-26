@@ -208,4 +208,15 @@ class HelmListViewModelTest {
         assertEquals(HealthState.UNKNOWN, HelmStatus.OTHER.health())
         assertEquals(HelmStatus.entries.size, HelmStatus.entries.map { it.health() }.size)
     }
+
+    /** Restored after the process died: the route is there before the cluster list has loaded. */
+    @Test
+    fun theClusterIsNamedByItsCodeOnceTheListIsThereAndNeverByItsId() = runTest(dispatcher) {
+        val saved = harness.clusters.clusters.value
+        harness.clusters.clusters.value = emptyMap()
+        val viewModel = list()
+        assertNull(viewModel.state.value.clusterLabel)
+        harness.clusters.clusters.value = saved
+        assertEquals("LAB", viewModel.state.value.clusterLabel)
+    }
 }

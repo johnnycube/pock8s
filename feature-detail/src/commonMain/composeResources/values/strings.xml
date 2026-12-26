@@ -7,6 +7,7 @@
     <string name="close">Close</string>
     <string name="loading">Loading %1$s</string>
     <string name="reconnecting">Reconnecting to %1$s</string>
+    <string name="reconnecting_unnamed">Reconnecting to the cluster</string>
     <string name="deleted_banner">Deleted from the cluster. Showing the last known state.</string>
     <string name="deleted_gone">This object does not exist.</string>
     <string name="unreachable_banner">Unreachable for %1$s. Showing the last known state.</string>

@@ -63,22 +63,23 @@ class ReauthPromptsTest {
     }
 
     @Test
-    fun `a repository that fails names the cluster by its id and the prompt still shows`(): Unit = runBlocking {
+    fun `a repository that fails names no cluster, not even by its id, and the prompt still shows`(): Unit = runBlocking {
         // Nothing but cancellation leaves the prompt's text, so authenticate() does not throw.
         val failing = object : ClusterRepository by FakeClusterRepository() {
             override suspend fun find(id: ClusterId) = throw IllegalStateException("database closed")
         }
         val prompt = ReauthPrompts(context, failing)
             .promptFor(ReauthPurpose.RevealSecretValues(prod.id, ObjectRef(GroupKind.SECRET, "shop", "db"), "uid"))
-        assertEquals("In shop on prod, for two minutes", prompt.subtitle)
+        assertEquals("In shop, for two minutes. The cluster's name could not be read.", prompt.subtitle)
     }
 
     @Test
-    fun `a cluster the repository no longer has is named by its id`(): Unit = runBlocking {
+    fun `a cluster the repository no longer has is not named by its id`(): Unit = runBlocking {
         val prompt = prompts.promptFor(
             ReauthPurpose.RevealSecretValues(ClusterId("gone"), ObjectRef(GroupKind.SECRET, "shop", "db"), "uid"),
         )
-        assertEquals("In shop on gone, for two minutes", prompt.subtitle)
+        assertEquals("In shop, for two minutes. The cluster's name could not be read.", prompt.subtitle)
+        assertEquals(null, prompts.promptFor(ReauthPurpose.UseClientKey(ClusterId("gone"))).subtitle)
     }
 
     @Test

@@ -341,7 +341,7 @@ private fun ClusterCode(identity: TerminalIdentity) = Row(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     identity.environment?.let { EnvironmentSwatch(it) }
-    UntrustedText(identity.clusterCode, style = MaterialTheme.typography.labelLarge)
+    identity.clusterCode?.let { UntrustedText(it, style = MaterialTheme.typography.labelLarge) }
 }
 
 @Composable

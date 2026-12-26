@@ -237,13 +237,15 @@ internal val Route.ownsViewModels: Boolean
         else -> true
     }
 
+/** The screen of [route]. Internal so a test can compose it with other use cases. */
 @Composable
-private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState, routes: RouteViewModels) {
+internal fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState, routes: RouteViewModels) {
+    // Null until the cluster list has loaded, as after a restore: the ViewModels follow the list and name the cluster then.
     val label = state.clusters.firstOrNull { it.badge.id == (route as? ClusterRoute)?.cluster }?.badge?.code
     when (route) {
         is Route.ResourceList -> {
             val list = viewModel(key = "list:$route") {
-                graph.resourceListUseCases.viewModel(ResourceListArgs.of(route, label ?: route.cluster.value), shell.navigator)
+                graph.resourceListUseCases.viewModel(ResourceListArgs.of(route, label), shell.navigator)
             }
             val ownsPane = state.stack.top == route
             val overlay = state.hasOverlay
@@ -254,7 +256,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
         }
         is Route.Detail -> {
             val detail = viewModel(key = "detail:$route") {
-                val args = DetailArgs.of(route, label ?: route.cluster.value)
+                val args = DetailArgs.of(route, label)
                 graph.detailUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
             }
             val routes = state.stack.routes
@@ -268,30 +270,30 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
         }
         is Route.Events -> {
             val events = viewModel(key = "events:$route") {
-                val args = EventsArgs(route.cluster, route.scope, label ?: route.cluster.value)
+                val args = EventsArgs(route.cluster, route.scope, label)
                 graph.eventsUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
             }
             EventsRoute(events)
         }
         is Route.Access -> AccessRoute(
             viewModel(key = "access:$route") {
-                graph.accessUseCases.viewModel(AccessArgs.of(route, label ?: route.cluster.value), shell.navigator)
+                graph.accessUseCases.viewModel(AccessArgs.of(route, label), shell.navigator)
             },
         )
         is Route.HelmReleases -> HelmListRoute(
             viewModel(key = "helm-releases:$route") {
-                graph.helmUseCases.listViewModel(HelmListArgs.of(route, label ?: route.cluster.value), shell.navigator)
+                graph.helmUseCases.listViewModel(HelmListArgs.of(route, label), shell.navigator)
             },
         )
         is Route.HelmRelease -> HelmReleaseRoute(
             viewModel(key = "helm-release:$route") {
-                val args = HelmReleaseArgs.of(route, label ?: route.cluster.value)
+                val args = HelmReleaseArgs.of(route, label)
                 graph.helmUseCases.releaseViewModel(args, shell.navigator, createSavedStateHandle())
             },
         )
         is Route.Logs -> {
             val logs = viewModel(key = "logs:$route") {
-                val args = LogsArgs.of(route, label ?: route.cluster.value)
+                val args = LogsArgs.of(route, label)
                 graph.logsUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
             }
             LogsRoute(logs)
@@ -299,7 +301,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
         is Route.Terminal -> {
             // Keyed by route like the others; the ViewModel ends its shell when the route leaves the top of the stack.
             val terminal = viewModel(key = "terminal:$route") {
-                val args = TerminalArgs.of(route, label ?: route.cluster.value)
+                val args = TerminalArgs.of(route, label)
                 graph.terminalUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
             }
             TerminalRoute(terminal)
@@ -399,7 +401,7 @@ private fun PaneDetail(
     val pane = "pane:$route"
     PaneScope(routes, list.toString(), pane, onClose) { close ->
         val detail = viewModel(key = pane) {
-            graph.detailUseCases.viewModel(DetailArgs.of(route, label ?: list.cluster.value), shell.navigator, createSavedStateHandle())
+            graph.detailUseCases.viewModel(DetailArgs.of(route, label), shell.navigator, createSavedStateHandle())
         }
         FieldDescriptionBack(detail, overlay)
         DetailRoute(viewModel = detail, onClose = close)

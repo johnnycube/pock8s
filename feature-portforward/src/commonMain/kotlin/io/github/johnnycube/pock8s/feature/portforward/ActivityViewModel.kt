@@ -67,7 +67,7 @@ class ActivityViewModel(
         val running = entry.running
         return ForwardRow(
             id = entry.id,
-            clusterCode = cluster?.profile?.code ?: entry.cluster.value,
+            clusterCode = cluster?.profile?.code,
             environment = cluster?.profile?.environment,
             namespace = entry.target.pod.namespace.orEmpty(),
             pod = entry.target.pod.name,

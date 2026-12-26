@@ -535,6 +535,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   same short notice as under a picker.
 - **Changing the theme** keeps the place of a screen reader, and pock8s is no longer started anew when Android changes
   between light and dark.
+- **The cluster's code after a return.** When Android had ended pock8s behind a detail or another screen, the line under the
+  title showed the cluster's internal id. It shows the code as soon as the clusters are read, and nothing until then.
+- **A message over a review in Apply**, such as that the confirmation lapsed, is read out, as in Edit YAML.
 - **Smaller points of a screen reader.** Home begins at **Needs attention**. The environments of a new cluster are a named
   group. "Not selected" is no longer said after each row, the restricted kinds say whether they are open, and a kind that is
   not known yet has its plural name.

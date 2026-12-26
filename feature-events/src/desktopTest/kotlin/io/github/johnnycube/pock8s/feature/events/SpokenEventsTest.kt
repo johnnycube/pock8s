@@ -48,7 +48,7 @@ class SpokenEventsTest {
     fun theLossOfTheClusterAndItsReturnAreSaid() {
         val live = EventsFixtures.ready()
         val lost = EventsFixtures.unreachable().copy(cluster = live.cluster)
-        assertSaysLossAndReturn(live.cluster) { EventsScreen(if (it) lost else live, onIntent = {}) }
+        assertSaysLossAndReturn(checkNotNull(live.cluster)) { EventsScreen(if (it) lost else live, onIntent = {}) }
     }
 
     @Test

@@ -21,7 +21,7 @@ import kotlinx.coroutines.CancellationException
  * and the end show.
  *
  * Looking the cluster up must not keep the prompt from showing: when the repository fails, the prompt names the
- * cluster's id, and nothing but cancellation leaves [promptFor].
+ * cluster by nothing, never by its internal id, and nothing but cancellation leaves [promptFor].
  */
 internal class ReauthPrompts(private val context: Context, private val clusters: ClusterRepository) {
     suspend fun promptFor(purpose: ReauthPurpose): AuthPrompt = when (purpose) {
@@ -45,15 +45,15 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
                 },
                 plain(purpose.ref.name),
             ),
-            subtitle = context.getString(
-                R.string.prompt_reveal_subtitle,
-                plain(purpose.ref.namespace.orEmpty()),
-                clusterNamed(purpose.cluster),
-            ),
+            subtitle = plain(purpose.ref.namespace.orEmpty()).let { namespace ->
+                clusterNamed(purpose.cluster)?.let { context.getString(R.string.prompt_reveal_subtitle, namespace, it) }
+                    ?: context.getString(R.string.prompt_reveal_subtitle_unnamed, namespace)
+            },
         )
     }
 
-    private suspend fun clusterNamed(id: ClusterId): String {
+    /** Null when the cluster cannot be read or is gone; a reveal then opens nothing (`OpenSecretReveal`). */
+    private suspend fun clusterNamed(id: ClusterId): String? {
         val profile = try {
             clusters.find(id)?.profile
         } catch (cancelled: CancellationException) {
@@ -61,7 +61,7 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
         } catch (_: Exception) {
             null
         }
-        profile ?: return plain(id.value)
+        profile ?: return null
         val code = plain(profile.code)
         val name = plain(profile.name)
         val both = context.getString(R.string.prompt_reveal_cluster, name, code)

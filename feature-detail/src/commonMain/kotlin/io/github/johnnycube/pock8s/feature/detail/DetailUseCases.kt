@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
@@ -41,6 +42,7 @@ class DetailUseCases(
     val resolveDrill: ResolveDrill,
     val switchNamespace: SwitchNamespace,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    val observeClusters: ObserveClusters,
     val checkAccess: CheckAccess,
     val observeAccessChanges: ObserveAccessChanges,
     val describeField: DescribeField,
@@ -72,6 +74,6 @@ class DetailUseCases(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
         describeField, navigator, standardActions, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
         requestSecretReveal, revealSecretValue, revealTicks, observeDescribedObject, packActions, observeUsage,
-        prometheus,
+        prometheus, observeClusters.code(args.cluster, args.clusterLabel),
     )
 }

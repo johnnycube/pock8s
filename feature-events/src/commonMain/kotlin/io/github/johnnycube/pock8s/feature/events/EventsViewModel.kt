@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -40,11 +41,11 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clusterLabel: String = cluster.value) {
+data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clusterLabel: String? = null) {
     companion object {
         fun of(
             route: Route.Events,
-            clusterLabel: String = route.cluster.value,
+            clusterLabel: String? = null,
         ): EventsArgs = EventsArgs(route.cluster, route.scope, clusterLabel)
     }
 }
@@ -68,6 +69,8 @@ class EventsViewModel(
     ages: Flow<Instant> = ageTicker(clock),
     computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The cluster's short code, followed as the cluster list loads and changes; null while it is not known. */
+    clusterCode: Flow<String?> = flowOf(args.clusterLabel),
 ) : ViewModel(scope) {
     private val retries = MutableStateFlow(0)
     private val prompt = FailurePrompt(navigator)
@@ -87,7 +90,7 @@ class EventsViewModel(
         }
     }
 
-    val state: StateFlow<EventsScreenState> = combine(core, ages) { core, now -> core.copy(now = now) }
+    val state: StateFlow<EventsScreenState> = combine(core, ages, clusterCode) { core, now, code -> core.copy(now = now, cluster = code) }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),

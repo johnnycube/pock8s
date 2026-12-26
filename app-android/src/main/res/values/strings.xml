@@ -17,6 +17,8 @@
     <!-- The same for a Secret of a manifest on the apply screen: its values are the text's, not the cluster's. -->
     <string name="prompt_reveal_manifest_title">Show values of Secret %1$s from the manifest</string>
     <string name="prompt_reveal_subtitle">In %1$s on %2$s, for two minutes</string>
+    <!-- The same when the cluster's name cannot be read. -->
+    <string name="prompt_reveal_subtitle_unnamed">In %1$s, for two minutes. The cluster\'s name could not be read.</string>
     <!-- The cluster in the reveal's prompt when its name and code both fit: the name, then the code. -->
     <string name="prompt_reveal_cluster">%1$s (%2$s)</string>
     <!-- The notification of running port-forwards (PortForwardService) -->

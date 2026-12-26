@@ -58,8 +58,8 @@ data class ResourceListState(
     /** The standard action on screen, from the sheet: its input, confirmation, countdown or outcome. */
     val action: ActionFlowState = ActionFlowState(),
     val message: ListMessage? = null,
-    /** Short code or name of the cluster, for "Reconnecting to lab". */
-    val cluster: String = "",
+    /** Short code or name of the cluster, for "Reconnecting to lab"; null while it is not known, as after a restore. */
+    val cluster: String? = null,
     /**
      * What a descriptor does for the kind: the badge names the one at work; a broken or mismatched one is a row above
      * the generic list, which never shows without it.
@@ -245,7 +245,8 @@ data class FilterModel(
 @Immutable
 data class ActionSheetModel(
     val row: RowModel,
-    val cluster: String,
+    /** The cluster's short code; null while it is not known, as after a restore. */
+    val cluster: String?,
     val drill: Boolean,
     val writes: List<WriteActionModel>,
     /** The log of a pod or a workload's pods; null for kinds without logs. */

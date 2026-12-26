@@ -100,7 +100,7 @@ data class ResourceListArgs(
     val filter: ListFilter? = null,
     val fieldSelector: String? = null,
     val ownerUid: String? = null,
-    val clusterLabel: String = cluster.value,
+    val clusterLabel: String? = null,
     /** A label selector the user filtered the list by ([Route.ResourceList.labelFilter]). */
     val labelFilter: LabelSelector? = null,
 ) {
@@ -108,7 +108,7 @@ data class ResourceListArgs(
     val route: Route.ResourceList get() = Route.ResourceList(cluster, kind, scope, filter, fieldSelector, ownerUid, labelFilter)
 
     companion object {
-        fun of(route: Route.ResourceList, clusterLabel: String = route.cluster.value): ResourceListArgs = ResourceListArgs(
+        fun of(route: Route.ResourceList, clusterLabel: String? = null): ResourceListArgs = ResourceListArgs(
             route.cluster,
             route.kind,
             route.scope,
@@ -157,6 +157,8 @@ class ResourceListViewModel(
     usageFeed: UsageFeed? = null,
     /** The clock the ages in the rows run by. */
     seconds: Flow<Instant> = ageTicker(clock, period = 1.seconds),
+    /** The cluster's short code, followed as the cluster list loads and changes; null while it is not known. */
+    clusterCode: Flow<String?> = flowOf(args.clusterLabel),
 ) : ViewModel(scope) {
     private data class Ui(
         val draft: String? = null,
@@ -300,6 +302,8 @@ class ResourceListViewModel(
             message = ui.message ?: notice(core, ui),
             filter = core.filter.copy(draft = ui.draft ?: core.filter.draft, typed = ui.typed, selectorProblem = ui.problem),
         )
+    }.combine(clusterCode) { shown, code ->
+        shown.copy(cluster = code, sheet = shown.sheet?.copy(cluster = code))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
 
     /** One clock for all ages of the list, a second at a time. It runs only while the screen collects it. */
@@ -609,7 +613,7 @@ class ResourceListViewModel(
             it.copy(
                 sheet = ActionSheetModel(
                     row,
-                    args.clusterLabel,
+                    state.value.cluster,
                     state.value.drills,
                     writeModels(
                         offered.map { action -> WriteActionModel(action.action, checked = false) },

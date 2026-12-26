@@ -179,4 +179,19 @@ class AnnouncerTest {
             },
         )
     }
+
+    /** After a restore the loss can come before the name: it is said once, with the name. */
+    @Test
+    fun theLossOfAClusterIsSaidOnceItsNameIsKnown() = runComposeUiTest {
+        var cluster by mutableStateOf<String?>(null)
+        setContent { Column { ConnectionAnnouncer(cluster, Connection.LOST) } }
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(2_500)
+        assertEquals(emptyList(), said())
+        cluster = "UPC"
+        mainClock.advanceTimeBy(2_500)
+        assertEquals(listOf("Connection to UPC lost. Showing the last known data."), said())
+        mainClock.advanceTimeBy(10_000)
+        assertEquals(emptyList(), said())
+    }
 }

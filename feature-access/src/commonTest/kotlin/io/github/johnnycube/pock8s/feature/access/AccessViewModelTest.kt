@@ -226,4 +226,18 @@ class AccessViewModelTest {
         assertNull(commandFor(Fixtures.ada.copy(groups = listOf("plat form", "system:authenticated"))))
         assertNull(commandFor(AccessSubject("https://issuer.example#sub", listOf("system:authenticated"))))
     }
+
+    /** Restored after the process died: the route is there before the cluster list has loaded. */
+    @Test
+    fun theClusterIsNamedByItsCodeOnceTheListIsThereAndNeverByItsId() = runTest(dispatcher) {
+        val harness = AccessHarness(AccessRoles.namespaceViewer)
+        val saved = harness.clusters.clusters.value
+        harness.clusters.clusters.value = emptyMap()
+        val viewModel = harness.viewModel(dispatcher, label = null)
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        assertEquals(AccessPhase.Ready, viewModel.state.value.phase)
+        assertNull(viewModel.state.value.cluster)
+        harness.clusters.clusters.value = saved
+        assertEquals("LAB", viewModel.state.value.cluster)
+    }
 }

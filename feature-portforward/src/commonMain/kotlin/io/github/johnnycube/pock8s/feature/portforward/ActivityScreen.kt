@@ -134,7 +134,7 @@ private fun ForwardCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 row.environment?.let { EnvironmentSwatch(it) }
-                UntrustedText(row.clusterCode, style = MaterialTheme.typography.labelLarge)
+                row.clusterCode?.let { UntrustedText(it, style = MaterialTheme.typography.labelLarge) }
                 UntrustedText(
                     "${row.namespace}/${row.pod}",
                     Modifier.weight(1f),

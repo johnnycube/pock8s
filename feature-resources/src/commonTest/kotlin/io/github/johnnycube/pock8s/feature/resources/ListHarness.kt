@@ -192,6 +192,7 @@ class ListHarness(val time: TestTime = TestTime()) {
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters, FakeIdentityRepository()),
+        observeClusters = ObserveClusters(clusters),
         checkAccess = checkAccess,
         standardActions = standardActions,
         observeUsage = usage,
