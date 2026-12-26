@@ -218,3 +218,15 @@ regexTarget = "match"
 regexes = [
     '''^AllowedAPKSigningKeys: eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d5336005e7 ?$''',
 ]
+
+[[allowlists]]
+description = "The name of a key combination, in the sentence about the two keys that leave the terminal"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^docs/spec\.md$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^keys leave the terminal: Ctrl\+Shift\+Tab $''',
+]
