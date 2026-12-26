@@ -89,7 +89,11 @@ class EmptyStateTest {
             val texts = text.getOrNull(SemanticsProperties.Text)?.map { it.text }
             assertEquals(listOf("No line matches", "Clear the filter to see every line."), texts)
             assertTrue(text.contains(SemanticsProperties.Heading))
-            assertFalse(text.contains(SemanticsProperties.ContentDescription), "the icon is decoration")
+            // The icon is decoration. The sentence has no full stop of its own: the screen reader sets one before "Heading".
+            assertEquals(
+                listOf("No line matches", "Clear the filter to see every line"),
+                text.getOrNull(SemanticsProperties.ContentDescription),
+            )
             onNode(hasText("Clear the filter") and hasClickAction()).performClick()
             assertEquals(1, cleared)
         }

@@ -25,6 +25,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
@@ -76,8 +79,21 @@ fun EmptyState(
                 tint = colors.textMuted,
                 modifier = Modifier.padding(bottom = 4.dp).size(40.dp.scaledLikeText()),
             )
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.text, textAlign = TextAlign.Center)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted, textAlign = TextAlign.Center)
+            Text(
+                title,
+                Modifier.spokenAs(UntrustedString.of(title).visibleText),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.text,
+                textAlign = TextAlign.Center,
+            )
+            // A heading, so the full stop of the screen reader follows the body's.
+            Text(
+                body,
+                Modifier.spokenInRow(body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted,
+                textAlign = TextAlign.Center,
+            )
         }
         action?.invoke()
     }

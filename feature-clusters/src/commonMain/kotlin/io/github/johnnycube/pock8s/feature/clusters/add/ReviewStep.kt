@@ -175,7 +175,7 @@ private fun Choices(row: ReviewRow, typed: Int, busy: Boolean, onIntent: (AddClu
         // Unrecognised names are suggested as production. The choice that unblocks the opt-in sits right here, not
         // only behind "Add this context", which the opt-in itself would tick.
         if (block == OptInBlock.PRODUCTION && !choice.selected) {
-            EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) }, enabled = !busy)
+            EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) }, enabled = !busy, named = true)
         }
     }
     LabelledCheckbox(
@@ -216,7 +216,7 @@ private fun Choices(row: ReviewRow, typed: Int, busy: Boolean, onIntent: (AddClu
             capitalization = KeyboardCapitalization.Characters,
         )
     }
-    EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) }, enabled = !busy)
+    EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) }, enabled = !busy, named = true)
     if (ChoiceError.OPT_IN_MISSING in row.errors) {
         Text(
             stringResource(Res.string.review_choice_opt_in),

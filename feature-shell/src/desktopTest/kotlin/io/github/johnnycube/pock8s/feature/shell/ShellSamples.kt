@@ -105,8 +105,20 @@ internal object ShellSamples {
     val namespacePickerOverCrumbs =
         namespacePicker.copy(bar = bar.copy(crumbs = listOf("gateway", "replicasets", "gateway-7d9f8").map(::Crumb)))
 
-    /** The namespace picker before the cluster answered the namespace list. */
-    val namespacePickerLoading = listShown.copy(picker = PickerContents.namespaces(null))
+    /** The namespace picker before the cluster answered the namespace list: what is known already can be chosen. */
+    val namespacePickerLoading = listShown.copy(
+        picker = PickerContents.namespaces(
+            NamespaceChoices(
+                names = listOf("payments", "shop", "monitoring"),
+                source = NamespaceSource.LOADING,
+                current = NamespaceScope.Named("payments"),
+                previous = NamespaceScope.Named("shop"),
+                favourites = listOf("payments", "monitoring"),
+                recents = emptyList(),
+                manualEntry = false,
+            ),
+        ),
+    )
 
     val kindPicker = listShown.copy(
         picker = PickerContents.kinds(

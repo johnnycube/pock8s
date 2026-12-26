@@ -134,6 +134,9 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_partial_known
 import io.github.johnnycube.pock8s.feature.shell.resources.home_pinned
 import io.github.johnnycube.pock8s.feature.shell.resources.home_read_only
 import io.github.johnnycube.pock8s.feature.shell.resources.home_refresh
+import io.github.johnnycube.pock8s.feature.shell.resources.home_refreshed
+import io.github.johnnycube.pock8s.feature.shell.resources.home_refreshed_found
+import io.github.johnnycube.pock8s.feature.shell.resources.home_refreshed_none
 import io.github.johnnycube.pock8s.feature.shell.resources.home_refreshing
 import io.github.johnnycube.pock8s.feature.shell.resources.home_review_server
 import io.github.johnnycube.pock8s.feature.shell.resources.home_settings
@@ -158,6 +161,8 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.pullByTouchOnly
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.AnnounceOn
+import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenLatency
@@ -240,16 +245,34 @@ fun HomeScreen(
                 HorizontalDivider(color = Pock8sTheme.colors.line, modifier = Modifier.padding(start = 20.dp))
             }
         }
-        // Home's own check when it opens is seen and not said: it would be said each time the user comes back to Home.
-        ActivityBar(
-            home.refreshing,
-            stringResource(Res.string.home_refreshing),
-            Modifier.align(Alignment.TopStart),
-            announced = home.asked,
-        )
+        ActivityBar(home.refreshing, stringResource(Res.string.home_refreshing), Modifier.align(Alignment.TopStart), announced = false)
+        RefreshAnnouncement(home, clusters.size)
         // The pull only shows how far it is; the wait itself is the bar's and the rows' (spec, "Loading and waiting").
         PullToRefreshDefaults.Indicator(state = pull, isRefreshing = false, modifier = Modifier.align(Alignment.TopCenter))
     }
+}
+
+/**
+ * Says that a refresh the user asked for started, and what it found. Home's own check when it opens says nothing: it would
+ * be said each time the user comes back to Home.
+ */
+@Composable
+private fun RefreshAnnouncement(home: HomeState, clusters: Int) {
+    val running = home.asked && home.refreshing
+    val count = home.feed.size
+    val found = if (count == 0) {
+        stringResource(Res.string.home_refreshed_none)
+    } else {
+        pluralStringResource(Res.plurals.home_refreshed_found, count, count)
+    }
+    AnnounceOn(
+        running,
+        if (running) {
+            stringResource(Res.string.home_refreshing)
+        } else {
+            pluralStringResource(Res.plurals.home_refreshed, clusters, home.answered, clusters, found)
+        },
+    )
 }
 
 private fun LazyListScope.attention(
@@ -275,6 +298,7 @@ private fun LazyListScope.attention(
                 codes[row.item.cluster],
                 wide,
                 home.now,
+                keptWhileRead(tags[index], home.now, subject = row),
                 Modifier.focusReturnsHere(tags[index]).testTag(tags[index]),
             ) {
                 onIntent(ShellIntent.OpenObject(row.item.cluster, row.item.ref))
@@ -320,7 +344,8 @@ private fun AttentionTitle(count: Int, onRefresh: () -> Unit) {
         Text(
             if (count == 0) stringResource(Res.string.home_attention) else stringResource(Res.string.home_attention_count, count),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            // The first heading of the screen: a reader that opened at the clusters below it passed it by.
+            modifier = Modifier.weight(1f).screenTitle(),
         )
         IconButton(onClick = onRefresh, modifier = Modifier.testTag(HomeTags.REFRESH)) {
             Icon(Pock8sIcons.Refresh, contentDescription = stringResource(Res.string.home_refresh), modifier = Modifier.size(iconIn(20.dp)))
@@ -368,6 +393,7 @@ private fun AttentionState(home: HomeState) {
 /**
  * One object that needs attention: glyph and reason (never colour alone), the object, its namespace and cluster, and
  * since when. A row of a cluster that did not answer the latest check is in muted ink and says as of when it is known.
+ * [heard] is the time a screen reader's words are of ([keptWhileRead]).
  */
 @Composable
 private fun FeedLine(
@@ -375,6 +401,7 @@ private fun FeedLine(
     badge: ClusterBadge?,
     wide: Boolean,
     now: Instant,
+    heard: Instant,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -382,9 +409,9 @@ private fun FeedLine(
     val state = item.verdict.state
     val word = statusWord(state)
     val asOf = if (row.stale) stringResource(Res.string.home_attention_as_of, formatAge(row.checkedAt, now)) else null
-    val spokenAsOf = if (row.stale) stringResource(Res.string.home_attention_as_of, spokenAge(row.checkedAt, now)) else null
+    val spokenAsOf = if (row.stale) stringResource(Res.string.home_attention_as_of, spokenAge(row.checkedAt, heard)) else null
     val since = item.since?.let { formatAge(it, now) }
-    val spokenSince = item.since?.let { stringResource(Res.string.home_attention_since, spokenAge(it, now)) }
+    val spokenSince = item.since?.let { stringResource(Res.string.home_attention_since, spokenAge(it, heard)) }
     val reason = item.verdict.reason ?: word
     EarlierContent(row.stale) {
         val muted = Pock8sTheme.colors.textMuted
@@ -469,7 +496,7 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
         Text(
             stringResource(Res.string.home_title),
             style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.screenTitle(),
+            modifier = Modifier.semantics { heading() },
         )
         // A flow as well: at twice the font on a narrow phone, Add moves to the next line as a whole button. The gear
         // stays first, on Manage's line, so it is in the same place at every width and font size.
@@ -579,6 +606,7 @@ private fun ClusterLine(
     val raw = healthWord(health.word)
     // A failure's words may be the server's: a screen reader hears them as they are drawn, escaped and cut.
     val word = remember(raw) { UntrustedString.of(raw).visibleText }
+    val heard = keptWhileRead(HomeTags.cluster(badge.code), now, subject = health)
     Row(
         Modifier
             .fillMaxWidth()
@@ -586,7 +614,7 @@ private fun ClusterLine(
             .testTag(HomeTags.cluster(badge.code))
             .focusReturnsHere(HomeTags.cluster(badge.code))
             // Its health is no state description: the row's own text says it already (HealthLine).
-            .semantics(mergeDescendants = true) { selected = row.active }
+            .semantics(mergeDescendants = true) { if (row.active) selected = true }
             .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_switch_cluster)) {
                 onIntent(ShellIntent.SelectCluster(badge.id))
             }
@@ -618,9 +646,9 @@ private fun ClusterLine(
                         compact -> 3
                         else -> 1
                     }
-                    HealthLine(health, now, maxLines = lines, modifier = Modifier.testTag(HomeTags.health(badge.code)))
+                    HealthLine(health, now, heard, maxLines = lines, modifier = Modifier.testTag(HomeTags.health(badge.code)))
                     if (stacked) AccessWords(badge)
-                    Facts(health, now)?.let { (facts, spoken) ->
+                    Facts(health, now, heard)?.let { (facts, spoken) ->
                         UntrustedText(
                             facts,
                             spoken = spoken,
@@ -641,10 +669,10 @@ private fun ClusterLine(
         }
         if (table) {
             Column(Modifier.weight(Columns.HEALTH)) {
-                HealthLine(health, now, maxLines = 2, modifier = Modifier.testTag(HomeTags.health(badge.code)))
+                HealthLine(health, now, heard, maxLines = 2, modifier = Modifier.testTag(HomeTags.health(badge.code)))
                 PartialLine(health)
             }
-            Row(Modifier.weight(Columns.ENVIRONMENT)) { EnvironmentTag(badge.environment) }
+            Row(Modifier.weight(Columns.ENVIRONMENT)) { EnvironmentTag(badge.environment, ownStop = false) }
             Cell(health.numbers?.serverVersion, Columns.VERSION, health.stale)
             Cell(
                 health.numbers?.nodes?.let { "${it.ready}/${it.total}" },
@@ -660,7 +688,7 @@ private fun ClusterLine(
             Cell(
                 health.checkedAt?.let { stringResource(Res.string.home_checked_ago, formatAge(it, now)) },
                 Columns.CHECKED,
-                spoken = health.checkedAt?.let { stringResource(Res.string.home_checked_spoken, spokenAge(it, now)) },
+                spoken = health.checkedAt?.let { stringResource(Res.string.home_checked_spoken, spokenAge(it, heard)) },
             )
             Row(
                 Modifier.weight(Columns.ACCESS),
@@ -761,11 +789,11 @@ private fun PinMark() {
  * reader, which hears the word here and nowhere else in the row.
  */
 @Composable
-private fun HealthLine(health: ClusterHealth, now: Instant, maxLines: Int, modifier: Modifier = Modifier) {
+private fun HealthLine(health: ClusterHealth, now: Instant, heard: Instant, maxLines: Int, modifier: Modifier = Modifier) {
     val word = healthWord(health.word)
     val answeredAt = health.checkedAt?.takeIf { health.stale && (health.resolution != null || health.word.isFailure) }
     val lastAnswer = answeredAt?.let { stringResource(Res.string.home_last_answer, formatAge(it, now)) }
-    val spokenAnswer = answeredAt?.let { stringResource(Res.string.home_last_answer, spokenAge(it, now)) }
+    val spokenAnswer = answeredAt?.let { stringResource(Res.string.home_last_answer, spokenAge(it, heard)) }
     val style = MaterialTheme.typography.bodySmall
     val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -816,7 +844,7 @@ private fun healthWord(word: HealthWord): String = when (word) {
 
 /** Version, nodes ready, latency and the age of the numbers, on one line of a compact row, as drawn and as spoken. */
 @Composable
-private fun Facts(health: ClusterHealth, now: Instant): Pair<String, String>? {
+private fun Facts(health: ClusterHealth, now: Instant, heard: Instant): Pair<String, String>? {
     val numbers = health.numbers ?: return null
     val drawn = listOfNotNull(
         numbers.serverVersion,
@@ -828,7 +856,7 @@ private fun Facts(health: ClusterHealth, now: Instant): Pair<String, String>? {
         numbers.serverVersion,
         numbers.nodes?.let { stringResource(Res.string.home_nodes_spoken, it.ready, it.total) },
         health.latency?.let { spokenLatency(it.inWholeMilliseconds) },
-        stringResource(Res.string.home_checked_spoken, spokenAge(numbers.checkedAt, now)),
+        stringResource(Res.string.home_checked_spoken, spokenAge(numbers.checkedAt, heard)),
     ).joinToString(", ")
     return drawn to spoken
 }
@@ -848,7 +876,7 @@ private fun PartialLine(health: ClusterHealth) {
 @Composable
 private fun gapText(gap: SummaryGap): String {
     // The plural of the API resource, as kubectl names it: nodes, pods, deployments, statefulsets, daemonsets.
-    val resource = gap.kind.kind.lowercase() + "s"
+    val resource = gap.kind.likelyPlural
     return when (gap) {
         is SummaryGap.Forbidden -> stringResource(Res.string.home_gap_forbidden, gap.failure.missingPermission())
         is SummaryGap.NamespaceOnly -> stringResource(Res.string.home_gap_namespace_only, resource, gap.namespace)

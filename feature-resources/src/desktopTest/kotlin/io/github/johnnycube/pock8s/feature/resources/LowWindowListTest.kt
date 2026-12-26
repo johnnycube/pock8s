@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -69,7 +70,7 @@ class LowWindowListTest {
 
     @Test
     fun theHeaderComesBackForAnotherNamespace() = scrolledAway({ it.copy(scope = NamespaceScope.Named("kube-system")) }) {
-        onNodeWithText("kube-system").assertIsDisplayed()
+        onNode(hasContentDescription("in kube-system", substring = true)).assertIsDisplayed()
     }
 
     @Test

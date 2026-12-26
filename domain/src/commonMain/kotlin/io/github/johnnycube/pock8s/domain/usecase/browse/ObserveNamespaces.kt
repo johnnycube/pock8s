@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.browse
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
@@ -33,7 +34,8 @@ class ObserveNamespaces(
     private val navigation: NavigationStateStore,
 ) {
     operator fun invoke(cluster: ClusterId): Flow<NamespaceChoices> = flow {
-        val defaultNamespace = clusters.find(cluster)?.defaultNamespace
+        val config = clusters.find(cluster)
+        val defaultNamespace = config?.defaultNamespace
         val listing = sessions.flowIn<ListState>(cluster, { ListState.Failed(it) }) { session ->
             session.resources.watchTable(NAMESPACES, NamespaceScope.ClusterWide)
         }
@@ -44,15 +46,18 @@ class ObserveNamespaces(
                 navigation.favourites(cluster, HistoryType.NAMESPACE),
                 navigation.recents(cluster, HistoryType.NAMESPACE),
             ) { state, nav, favourites, recents ->
+                // Before the user chose one, the namespace that lists open in: the picker says that it is in use.
+                val current = nav.namespace ?: config?.let(BrowseContext::defaultNamespace)
                 val fallback = (
-                    listOfNotNull(defaultNamespace, nav.namespace.nameOrNull(), nav.previousNamespace.nameOrNull()) + favourites + recents
+                    listOfNotNull(defaultNamespace, nav.namespace.nameOrNull(), nav.previousNamespace.nameOrNull()) +
+                        favourites + recents + listOfNotNull(current.nameOrNull())
                     ).distinct()
                 fun choices(names: List<String>, source: NamespaceSource, manual: Boolean, failure: KubeFailure? = null) =
-                    NamespaceChoices(names, source, nav.namespace, nav.previousNamespace, favourites, recents, manual, failure)
+                    NamespaceChoices(names, source, current, nav.previousNamespace, favourites, recents, manual, failure)
                 when (state) {
                     is ListState.Ready -> choices(names(state.table), NamespaceSource.LISTED, manual = false)
                     is ListState.Syncing -> state.previous?.let { choices(names(it), NamespaceSource.STALE, manual = false) }
-                        ?: choices(fallback, NamespaceSource.FALLBACK, manual = false)
+                        ?: choices(fallback, NamespaceSource.LOADING, manual = false)
                     is ListState.Unreachable -> state.stale?.let { choices(names(it), NamespaceSource.STALE, manual = true, state.cause) }
                         ?: choices(fallback, NamespaceSource.FALLBACK, manual = true, state.cause)
                     is ListState.Forbidden -> choices(fallback, NamespaceSource.FALLBACK, manual = true, state.failure)

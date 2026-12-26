@@ -85,11 +85,14 @@ fun EnvironmentSwatch(environment: Environment, modifier: Modifier = Modifier, s
     }
 }
 
-/** Swatch plus the environment's name: what an import review or a settings row shows. */
+/**
+ * Swatch plus the environment's name: what an import review or a settings row shows. [ownStop] is false in a row that is one
+ * control, whose words it is a part of.
+ */
 @Composable
-fun EnvironmentTag(environment: Environment, modifier: Modifier = Modifier) {
+fun EnvironmentTag(environment: Environment, modifier: Modifier = Modifier, ownStop: Boolean = true) {
     Row(
-        modifier.semantics(mergeDescendants = true) {},
+        if (ownStop) modifier.semantics(mergeDescendants = true) {} else modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

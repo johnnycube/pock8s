@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.ui.speech
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,9 +15,12 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
+import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
+import io.github.johnnycube.pock8s.ui.keys.ReaderPlace
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A sentence that a screen reader hears once, and that is then no longer on the screen. */
 @OptIn(ExperimentalTestApi::class)
@@ -102,5 +106,77 @@ class AnnouncerTest {
         runOnIdle { hosted = true }
         mainClock.advanceTimeBy(100)
         assertEquals(emptyList(), said())
+    }
+
+    /** The answer to a filter: at the end of the typing, when it is there, and not for the screen that opens. */
+    @Test
+    fun aChangeIsSaidOnceItSettledAndItsAnswerIsThere() = runComposeUiTest {
+        var filter by mutableStateOf("")
+        var count by mutableStateOf<String?>("8 shown")
+        setContent { AnnounceOn(filter, count, settle = 500.milliseconds) }
+        mainClock.autoAdvance = false
+        fun wait(millis: Long) {
+            waitForIdle()
+            mainClock.advanceTimeBy(millis)
+        }
+        wait(1_000)
+        assertEquals(emptyList(), said(), "what opens is read from its title")
+        filter = "a"
+        wait(300)
+        filter = "ap"
+        count = null
+        wait(300)
+        assertEquals(emptyList(), said(), "still typed")
+        wait(1_000)
+        assertEquals(emptyList(), said(), "no answer yet")
+        count = "2 shown"
+        wait(200)
+        assertEquals(listOf("2 shown"), said())
+        wait(4_000)
+        count = "3 shown"
+        wait(1_000)
+        assertEquals(emptyList(), said(), "a row that comes by itself")
+        filter = "apx"
+        count = ""
+        wait(1_000)
+        count = "1 shown"
+        wait(1_000)
+        assertEquals(emptyList(), said(), "an empty answer ends the wait")
+    }
+
+    /** A screen reader says the control it is on again when its words change. */
+    @Test
+    fun aControlKeepsItsWordsWhileItIsRead() = runComposeUiTest {
+        val place = ReaderPlace()
+        var words by mutableStateOf("5 minutes")
+        var subject by mutableStateOf(1)
+        var heard = ""
+        setContent {
+            CompositionLocalProvider(LocalReaderPlace provides place) { heard = keptWhileRead("row", words, subject) }
+        }
+        fun now(change: () -> Unit): String {
+            runOnIdle(change)
+            waitForIdle()
+            return heard
+        }
+        assertEquals("5 minutes", now { place.at("other") })
+        assertEquals("6 minutes", now { words = "6 minutes" })
+        assertEquals("6 minutes", now { place.at("row") })
+        assertEquals("6 minutes", now { words = "7 minutes" }, "while it is read")
+        assertEquals(
+            "1 minute",
+            now {
+                subject = 2
+                words = "1 minute"
+            },
+            "another object",
+        )
+        assertEquals(
+            "2 minutes",
+            now {
+                words = "2 minutes"
+                place.left()
+            },
+        )
     }
 }

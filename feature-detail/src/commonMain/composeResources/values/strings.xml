@@ -133,6 +133,8 @@
     <string name="yaml_collapse_all">Collapse all</string>
     <string name="yaml_expand_all">Expand all</string>
     <string name="yaml_copy">Copy</string>
+    <string name="yaml_line_expanded">Expanded</string>
+    <string name="yaml_line_collapsed">Collapsed</string>
     <string name="yaml_folded">… %1$d lines</string>
     <string name="yaml_lines">%1$d lines</string>
     <string name="field_describe">Describe %1$s</string>
@@ -267,6 +269,8 @@
     <string name="edit_origin_no_longer_applied">Removed: pock8s applied it before and this manifest no longer sets it</string>
     <string name="edit_origin_removed_by_server">Removed by the server</string>
     <string name="edit_owned_by">Managed by %1$s</string>
+    <!-- What a screen reader hears for the arrow between a value before and after. -->
+    <string name="edit_from_to">from %1$s to %2$s</string>
     <string name="edit_value_none">(none)</string>
     <plurals name="edit_value_masked">
         <item quantity="one">‹masked value, %1$d byte›</item>

@@ -3,8 +3,8 @@ package io.github.johnnycube.pock8s.feature.resources
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasStateDescription
@@ -102,7 +102,8 @@ class ListUsageUiTest {
         }) {
             onNodeWithText("Sort: CPU").performClick()
             onNode(hasText("CPU") and hasClickAction() and hasStateDescription("current sort, descending")).assertIsSelected()
-            onNode(hasText("Memory") and hasClickAction()).assertIsNotSelected()
+            // "Not selected" after each of the others would say nothing new.
+            onNode(hasText("Memory") and hasClickAction()).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
         }
     }
 }

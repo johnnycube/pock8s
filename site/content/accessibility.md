@@ -31,15 +31,17 @@ This is about pock8s {{< version >}}.
   text written on it. Where pock8s adds words to a label, they follow the text of the label, so that Voice Access can find
   the control by it. Some controls are named by what they are first: the chips of the cluster, the namespace and the kind
   ("Cluster LAB homelab"), the label filter, and **Actions** in the terminal ("Terminal actions").
-- **Values in words.** A screen reader says "17 restarts, last 5 minutes ago", "0 of 1 ready", "age 63 minutes",
-  "250 millicores" and "980 mebibytes" where the screen shows `17 (5m31s ago)`, `0/1`, `63m`, `250m` and `980Mi`. The
-  same holds for the time left of a write window, how long a cluster takes to answer, and how often an event was seen.
+- **Values in words.** A screen reader says "17 restarts, last 5 minutes ago", "0 of 1 ready", "age 63 minutes", "250
+  millicores" and "980 mebibytes" where the screen shows `17 (5m31s ago)`, `0/1`, `63m`, `250m` and `980Mi`. Every other
+  value of a list is said with the name of its column, such as "Node worker-1", also in a custom resource. The row a
+  screen reader is on keeps the ages it had, so it is not read again each time they change. The same holds for the time
+  left of a write window, how long a cluster takes to answer, and how often an event was seen.
 - **Moving between screens.** A screen that opens gets the focus on its title, with a keyboard and with a screen reader,
   and Back returns it to the row or button you came from. That holds for a screen opened from the command palette or the
   rail too, and beside a list on a tablet a screen reader goes to the title of the detail you open. When a step replaces
   what is on a screen, such as the review of a kubeconfig, "1 cluster added" or the review of a change, the focus goes to
-  the title of the new step. After a sheet closes, the focus and the screen reader are back
-  on the control that opened it. A notice of pock8s is read where it stands: above the screens on a wide window and before
+  the title of the new step. While **Edit YAML** or **Apply** checks your text, you stay in it with the cursor where it is,
+  and typing ends the check. After a sheet closes, the focus and the screen reader are back on the control that opened it. A notice of pock8s is read where it stands: above the screens on a wide window and before
   them, below the screen on a phone. The titles of screens, lists, confirmations and failures are headings.
 - **Forms.** The search and filter fields keep their name while they hold text, a choice of one among several is spoken as
   radio buttons, an error of a field in a cluster's forms or of a forward's port is announced, and a text that is too long is
@@ -48,18 +50,23 @@ This is about pock8s {{< version >}}.
   object, and only then the button that confirms, which is one stop. A delete that waits says which object it deletes and
   when it goes out, and **Cancel** answers with "Delete of web stopped. Nothing was deleted." An action you may not use says
   its name first and then why.
-- **Announcements.** When a cluster is lost while you look at a list, the events or an object, a screen reader hears it once,
-  and once more when the cluster is back; on a list also when pock8s has given up and waits for **Retry**. The YAML editor and the port forward say by themselves what became of a check, a save or a forward.
-  The YAML tab's search says how many matches there are, and **Retry** after a YAML that did not load says that it loads.
-  Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
-  editor's conflict and problem parts are headings.
+- **Read as one.** A line of YAML is one stop with its number, and one that folds says whether it is expanded or collapsed. A
+  change in a review says its path and "from 2 to 3". An event of an object is one stop. A masked value in the editor is called
+  masked.
+- **Announcements.** A filter says how many rows it leaves, once you stop typing. A list that may not or could not be read
+  says so once, and **Refresh** on Home says that it starts and what it found. When a cluster is lost while you look at a
+  list, the events or an object, a screen reader hears it once, and once more when the cluster is back; on a list also
+  when pock8s has given up and waits for **Retry**. The YAML editor and the port forward say by themselves what became of
+  a check, a save or a forward. The YAML tab's search says how many matches there are, and **Retry** after a YAML that did
+  not load says that it loads. Where a failure carries the server's words, only that it failed is announced; they are read
+  when you reach them. The editor's conflict and problem parts are headings.
 - **Terminal.** New output is announced once it stands still, after the word "Output": at most four lines, and how many
   there were. Output that keeps coming is said to be still coming, once. What is printed while a picker, the command
-  palette or a question is open is not read out; when that has closed, one sentence says that there is new output, and its
-  lines can be read. A program that fills the screen, such as `vi`, is not read out by itself; each line in view can be
-  read by itself. A double tap on the terminal, or **Show keyboard** under **Actions**, opens the keyboard, and
-  Ctrl+Shift+Tab or Ctrl+Tab leaves the terminal. Two things hold output still: scrolling back keeps the view where it is,
-  and the line a screen reader is on keeps its text.
+  palette, a question or **Actions** is open is not read out; when that has closed, one sentence says that there is new
+  output, and its lines can be read. When the shell ends, a screen reader is on the reason. A program that fills the
+  screen, such as `vi`, is not read out by itself; each line in view can be read by itself. A double tap on the terminal,
+  or **Show keyboard** under **Actions**, opens the keyboard, and Ctrl+Shift+Tab or Ctrl+Tab leaves the terminal. Two
+  things hold output still: scrolling back keeps the view where it is, and the line a screen reader is on keeps its text.
 - **Logs.** **Follow** is a chip that pauses and follows. A line that the keyboard or a screen reader is on pauses the log
   and stays in place while new lines arrive. The log is one stop for the Tab key. A source that stopped, a log that failed
   and the limit of sources are announced when they happen.
@@ -124,8 +131,9 @@ These are known from reading the code. Repairs are planned. No version is set fo
 ### Not checked yet
 
 - pock8s has not been used with TalkBack on a real phone or tablet. What a screen reader is told was read out of the app
-  on an emulator and is checked by tests. Confirmations, sheets, adding a cluster, Apply and a lost cluster were heard with
-  TalkBack on an emulator; the announcements of the terminal and the log above all were not.
+  on an emulator and is checked by tests. Confirmations, sheets, adding a cluster, lists, the YAML tab, Edit YAML, Apply,
+  the terminal and a lost cluster were heard with TalkBack on an emulator; the announcements of the log above all were
+  not.
 - Large font sizes, split screen and rotation have not been checked through all core flows.
 
 Both are part of the accessibility, large font and tablet pass that is planned for 1.0; see the

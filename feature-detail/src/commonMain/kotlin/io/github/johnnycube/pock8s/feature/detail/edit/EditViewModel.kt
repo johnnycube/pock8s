@@ -226,7 +226,7 @@ class EditViewModel(
     private fun open() {
         work?.cancel()
         work = viewModelScope.launch {
-            mutable.update { it.copy(step = EditStep.Opening, message = null, dirty = false) }
+            mutable.update { it.copy(step = EditStep.Opening, attempt = it.attempt + 1, message = null, dirty = false) }
             when (val opened = useCases.openEdit(cluster, ref)) {
                 is EditOpening.Opened -> {
                     base = opened.base
@@ -248,7 +248,7 @@ class EditViewModel(
         // A check still running is for the text before this change: its answer would not be the draft's.
         if (state.value.step == EditStep.Checking) {
             work?.cancel()
-            mutable.update { it.copy(step = EditStep.Editing()) }
+            mutable.update { it.copy(step = EditStep.Editing(fromField = true)) }
         }
         val dirty = text != base?.text
         mutable.update { state ->
@@ -267,7 +267,7 @@ class EditViewModel(
         if (work?.isActive == true) return
         val text = editor.text
         work = viewModelScope.launch {
-            mutable.update { it.copy(step = EditStep.Checking, message = null) }
+            mutable.update { it.copy(step = EditStep.Checking, attempt = it.attempt + 1, message = null) }
             when (val preparation = useCases.prepareEdit(cluster, base, text)) {
                 is EditPreparation.Ready -> {
                     prepared = preparation.edit
@@ -292,7 +292,7 @@ class EditViewModel(
     }
 
     private suspend fun preview(edit: PreparedEdit) {
-        mutable.update { it.copy(step = EditStep.Checking) }
+        mutable.update { it.copy(step = EditStep.Checking, attempt = it.attempt + 1) }
         when (val preview = useCases.previewEdit(cluster, edit)) {
             is EditPreview.Ready -> {
                 val diff = withContext(computation) { diffOf(preview) }
@@ -373,7 +373,7 @@ class EditViewModel(
         val review = state.value.step as? EditStep.Review ?: return
         if (work?.isActive == true) return
         work = viewModelScope.launch {
-            mutable.update { it.copy(step = EditStep.Saving, message = null) }
+            mutable.update { it.copy(step = EditStep.Saving, attempt = it.attempt + 1, message = null) }
             useCases.applyEdit(cluster, review.preview, confirmation).collect { progress ->
                 when (progress) {
                     is WriteProgress.Confirmed, WriteProgress.Sending -> Unit

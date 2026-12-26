@@ -78,6 +78,7 @@ enum class PickerNotice {
 data class PickerContent(
     val slot: ContextSlot,
     val sections: List<PickerSection> = emptyList(),
+    /** The full list is on its way. What is known already stands in [sections] and can be chosen. */
     val loading: Boolean = false,
     val notice: PickerNotice? = null,
     /** Namespace picker: a typed, valid name not in the list can be used. */
@@ -146,6 +147,9 @@ internal object PickerContents {
             else -> null
         }
         val recents = choices.recents.filter { it !in favourites }
+        // The last list without a failure is read again: the cluster is not unreachable.
+        val loading = choices.source == NamespaceSource.LOADING ||
+            (choices.source == NamespaceSource.STALE && choices.failure == null)
         return PickerContent(
             slot = ContextSlot.NAMESPACE,
             sections = listOfNotNull(
@@ -153,11 +157,14 @@ internal object PickerContents {
                 PickerSection(SectionKind.SCOPE, listOf(allRow)),
                 choices.favourites.takeIf { it.isNotEmpty() }?.let { PickerSection(SectionKind.FAVOURITES, it.map(::row)) },
                 recents.takeIf { it.isNotEmpty() }?.let { PickerSection(SectionKind.RECENTS, it.map(::row)) },
-                choices.names.takeIf { it.isNotEmpty() }?.let { PickerSection(SectionKind.ALL, it.map(::row)) },
+                // While the first list loads, its place shows that it does, not the few names that are known.
+                choices.names.takeIf { it.isNotEmpty() && choices.source != NamespaceSource.LOADING }
+                    ?.let { PickerSection(SectionKind.ALL, it.map(::row)) },
             ),
+            loading = loading,
             notice = when (choices.source) {
-                NamespaceSource.LISTED -> null
-                NamespaceSource.STALE -> PickerNotice.NAMESPACES_STALE
+                NamespaceSource.LISTED, NamespaceSource.LOADING -> null
+                NamespaceSource.STALE -> PickerNotice.NAMESPACES_STALE.takeUnless { loading }
                 NamespaceSource.FALLBACK -> PickerNotice.NAMESPACES_FALLBACK
             },
             manualEntry = choices.manualEntry,

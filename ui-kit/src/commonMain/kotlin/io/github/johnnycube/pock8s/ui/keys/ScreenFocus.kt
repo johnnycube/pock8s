@@ -94,7 +94,8 @@ val LocalPaneTitles = staticCompositionLocalOf<PaneTitles?> { null }
 
 /**
  * On the title a screen shows: a heading, and where the focus goes when the screen opens, quietly: no stop for Tab and no
- * ring. Only where the title says what the shell would say of the screen.
+ * ring. Only where the title says where the user is: as the shell would name the screen, or by what it begins with, as Home's
+ * **Needs attention** does.
  */
 @Composable
 fun Modifier.screenTitle(): Modifier = semantics { heading() }.titleIn(LocalPaneTitles.current?.own)

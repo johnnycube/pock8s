@@ -72,6 +72,8 @@ import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.AnnounceOn
+import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -125,6 +127,13 @@ fun HelmListScreen(
         ActivityBar(state.loading, description, shown = shown)
         HorizontalDivider(color = Pock8sTheme.colors.line)
         val failure = (state.phase as? HelmListPhase.Failed)?.failure
+        // Below what the reader is on, and once: a list that failed says no more than that.
+        val refused = when (failure) {
+            null -> ""
+            is KubeFailure.Forbidden -> stringResource(Res.string.list_forbidden_title)
+            else -> stringResource(Res.string.list_failed_title)
+        }
+        AnnounceOn(refused, refused)
         when {
             failure is KubeFailure.Forbidden -> Forbidden(failure, horizontal, onCopy)
             failure != null -> Column(
@@ -248,16 +257,17 @@ private fun ReleaseRow(
     val revisions = pluralStringResource(Res.plurals.list_revisions, release.revisions, release.revisions)
     val updated = latest.modifiedAt?.let { stringResource(Res.string.list_updated, formatAge(Instant.fromEpochSeconds(it), now)) }
         ?: stringResource(Res.string.list_updated_unknown)
-    val spoken = spokenUpdate(latest.modifiedAt, now)
+    val tag = helmRowTag(release.namespace, release.name)
+    val spoken = spokenUpdate(latest.modifiedAt, keptWhileRead(tag, now, subject = release))
     val status: @Composable () -> Unit = {
-        StatusBadge(latest.status.health(), reason = latest.statusWord.ifEmpty { null })
+        StatusBadge(latest.status.health(), reason = latest.statusWord.ifEmpty { null }, ownStop = false)
     }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .testTag(helmRowTag(release.namespace, release.name))
-            .focusReturnsHere(helmRowTag(release.namespace, release.name))
+            .testTag(tag)
+            .focusReturnsHere(tag)
             .semantics(mergeDescendants = true) {}
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(horizontal = horizontal, vertical = 8.dp),

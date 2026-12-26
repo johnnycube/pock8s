@@ -737,6 +737,7 @@ class ApplyViewModel(
         }
         mutable.update {
             it.copy(
+                fromField = it.fromField || step is ApplyStep.Checking,
                 step = if (step.index != null && step !is ApplyStep.Applying) ApplyStep.Objects else step,
                 unplaced = emptyList(),
                 removedRuns = 0,
@@ -1025,7 +1026,9 @@ class ApplyViewModel(
         if (step == ApplyStep.Objects && !state.value.canReview) return
         val document = document(index) ?: return
         work = viewModelScope.launch {
-            mutable.update { it.copy(step = ApplyStep.Checking(index), outcome = null, message = null, selected = index) }
+            mutable.update {
+                it.checking(index).copy(outcome = null, message = null, selected = index)
+            }
             when (val preparation = useCases.prepareManifest(cluster, document)) {
                 is ManifestPreparation.Ready -> {
                     val manifest = preparation.manifest
@@ -1047,9 +1050,12 @@ class ApplyViewModel(
         }
     }
 
+    private fun ApplyState.checking(index: Int): ApplyState =
+        copy(step = ApplyStep.Checking(index), attempt = attempt + 1, fromField = false)
+
     /** Runs [dryRun] (a preview or a forced one) and shows what it gave; the window's question runs it again. */
     private suspend fun preview(index: Int, manifest: PreparedManifest, dryRun: suspend () -> ManifestPreview) {
-        mutable.update { it.copy(step = ApplyStep.Checking(index)) }
+        mutable.update { it.checking(index) }
         val document = manifest.document
         val preview = dryRun()
         // The app locked while the dry run ran: its sessions closed, and its receipt died with the lock.
@@ -1182,7 +1188,7 @@ class ApplyViewModel(
         val index = review.index
         val document = review.preview.manifest.document
         work = viewModelScope.launch {
-            mutable.update { it.copy(step = ApplyStep.Applying(index), message = null, outcome = null) }
+            mutable.update { it.copy(step = ApplyStep.Applying(index), attempt = it.attempt + 1, message = null, outcome = null) }
             useCases.applyManifest(cluster, review.preview, confirmation).collect { applying ->
                 when (applying) {
                     is ManifestApplying.Sending -> Unit

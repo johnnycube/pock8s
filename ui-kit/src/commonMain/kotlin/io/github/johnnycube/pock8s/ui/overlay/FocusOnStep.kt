@@ -34,9 +34,12 @@ import kotlinx.coroutines.flow.first
  *
  * [said] is said once the reader is there, or as soon as it is known: a result that the title does not say. An empty one
  * ends the wait for it.
+ *
+ * [fromField]: the user came to this [step] by typing in a field that it shows, as when a letter ends the check of a text. The
+ * focus and the reader are in that field already, so nothing moves and nothing is said.
  */
 @Composable
-fun FocusOnStep(step: Any?, said: String? = null) {
+fun FocusOnStep(step: Any?, said: String? = null, fromField: Boolean = false) {
     val titles = titlesHere() ?: return
     val rule by rememberUpdatedState(rememberFocusRule())
     val reader by rememberUpdatedState(LocalReaderPlace.current)
@@ -48,7 +51,7 @@ fun FocusOnStep(step: Any?, said: String? = null) {
     val steps = remember(titles) { Steps() }
     if (LocalOverlayFocus.current == null) DisposableEffect(titles) { onDispose { titles.stepped = false } }
     LaunchedEffect(titles, step) {
-        if (!steps.isNew(step)) return@LaunchedEffect
+        if (!steps.isNew(step) || fromField) return@LaunchedEffect
         titles.stepped = true
         if (!rule.moves) return@LaunchedEffect
         withFrameNanos { }

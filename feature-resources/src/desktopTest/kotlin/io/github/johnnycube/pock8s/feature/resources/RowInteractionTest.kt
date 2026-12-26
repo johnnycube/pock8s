@@ -419,7 +419,7 @@ class RowInteractionTest {
         assertEquals(null, after.leftBy())
     }
 
-    /** A detail in the list's own pane shows its title too; the shell goes by the list's, if it has one. */
+    /** A detail in the list's own pane shows its title too; the shell goes by the list's. */
     @Test
     fun theTitleOfTheDetailBesideTheListIsNotTheScreens() = uiTest(expandedLight) {
         val state = ListFixtures.ready()
@@ -437,7 +437,9 @@ class RowInteractionTest {
         }
         onNodeWithText("Detail").assertIsDisplayed()
         assertEquals(null, inDetail)
-        runOnIdle { assertEquals(false, titles.request()) }
+        runOnIdle { titles.request() }
+        waitForIdle()
+        onNode(hasContentDescription("pods in shop")).assertIsFocused()
     }
 
     /** The time goes on and the columns change: a phone's row draws neither, and is left alone while it stays as it was. */

@@ -116,8 +116,6 @@ internal object TableColumns {
         return maxOf(value, minOf(header, HEADER_MOST))
     }
 
-    private val ColumnModel.isName: Boolean get() = !descriptor && name.equals("name", ignoreCase = true)
-
     private const val HEALTH_WEIGHT = 1.6f
     private const val CPU_WEIGHT = 0.9f
     private const val MEMORY_WEIGHT = 1.3f
@@ -154,3 +152,6 @@ internal val TableStart: Dp = 12.dp
 internal val AssumedColumns: List<ColumnModel> =
     listOf("Name", "Ready", "Status", "Restarts", "Age").map { ColumnModel(it, priority = 0, numeric = false) } +
         listOf("IP", "Node", "Nominated Node", "Readiness Gates").map { ColumnModel(it, priority = 1, numeric = false) }
+
+/** The server's own column of names. */
+internal val ColumnModel.isName: Boolean get() = !descriptor && name.equals("name", ignoreCase = true)

@@ -84,7 +84,9 @@ import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.AnnounceOn
 import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
+import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenTimes
@@ -166,6 +168,21 @@ fun EventsScreen(
         val describedBelow = syncing && held == null && (stale != null || shown)
         ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
         ConnectionAnnouncer(state.cluster, state.connection)
+        // The answer to a filter chip and to a list that cannot be read shows below what the reader is on.
+        val answer = when (state.content) {
+            EventsContent.Rows -> pluralStringResource(Res.plurals.shown, state.rows.size, state.rows.size)
+            EventsContent.FilteredEmpty -> stringResource(Res.string.filtered_empty_title)
+            EventsContent.Empty -> stringResource(Res.string.empty_title)
+            EventsContent.Syncing -> null
+            else -> ""
+        }
+        AnnounceOn(state.warningsOnly to state.grouped, answer)
+        val refused = when (state.content) {
+            EventsContent.Forbidden -> stringResource(Res.string.forbidden_title)
+            EventsContent.Failed -> stringResource(Res.string.failed_title)
+            else -> ""
+        }
+        AnnounceOn(refused, refused)
         HorizontalDivider(color = Pock8sTheme.colors.line)
         when {
             held != null -> Failure(held, retry, resolve, retrying = true, horizontal)
@@ -322,7 +339,18 @@ internal fun Rows(
                     .focusReturnsHere(eventRowTag(row.key))
                     .clickable(onClickLabel = open) { onIntent(EventsIntent.OpenInvolved(row.involved)) }
                     .testTag(eventRowTag(row.key))
-                if (table) TableRow(row, state.now, modifier, horizontal) else TwoLineRow(row, state.now, modifier, horizontal)
+                val heard = keptWhileRead(eventRowTag(row.key), state.now, subject = row)
+                if (table) {
+                    TableRow(
+                        row,
+                        state.now,
+                        heard,
+                        modifier,
+                        horizontal,
+                    )
+                } else {
+                    TwoLineRow(row, state.now, heard, modifier, horizontal)
+                }
                 HorizontalDivider(Modifier.padding(start = horizontal), color = Pock8sTheme.colors.line)
             }
         }
@@ -353,7 +381,7 @@ private fun spokenLastSeen(row: EventRow, now: Instant): String? =
     row.lastSeen?.let { stringResource(Res.string.last_seen, spokenAge(it, now)) }
 
 @Composable
-private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizontal: Dp) {
+private fun TwoLineRow(row: EventRow, now: Instant, heard: Instant, modifier: Modifier, horizontal: Dp) {
     Row(
         modifier.heightIn(min = 64.dp).padding(horizontal = horizontal, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -380,7 +408,7 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
                 }
                 Text(
                     lastSeen(row, now),
-                    Modifier.spokenAs(spokenLastSeen(row, now)),
+                    Modifier.spokenAs(spokenLastSeen(row, heard)),
                     style = MaterialTheme.typography.labelMedium,
                     color = Pock8sTheme.colors.textMuted,
                 )
@@ -427,14 +455,14 @@ internal fun TableHeader(horizontal: Dp) {
 }
 
 @Composable
-private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal: Dp) {
+private fun TableRow(row: EventRow, now: Instant, heard: Instant, modifier: Modifier, horizontal: Dp) {
     val style = MaterialTheme.typography.bodyMedium
     Row(
         modifier.heightIn(min = 48.dp).padding(horizontal = horizontal, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusBadge(row.type.health(), Modifier.width(TypeWidth), reason = row.type.word(), style = style)
+        StatusBadge(row.type.health(), Modifier.width(TypeWidth), reason = row.type.word(), style = style, ownStop = false)
         UntrustedText(row.involved.label, Modifier.weight(1.2f), style = style)
         UntrustedText(row.reason, Modifier.weight(0.9f), style = style.copy(fontWeight = FontWeight.Medium))
         Text(
@@ -445,7 +473,7 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
         )
         Text(
             lastSeen(row, now),
-            Modifier.width(SeenWidth).spokenAs(spokenLastSeen(row, now)),
+            Modifier.width(SeenWidth).spokenAs(spokenLastSeen(row, heard)),
             style = style,
             color = Pock8sTheme.colors.textMuted,
         )

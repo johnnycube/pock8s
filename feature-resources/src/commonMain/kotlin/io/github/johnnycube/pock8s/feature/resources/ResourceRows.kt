@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
@@ -62,11 +63,13 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.metrics.UsageFormat
 import io.github.johnnycube.pock8s.ui.metrics.usageCellText
 import io.github.johnnycube.pock8s.ui.metrics.usageShortText
+import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenCpu
 import io.github.johnnycube.pock8s.ui.speech.spokenMemory
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
@@ -161,7 +164,7 @@ internal fun ListRow(
 private fun RowScope.TwoLineCells(row: RowModel, selected: Boolean, usage: Usage?, health: Boolean) {
     if (health) {
         Spacer(Modifier.width(12.dp))
-        Box(Modifier.width(16.dp.scaledLikeText())) { row.health?.let { StateMark(it, spoken = row.reason != null) } }
+        Box(Modifier.width(16.dp.scaledLikeText())) { row.health?.let { StateMark(it, row.reason) } }
         Spacer(Modifier.width(8.dp))
     } else {
         Spacer(Modifier.width(16.dp))
@@ -171,11 +174,11 @@ private fun RowScope.TwoLineCells(row: RowModel, selected: Boolean, usage: Usage
     }
 }
 
-/** The row's glyph. Beside a reason of the server it says the state's word to a screen reader, as [StatusBadge] does. */
+/** The row's glyph. Beside another [reason] of the server it says the state's word to a screen reader, as [StatusBadge] does. */
 @Composable
-private fun StateMark(health: HealthState, spoken: Boolean) {
-    val word = statusWord(health)
-    StatusGlyph(health, if (spoken) Modifier.semantics { stateDescription = word } else Modifier)
+private fun StateMark(health: HealthState, reason: String?) {
+    val beside = reason?.let { stateBeside(it, statusWord(health)) }
+    StatusGlyph(health, if (beside != null) Modifier.semantics { stateDescription = beside } else Modifier)
 }
 
 @Composable
@@ -189,6 +192,7 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
         if (row.primary != null) {
             Spacer(Modifier.width(8.dp))
             RunningText(
+                rowTag(row.key),
                 runs = row.primarySince != null,
                 parts = { tick -> listOfNotNull(row.primaryNow(tick != null)) },
                 columns = listOf(row.primaryColumn),
@@ -202,6 +206,7 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
             row.health?.let { StatusLine(it, row.reason, selected) }
             if (row.secondary.isNotEmpty()) {
                 RunningText(
+                    rowTag(row.key),
                     runs = row.secondarySince.isNotEmpty(),
                     parts = { tick -> row.secondaryNow(tick != null) },
                     columns = row.secondaryColumns,
@@ -212,14 +217,14 @@ private fun TwoLines(row: RowModel, selected: Boolean, usage: Usage?) {
                 )
             }
         }
-        usage?.let { UsageLine(it, prefix = if (row.health == null && row.secondary.isEmpty()) "" else " · ") }
+        usage?.let { UsageLine(rowTag(row.key), it, prefix = if (row.health == null && row.secondary.isEmpty()) "" else " · ") }
     }
 }
 
 /** metrics-server's usage: numbers the app formats, after the cluster's words. */
 @Composable
-private fun UsageLine(usage: Usage, prefix: String) {
-    val spoken = usageCellText(usage)
+private fun UsageLine(row: String, usage: Usage, prefix: String) {
+    val spoken = keptWhileRead(row, usageCellText(usage))
     Text(
         prefix + usageShortText(usage),
         modifier = Modifier.testTag(USAGE_CELL_TAG).semantics { contentDescription = spoken },
@@ -239,6 +244,7 @@ private fun WrappedLines(row: RowModel, selected: Boolean, usage: Usage?) {
     row.health?.let { StatusLine(it, row.reason, selected, maxLines = 2) }
     if (row.primary != null || row.secondary.isNotEmpty()) {
         RunningText(
+            rowTag(row.key),
             runs = row.primarySince != null || row.secondarySince.isNotEmpty(),
             parts = { tick -> listOfNotNull(row.primaryNow(tick != null)) + row.secondaryNow(tick != null) },
             columns = listOfNotNull(row.primaryColumn.takeIf { row.primary != null }) + row.secondaryColumns,
@@ -248,7 +254,7 @@ private fun WrappedLines(row: RowModel, selected: Boolean, usage: Usage?) {
         )
     }
     // A line of its own, so that no column of the cluster cuts it.
-    usage?.let { UsageLine(it, prefix = "") }
+    usage?.let { UsageLine(rowTag(row.key), it, prefix = "") }
 }
 
 @Composable
@@ -432,6 +438,16 @@ internal fun SortDirectionIcon(descending: Boolean, contentDescription: String?,
     )
 }
 
+/**
+ * The one column whose cell the badge of the row, which shows its reason, has said already: the column the reason names, as
+ * "Ready True" does, or else the first that holds the same word. Another column with that word says something of its own.
+ */
+private fun RowModel.columnOfReason(columns: List<ColumnModel>): Int? {
+    if (reason == null) return null
+    val cells = columns.indices.filter { !columns[it].isName }
+    return cells.firstOrNull { reason == "${columns[it].name} ${cellNow(it, false)}" } ?: cells.firstOrNull { reason == cellNow(it, false) }
+}
+
 /** One table row on wide windows. Same two targets and the same sheet as the phone row. */
 @Composable
 private fun RowScope.TableCells(
@@ -447,14 +463,18 @@ private fun RowScope.TableCells(
     if (health) {
         Box(Modifier.weight(fit.health).padding(horizontal = 6.dp)) {
             // The state's own word as a reason, which stays on one line and is cut: a wrapped word made its row taller.
-            row.health?.let { StatusBadge(it, reason = row.reason ?: statusWord(it), style = MaterialTheme.typography.bodySmall) }
+            row.health?.let {
+                StatusBadge(it, reason = row.reason ?: statusWord(it), style = MaterialTheme.typography.bodySmall, ownStop = false)
+            }
         }
     }
+    val said = if (health && row.health != null) row.columnOfReason(columns) else null
     fit.visible.forEachIndexed { place, index ->
         val column = columns[index]
-        val isName = !column.descriptor && column.name.equals("name", ignoreCase = true)
+        val isName = column.isName
         Box(
-            Modifier.weight(fit.weights[place]).padding(horizontal = 6.dp),
+            Modifier.weight(fit.weights[place]).padding(horizontal = 6.dp)
+                .then(if (index == said) Modifier.clearAndSetSemantics {} else Modifier),
             contentAlignment = if (column.numeric) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
             val time = row.times[index]
@@ -462,6 +482,7 @@ private fun RowScope.TableCells(
             // A descriptor's status column shows its word only: whether True is good depends on the condition
             // (`Stalled=True` is not), and the row's own glyph already says the state.
             RunningText(
+                rowTag(row.key),
                 runs = !isName && (time != null || index in row.since),
                 parts = { tick ->
                     listOf(
@@ -488,7 +509,7 @@ private fun RowScope.TableCells(
                 // No value is an empty cell, never a zero.
                 Text(
                     value.orEmpty(),
-                    modifier = Modifier.testTag(USAGE_CELL_TAG).spokenAs(spoken),
+                    modifier = Modifier.testTag(USAGE_CELL_TAG).spokenAs(keptWhileRead(rowTag(row.key), spoken)),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     softWrap = false,

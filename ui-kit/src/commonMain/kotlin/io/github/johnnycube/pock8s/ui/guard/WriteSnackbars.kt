@@ -69,6 +69,7 @@ import io.github.johnnycube.pock8s.ui.resources.guard_unknown_outcome_of
 import io.github.johnnycube.pock8s.ui.resources.std_dismiss
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.WHOLE_MAX_LENGTH
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -109,7 +110,11 @@ private fun Announced(message: String, place: WritePlace?, modifier: Modifier = 
         modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium)
+        WholeUntrustedText(
+            message,
+            if (place == null) Modifier else Modifier.spokenInRow(message),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         place?.let { PlaceLine(it) }
     }
 }

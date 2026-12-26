@@ -443,7 +443,7 @@ class SpokenShellTest {
     @Test
     fun `a screen that opens has the focus on its title`() {
         show(both.copy(stack = DrillStack(Route.Home)))
-        for ((route, title) in listOf(list to "pod in shop", detail to "pod/api-1", Route.Settings to "Settings")) {
+        for ((route, title) in listOf(list to "pods in shop", detail to "pod/api-1", Route.Settings to "Settings")) {
             state = both.copy(stack = DrillStack(Route.Home, listOf(route)))
             settle()
             assertEquals(title, focusedTitle())

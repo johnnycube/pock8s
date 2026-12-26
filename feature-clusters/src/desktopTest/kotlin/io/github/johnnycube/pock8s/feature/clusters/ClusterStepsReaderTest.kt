@@ -3,7 +3,10 @@ package io.github.johnnycube.pock8s.feature.clusters
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -18,6 +21,7 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The steps of one screen: the button that was pressed goes with its step, and a screen reader is on the next one's title. */
 @OptIn(ExperimentalTestApi::class)
@@ -38,7 +42,17 @@ class ClusterStepsReaderTest {
         onNodeWithTag(ANNOUNCEMENT_TAG).assertContentDescriptionEquals("4 of 6 contexts will be added.")
         state = ClustersSamples.addDone()
         readerSettles()
-        assertEquals("4 clusters added.", reader.on)
+        // Without the drawn full stop: a screen reader puts its own before "Heading", and would say two.
+        assertEquals("4 clusters added", reader.on)
+    }
+
+    /** The chips are named by the environments; that they are one question about the cluster only the eye saw. */
+    @Test
+    fun theEnvironmentsOfAContextAreANamedGroup() = runDesktopComposeUiTest(width = 412, height = 3000) {
+        setContent { Pock8sTheme(ThemeVariant.DARK) { AddClusterScreen(ClustersSamples.addReview(), onIntent = {}) } }
+        val groups = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).fetchSemanticsNodes()
+        assertTrue(groups.isNotEmpty())
+        groups.forEach { assertEquals(listOf("Environment"), it.config.getOrNull(SemanticsProperties.ContentDescription)) }
     }
 
     @Test

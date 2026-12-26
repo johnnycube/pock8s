@@ -720,7 +720,8 @@ class PaletteViewModelTest {
         paletteTest(harness) { _, run ->
             run.type("deploy ")
             assertEquals(PaletteNotice.FORBIDDEN, run.viewModel.state.value.notice)
-            assertEquals(listOf("team-a", "default"), run.namespaceRows())
+            // default first: it is in use until another one is chosen.
+            assertEquals(listOf("default", "team-a"), run.namespaceRows())
 
             // A partial word is never swapped for a remembered name: the list is not the cluster's.
             val top = run.type("deploy team")

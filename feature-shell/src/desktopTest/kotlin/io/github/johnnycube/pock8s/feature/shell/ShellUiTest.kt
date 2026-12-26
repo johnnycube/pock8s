@@ -153,7 +153,7 @@ class ShellUiTest {
         onNodeWithTag(ContextTags.CLUSTER).performClick()
         for ((cluster, word) in environments) {
             val heard = heard(PickerTags.row(SectionKind.ALL, PickerValue.Cluster(cluster.id)))
-            assertEquals(1, heard.count { it == word }, "$heard")
+            assertEquals(1, heard.sumOf { it.split(", ").count { part -> part == word } }, "$heard")
         }
     }
 

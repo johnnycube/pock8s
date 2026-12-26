@@ -158,8 +158,10 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
@@ -421,7 +423,7 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
             // Enter runs this row: a tint and a bar of the accent, plus the selected state for screen readers.
             .selectedRow(highlighted)
             .semantics(mergeDescendants = true) {
-                selected = highlighted
+                if (highlighted) selected = true
                 if (complete != null) {
                     customActions = listOf(
                         CustomAccessibilityAction(insertLabel) {
@@ -542,7 +544,13 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     modifier = Modifier.size(20.dp),
                 )
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(PreviewText.title(row.preview), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                    val title = PreviewText.title(row.preview)
+                    UntrustedText(
+                        title,
+                        Modifier.spokenInRow(title, UntrustedString.DEFAULT_MAX_LENGTH),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 2,
+                    )
                     val preview = row.preview
                     if (preview is Preview.Denied) {
                         // The namespace in both lines is the cluster's text. Neither is cut: the permission is what the
@@ -558,9 +566,11 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                         // keystroke; once Enter refused the line it is a new live node, announced once.
                         key(preview.refused) {
                             val live = if (preview.refused) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+                            val problem = selectorProblemText(preview.problem)
                             UntrustedText(
-                                selectorProblemText(preview.problem),
-                                modifier = Modifier.testTag(PaletteTags.SELECTOR_PROBLEM).then(live),
+                                problem,
+                                modifier = Modifier.testTag(PaletteTags.SELECTOR_PROBLEM).then(live)
+                                    .spokenInRow(problem, UntrustedString.DEFAULT_MAX_LENGTH),
                                 style = MaterialTheme.typography.bodySmall,
                                 // Ink: red on the tint of the marked row is below 4.5:1. The sign before it says refused.
                                 color = Pock8sTheme.colors.text,
@@ -568,7 +578,9 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                             )
                         }
                     } else {
-                        PreviewText.body(preview)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) }
+                        PreviewText.body(preview)?.let {
+                            Text(it, Modifier.spokenInRow(it), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        }
                     }
                 }
             }

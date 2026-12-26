@@ -1,9 +1,15 @@
 package io.github.johnnycube.pock8s.ui.speech
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
 import io.github.johnnycube.pock8s.ui.metrics.UsageFormat
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.spoken_age
@@ -22,6 +28,8 @@ import io.github.johnnycube.pock8s.ui.resources.spoken_seconds
 import io.github.johnnycube.pock8s.ui.resources.spoken_times
 import io.github.johnnycube.pock8s.ui.resources.spoken_two
 import io.github.johnnycube.pock8s.ui.resources.spoken_years
+import io.github.johnnycube.pock8s.ui.text.WHOLE_MAX_LENGTH
+import io.github.johnnycube.pock8s.ui.text.drawnWords
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -81,28 +89,29 @@ fun spokenLatency(milliseconds: Long): String = counted(Res.plurals.spoken_milli
 fun spokenTimes(count: Int): String = counted(Res.plurals.spoken_times, count.toLong())
 
 /**
- * What a cell of the server's table says, or null where the written value is already words: restarts with the last one's
- * age, `0/1` as ready or as what the column counts, an age with the name of its column. The value and the name are the
- * cluster's text, so what draws or speaks the answer escapes it as any such text.
+ * What a cell of the server's table says: restarts with the last one's age, `0/1` as ready or as what the column counts,
+ * an age in words, and every other value after the name of its column, since the head of the table is far away or not
+ * there at all. The value and the name are the cluster's text: each is said as it is drawn ([drawnWords]). Null for an empty cell and for a value without a column's name, which names itself.
  *
- * Only a column that [holdsAges] has ages: `587m` in a column for CPU is a part of a core. A value without a column's name,
- * such as the namespace before a row's columns, is a name and stays as it is.
+ * Only a column that [holdsAges] has ages: `587m` in a column for CPU is a part of a core.
  */
 @Composable
 fun spokenCell(column: String, value: String, holdsAges: Boolean = isAgeColumn(column)): String? {
-    if (column.isEmpty()) return null
+    if (column.isEmpty() || value.isBlank()) return null
     val name = column.lowercase()
+    val named = drawnWords(column)
     if (name == "restarts") RESTARTS.matchEntire(value)?.let { return restarts(it) }
     COUNT.matchEntire(value)?.let { match ->
         val (have, want) = match.destructured
         return if (name == "ready") {
             stringResource(Res.string.spoken_ready, have, want)
         } else {
-            stringResource(Res.string.spoken_named, column, stringResource(Res.string.spoken_of, have, want))
+            stringResource(Res.string.spoken_named, named, stringResource(Res.string.spoken_of, have, want))
         }
     }
-    val age = (if (holdsAges) spokenAge(value) else null) ?: return null
-    return if (name == "age") stringResource(Res.string.spoken_age, age) else stringResource(Res.string.spoken_named, column, age)
+    // `<none>` and `<unknown>`, without the brackets that a screen reader would call "less than".
+    val said = (if (holdsAges) spokenAge(value) else null) ?: drawnWords(value.removeSurrounding("<", ">"))
+    return if (name == "age") stringResource(Res.string.spoken_age, said) else stringResource(Res.string.spoken_named, named, said)
 }
 
 /** Whether [column] is one of those in which the server's own tables write an age. */
@@ -155,9 +164,37 @@ private val RESTARTS = Regex("([0-9]{1,9})(?: \\(([0-9smhdy]+) ago\\))?")
 
 /**
  * A sentence that is drawn inside a row, without its full stop: the screen reader puts one of its own between the texts of a
- * row and would say two.
+ * row and would say two. Made safe here, as it may be the cluster's, and cut at the [maxLength] of the text it stands on.
  */
-fun Modifier.spokenInRow(sentence: String): Modifier = spokenAs(sentence.removeSuffix("."))
+@Composable
+fun Modifier.spokenInRow(sentence: String, maxLength: Int = WHOLE_MAX_LENGTH): Modifier = if (sentence.endsWith(".")) {
+    spokenAs(drawnWords(sentence, maxLength, allowLineBreaks = true).removeSuffix("."))
+} else {
+    this
+}
+
+/**
+ * [words] as the row's own text, for a row that is one control; what is drawn in it is silent then. Android leaves out what
+ * is scrolled out of view, so a row that is spoken by the texts in it is "Button" alone once those are. Escaped and without
+ * a full stop each, as the cluster's text and a sentence in a row are.
+ */
+@Composable
+fun Modifier.rowWords(vararg words: String?): Modifier {
+    val said = words.filterNot { it.isNullOrBlank() }.map { drawnWords(it.orEmpty(), WHOLE_MAX_LENGTH).removeSuffix(".") }
+    return semantics(mergeDescendants = true) { text = AnnotatedString(said.joinToString()) }
+}
+
+/**
+ * [words], and while a screen reader is on the control [tag] those it had when the reader came, unless [subject] is another
+ * one: a screen reader says the row it is on again whenever its words change, as an age does each minute.
+ */
+@Composable
+fun <T> keptWhileRead(tag: String, words: T, subject: Any? = null): T {
+    val place = LocalReaderPlace.current
+    val here by remember(place, tag) { derivedStateOf { place.tag == tag } }
+    val kept = remember(here, subject) { words }
+    return if (here) kept else words
+}
 
 /** [parts] one after the other, each with one full stop, whether it came with one or not. */
 fun sentences(parts: List<String>): String = parts.filter { it.isNotBlank() }.joinToString(" ") { it.trimEnd('.', ' ') + "." }

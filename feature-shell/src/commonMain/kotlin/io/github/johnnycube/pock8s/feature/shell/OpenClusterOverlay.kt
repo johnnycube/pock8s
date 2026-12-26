@@ -169,7 +169,7 @@ private fun ClusterCard(choice: OpenClusterChoice, modifier: Modifier = Modifier
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                EnvironmentTag(choice.badge.environment)
+                EnvironmentTag(choice.badge.environment, ownStop = false)
                 UntrustedText(choice.badge.code, style = Pock8sTheme.type.monoSmall)
             }
             UntrustedText(choice.badge.name, style = MaterialTheme.typography.titleMedium, maxLines = Int.MAX_VALUE)

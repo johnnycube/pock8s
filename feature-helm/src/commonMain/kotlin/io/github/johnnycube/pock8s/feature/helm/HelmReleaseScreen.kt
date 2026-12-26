@@ -520,7 +520,7 @@ private fun HistoryRow(
     val text: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.semantics(mergeDescendants = true) {}) {
             Text(stringResource(Res.string.list_revision, entry.revision), style = MaterialTheme.typography.bodyMedium)
-            StatusBadge(entry.status.health(), reason = entry.statusWord.ifEmpty { null })
+            StatusBadge(entry.status.health(), reason = entry.statusWord.ifEmpty { null }, ownStop = false)
             val shown = if (current) stringResource(Res.string.history_shown) else null
             Text(
                 listOfNotNull(updated, shown).joinToString(" · "),

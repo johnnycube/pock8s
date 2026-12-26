@@ -62,6 +62,29 @@ class ObserveNamespacesTest {
         }
     }
 
+    /** Nothing is known yet of what may be listed: that is no missing permission. */
+    @Test
+    fun aListThatStillLoadsIsNoFallback() = runTest {
+        listing.value = ListState.Syncing(null)
+        observe(lab.id).test {
+            val choices = awaitItem()
+            assertEquals("LOADING", choices.source.name)
+            assertEquals(null, choices.failure)
+            assertFalse(choices.manualEntry)
+        }
+    }
+
+    /** Before the user chose one, the list is that of the cluster's own namespace, or of `default`. */
+    @Test
+    fun theNamespaceInUseIsTheCurrentOneBeforeAnyWasChosen() = runTest {
+        listing.value = ListState.Ready(Fixtures.namespaceTable("default", "apps"))
+        observe(lab.id).test { assertEquals(NamespaceScope.Named("apps"), awaitItem().current) }
+        val plain = Fixtures.cluster(defaultNamespace = null)
+        ObserveNamespaces(sessions, FakeClusterRepository(listOf(plain)), navigation)(plain.id).test {
+            assertEquals(NamespaceScope.Named("default"), awaitItem().current)
+        }
+    }
+
     @Test
     fun aClosedGateIsAFallbackWithTheReason() = runTest {
         sessions.failures[lab.id] = KubeFailure.Timeout

@@ -103,6 +103,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.saysTheServersWords
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
@@ -112,6 +113,7 @@ import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.rememberSteppedBack
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -190,12 +192,17 @@ fun TerminalScreen(
         onIntent(intent)
         if (latched && intent.reachesShell) input.lineChanged()
     }
-    if (running) OutputAnnouncements(frame, rememberSteppedBack(), speech, announcer)
     val low = lowWindow()
     val tight = low && keyboardOpen(keyboard)
     val asks = low && state.asks
     // Kept here: the keyboard may close when the menu opens, and its button then moves from the key row to the strip.
     var menuOpen by remember { mutableStateOf(false) }
+    if (running) {
+        // The menu is a window of its own over the output, as a sheet is.
+        val steppedBack = rememberSteppedBack()
+        val covered = remember(steppedBack) { { menuOpen || steppedBack() } }
+        OutputAnnouncements(frame, covered, speech, announcer)
+    }
     val actions = @Composable {
         ActionsMenu(
             state,
@@ -238,6 +245,8 @@ fun TerminalScreen(
                             else -> null
                         },
                     )
+                    // Apart from the steps above: a session that was open when the screen came has none before its end.
+                    FocusOnStep(if (state.phase.ended) "ended" else "open")
                     TerminalSurface(frame, state.fontSize, typed, Modifier.fillMaxSize(), acceptsInput = running, input = input)
                     if (frame.scrolledBack > 0) {
                         TextAction(
@@ -424,7 +433,11 @@ private fun MenuItem(label: String, tag: String, close: () -> Unit, onClick: () 
     )
 }
 
-/** The session's state in words, with a glyph so it never rests on colour alone; announced when it changes. */
+/**
+ * The session's state in words, with a glyph so it never rests on colour alone; announced when it changes. Not at the end: a
+ * screen reader is brought to the reason in the card, or here where the reason has the server's words, which are read on the
+ * way on.
+ */
 @Composable
 private fun Status(phase: TerminalPhase) {
     val (health, text) = when (phase) {
@@ -439,7 +452,10 @@ private fun Status(phase: TerminalPhase) {
         is TerminalPhase.Closed -> HealthState.SUSPENDED to stringResource(Res.string.state_closed)
     }
     Row(
-        Modifier.testTag(TERMINAL_STATUS_TAG).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        Modifier
+            .testTag(TERMINAL_STATUS_TAG)
+            .then(if (phase.endsInTheServersWords) Modifier.stepTitle(heading = false) else Modifier)
+            .semantics(mergeDescendants = true) { if (!phase.ended) liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -447,6 +463,12 @@ private fun Status(phase: TerminalPhase) {
         Text(text, style = MaterialTheme.typography.labelMedium)
     }
 }
+
+private val TerminalPhase.endsInTheServersWords: Boolean
+    get() {
+        val exec = (this as? TerminalPhase.Failed)?.failure as? TerminalFailure.Exec
+        return (exec?.failure as? ExecFailure.Kube)?.failure?.saysTheServersWords() == true
+    }
 
 /** Whether [Overlay] shows a card to answer first. The clipboard notice is none: it is one line and leaves the keys in use. */
 private val TerminalScreenState.asks: Boolean
@@ -483,7 +505,8 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
         }
         phase.ended -> Card(card, scroll) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                endText(phase)?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
+                val begin = if (phase.endsInTheServersWords) Modifier else Modifier.stepTitle(heading = false)
+                endText(phase)?.let { WholeUntrustedText(it, begin, style = MaterialTheme.typography.bodyMedium) }
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),

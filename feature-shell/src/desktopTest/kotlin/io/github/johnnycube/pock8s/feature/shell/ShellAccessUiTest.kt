@@ -86,10 +86,7 @@ class ShellAccessUiTest {
                 onNodeWithTag(PickerTags.RESTRICTED).performClick()
 
                 scrollTo(kindRow(Fixtures.secrets))
-                val locked = SemanticsMatcher.expectValue(
-                    SemanticsProperties.ContentDescription,
-                    listOf("Restricted: no permission to list this kind"),
-                )
+                val locked = hasText("Restricted: no permission to list this kind", substring = true)
                 // What the app knows may be a minute old: the row is not a dead end. It opens the list, and the list
                 // shows what the server says now.
                 onNodeWithTag(kindRow(Fixtures.secrets)).assertIsDisplayed().assertIsEnabled().assert(locked)
@@ -130,7 +127,7 @@ class ShellAccessUiTest {
             shell(size, AccessRoles.namespaceViewer) { _, viewModel ->
                 onNodeWithTag(chip).performClick()
                 scrollTo(PickerTags.MY_ACCESS)
-                onNodeWithTag(PickerTags.MY_ACCESS).assert(hasAnyDescendant(hasText("default")) or hasText("default"))
+                onNodeWithTag(PickerTags.MY_ACCESS).assert(hasText("default", substring = true))
                 onNodeWithTag(PickerTags.MY_ACCESS).performClick()
                 waitForIdle()
                 assertEquals(Route.Access(ShellHarness.LAB.id, "default"), viewModel.state.value.stack.top, "$size $chip")

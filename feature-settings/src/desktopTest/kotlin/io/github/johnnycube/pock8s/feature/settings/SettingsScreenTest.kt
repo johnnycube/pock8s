@@ -68,19 +68,38 @@ class SettingsScreenTest {
             onNodeWithTag(SettingsTags.LOCK_GROUP).assert(isGroup)
             for ((choice, words) in themeSpoken) {
                 val row = onNodeWithTag(SettingsTags.theme(choice)).performScrollTo()
-                row.assert(isRadio).assert(hasText(words.first)).assert(hasText(words.second))
+                row.assert(isRadio).assert(hasText(words.first, substring = true)).assert(hasText(words.second, substring = true))
                 row.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
                 if (choice == state.theme) row.assertIsSelected() else row.assertIsNotSelected()
             }
             for ((timeout, words) in spoken) {
                 val row = onNodeWithTag(SettingsTags.lockTimeout(timeout)).performScrollTo()
-                row.assert(isRadio).assert(hasText(words.first)).assert(hasText(words.second))
+                row.assert(isRadio).assert(hasText(words.first, substring = true)).assert(hasText(words.second, substring = true))
                 row.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).assertIsEnabled()
                 if (timeout == state.lockTimeout) row.assertIsSelected() else row.assertIsNotSelected()
             }
             onNodeWithTag(SettingsTags.BACK).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
     }
+
+    /** Of a row partly scrolled out Android leaves out the texts in it, and then only its button or its state was said. */
+    @Test
+    fun everyRowSaysItsWordsItselfAndOnce() =
+        ScreenshotMatrix.render(compactDark, content = { SettingsScreen(SettingsState(), onIntent = {}) }) {
+            val rows = themeSpoken.map { SettingsTags.theme(it.key) to it.value } +
+                spoken.map { SettingsTags.lockTimeout(it.key) to it.value } +
+                listOf(
+                    SettingsTags.LICENCES to ("Licences" to null),
+                    SettingsTags.DESCRIPTORS to ("Your descriptors" to null),
+                )
+            for ((tag, words) in rows) {
+                val own = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+                assertTrue(own.startsWith(words.first), "$tag: $own")
+                words.second?.let { assertEquals("${words.first}, $it", own) }
+                val merged = onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text]
+                assertEquals(listOf(own), merged.map { it.text }, "the texts in the row are silent, or it is said twice")
+            }
+        }
 
     @Test
     fun theSizeOfRowsAndKeysIsARadioGroupThatSaysWhatEachChoiceMeans() {
@@ -91,11 +110,13 @@ class SettingsScreenTest {
                 SettingsTags.ROW_SIZE_GROUP,
             ).assert(isGroup).onChildren().assertCountEquals(RowSize.entries.size).assertAll(isRadio)
             val compact = onNodeWithTag(SettingsTags.rowSize(RowSize.COMPACT)).performScrollTo().assertIsSelected()
-            compact.assert(hasText("Compact")).assert(hasText("More lines on the screen. The default")).assertHeightIsAtLeast(48.dp)
+            compact.assert(
+                hasText("Compact", substring = true),
+            ).assert(hasText("More lines on the screen. The default", substring = true)).assertHeightIsAtLeast(48.dp)
             val large = onNodeWithTag(SettingsTags.rowSize(RowSize.LARGE)).performScrollTo().assertIsNotSelected()
             large.assert(
-                hasText("Large"),
-            ).assert(hasText("Every row and key you can tap is at least 48 dp high")).assertHeightIsAtLeast(48.dp)
+                hasText("Large", substring = true),
+            ).assert(hasText("Every row and key you can tap is at least 48 dp high", substring = true)).assertHeightIsAtLeast(48.dp)
             large.performClick()
         }
         assertEquals(listOf<SettingsIntent>(SettingsIntent.SetRowSize(RowSize.LARGE)), intents)

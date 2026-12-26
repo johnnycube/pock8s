@@ -114,6 +114,7 @@ import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.outOfReachUnderSheets
 import io.github.johnnycube.pock8s.ui.speech.ConnectionSpeech
 import io.github.johnnycube.pock8s.ui.speech.LocalConnectionSpeech
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.flow.first
@@ -542,7 +543,8 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit, mod
         modifier = modifier.fillMaxWidth().testTag(ShellTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            val words = stringResource(text)
+            Text(words, Modifier.weight(1f).padding(vertical = 8.dp).spokenInRow(words), style = MaterialTheme.typography.bodyMedium)
             TextAction(onClick = { onIntent(ShellIntent.DismissNotice) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.shell_dismiss))
             }
@@ -565,7 +567,8 @@ private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // A group, so a screen reader hears which cluster it is before Dismiss, which stands beside both lines.
             Column(Modifier.weight(1f).semantics { isTraversalGroup = true }.padding(vertical = 8.dp)) {
-                Text(stringResource(Res.string.open_cluster_opened), style = MaterialTheme.typography.bodyMedium)
+                val words = stringResource(Res.string.open_cluster_opened)
+                Text(words, Modifier.spokenInRow(words), style = MaterialTheme.typography.bodyMedium)
                 // Whole, wrapped: the name is how the user tells which registration opened.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     UntrustedText(cluster.code, style = Pock8sTheme.type.code)
@@ -606,8 +609,10 @@ private fun ActivityPanel(count: Int, onIntent: (ShellIntent) -> Unit) {
             Icon(Pock8sIcons.Activity, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
             Text(stringResource(Res.string.shell_activity), style = MaterialTheme.typography.labelLarge)
             if (count == 0) {
+                val nothing = stringResource(Res.string.shell_activity_none)
                 Text(
-                    stringResource(Res.string.shell_activity_none),
+                    nothing,
+                    Modifier.spokenInRow(nothing),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMuted,
                 )

@@ -159,7 +159,7 @@ internal object PaletteRows {
                 when {
                     kind != null -> Preview.GoTo(
                         kind = kind,
-                        plural = catalog?.find(kind)?.plural ?: kind.kind.lowercase(),
+                        plural = catalog?.find(kind)?.plural ?: kind.likelyPlural,
                         namespace = change.namespace,
                         cluster = cluster,
                         filter = resolution.filter,

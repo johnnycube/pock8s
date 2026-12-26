@@ -60,7 +60,7 @@ internal fun spokenRouteTitle(route: Route, bar: ContextBarState): String = Untr
 internal fun routeTitle(route: Route, bar: ContextBarState): String = when (route) {
     is Route.ResourceList -> {
         val kind = bar.kind?.takeIf { it.kind == route.kind }
-        val plural = kind?.plural ?: route.kind.kind.lowercase()
+        val plural = kind?.plural ?: route.kind.likelyPlural
         // The bar knows the scope of its own kind once the server's kinds are read; until then it has the chosen namespace.
         // The pods of a node, opened from the list of nodes, are in all namespaces although the nodes are in none.
         val clusterScoped = route.scope == NamespaceScope.ClusterWide || route.kind in GroupKind.CLUSTER_KINDS ||

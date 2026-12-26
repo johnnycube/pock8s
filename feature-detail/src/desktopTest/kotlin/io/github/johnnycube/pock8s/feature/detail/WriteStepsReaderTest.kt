@@ -4,27 +4,36 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.EditRig
 import io.github.johnnycube.pock8s.feature.detail.edit.EditCluster
 import io.github.johnnycube.pock8s.feature.detail.edit.EditFixtures
 import io.github.johnnycube.pock8s.feature.detail.edit.EditIntent
+import io.github.johnnycube.pock8s.feature.detail.edit.EditMessage
 import io.github.johnnycube.pock8s.feature.detail.edit.EditScreen
 import io.github.johnnycube.pock8s.feature.detail.edit.EditStep
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyCluster
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyFixtures
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyIntent
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyStep
 import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.TestReader
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.ui.testing.readerSettles
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** Edit YAML and Apply show their steps in one screen: a screen reader is on the title of each new one. */
@@ -91,7 +100,84 @@ class WriteStepsReaderTest {
         assertEquals(emptyList(), reader.brought, "while the server is asked")
         checking = false
         readerSettles()
-        assertEquals("The server refused the dry run.", reader.on)
+        assertEquals("The server refused the dry run", reader.on)
+    }
+
+    /** A check that ends before a frame showed it: the screen goes from the editor to the editor, and the reader still moves. */
+    @Test
+    fun aReviewRefusedAtOnceIsReadFromItsTitle() = uiTest(compactLight) {
+        val live = EditFixtures.Live()
+        edit(live)
+        live.type("replicas: 2", "replicas: [2")
+        waitForIdle()
+        val titles = List(2) {
+            reader.goTo(null)
+            live.viewModel.onIntent(EditIntent.Review)
+            readerSettles()
+            assertEquals("Problems", reader.on)
+            onNodeWithText("Problems").fetchSemanticsNode().id
+        }
+        // A reader says nothing of a node it is on already.
+        assertNotEquals(titles.first(), titles.last(), "the second refusal has a title of its own")
+    }
+
+    private fun DesktopComposeUiTest.liveRegions(): List<String> =
+        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+
+    /** The reader is brought to the message above the editor, so no live region says it too; the same answer again is new. */
+    @Test
+    fun aMessageAboveTheEditorIsSaidOnce() = uiTest(compactLight) {
+        val live = EditFixtures.Live()
+        edit(live)
+        val messages = List(2) {
+            reader.goTo(null)
+            live.viewModel.onIntent(EditIntent.Review)
+            readerSettles()
+            assertEquals(EditMessage.UNCHANGED, live.viewModel.state.value.message)
+            val on = reader.on.orEmpty()
+            assertTrue(on.isNotEmpty() && reader.brought.all { it == on }, "${reader.brought}")
+            assertEquals(emptyList(), liveRegions())
+            onNodeWithText(on).fetchSemanticsNode().id
+        }
+        assertNotEquals(messages.first(), messages.last(), "a reader says nothing of a sentence it is on already")
+    }
+
+    /** Over the review the reader goes to the review's title, so the message is said from where it stands. */
+    @Test
+    fun aMessageOverTheReviewIsSaidBesideItsTitle() = uiTest(compactLight) {
+        val live = EditFixtures.Live()
+        edit(live)
+        live.type("replicas: 2", "replicas: 3")
+        waitForIdle()
+        val review = live.review()
+        readerSettles()
+        live.server.saveResult = WriteResult.Lapsed
+        reader.goTo(null)
+        live.viewModel.onIntent(EditIntent.Confirm(Confirmation.DiffAccepted(review.preview.receipt)))
+        readerSettles()
+        assertEquals(EditMessage.LAPSED, live.viewModel.state.value.message)
+        assertTrue(reader.on.orEmpty().startsWith("Save"), "${reader.on}")
+        assertEquals(1, liveRegions().size, "${liveRegions()}")
+    }
+
+    @Test
+    fun anApplyRefusedAtOnceIsReadFromItsResult() = uiTest(compactLight) {
+        val live = ApplyFixtures.start()
+        reader.attach(this)
+        setContent { Themed(compactLight) { reader.ProvideScreen { live.Screen() } } }
+        live.paste(ApplyCluster.TWO)
+        readerSettles()
+        live.server.dryRunFailure = KubeFailure.Forbidden(AccessQuery("patch", "apps", "deployments"), "shop", null)
+        val results = List(2) {
+            reader.goTo(null)
+            live.viewModel.onIntent(ApplyIntent.Review)
+            readerSettles()
+            assertEquals("The server refused the dry run.", reader.on)
+            onNodeWithText("The server refused the dry run.").fetchSemanticsNode().id
+        }
+        assertNotEquals(results.first(), results.last())
     }
 
     @Test
@@ -109,5 +195,10 @@ class WriteStepsReaderTest {
         live.viewModel.onIntent(ApplyIntent.Review)
         readerSettles()
         assertTrue(reader.on.orEmpty().startsWith("Apply deployment"), "${reader.on}")
+        live.viewModel.onIntent(
+            ApplyIntent.Confirm(Confirmation.DiffAccepted((live.viewModel.state.value.step as ApplyStep.Review).preview.receipt)),
+        )
+        readerSettles()
+        assertEquals("Applied. The server stored the object.", reader.on)
     }
 }

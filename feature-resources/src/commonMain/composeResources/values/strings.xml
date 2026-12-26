@@ -1,6 +1,8 @@
 <resources>
     <string name="sheet_title">Actions</string>
     <string name="list_title">%1$s</string>
+    <!-- The list's title for a screen reader: "pods in shop". -->
+    <string name="list_title_spoken">%1$s in %2$s</string>
     <string name="scope_all">all namespaces</string>
     <string name="scope_cluster">cluster</string>
     <string name="row_count">%1$d shown</string>
@@ -26,6 +28,11 @@
     <string name="sort_current">current sort, %1$s</string>
     <string name="sort_no_usage">cannot sort, there are no usage values</string>
     <string name="header_status">Health</string>
+    <!-- Ends what a screen reader says of a row whose values are too long to say all of them. -->
+    <plurals name="cells_left_out">
+        <item quantity="one">%1$d more value</item>
+        <item quantity="other">%1$d more values</item>
+    </plurals>
     <!-- Activity: what the list does or waits for, for screen readers and the activity bar. -->
     <string name="activity_loading">Loading %1$s in %2$s</string>
     <string name="activity_reconnecting">Reconnecting to %1$s</string>

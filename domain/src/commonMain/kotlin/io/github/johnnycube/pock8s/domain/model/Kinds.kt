@@ -20,6 +20,21 @@ class GroupKind(group: String, kind: String) {
 
     val isCore: Boolean get() = group == CORE_GROUP
 
+    /**
+     * What the server most likely calls a list of this kind (`pods`, `ingresses`, `networkpolicies`): the name to show
+     * while discovery loads or is denied, never one to send. An irregular plural is found out by discovery alone.
+     */
+    val likelyPlural: String
+        get() {
+            val name = this.kind.lowercase()
+            return when {
+                name.isEmpty() || name == "endpoints" || name.endsWith("metrics") -> name
+                HISSES.any(name::endsWith) -> name + "es"
+                name.endsWith("y") && name.length > 1 && name[name.length - 2] !in VOWELS -> name.dropLast(1) + "ies"
+                else -> name + "s"
+            }
+        }
+
     override fun equals(other: Any?): Boolean = other is GroupKind && other.group == group && other.kind == kind
 
     override fun hashCode(): Int = 31 * group.hashCode() + kind.hashCode()
@@ -31,6 +46,10 @@ class GroupKind(group: String, kind: String) {
         const val CORE_GROUP: String = ""
 
         private const val CORE_ALIAS = "core"
+
+        private const val VOWELS = "aeiou"
+
+        private val HISSES = listOf("s", "x", "ch", "sh")
 
         fun normaliseGroup(group: String): String {
             val trimmed = group.trim().lowercase()

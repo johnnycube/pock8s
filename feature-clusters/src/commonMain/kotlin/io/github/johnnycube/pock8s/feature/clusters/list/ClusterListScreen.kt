@@ -119,7 +119,7 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
                     server()
                 }
             }
-            if (wide) EnvironmentTag(cluster.environment)
+            if (wide) EnvironmentTag(cluster.environment, ownStop = false)
             if (!stacked) ConnectionMark(cluster, wide)
             Icon(
                 Pock8sIcons.ChevronRight,

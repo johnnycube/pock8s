@@ -40,6 +40,8 @@ data class EditState(
     val message: EditMessage? = null,
     /** Leaving would drop a changed draft: the screen asks first. */
     val confirmingDiscard: Boolean = false,
+    /** How often the object was opened, checked or saved: what follows one is a new step, also where it ended before the screen drew it. */
+    val attempt: Int = 0,
 )
 
 /** A one-line notice above the editor or the diff, about the last step. */
@@ -85,7 +87,7 @@ sealed interface EditStep {
      * those of a webhook's refusal, under it); [owners] the field managers of a conflict pock8s does not force (none
      * listed: [ownersUnlisted]); [refusal] another refusal, of the dry run or, [atSave], of the save itself: a webhook's
      * or a policy's whole, and a 422 that named no field, so a refusal never leaves the user without a word; [rejected]
-     * the guard's reason.
+     * the guard's reason. [fromField] when the user ended a check by typing on: the focus is in the text and stays there.
      */
     data class Editing(
         val problems: List<EditProblem> = emptyList(),
@@ -95,6 +97,7 @@ sealed interface EditStep {
         val refusal: KubeFailure? = null,
         val rejected: String? = null,
         val atSave: Boolean = false,
+        val fromField: Boolean = false,
     ) : EditStep
 
     /** Checking the text and asking for the dry run. */

@@ -185,6 +185,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_undo_no_cause
 import io.github.johnnycube.pock8s.ui.resources.std_undo_revision
 import io.github.johnnycube.pock8s.ui.resources.std_unknown_run_now
 import io.github.johnnycube.pock8s.ui.resources.std_working
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -389,7 +390,7 @@ private fun StepContent(step: ActionStep, typed: Int, onEvent: (ActionEvent) -> 
             )
         }
         is ActionStep.MetadataInput -> InputFrame(step, onEvent, nextEnabled = step.text.isNotBlank()) {
-            Muted(stringResource(Res.string.std_metadata_current), MaterialTheme.typography.labelMedium)
+            Muted(stringResource(Res.string.std_metadata_current), style = MaterialTheme.typography.labelMedium)
             if (step.current.isEmpty()) {
                 Text(stringResource(Res.string.std_metadata_none), style = MaterialTheme.typography.bodyMedium)
             }
@@ -449,7 +450,7 @@ private fun StepContent(step: ActionStep, typed: Int, onEvent: (ActionEvent) -> 
                     val choose = { onEvent(ActionEvent.PropagationChosen(propagation)) }
                     ChoiceRow(propagation == step.propagation, enabled = true, onClick = choose) {
                         Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-                        Muted(stringResource(says))
+                        stringResource(says).let { Muted(it, Modifier.spokenInRow(it)) }
                     }
                 }
             }
@@ -512,8 +513,8 @@ private fun InputFrame(
 }
 
 @Composable
-private fun Muted(text: String, style: TextStyle = MaterialTheme.typography.bodySmall) {
-    Text(text, style = style, color = Pock8sTheme.colors.textMuted)
+private fun Muted(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodySmall) {
+    Text(text, modifier, style = style, color = Pock8sTheme.colors.textMuted)
 }
 
 @Composable

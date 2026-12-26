@@ -110,11 +110,14 @@ import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
-import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
+import io.github.johnnycube.pock8s.ui.speech.rowWords
 import io.github.johnnycube.pock8s.ui.speech.spokenCountdown
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.drawnWords
 import io.github.johnnycube.pock8s.ui.text.largeFont
+import io.github.johnnycube.pock8s.ui.text.opens
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -198,13 +201,14 @@ fun PickerOverlay(
         val sections = filter(content, query)
         // A typed name narrows the restricted kinds too, so the counter never claims a match the query does not have.
         val restricted = content.restricted.filter { matches(it, query.trim()) }
+        // The full list is still missing: placeholders stand for it, and what comes after it waits.
+        val waiting = content.loading && content.sections.none { it.kind == SectionKind.ALL }
         // Beside the list and not in it: with four clusters it was the row above what the sheet shows.
-        val window = content.writeWindow?.takeIf { query.isEmpty() && !content.loading && !tight }
+        val window = content.writeWindow?.takeIf { query.isEmpty() && !waiting && !tight }
         if (window != null && placement.growsUpward) WindowRow(window, onIntent)
         val list = rememberLazyListState()
         if (content.slot == ContextSlot.CLUSTER) {
-            val skeletons = if (content.loading) List(PICKER_SKELETON_ROWS, ::skeletonKey) else emptyList()
-            OpenAtSelected(list, skeletons + listOfNotNull(MANUAL_KEY.takeIf { manual != null }), sections, placement.growsUpward)
+            OpenAtSelected(list, listOfNotNull(MANUAL_KEY.takeIf { manual != null }), sections, placement.growsUpward)
         }
         // The one row above the keyboard is the match that Enter takes, not the row the list was at before the typing.
         LaunchedEffect(query, tight) { if (tight && query.isNotEmpty()) list.scrollToItem(0) }
@@ -214,18 +218,15 @@ fun PickerOverlay(
             reverseLayout = placement.growsUpward,
             contentPadding = if (tight) PaddingValues() else PaddingValues(vertical = 4.dp),
         ) {
-            // Placeholder rows hold the sheet's height from the start of the load and show after the activity delay, so
-            // the sheet neither jumps when they appear nor when the names replace them.
-            if (content.loading) {
-                items(PICKER_SKELETON_ROWS, key = ::skeletonKey) { PickerSkeletonRow(it, visible = loadingShown) }
-            }
             if (manual != null) {
                 item(key = MANUAL_KEY) {
+                    val use = stringResource(Res.string.picker_use_namespace, manual.name)
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .clickable(role = Role.Button) { select(PickerValue.Namespace(manual)) }
+                            .rowWords(use)
                             .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -236,22 +237,27 @@ fun PickerOverlay(
                             tint = Pock8sTheme.colors.textMuted,
                         )
                         Text(
-                            stringResource(Res.string.picker_use_namespace, manual.name),
+                            use,
                             style = Pock8sTheme.type.mono,
-                            modifier = Modifier.padding(start = 12.dp),
+                            modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics {},
                         )
                     }
                 }
             }
             sections.forEach { section -> section(section, placement.growsUpward, bestNearField = tight, onIntent, select) }
-            if (query.isNotEmpty() && sections.isEmpty() && restricted.isEmpty() && manual == null && !content.loading) {
+            // Placeholder rows hold the sheet's height from the start of the load and show after the activity delay, so
+            // the sheet neither jumps when they appear nor when the names replace them.
+            if (waiting) {
+                items(PICKER_SKELETON_ROWS, key = ::skeletonKey) { PickerSkeletonRow(it, visible = loadingShown) }
+            }
+            if (query.isNotEmpty() && sections.isEmpty() && restricted.isEmpty() && manual == null && !waiting) {
                 item(key = "no-match") { Muted(stringResource(Res.string.picker_no_match, query)) }
             }
-            if (content.slot == ContextSlot.CLUSTER && query.isEmpty() && !content.loading) {
+            if (content.slot == ContextSlot.CLUSTER && query.isEmpty() && !waiting) {
                 item(key = "add-cluster") { AddClusterRow { onIntent(ShellIntent.Navigate(Route.ImportCluster)) } }
             }
             val accessNamespace = content.accessNamespace
-            if (accessNamespace != null && query.isEmpty() && !content.loading) {
+            if (accessNamespace != null && query.isEmpty() && !waiting) {
                 item(key = "my-access") { MyAccessRow(accessNamespace) { onIntent(ShellIntent.OpenAccess) } }
                 item(key = "helm-releases") { HelmReleasesRow { onIntent(ShellIntent.OpenHelm) } }
             }
@@ -366,12 +372,14 @@ private val SKELETON_WIDTHS = floatArrayOf(0.46f, 0.32f, 0.55f, 0.4f, 0.28f, 0.5
 /** The cluster picker's way to a new cluster: the add flow, from the place where clusters are chosen. */
 @Composable
 private fun AddClusterRow(onClick: () -> Unit) {
+    val label = stringResource(Res.string.picker_add_cluster)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(PickerTags.ADD_CLUSTER)
             .clickable(role = Role.Button, onClick = onClick)
+            .rowWords(label)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -382,9 +390,9 @@ private fun AddClusterRow(onClick: () -> Unit) {
             tint = Pock8sTheme.colors.textMuted,
         )
         Text(
-            stringResource(Res.string.picker_add_cluster),
+            label,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 12.dp),
+            modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics {},
         )
     }
 }
@@ -392,12 +400,13 @@ private fun AddClusterRow(onClick: () -> Unit) {
 /** The way from the pickers to My Access: what the credential may do in the namespace being browsed. */
 @Composable
 private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
+    val words = stringResource(Res.string.picker_my_access)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(PickerTags.MY_ACCESS)
-            .semantics(mergeDescendants = true) {}
+            .rowWords(words, namespace)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -409,17 +418,17 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
             modifier = Modifier.size(18.dp.scaledLikeText()),
             tint = Pock8sTheme.colors.textMuted,
         )
-        val label = @Composable { Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge) }
+        val label = @Composable { Text(words, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge) }
         val style = Pock8sTheme.type.monoSmall
         if (largeFont()) {
             // Beside the label a large font leaves room for two letters of the namespace.
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clearAndSetSemantics {}) {
                 label()
                 UntrustedText(namespace, style = style, color = Pock8sTheme.colors.textMuted, maxLines = NAME_LINES)
             }
         } else {
             label()
-            UntrustedText(namespace, Modifier.weight(1f), style = style, color = Pock8sTheme.colors.textMuted)
+            UntrustedText(namespace, Modifier.weight(1f).clearAndSetSemantics {}, style = style, color = Pock8sTheme.colors.textMuted)
         }
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
     }
@@ -428,12 +437,13 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
 /** The Helm releases of the context's namespace, or of all namespaces when all are chosen. */
 @Composable
 private fun HelmReleasesRow(onClick: () -> Unit) {
+    val label = stringResource(Res.string.picker_helm)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(PickerTags.HELM)
-            .semantics(mergeDescendants = true) {}
+            .rowWords(label)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -445,7 +455,7 @@ private fun HelmReleasesRow(onClick: () -> Unit) {
             modifier = Modifier.size(18.dp.scaledLikeText()),
             tint = Pock8sTheme.colors.textMuted,
         )
-        Text(stringResource(Res.string.picker_helm), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(label, Modifier.weight(1f).clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge)
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
     }
 }
@@ -457,12 +467,19 @@ private fun HelmReleasesRow(onClick: () -> Unit) {
 @Composable
 private fun WriteWindowItem(window: WriteWindowRow, onClick: () -> Unit) {
     val open = window.left
+    val words = stringResource(if (open == null) Res.string.picker_open_write_window else Res.string.picker_close_write_window, window.code)
+    val detail = if (open == null) {
+        stringResource(Res.string.picker_open_write_window_detail)
+    } else {
+        stringResource(Res.string.picker_close_write_window_detail, countdown(open))
+    }
+    val spokenDetail = open?.let { stringResource(Res.string.picker_close_write_window_detail, spokenCountdown(it)) } ?: detail
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(PickerTags.WRITE_WINDOW)
-            .semantics(mergeDescendants = true) {}
+            .rowWords(words, keptWhileRead(PickerTags.WRITE_WINDOW, spokenDetail, subject = open == null))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -474,32 +491,9 @@ private fun WriteWindowItem(window: WriteWindowRow, onClick: () -> Unit) {
             modifier = Modifier.size(18.dp.scaledLikeText()),
             tint = Pock8sTheme.colors.textMuted,
         )
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(
-                    if (open ==
-                        null
-                    ) {
-                        Res.string.picker_open_write_window
-                    } else {
-                        Res.string.picker_close_write_window
-                    },
-                    window.code,
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                if (open ==
-                    null
-                ) {
-                    stringResource(Res.string.picker_open_write_window_detail)
-                } else {
-                    stringResource(Res.string.picker_close_write_window_detail, countdown(open))
-                },
-                Modifier.spokenAs(open?.let { stringResource(Res.string.picker_close_write_window_detail, spokenCountdown(it)) }),
-                style = MaterialTheme.typography.bodySmall,
-                color = Pock8sTheme.colors.textMuted,
-            )
+        Column(Modifier.weight(1f).clearAndSetSemantics {}) {
+            Text(words, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
         }
     }
 }
@@ -597,7 +591,17 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(PickerTags.row(section, row.value))
-            .semantics(mergeDescendants = true) { selected = row.selected }
+            // "Not selected" after every other row would say nothing new.
+            .semantics { if (row.selected) selected = true }
+            .rowWords(
+                row.cluster?.code,
+                label,
+                row.cluster?.let { environmentName(it.environment) },
+                row.detail,
+                row.shortNames,
+                // The name first, as of an action that is not allowed.
+                stringResource(Res.string.picker_not_allowed).takeIf { row.restricted },
+            )
             .clickable(
                 onClickLabel = if (row.restricted) stringResource(Res.string.picker_restricted_open) else null,
                 role = Role.Button,
@@ -608,7 +612,7 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.weight(1f).padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).clearAndSetSemantics {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -621,7 +625,7 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
             if (row.restricted) {
                 Icon(
                     Pock8sIcons.Lock,
-                    contentDescription = stringResource(Res.string.picker_not_allowed),
+                    contentDescription = null,
                     tint = colors.textMuted,
                     modifier = Modifier.size(16.dp.scaledLikeText()),
                 )
@@ -653,7 +657,7 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
             else -> {
                 val description = stringResource(
                     if (row.favourite) Res.string.picker_favourite_remove else Res.string.picker_favourite_add,
-                    label,
+                    drawnWords(label),
                 )
                 IconAction(
                     if (row.favourite) Pock8sIcons.StarFilled else Pock8sIcons.Star,
@@ -717,6 +721,7 @@ private fun ColumnScope.Notices(content: PickerContent) {
 
 @Composable
 private fun RestrictedCounter(count: Int, expanded: Boolean, opensUpward: Boolean, onToggle: () -> Unit) {
+    val words = pluralStringResource(Res.plurals.picker_restricted, count, count)
     Row(
         Modifier
             .fillMaxWidth()
@@ -727,6 +732,8 @@ private fun RestrictedCounter(count: Int, expanded: Boolean, opensUpward: Boolea
                 role = Role.Button,
                 onClick = onToggle,
             )
+            .rowWords(words)
+            .opens(expanded, onToggle)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -738,9 +745,9 @@ private fun RestrictedCounter(count: Int, expanded: Boolean, opensUpward: Boolea
             modifier = Modifier.size(18.dp.scaledLikeText()),
         )
         Text(
-            pluralStringResource(Res.plurals.picker_restricted, count, count),
+            words,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).clearAndSetSemantics {},
         )
         Icon(
             // The chevron points at the revealed kinds: above the row in a sheet that grows upward, below it in a popover.

@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +106,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.issue_proxy
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_skip_verify
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_skip_verify_with_ca
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_skipped_entry
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_environment
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_credentials
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_login
 import io.github.johnnycube.pock8s.feature.clusters.resources.optin_blocked_production
@@ -141,6 +143,7 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
@@ -288,7 +291,8 @@ fun NoticeCard(
                     Text(
                         text,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        // What follows it, such as Dismiss, is read on after it.
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).spokenInRow(text),
                     )
                     if (actionLabel != null && onAction != null) {
                         // The label starts under the text: a text button pads its label by the text's own inset.
@@ -382,11 +386,21 @@ fun FingerprintBlock(label: String, fingerprint: CaFingerprint, modifier: Modifi
     }
 }
 
-/** One environment per chip, each with its swatch and name, never colour alone. */
+/**
+ * One environment per chip, each with its swatch and name, never colour alone. [named] where no text or heading before the
+ * chips says what they choose: a screen reader then hears it of the group.
+ */
 @Composable
-fun EnvironmentChoice(selected: Environment, onSelect: (Environment) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun EnvironmentChoice(
+    selected: Environment,
+    onSelect: (Environment) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    named: Boolean = false,
+) {
+    val name = stringResource(Res.string.manual_environment)
     FlowRow(
-        modifier.selectableGroup(),
+        modifier.selectableGroup().semantics { if (named) contentDescription = name },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

@@ -513,8 +513,34 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **With a screen reader, a lost cluster is said**, once when the connection is lost and once when it is back.
 - **With a screen reader, an action you may not use says its name before the reason**, without a double full stop, and each **Copy
   check** says what it is for. **Refresh** on My access says once that it loads.
-- These points were heard with TalkBack on an emulator, but not the server trust, the read-only step and the result of Edit
-  YAML, and a typed name, which only tests check. Nothing was tried on a device.
+- **Lists in words.** A screen reader says each value of a row with the name of its column, such as "Ready True" or "Node
+  worker-1", also for the columns of a custom resource. The title of a list is one heading, "pods in shop". On a tablet a row is
+  one stop; the word of its state was a second one. The row you are on is no longer read again each time its age changes.
+- **Rows in the pickers and in Settings say their words** also when they are partly scrolled out. They said only "Button".
+- **The namespace picker says that it loads.** While the first list was on its way it said that your permissions do not
+  allow listing namespaces, also to a cluster admin. The namespace in use is marked before you chose one.
+- **YAML, changes and events are read as wholes:** a line with its number and whether it is folded, a change as "from 2 to 3"
+  with its path, an event of an object. A tap on a line just below one that folds no longer folds that one. A masked value in
+  the editor is called masked; its internal token was read out.
+- **What changes elsewhere is said once:** how many rows a filter leaves, "No permission to list" and "Could not list", and
+  the start and the result of a refresh on Home. The results of Edit YAML and Apply were said twice.
+- **The terminal says why it ended**, and the reader is on that reason. Output that comes while **Actions** is open gets the
+  same short notice as under a picker.
+- **Changing the theme** keeps the place of a screen reader, and pock8s is no longer started anew when Android changes
+  between light and dark.
+- **Smaller points of a screen reader.** Home begins at **Needs attention**. The environments of a new cluster are a named
+  group. "Not selected" is no longer said after each row, the restricted kinds say whether they are open, and a kind that is
+  not known yet has its plural name.
+- **No double full stop.** Notices, the empty Activity panel, choices with a sentence below them and other rows were read with
+  two full stops where two texts meet.
+- **A long value is said as far as it is shown**, with the count of what was cut, and no longer hides the values after it. A phone's
+  row that is too long to say ends with how many values were left out.
+- **Typing while Edit YAML or Apply checks the text** ends the check and leaves you in the text, with the cursor where it was. The
+  focus went to the screen's title, or nowhere.
+- Most of these points were heard with TalkBack on an emulator. Only tests check these: a typed name; in Edit YAML a cluster that
+  is read-only, a conflict, an unknown outcome and a check that is refused at once, the last also in Apply; "Could not list"; a
+  terminal that ended with the server's own words; most of the double full stops; the count of what was cut from a long value;
+  a pod's status that a tablet's row says once; and typing while a text is checked. Nothing was tried on a device.
 - **More of a phone held sideways.** With the keyboard open the terminal showed no line of output, and its
   confirmations went behind the keyboard. Now lines stay in view, and a confirmation takes the height there is and
   shows its target again when the keyboard goes. The pickers show the result that Enter takes above the keyboard. The

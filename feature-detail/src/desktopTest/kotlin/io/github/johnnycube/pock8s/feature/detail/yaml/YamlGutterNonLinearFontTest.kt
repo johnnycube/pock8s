@@ -10,9 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsConfiguration
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -45,6 +42,7 @@ class YamlGutterNonLinearFontTest {
     ) {
         // The tab's numbers (1011, 1111), the widest of four digits, and, in the editor, a removal's sign before three.
         val rows = listOf(Triple(1_011, 4, false), Triple(1_111, 4, false), Triple(9_999, 4, false), Triple(999, 4, true))
+        val layouts = mutableMapOf<Int, TextLayoutResult>()
         setContent {
             CompositionLocalProvider(LocalDensity provides NonLinearFontScale(LocalDensity.current.density)) {
                 Themed(compactLight) {
@@ -61,6 +59,7 @@ class YamlGutterNonLinearFontTest {
                                 onToggle = null,
                                 modifier = Modifier.testTag("row-$number"),
                                 removedHere = removed,
+                                onNumberLayout = { layouts[number] = it },
                             )
                         }
                     }
@@ -69,8 +68,7 @@ class YamlGutterNonLinearFontTest {
         }
         waitForIdle()
         rows.forEach { (number, _, removed) ->
-            val gutter = onNodeWithTag("row-$number").fetchSemanticsNode().children.first()
-            assertDrawnWholeOnOneLine(gutter.config, (if (removed) "−" else "") + number)
+            assertDrawnWholeOnOneLine(layouts.getValue(number), (if (removed) "−" else "") + number)
         }
     }
 
@@ -125,11 +123,8 @@ class YamlGutterNonLinearFontTest {
     }
 
     /** Drawn whole on one line: not wrapped, not cut. */
-    private fun assertDrawnWholeOnOneLine(config: SemanticsConfiguration, number: String) {
-        assertEquals(number, config[SemanticsProperties.Text].single().text.trim())
-        val layouts = mutableListOf<TextLayoutResult>()
-        config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        val layout = layouts.single()
+    private fun assertDrawnWholeOnOneLine(layout: TextLayoutResult, number: String) {
+        assertEquals(number, layout.layoutInput.text.text)
         assertEquals(1, layout.lineCount, "$number on one line")
         assertTrue(!layout.hasVisualOverflow, "$number drawn whole")
     }

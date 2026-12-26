@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -36,6 +37,7 @@ import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.FieldOwner
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_from_to
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_changed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_no_longer_applied
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_removed_by_server
@@ -56,6 +58,7 @@ import io.github.johnnycube.pock8s.ui.diff.SideBySideLineDiff
 import io.github.johnnycube.pock8s.ui.diff.UnifiedLineDiff
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.drawnWords
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.yaml.MaskedTokens
 import io.github.johnnycube.pock8s.ui.yaml.YamlHighlighter
@@ -145,7 +148,10 @@ internal fun ChangeList(entries: List<DiffEntry>, modifier: Modifier = Modifier)
 private fun ChangeRow(entry: DiffEntry) {
     val colors = Pock8sTheme.colors
     val mono = Pock8sTheme.type.monoSmall
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         UntrustedText(entry.path.text, style = mono.copy(color = colors.text), maxLines = 3)
         BeforeAfter(valueText(entry.before), valueText(entry.after))
         Text(
@@ -165,12 +171,20 @@ private fun ChangeRow(entry: DiffEntry) {
     }
 }
 
-/** A value before and after, with an arrow between them: a vector, since the bundled fonts have no arrow. */
+/**
+ * A value before and after, with an arrow between them: a vector, since the bundled fonts have no arrow. A screen reader hears
+ * "from 2 to 3", as the arrow has no words.
+ */
 @Composable
 internal fun BeforeAfter(before: String, after: String) {
     val mono = Pock8sTheme.type.monoSmall
     val colors = Pock8sTheme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val spoken = stringResource(Res.string.edit_from_to, drawnWords(before), drawnWords(after))
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         UntrustedText(before, style = mono, color = colors.text, maxLines = 3, modifier = Modifier.weight(1f, fill = false))
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
         UntrustedText(after, style = mono, color = colors.text, maxLines = 3, modifier = Modifier.weight(1f, fill = false))

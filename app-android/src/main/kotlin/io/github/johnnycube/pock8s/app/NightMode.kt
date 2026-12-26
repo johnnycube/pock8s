@@ -15,8 +15,8 @@ fun applicationNightModeOf(choice: ThemeChoice): Int = when (choice) {
 /**
  * Tells Android (12 and later) the app's night mode, which it keeps across starts, so the splash screen it draws before
  * the app runs matches the chosen theme. Android 11 has no such call: there the splash follows the system's dark theme
- * and can flash in the other one for a moment. A call that changes the night mode recreates the activity, as rotation
- * does; one with the mode already set changes nothing.
+ * and can flash in the other one for a moment. MainActivity stays when the call changes the night mode
+ * (`configChanges` in the manifest), so a screen reader keeps its place.
  */
 fun syncApplicationNightMode(context: Context, choice: ThemeChoice) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return

@@ -315,8 +315,11 @@ enum class NamespaceSource {
     /** Listed from the cluster, live. */
     LISTED,
 
-    /** Last listed values while the cluster is unreachable. */
+    /** Last listed values: the cluster is unreachable, or without a failure the list is read again. */
     STALE,
+
+    /** The first list is on its way: until then the kubeconfig's namespace and the remembered ones. */
+    LOADING,
 
     /** Listing namespaces is forbidden or failed: kubeconfig namespace, remembered namespaces and manual entry. */
     FALLBACK,

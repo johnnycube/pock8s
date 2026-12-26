@@ -239,6 +239,22 @@ class TerminalAccessibilityTest {
         assertEquals(listOf(NOTICE), heard(6_000))
     }
 
+    /** The menu is a window of its own: what is said behind it is not heard. */
+    @Test
+    fun outputUnderTheOpenMenuIsNoticedOnceWhenItCloses() {
+        frame = output("$ ")
+        terminal {
+            mainClock.autoAdvance = false
+            heard(1_500)
+            onNodeWithTag(ACTIONS_TAG).performClick()
+            heard(500)
+            frame = output("$ \r\nhello\r\n$ ")
+            assertEquals(emptyList(), heard(6_000))
+            onNodeWithTag(COPY_TAG).performClick()
+            assertEquals(listOf(NOTICE), heard(6_000))
+        }
+    }
+
     @Test
     fun nothingIsNoticedWhenNoOutputCameUnderTheSheet() = covered {
         sheet = null
@@ -364,6 +380,22 @@ class TerminalAccessibilityTest {
         state = TerminalFixtures.confirm()
         readerSettles()
         assertEquals("Open shell in ledger-0", asked.on)
+    }
+
+    /** The control the reader was on goes with the shell, and it went to whatever came next, the palette's button. */
+    @Test
+    fun theReasonOfTheEndIsReadAndSaidOnce() = ScreenshotMatrix.render(
+        ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+        content = { asked.ProvideScreen { TerminalScreen(state, frame, onIntent = {}) } },
+    ) {
+        asked.attach(this)
+        readerSettles()
+        assertEquals(emptyList(), asked.brought, "the shell runs")
+        state = TerminalFixtures.windowEnded()
+        readerSettles()
+        assertEquals("The session closed with the write window.", asked.on)
+        val spoken = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes()
+        assertEquals(emptyList(), spoken.map { it.tag() }, "the reader is there: nothing says it as well")
     }
 
     private val asked = TestReader()

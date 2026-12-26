@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.TableColumn
@@ -87,6 +90,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.header_cpu
 import io.github.johnnycube.pock8s.feature.resources.generated.header_memory
 import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
 import io.github.johnnycube.pock8s.feature.resources.generated.list_apply_yaml
+import io.github.johnnycube.pock8s.feature.resources.generated.list_title_spoken
 import io.github.johnnycube.pock8s.feature.resources.generated.name_copied
 import io.github.johnnycube.pock8s.feature.resources.generated.polled_note
 import io.github.johnnycube.pock8s.feature.resources.generated.polled_refresh
@@ -124,6 +128,7 @@ import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.LocalPaneTitles
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -133,10 +138,12 @@ import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
 import io.github.johnnycube.pock8s.ui.overlay.outOfReachUnderSheets
+import io.github.johnnycube.pock8s.ui.speech.AnnounceOn
 import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
@@ -147,6 +154,7 @@ import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 internal const val LIST_TAG = "resource-list"
@@ -407,6 +415,7 @@ private fun ListPane(
             val describedBelow = syncingEmpty && held == null && (stale != null || shown)
             ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
             ConnectionAnnouncer(state.cluster, state.connection)
+            ListAnnouncements(state)
             HorizontalDivider(color = Pock8sTheme.colors.line)
             val scope = scopeLabel(state.scope)
             // One branch for a failure and for the same failure while its Retry runs, so the button stays in place and keeps
@@ -453,6 +462,43 @@ private fun ListPane(
             }
         }
     }
+}
+
+/**
+ * What a list says that changes below the control in use: how many rows a filter leaves, once the user stopped typing, and
+ * that the list may not or could not be read. Not that the cluster went: [ConnectionAnnouncer] says so.
+ */
+@Composable
+private fun ListAnnouncements(state: ResourceListState) {
+    val filter = state.filter
+    // Another list comes with its own filter, and says its title.
+    key(state.cluster, state.kindLabel, state.scope) {
+        AnnounceOn(
+            change = listOf(filter.text, filter.inverse, filter.labelFilter, filter.quick),
+            said = when (state.content) {
+                ListContent.Rows, ListContent.FilteredEmpty -> shownCount(state)
+                ListContent.Syncing -> null
+                else -> ""
+            },
+            settle = TYPED_AFTER,
+        )
+    }
+    val refused = when (state.content) {
+        is ListContent.Forbidden -> stringResource(Res.string.forbidden_title, state.kindLabel)
+        is ListContent.Failed -> stringResource(Res.string.failed_title, state.kindLabel)
+        else -> ""
+    }.let { UntrustedString.of(it).visibleText }
+    AnnounceOn(refused, refused)
+}
+
+/** Longer than the pause between two letters. */
+private val TYPED_AFTER = 900.milliseconds
+
+@Composable
+private fun shownCount(state: ResourceListState): String = if (state.hiddenByFilter > 0) {
+    stringResource(Res.string.row_count_of, state.rows.size, state.totalRows)
+} else {
+    stringResource(Res.string.row_count, state.rows.size)
 }
 
 /**
@@ -507,9 +553,23 @@ private fun ListHeader(
 
 @Composable
 private fun ListTitle(state: ResourceListState, countPending: Boolean, shown: Boolean) {
-    val kind = @Composable { UntrustedText(state.kindLabel, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+    val where = scopeLabel(state.scope)
+    // The screen's one title for a screen reader: "pods in shop", in one stop.
+    val title = if (state.scope == NamespaceScope.ClusterWide) {
+        state.kindLabel
+    } else {
+        stringResource(Res.string.list_title_spoken, state.kindLabel, where)
+    }
+    val kind = @Composable {
+        UntrustedText(state.kindLabel, Modifier.screenTitle(), style = MaterialTheme.typography.titleLarge, spoken = title)
+    }
     val scope = @Composable {
-        UntrustedText(scopeLabel(state.scope), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+        UntrustedText(
+            where,
+            Modifier.clearAndSetSemantics {},
+            style = MaterialTheme.typography.bodyMedium,
+            color = Pock8sTheme.colors.textMuted,
+        )
     }
     Column {
         if (largeFont()) {
@@ -523,11 +583,7 @@ private fun ListTitle(state: ResourceListState, countPending: Boolean, shown: Bo
         }
         if (state.totalRows > 0) {
             Text(
-                if (state.hiddenByFilter > 0) {
-                    stringResource(Res.string.row_count_of, state.rows.size, state.totalRows)
-                } else {
-                    stringResource(Res.string.row_count, state.rows.size)
-                },
+                shownCount(state),
                 style = MaterialTheme.typography.bodySmall,
                 color = Pock8sTheme.colors.textMuted,
             )
@@ -566,8 +622,10 @@ private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
                         onIntent(ListIntent.SortBy(key))
                     },
                     modifier = Modifier.semantics {
-                        selected = sorted
-                        if (sorted) stateDescription = current
+                        if (sorted) {
+                            selected = true
+                            stateDescription = current
+                        }
                     },
                     // The arrow of the table's header: this is the order now, and a tap turns it round.
                     trailingIcon = if (sorted) {

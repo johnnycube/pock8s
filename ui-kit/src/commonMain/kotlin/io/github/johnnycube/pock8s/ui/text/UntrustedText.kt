@@ -60,7 +60,7 @@ private const val SUPPLEMENTARY = 0x10000
  * last resort. This too is the renderer's own and invisible to screen readers and tests.
  *
  * [spoken] is what a screen reader says instead, for a short written form such as `0/1` or `5m31s` (`ui.speech`). It is
- * escaped as the value is.
+ * escaped as the value is, and what is cut from it is counted too.
  */
 @Composable
 fun UntrustedText(
@@ -132,6 +132,21 @@ fun WholeUntrustedText(
 /** Verb, resource, API group, subresource and namespace at their longest (253 characters each at most), with words around. */
 const val WHOLE_MAX_LENGTH: Int = 1024
 
+/**
+ * What a screen reader hears of [value] where a text around it is said in place of the drawn one: as [UntrustedText] draws it,
+ * escaped, at most [maxLength] long and with the count of what was cut. A sentence of several values takes each through here
+ * before they are put together, or a long one takes the room of those after it.
+ */
+@Composable
+fun drawnWords(value: String, maxLength: Int = UntrustedString.DEFAULT_MAX_LENGTH, allowLineBreaks: Boolean = false): String {
+    val drawn = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
+    return listOfNotNull(drawn.visibleText, omittedText(drawn)).joinToString(" ")
+}
+
+@Composable
+private fun omittedText(value: UntrustedString): String? =
+    if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
+
 @Composable
 fun UntrustedText(
     value: UntrustedString,
@@ -151,7 +166,7 @@ fun UntrustedText(
     val colors = Pock8sTheme.colors
     val escapeStyle = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.text, background = colors.escapeBackground)
     val highlightStyle = SpanStyle(color = colors.text, fontWeight = FontWeight.SemiBold)
-    val omittedText = if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
+    val omittedText = omittedText(value)
     val matchStyle = SpanStyle(background = colors.matchTint)
     val rendered = remember(
         value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle, softBreakAfter, breakAtSpacesOnly,
@@ -160,7 +175,7 @@ fun UntrustedText(
     }
     val whole = value.visibleText + (omittedText?.let { " $it" } ?: "")
     // What is said in place of the value may hold the words of the cluster too, so it is escaped as they are.
-    val inWords = remember(spoken) { spoken?.let { UntrustedString.of(it, WHOLE_MAX_LENGTH).visibleText } }
+    val inWords = spoken?.let { drawnWords(it, EXPANDABLE_MAX_LENGTH) }
     Text(
         text = rendered,
         modifier = modifier.clearAndSetSemantics {

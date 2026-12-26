@@ -10,8 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import io.github.johnnycube.pock8s.domain.time.ServerAge
+import io.github.johnnycube.pock8s.feature.resources.generated.Res
+import io.github.johnnycube.pock8s.feature.resources.generated.cells_left_out
+import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
 import io.github.johnnycube.pock8s.ui.speech.spokenCell
+import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_MAX_LENGTH
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.drawnWords
+import org.jetbrains.compose.resources.pluralStringResource
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -43,10 +49,12 @@ internal val LocalListClock = staticCompositionLocalOf<(() -> Instant)?> { null 
 /**
  * The words [parts] makes of the time, one after the other after a [prefix], drawn as the cluster's text. [parts] gets
  * null where there is no clock or nothing [runs]; it may change from one composition to the next, as any parameter does.
- * [columns] are the columns the parts come from, for what a screen reader says of `17 (5m ago)` or `0/1`.
+ * [columns] are the columns the parts come from, for what a screen reader says of `17 (5m ago)` or `0/1`. While it is on the
+ * [row], a tag, the drawn age goes on and the said one stays.
  */
 @Composable
 internal fun RunningText(
+    row: String,
     runs: Boolean,
     parts: (Instant?) -> List<String>,
     columns: List<CellColumn>,
@@ -60,20 +68,42 @@ internal fun RunningText(
 ) {
     val clock = LocalListClock.current.takeIf { runs }
     val shown = if (clock == null) parts(null) else ticking(clock, parts)
-    val words = if (spoken) {
-        shown.mapIndexed { index, part -> columns.getOrNull(index)?.let { spokenCell(it.name, part, it.holdsAges) } }
+    val said = keptWhileRead(row, shown, subject = parts(null))
+    val named = if (spoken) {
+        said.mapIndexed { index, part -> columns.getOrNull(index)?.let { spokenCell(it.name, part, it.holdsAges) } }
     } else {
         emptyList()
     }
+    // Each value is cut by itself: a long one leaves the words of those after it.
+    val words = if (named.all { it == null }) null else said.mapIndexed { index, part -> named[index] ?: drawnWords(part) }
     UntrustedText(
         shown.joinToString(prefix = prefix, separator = " · "),
         modifier = modifier,
         style = style,
         color = color,
         maxLines = maxLines,
-        spoken = if (words.all { it == null }) null else shown.indices.joinToString { words[it] ?: shown[it] },
+        spoken = words?.joinToString(SEPARATOR)?.let { if (it.length > EXPANDABLE_MAX_LENGTH) wholeCells(words) else it },
     )
 }
+
+/**
+ * As many of the [words] of a row's cells as a screen reader's text holds, each whole, and how many values are left out, where
+ * it does not hold all. They are escaped already: a cut inside one could end in the middle of a mark, as `‹U`.
+ */
+@Composable
+private fun wholeCells(words: List<String>): String {
+    // The room for the count itself, at its longest.
+    val room = EXPANDABLE_MAX_LENGTH - pluralStringResource(Res.plurals.cells_left_out, words.size, words.size).length
+    var length = 0
+    val whole = words.takeWhile { word ->
+        length += word.length + SEPARATOR.length
+        length <= room
+    }
+    val left = words.size - whole.size
+    return (whole + pluralStringResource(Res.plurals.cells_left_out, left, left)).joinToString(SEPARATOR)
+}
+
+private const val SEPARATOR = ", "
 
 @Composable
 private fun ticking(clock: () -> Instant, parts: (Instant?) -> List<String>): List<String> {

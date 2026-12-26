@@ -56,7 +56,7 @@ internal object RowModels {
         val namespace = ref.namespace.orEmpty()
         return copy(
             secondary = if (namespace.isEmpty()) secondary else listOf(namespace) + secondary,
-            secondaryColumns = if (namespace.isEmpty()) secondaryColumns else listOf(CellColumn("")) + secondaryColumns,
+            secondaryColumns = if (namespace.isEmpty()) secondaryColumns else listOf(CellColumn(NamespaceColumn.name)) + secondaryColumns,
             cells = listOf(namespace) + cells,
             times = if (times.isEmpty()) times else times.mapKeys { it.key + 1 },
             since = since.mapKeys { it.key + 1 },
@@ -80,12 +80,13 @@ internal object RowModels {
             if (value is CellValue.Missing || value is CellValue.Time || value.display.isEmpty()) return@forEach
             val column = layout.columns[index]
             since[index]?.let { secondarySince[secondary.size] = it }
-            secondaryColumns += column.forCells
-            secondary += when {
-                column.name.equals("age", ignoreCase = true) -> value.display
-                value is CellValue.Integer || value is CellValue.Decimal || value is CellValue.LargeInteger ->
-                    "${value.display} ${column.name.lowercase()}"
-                else -> value.display
+            val number = value is CellValue.Integer || value is CellValue.Decimal || value is CellValue.LargeInteger
+            if (number && !column.name.equals("age", ignoreCase = true)) {
+                secondaryColumns += Unnamed
+                secondary += "${value.display} ${column.name.lowercase()}"
+            } else {
+                secondaryColumns += column.forCells
+                secondary += value.display
             }
         }
         var times: Map<Int, Instant> = emptyMap()
@@ -102,7 +103,7 @@ internal object RowModels {
             since = since,
             secondarySince = secondarySince,
             primarySince = layout.primary?.let(since::get),
-            primaryColumn = layout.primary?.let { layout.columns[it].forCells } ?: CellColumn(""),
+            primaryColumn = layout.primary?.takeIf { !layout.labelPrimary }?.let { layout.columns[it].forCells } ?: Unnamed,
             secondaryColumns = secondaryColumns,
         )
     }
@@ -112,6 +113,9 @@ internal object RowModels {
         get() = type == "date" || cellFormat == CellFormat.AGE || isAgeColumn(name)
 
     private val TableColumn.forCells: CellColumn get() = CellColumn(name, holdsAges)
+
+    /** For a value drawn with its column's name, as "2 size" and "Ready: True": the name is not said twice. */
+    private val Unnamed = CellColumn("")
 
     /**
      * Which columns feed line one and line two; computed once per table, not per row. A descriptor's `primary` column

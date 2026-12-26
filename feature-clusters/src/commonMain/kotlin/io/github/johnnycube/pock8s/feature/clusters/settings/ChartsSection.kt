@@ -87,6 +87,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusWarningText
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -266,7 +267,7 @@ private fun ColumnScope.Status(charts: ChartsState, busy: Boolean, onIntent: (Cl
 }
 
 @Composable
-private fun Words(text: String) = WholeUntrustedText(text, style = MaterialTheme.typography.bodyMedium)
+private fun Words(text: String) = WholeUntrustedText(text, Modifier.spokenInRow(text), style = MaterialTheme.typography.bodyMedium)
 
 private fun foundBy(how: FoundBy): StringResource = when (how) {
     FoundBy.KUBE_PROMETHEUS_STACK -> Res.string.settings_charts_by_stack

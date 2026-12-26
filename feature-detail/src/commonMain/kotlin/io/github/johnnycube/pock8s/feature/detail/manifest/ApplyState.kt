@@ -80,6 +80,10 @@ data class ApplyState(
      * screen's words (a lapse, a closed window, a confirmation that ran out or no longer fits).
      */
     val message: EditMessage? = null,
+    /** How many checks and applies began: what follows one is a new step, also where it ended before the screen drew it. */
+    val attempt: Int = 0,
+    /** The user ended the last check by typing on: the focus is in the text and stays there. */
+    val fromField: Boolean = false,
 ) {
     /** "Remove the server's fields" is offered: a server's field stands in the text, per the reading of it as it is. */
     val serverFieldsFound: Boolean

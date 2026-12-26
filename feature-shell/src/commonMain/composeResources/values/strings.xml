@@ -79,7 +79,17 @@
     <string name="home_insecure">TLS not verified</string>
     <string name="home_pinned">Pinned</string>
     <string name="home_refresh">Refresh every cluster</string>
-    <string name="home_refreshing">Checking clusters</string>
+    <string name="home_refreshing">Checking the clusters</string>
+    <!-- Said once at the end of a refresh the user asked for. %3$s is home_refreshed_found or home_refreshed_none. -->
+    <plurals name="home_refreshed">
+        <item quantity="one">Checked. %1$d of %2$d cluster answered, %3$s</item>
+        <item quantity="other">Checked. %1$d of %2$d clusters answered, %3$s</item>
+    </plurals>
+    <plurals name="home_refreshed_found">
+        <item quantity="one">%1$d object needs attention</item>
+        <item quantity="other">%1$d objects need attention</item>
+    </plurals>
+    <string name="home_refreshed_none">nothing needs attention</string>
     <string name="home_check">Check %1$s now</string>
     <!-- Said by a screen reader when a check ends: the cluster's name and its health. -->
     <string name="home_check_result">%1$s: %2$s</string>

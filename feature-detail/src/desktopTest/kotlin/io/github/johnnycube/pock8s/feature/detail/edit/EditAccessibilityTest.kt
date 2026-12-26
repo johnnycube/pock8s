@@ -308,13 +308,22 @@ class EditAccessibilityTest {
 
     /** Regression: a refused save, a conflict and a finished save were silent, and the screen had no headings. */
     @Test
-    fun theMessageIsAnnouncedAndTheTitleIsAHeading() = shows(state(EditStep.Editing(), EditMessage.LAPSED)) {
+    fun theTitleIsAHeadingAndAnAnswerInTheEditorNoLiveRegion() = shows(state(EditStep.Editing(), EditMessage.NOT_FINISHED)) {
         onNode(hasText("Edit deployment/web") and isHeading).assertExists()
-        assertEquals(1, onAllNodes(announced).fetchSemanticsNodes().size, "the message, once")
+        // The reader is brought to it (WriteStepsReaderTest).
+        onNode(announced).assertDoesNotExist()
+    }
+
+    /** No step begins with it: the reader stays where it is, and the message is said from there. */
+    @Test
+    fun aPromptThatFailedIsAnnounced() = listOf(EditStep.NeedsWindow, EditStep.Editing()).forEach { step ->
+        shows(state(step, EditMessage.WINDOW_NOT_OPENED)) {
+            assertEquals(1, onAllNodes(announced).fetchSemanticsNodes().size, "$step")
+        }
     }
 
     @Test
-    fun aRefusalIsAnnouncedInTheAppsOwnWordsOnly() {
+    fun aRefusalIsAHeadingAndNoLiveRegion() {
         val cause = LocatedCause(InvalidCause("spec.replicas", "FieldValueInvalid", "words of the server"), 3)
         val refused = listOf(
             EditStep.Editing(problems = listOf(EditProblem(EditProblem.Kind.SYNTAX, line = 2))),
@@ -325,28 +334,26 @@ class EditAccessibilityTest {
         )
         refused.forEach { step ->
             shows(state(step)) {
-                onNode(announced and isHeading).assertExists("$step")
-                onNode(announced and hasText("words of the server", substring = true)).assertDoesNotExist()
+                // The reader is brought to the title (WriteStepsReaderTest); the server's words are never announced.
+                assertTrue(onAllNodes(isHeading).fetchSemanticsNodes().size >= 2, "the screen's and the refusal's: $step")
+                onNode(announced).assertDoesNotExist()
             }
         }
     }
 
     @Test
-    fun theOutcomesAreAnnounced() {
+    fun aDraftThatDoesNotOpenIsAnnounced() {
         listOf(
             EditStep.OpenFailed(failure = null, truncated = true),
-            EditStep.Saved(differences = 0, pending = false),
-            EditStep.Saved(differences = 2, pending = false),
-            EditStep.Unknown,
+            EditStep.DraftGone,
         ).forEach { step -> shows(state(step)) { onNode(announced and isHeading).assertExists("$step") } }
     }
 
-    /** What the user lands on after Save when someone else changed the object: said, and each part a heading. */
+    /** What the user is brought to after Save when someone else changed the object: each part a heading. */
     @Test
-    fun theConflictIsAnnouncedAndItsPartsAreHeadings() = uiTest(compactLight) {
+    fun thePartsOfAConflictAreHeadings() = uiTest(compactLight) {
         val live = EditFixtures.conflict()
         setContent { Themed(compactLight) { live.Screen() } }
-        onNode(announced and isHeading).assertExists()
         assertTrue(onAllNodes(isHeading).fetchSemanticsNodes().size >= 4, "the title, the conflict, theirs and mine")
     }
 }

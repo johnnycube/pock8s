@@ -249,6 +249,7 @@ import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -344,7 +345,9 @@ fun ApplyScreen(
         // On a phone the keyboard leaves little room: while it is open over the objects, the target and the object's line
         // fold away and the text gets the height, as on Edit YAML (at twice the font size no line was left). The review
         // shows the target again before anything is sent.
-        val typing = layout == Layout.COMPACT && keyboardOpen(keyboard) && state.step == ApplyStep.Objects
+        // The field keeps the keyboard while an object is checked, so the rows stay folded then too.
+        val typing = layout == Layout.COMPACT && keyboardOpen(keyboard) &&
+            (state.step == ApplyStep.Objects || state.step is ApplyStep.Checking)
         // On a phone held sideways the rows above and below the text left it no line: the target stands in the title's row and
         // the object beside Review, and while the user types only the text and its own row are left.
         val low = layout == Layout.COMPACT && lowWindow()
@@ -365,7 +368,11 @@ fun ApplyScreen(
             if (state.sealDropped) SealDropped()
             if (state.readingFile) ReadingFile()
             if (state.offerClearClipboard) ClearClipboardOffer(state.clipboardRefused, onClearClipboard, onIntent)
-            FocusOnStep(state.step.shown(), said = foundObjects(state))
+            FocusOnStep(
+                state.step.shown()?.let { it to state.attempt },
+                said = foundObjects(state),
+                fromField = state.fromField && state.step == ApplyStep.Objects,
+            )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.step) {
                     ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
@@ -1143,7 +1150,7 @@ private fun ObjectRow(state: ApplyState, position: Int, onIntent: (ApplyIntent) 
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
-                this.selected = selected
+                if (selected) this.selected = true
                 onClick {
                     onIntent(ApplyIntent.Select(position))
                     true
@@ -1386,8 +1393,10 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
             .testTag(APPLY_PROBLEM_TAG),
         verticalArrangement = Arrangement.Center,
     ) {
+        val words = listOfNotNull(place, problemText(problem, secretName)).joinToString(": ")
         Text(
-            listOfNotNull(place, problemText(problem, secretName)).joinToString(": "),
+            words,
+            Modifier.spokenInRow(words),
             style = MaterialTheme.typography.bodySmall,
             color = if (problem.kind.blocking) colors.status(HealthState.FAILED) else colors.text,
         )
@@ -1535,7 +1544,7 @@ private fun PickerRow(label: String, namespace: String?, selected: Boolean, onIn
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button) { onIntent(ApplyIntent.SetNamespace(namespace)) }
-            .semantics { this.selected = selected }
+            .semantics { if (selected) this.selected = true }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

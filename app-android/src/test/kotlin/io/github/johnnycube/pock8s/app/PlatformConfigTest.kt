@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.app
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.R
@@ -40,6 +42,13 @@ class PlatformConfigTest {
         "root", "file", "database", "sharedpref", "external",
         "device_root", "device_file", "device_database", "device_sharedpref",
     )
+
+    /** Recreated for a changed theme, the screen lost the reader's place: TalkBack was on Back again after each choice. */
+    @Test
+    fun `a changed theme does not start the activity anew`() {
+        val main = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
+        assertEquals(ActivityInfo.CONFIG_UI_MODE, main.configChanges and ActivityInfo.CONFIG_UI_MODE)
+    }
 
     @Test
     fun `backups are off`() {

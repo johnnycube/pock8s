@@ -34,6 +34,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -45,6 +47,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -174,6 +177,7 @@ import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -208,7 +212,8 @@ fun EditScreen(
     BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         // On a phone the keyboard leaves little room: while the user types, the target, the notices and the problems
         // fold away, and the text gets the height.
-        val phone = !sideBySide(maxWidth) && state.step is EditStep.Editing
+        // The field keeps the keyboard while the draft is checked, so they stay folded then too.
+        val phone = !sideBySide(maxWidth) && (state.step is EditStep.Editing || state.step == EditStep.Checking)
         // On a phone held sideways the target stands in the title's row, and above the keyboard only the text and its own row
         // are left.
         val low = phone && lowWindow()
@@ -234,8 +239,10 @@ private fun EditColumn(
             TopBar(state, typing, low, onIntent)
             HorizontalDivider(color = Pock8sTheme.colors.line)
         }
-        state.message?.let { Message(it) }
-        FocusOnStep(state.step.shown())
+        UnfoldProblems(state, typing)
+        // A reader says nothing of a sentence it is on already, so the same answer again has one of its own.
+        state.message?.let { key(state.attempt) { Message(it, state.step) } }
+        FocusOnStep(state.step.shown()?.let { it to state.attempt }, fromField = (state.step as? EditStep.Editing)?.fromField == true)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val step = state.step) {
                 EditStep.Opening -> Progress(stringResource(Res.string.edit_opening, "${state.ref.kind.kind}/${state.ref.name}"))
@@ -272,16 +279,8 @@ private fun EditColumn(
                         textModifier = Modifier.stepTitle(),
                     )
                 }
-                is EditStep.Editing -> Editing(state, step, editor, typing, low, textOnly, onIntent)
-                EditStep.Checking -> Column {
-                    ActivityBar(active = true, description = null)
-                    Text(
-                        stringResource(Res.string.edit_checking),
-                        Modifier.padding(16.dp, 8.dp).announced(),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = null))
-                }
+                is EditStep.Editing, EditStep.Checking ->
+                    Editing(state, step as? EditStep.Editing, editor, typing, low, textOnly, onIntent)
                 EditStep.NeedsWindow -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     state.target?.let { target ->
                         ReadOnlyNotice(
@@ -313,7 +312,7 @@ private fun EditColumn(
                                 }
                             }
                         },
-                        announced = true,
+                        // The reader is brought to the title: a live region would say it twice.
                         textModifier = Modifier.stepTitle(),
                     )
                 }
@@ -324,7 +323,6 @@ private fun EditColumn(
                         stringResource(Res.string.edit_unknown_title),
                         stringResource(Res.string.edit_unknown_body),
                         action = { Button(onClick = { onIntent(EditIntent.CheckObject) }) { Text(stringResource(Res.string.edit_check)) } },
-                        announced = true,
                         textModifier = Modifier.stepTitle(),
                     )
                 }
@@ -391,12 +389,29 @@ internal fun EditNoticeRow(notice: EditNotice) {
     }
 }
 
+/**
+ * The field keeps the focus while the draft is checked, and on a phone the problems are folded and without their title while
+ * it has it ([typing]). So a check that found some takes the focus from the field: they unfold, and the reader finds the title.
+ */
 @Composable
-private fun Message(message: EditMessage) {
+private fun UnfoldProblems(state: EditState, typing: Boolean) {
+    val focus = LocalFocusManager.current
+    val found = (state.step as? EditStep.Editing)?.let { it.problems.isNotEmpty() || it.causes.isNotEmpty() } == true
+    LaunchedEffect(state.attempt, found) { if (found && typing) focus.clearFocus() }
+}
+
+/**
+ * About the last [step], above it. In the editor it is the answer the reader is brought to, so it is no live region. Over a
+ * review, a conflict or the window's question the reader goes to their title or stays where it is, so there it is one, and so
+ * is the answer to a prompt, which begins no step.
+ */
+@Composable
+private fun Message(message: EditMessage, step: EditStep) {
+    val answer = step is EditStep.Editing && message != EditMessage.WINDOW_NOT_OPENED
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
         Text(
             editMessageText(message),
-            Modifier.padding(16.dp, 8.dp).announced().stepTitle(heading = false),
+            Modifier.padding(16.dp, 8.dp).then(if (answer) Modifier.stepTitle(heading = false) else Modifier.announced()),
             style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -425,10 +440,11 @@ internal fun editMessageText(message: EditMessage): String = when (message) {
     EditMessage.REBASE_FAILED -> stringResource(Res.string.edit_rebase_failed)
 }
 
+/** The editor, and in the same place while the draft is checked ([step] null): its field keeps the focus and the cursor. */
 @Composable
 private fun Editing(
     state: EditState,
-    step: EditStep.Editing,
+    step: EditStep.Editing?,
     editor: YamlEditor?,
     typing: Boolean,
     low: Boolean,
@@ -436,15 +452,25 @@ private fun Editing(
     onIntent: (EditIntent) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        if (state.message == EditMessage.STALE_AT_PREPARE) {
-            TextAction(onClick = { onIntent(EditIntent.OpenCurrent) }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text(stringResource(Res.string.edit_open_current))
+        if (step == null) {
+            ActivityBar(active = true, description = null)
+            Text(
+                stringResource(Res.string.edit_checking),
+                Modifier.padding(16.dp, 8.dp).announced(),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            if (state.message == EditMessage.STALE_AT_PREPARE) {
+                TextAction(onClick = { onIntent(EditIntent.OpenCurrent) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(Res.string.edit_open_current))
+                }
             }
+            // A reader says nothing of a title it is on already, so the same refusal again has one of its own.
+            key(state.attempt) { Problems(step, collapsed = typing, onLine = { line -> editor?.edit(line - 1) }) }
         }
-        Problems(step, collapsed = typing, onLine = { line -> editor?.edit(line - 1) })
         val review = { onIntent(EditIntent.Review) }
-        editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review))
-        if (textOnly) return@Column
+        editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review.takeIf { step != null }))
+        if (textOnly || step == null) return@Column
         HorizontalDivider(color = Pock8sTheme.colors.line)
         Row(Modifier.fillMaxWidth().padding(12.dp, if (low) 2.dp else 12.dp), horizontalArrangement = Arrangement.End) {
             Button(onClick = review) { Text(stringResource(Res.string.edit_review)) }
@@ -536,10 +562,13 @@ private fun EditStep.shown(): String? = when (this) {
     EditStep.Unknown -> "unknown"
 }
 
-/** Says that the check or the save was refused, in the app's words: announced, the server's words below never. */
+/**
+ * Says that the check or the save was refused, in the app's words. The reader is brought here when the check is over, so it is
+ * no live region; the server's words below it are read on the way on.
+ */
 @Composable
 private fun ProblemsTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.announced().stepTitle(), style = MaterialTheme.typography.titleSmall)
+    Text(text, modifier.spokenInRow(text).stepTitle(), style = MaterialTheme.typography.titleSmall)
 
 /** A polite live region: what answers the user's tap elsewhere on the screen, in pock8s's own words only. */
 private fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
@@ -688,14 +717,14 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
     ) {
         Text(
             stringResource(Res.string.edit_conflict_title),
-            Modifier.announced().stepTitle(),
+            Modifier.stepTitle(),
             style = MaterialTheme.typography.titleLarge,
         )
         if (conflict.statusOnly) Text(stringResource(Res.string.edit_conflict_status_only), style = MaterialTheme.typography.bodyMedium)
         if (conflict.theirChanges.isNotEmpty()) {
             Section(stringResource(Res.string.edit_conflict_theirs)) {
                 conflict.theirChanges.forEach { change ->
-                    Column {
+                    Column(Modifier.semantics(mergeDescendants = true) {}) {
                         UntrustedText(change.path.text, style = mono.copy(color = colors.text), maxLines = 3)
                         BeforeAfter(valueText(change.before), valueText(change.after))
                         ownersText(change.owners)?.let {
@@ -708,7 +737,7 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
         if (conflict.myChanges.isNotEmpty()) {
             Section(stringResource(Res.string.edit_conflict_mine)) {
                 conflict.myChanges.forEach { change ->
-                    Column {
+                    Column(Modifier.semantics(mergeDescendants = true) {}) {
                         UntrustedText(change.path.text, style = mono.copy(color = colors.text), maxLines = 3)
                         BeforeAfter(valueText(change.before), valueText(change.after))
                         if (change.clean) {
@@ -738,10 +767,12 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
                 conflict.overlaps.forEach { overlap ->
                     val chosen = step.choices[overlap.path] ?: MergeSide.THEIRS
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        UntrustedText(overlap.path.text, style = mono.copy(color = colors.text), maxLines = 3)
-                        Labelled(stringResource(Res.string.edit_conflict_base), valueText(overlap.base))
-                        Labelled(stringResource(Res.string.edit_conflict_their_value), valueText(overlap.theirs))
-                        Labelled(stringResource(Res.string.edit_conflict_my_value), valueText(overlap.mine))
+                        Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            UntrustedText(overlap.path.text, style = mono.copy(color = colors.text), maxLines = 3)
+                            Labelled(stringResource(Res.string.edit_conflict_base), valueText(overlap.base))
+                            Labelled(stringResource(Res.string.edit_conflict_their_value), valueText(overlap.theirs))
+                            Labelled(stringResource(Res.string.edit_conflict_my_value), valueText(overlap.mine))
+                        }
                         // One choice of two: a radio group, read as such by TalkBack.
                         Column(Modifier.selectableGroup()) {
                             SideChoice(stringResource(Res.string.edit_conflict_keep_theirs), chosen == MergeSide.THEIRS) {

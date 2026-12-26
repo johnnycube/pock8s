@@ -41,7 +41,7 @@ internal object ShellBadges {
             KindBadge(
                 kind,
                 wellKnownShortNames[kind] ?: kind.kind.lowercase(),
-                kind.kind.lowercase() + "s",
+                kind.likelyPlural,
             )
         }
     }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -61,6 +62,20 @@ class ExpandableUntrustedTextTest {
     }) {
         val spoken = onNodeWithTag(EXPANDABLE_TEXT_TAG).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("")
         assertEquals(LONG, spoken)
+    }
+
+    /** With a full stop at its end, which a row leaves out, a message is said as far as it is drawn, and what was cut is counted. */
+    @Test
+    fun `a message that ends in a full stop is heard as far as it is drawn`() {
+        for ((length, heard) in listOf(1500 to "m".repeat(1499), 5000 to "m".repeat(EXPANDABLE_MAX_LENGTH) + " 904 more characters")) {
+            ScreenshotMatrix.render(variant, content = {
+                ExpandableUntrustedText("m".repeat(length - 1) + ".", collapsedLines = 2, of = OF)
+            }) {
+                val config = onNodeWithTag(EXPANDABLE_TEXT_TAG).fetchSemanticsNode().config
+                val said = config.getOrNull(SemanticsProperties.ContentDescription) ?: config[SemanticsProperties.Text].map { it.text }
+                assertEquals(heard, said.single())
+            }
+        }
     }
 
     /** A screen reader comes to the button from elsewhere: it says what it opens, and by its action whether that is open. */

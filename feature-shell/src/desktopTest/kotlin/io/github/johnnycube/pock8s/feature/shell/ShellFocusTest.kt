@@ -191,7 +191,7 @@ class ShellFocusTest {
     fun `every screen has one title, a heading, and no pane title`() = shell(ScreenshotSize.COMPACT, DrillStack(Route.Home)) {
         assertEquals("Clusters", title(ShellTags.PRIMARY_PANE))
         val titles = mapOf(
-            pods to "pod in shop",
+            pods to "pods in shop",
             detail to "pod/api-1",
             Route.Detail(lab, ObjectRef(GroupKind.POD, "shop", "api\u202E")) to "pod/api‹U+202E›",
             Route.Edit(lab, detail.ref) to "Edit pod/api-1",
@@ -213,7 +213,7 @@ class ShellFocusTest {
     fun `a list of a kind without namespaces names none in its title`() {
         val nodes = Route.ResourceList(lab, GroupKind.NODE, NamespaceScope.Named("shop"))
         shell(ScreenshotSize.COMPACT, DrillStack(Route.Home, listOf(nodes))) {
-            assertEquals("node", title(ShellTags.PRIMARY_PANE))
+            assertEquals("nodes", title(ShellTags.PRIMARY_PANE))
         }
     }
 
@@ -223,7 +223,7 @@ class ShellFocusTest {
         bar = bar.copy(kind = ShellBadges.kind(Fixtures.nodes), namespace = NamespaceScope.ClusterWide)
         stack = DrillStack(Route.Home, listOf(pods.copy(scope = NamespaceScope.All)))
         waitForIdle()
-        assertEquals("pod in all", title(ShellTags.PRIMARY_PANE))
+        assertEquals("pods in all", title(ShellTags.PRIMARY_PANE))
     }
 
     /** A kind of the cluster's own that has no namespaces, while the bar has another kind or none yet. */
@@ -234,7 +234,7 @@ class ShellFocusTest {
             for (kind in listOf(ShellBadges.kind(Fixtures.nodes), null)) {
                 bar = bar.copy(kind = kind)
                 waitForIdle()
-                assertEquals("clusterissuer", title(ShellTags.PRIMARY_PANE))
+                assertEquals("clusterissuers", title(ShellTags.PRIMARY_PANE))
             }
         }
     }
@@ -252,7 +252,7 @@ class ShellFocusTest {
     @Test
     fun `a list and the detail beside it each have their own title`() =
         shell(ScreenshotSize.MEDIUM, DrillStack(Route.Home, listOf(pods, detail))) {
-            assertEquals("pod in shop", title(ShellTags.PRIMARY_PANE))
+            assertEquals("pods in shop", title(ShellTags.PRIMARY_PANE))
             assertEquals("pod/api-1", title(ShellTags.SECONDARY_PANE))
         }
 
@@ -289,7 +289,7 @@ class ShellFocusTest {
             readerIsOn(ContextTags.COMMAND)
             stack = DrillStack(Route.Home, listOf(pods))
             settle()
-            assertEquals("pod in shop", readerOn, "$size")
+            assertEquals("pods in shop", readerOn, "$size")
         }
     }
 

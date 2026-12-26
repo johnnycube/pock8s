@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -227,9 +228,11 @@ import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
+import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
 import io.github.johnnycube.pock8s.ui.speech.sentences
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.speech.spokenTimes
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -828,8 +831,8 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-internal fun Muted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+internal fun Muted(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
 }
 
 @Composable
@@ -949,7 +952,7 @@ private fun OwnerChain(owners: List<ObjectRef>, self: ObjectRef, onIntent: (Deta
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
         owners.forEach { owner ->
             TextAction(onClick = { onIntent(DetailIntent.OpenOwner(owner)) }) { UntrustedText(owner.label) }
-            Text("›", Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
+            Text("›", Modifier.align(Alignment.CenterVertically).clearAndSetSemantics {}, color = Pock8sTheme.colors.textMuted)
         }
         UntrustedText(self.label, Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
     }
@@ -1320,7 +1323,7 @@ private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Un
             // The label of a pack's action and the namespace are text from elsewhere.
             WholeUntrustedText(title, style = MaterialTheme.typography.labelMedium)
             WholeUntrustedText(blockText(hint.block), style = MaterialTheme.typography.bodySmall)
-            if (!hint.block.checked) Muted(stringResource(Res.string.hint_not_checked_body))
+            if (!hint.block.checked) stringResource(Res.string.hint_not_checked_body).let { Muted(it, Modifier.spokenInRow(it)) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true, of = action) }
                 RowAction(onClick = { onIntent(DetailIntent.DismissHint) }, modifier = Modifier.testTag(ACTION_HINT_CLOSE_TAG)) {
@@ -1493,16 +1496,25 @@ private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, descr
         } else {
             val keys = remember(groups) { lazyKeys("event", groups.map { it.type.name + ":" + it.reason }) }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                itemsIndexed(groups, key = { index, _ -> keys[index] }) { _, group -> EventGroupRow(group, now) }
+                itemsIndexed(groups, key = { index, _ -> keys[index] }) { index, group ->
+                    val tag = eventGroupTag(keys[index])
+                    EventGroupRow(group, now, keptWhileRead(tag, now, subject = group), Modifier.testTag(tag))
+                }
             }
         }
     }
 }
 
+internal fun eventGroupTag(key: String): String = "event-group:$key"
+
+/** One stop for a screen reader; [heard] is the time its words are of ([keptWhileRead]). The message's button stays its own. */
 @Composable
-private fun EventGroupRow(group: EventGroupModel, now: Instant) {
+private fun EventGroupRow(group: EventGroupModel, now: Instant, heard: Instant, modifier: Modifier) {
     val warning = group.type == EventType.WARNING
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         StatusGlyph(if (warning) HealthState.WARNING else HealthState.HEALTHY, size = 16.dp)
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1523,7 +1535,7 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
                 group.lastSeen?.let {
                     Text(
                         stringResource(Res.string.event_last_seen, formatAge(it, now)),
-                        Modifier.spokenAs(stringResource(Res.string.event_last_seen, spokenAge(it, now))),
+                        Modifier.spokenAs(stringResource(Res.string.event_last_seen, spokenAge(it, heard))),
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }

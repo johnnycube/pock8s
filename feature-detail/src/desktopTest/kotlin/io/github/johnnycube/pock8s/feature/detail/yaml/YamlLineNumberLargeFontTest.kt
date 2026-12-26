@@ -7,9 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsConfiguration
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -52,12 +49,11 @@ class YamlLineNumberLargeFontTest {
         waitForIdle()
         // monoSmall's line height, 18 sp, at twice the font size.
         val oneLine = 18f * ScreenshotMatrix.LARGE_FONT_SCALE * density.density
-        val cells = onNodeWithTag(yamlLineTag(0)).fetchSemanticsNode().children
+        val cells = onNodeWithTag(yamlLineTag(0), useUnmergedTree = true).fetchSemanticsNode().children
         val gutter = cells.first()
         val line = cells.last()
         val height = gutter.boundsInRoot.height
         assertTrue(height < oneLine * 1.5f, "the number takes $height px, one line is $oneLine")
-        assertDrawnWholeOnOneLine(gutter.config, "1")
         assertTrue(abs(gutter.boundsInRoot.top - line.boundsInRoot.top) < 1f, "level with its line's first line")
         assertTrue(line.boundsInRoot.height > oneLine * 1.5f, "the YAML line wraps: ${line.boundsInRoot.height} px")
     }
@@ -72,6 +68,7 @@ class YamlLineNumberLargeFontTest {
         height = 900,
         testTimeout = ScreenshotMatrix.TEST_TIMEOUT,
     ) {
+        val layouts = mutableMapOf<Int, TextLayoutResult>()
         val rows = listOf(Triple(27, 2, false), Triple(1_000, 4, false), Triple(9_999, 4, false), Triple(999, 4, true))
         setContent {
             val density = LocalDensity.current
@@ -90,6 +87,7 @@ class YamlLineNumberLargeFontTest {
                                 onToggle = null,
                                 modifier = Modifier.testTag("row-$number"),
                                 removedHere = removed,
+                                onNumberLayout = { layouts[number] = it },
                             )
                         }
                     }
@@ -98,17 +96,13 @@ class YamlLineNumberLargeFontTest {
         }
         waitForIdle()
         rows.forEach { (number, _, removed) ->
-            val gutter = onNodeWithTag("row-$number").fetchSemanticsNode().children.first()
-            assertDrawnWholeOnOneLine(gutter.config, (if (removed) "−" else "") + number)
+            assertDrawnWholeOnOneLine(layouts.getValue(number), (if (removed) "−" else "") + number)
         }
     }
 
     /** Drawn whole on one line: not wrapped, not cut, and not cut to a first line that holds only padding. */
-    private fun assertDrawnWholeOnOneLine(config: SemanticsConfiguration, number: String) {
-        assertEquals(number, config[SemanticsProperties.Text].single().text.trim())
-        val layouts = mutableListOf<TextLayoutResult>()
-        config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        val layout = layouts.single()
+    private fun assertDrawnWholeOnOneLine(layout: TextLayoutResult, number: String) {
+        assertEquals(number, layout.layoutInput.text.text)
         assertEquals(1, layout.lineCount, "$number on one line")
         assertTrue(!layout.hasVisualOverflow, "$number drawn whole")
     }

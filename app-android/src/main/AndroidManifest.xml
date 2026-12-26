@@ -43,10 +43,13 @@
         <!-- The launcher activity, the login link activity and the entry to open a cluster are the only exported
              components; verifyReleaseManifest enforces the allow-list and that only the login link takes BROWSABLE. An
              empty task affinity keeps other apps from placing them in their task. -->
+        <!-- MainActivity stays for a change between dark and light: Compose draws it anew by itself, and an activity
+             started anew loses the place of a screen reader. -->
         <activity
             android:name=".app.MainActivity"
             android:exported="true"
             android:taskAffinity=""
+            android:configChanges="uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -84,6 +84,7 @@ import io.github.johnnycube.pock8s.ui.resources.usage_cpu
 import io.github.johnnycube.pock8s.ui.resources.usage_memory
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenCpu
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.speech.spokenMemory
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -253,7 +254,7 @@ private fun Title(title: StringResource) = Text(
 
 /** May hold a name of the cluster, so it is escaped and shown whole. */
 @Composable
-private fun Sentence(text: String) = WholeUntrustedText(text, style = MaterialTheme.typography.bodyMedium)
+private fun Sentence(text: String) = WholeUntrustedText(text, Modifier.spokenInRow(text), style = MaterialTheme.typography.bodyMedium)
 
 private fun problemText(problem: ProxyProblem) = when (problem) {
     ProxyProblem.SERVICE_NOT_FOUND -> Res.string.prometheus_problem_service_not_found

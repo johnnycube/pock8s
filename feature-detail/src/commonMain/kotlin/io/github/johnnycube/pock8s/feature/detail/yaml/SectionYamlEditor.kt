@@ -63,7 +63,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
@@ -742,6 +744,7 @@ class SectionYamlEditor(
         description: String,
     ) {
         val colors = Pock8sTheme.colors
+        val masked = stringResource(Res.string.editor_masked)
         var layout by remember(open) { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
         val lock = rememberVectorPainter(Pock8sIcons.Lock)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -786,7 +789,10 @@ class SectionYamlEditor(
                             .widthIn(min = width)
                             .focusRequester(open.focus)
                             .onFocusChanged { fieldFocused = it.isFocused }
-                            .semantics { contentDescription = description }
+                            .semantics {
+                                contentDescription = description
+                                editableText = AnnotatedString(spokenBlock(open.field.text, masked))
+                            }
                             .drawWithContent {
                                 drawContent()
                                 drawLocks(open.field.text, layout?.invoke(), lock, colors.textMuted)
@@ -924,6 +930,21 @@ internal class SectionHighlight(
         /** What a masked value's opening bracket is drawn as: a blank cell, for the lock the field draws over it. */
         const val LOCK_CELL: Char = ' '
     }
+}
+
+/**
+ * What a screen reader reads of an open block: the text as [SectionHighlight] draws it, with each masked value's token as
+ * [masked]. Its own spelling would be read letter by letter and mean nothing. As long as the text, so the cursor's place in
+ * it stays right.
+ */
+internal fun spokenBlock(text: CharSequence, masked: String): String {
+    val said = StringBuilder(text)
+    for (index in text.indices) if (UntrustedString.hidesAt(text, index)) said[index] = SectionHighlight.STAND_IN
+    for (token in MaskedTokens.find(text)) {
+        val length = token.last - token.first + 1
+        said.setRange(token.first, token.last + 1, masked.take(length).padEnd(length))
+    }
+    return said.toString()
 }
 
 /**

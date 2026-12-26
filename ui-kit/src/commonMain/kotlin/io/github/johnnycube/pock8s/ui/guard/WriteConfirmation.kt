@@ -82,6 +82,7 @@ import io.github.johnnycube.pock8s.ui.resources.guard_type_count
 import io.github.johnnycube.pock8s.ui.resources.guard_type_label
 import io.github.johnnycube.pock8s.ui.resources.guard_type_name
 import io.github.johnnycube.pock8s.ui.resources.guard_type_port
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.delay
@@ -529,7 +530,8 @@ fun DryRunPreview(state: DryRunState, modifier: Modifier = Modifier) {
                 is DryRunState.Accepted -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Pock8sIcons.Info, contentDescription = null, Modifier.size(16.dp), tint = colors.status(HealthState.HEALTHY))
-                        Text(stringResource(Res.string.guard_dry_run_accepted), style = MaterialTheme.typography.bodyMedium)
+                        val accepted = stringResource(Res.string.guard_dry_run_accepted)
+                        Text(accepted, Modifier.spokenInRow(accepted), style = MaterialTheme.typography.bodyMedium)
                     }
                     state.counts.forEach { (kind, count) ->
                         WholeUntrustedText(stringResource(Res.string.guard_dry_run_count, kind, count), style = Pock8sTheme.type.mono)

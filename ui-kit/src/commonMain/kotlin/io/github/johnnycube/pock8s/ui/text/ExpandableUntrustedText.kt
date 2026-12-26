@@ -31,6 +31,7 @@ import io.github.johnnycube.pock8s.ui.resources.text_show_all
 import io.github.johnnycube.pock8s.ui.resources.text_show_all_of
 import io.github.johnnycube.pock8s.ui.resources.text_show_less
 import io.github.johnnycube.pock8s.ui.resources.text_show_less_of
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -65,7 +66,7 @@ fun ExpandableUntrustedText(
     Column(modifier) {
         UntrustedText(
             value,
-            Modifier.testTag(EXPANDABLE_TEXT_TAG).animateContentSize(),
+            Modifier.testTag(EXPANDABLE_TEXT_TAG).spokenInRow(value, maxLength).animateContentSize(),
             style = style,
             color = color,
             maxLength = maxLength,
@@ -100,8 +101,11 @@ fun ExpandableUntrustedText(
  * For a "Show all": says [name], which begins with the words on the button and goes on with what it belongs to, and whether that is
  * open, by the action a screen reader offers.
  */
-fun Modifier.foldButton(name: String, expanded: Boolean, toggle: () -> Unit): Modifier = semantics {
-    contentDescription = name
+fun Modifier.foldButton(name: String, expanded: Boolean, toggle: () -> Unit): Modifier =
+    semantics { contentDescription = name }.opens(expanded, toggle)
+
+/** Whether what a control opens is open, by the action a screen reader offers: it says "expanded" or "collapsed" with it. */
+fun Modifier.opens(expanded: Boolean, toggle: () -> Unit): Modifier = semantics {
     val act = {
         toggle()
         true

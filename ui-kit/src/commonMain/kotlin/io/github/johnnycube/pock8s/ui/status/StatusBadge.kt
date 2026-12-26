@@ -41,7 +41,8 @@ private fun statusWordResource(state: HealthState): StringResource = when (state
  * Glyph and word, never colour alone (CONTRIBUTING.md). [reason] comes from the cluster (`CrashLoopBackOff`,
  * `ProgressDeadlineExceeded`), so it is drawn through [UntrustedText]; without one the state's own word is shown. The
  * state word is the semantic state wherever the badge shows another one, so a screen reader hears "Failed" beside the
- * reason, and never the same word twice.
+ * reason, and never the same word twice. [ownStop] is false in a row that is one control: the badge is then a part of the
+ * row's words and no stop beside them.
  */
 @Composable
 fun StatusBadge(
@@ -49,15 +50,17 @@ fun StatusBadge(
     modifier: Modifier = Modifier,
     reason: String? = null,
     style: TextStyle = MaterialTheme.typography.labelMedium,
+    ownStop: Boolean = true,
 ) {
     val word = statusWord(state)
     val shown = reason?.takeIf { it.isNotBlank() } ?: word
+    val beside = Modifier.semantics { stateBeside(shown, word)?.let { stateDescription = it } }
     Row(
-        modifier = modifier.semantics(mergeDescendants = true) { stateBeside(shown, word)?.let { stateDescription = it } },
+        modifier = if (ownStop) modifier.semantics(mergeDescendants = true) {}.then(beside) else modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusGlyph(state)
+        StatusGlyph(state, if (ownStop) Modifier else beside)
         if (reason.isNullOrBlank()) {
             Text(word, style = style, color = Pock8sTheme.colors.text)
         } else {

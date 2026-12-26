@@ -37,13 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -58,6 +63,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_collapse_all
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_copy
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_expand_all
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_folded
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_line_collapsed
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_line_expanded
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_lines
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_matches
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_next
@@ -307,9 +314,19 @@ internal fun rememberGutterWidth(digits: Int, style: TextStyle, atLeast: TextUni
     }
 }
 
+/** Without the marks that [render] sets around a line against text that runs from right to left, and without its indentation. */
+private fun String.withoutIsolates(): String = filterNot { it.code in FIRST_ISOLATE..LAST_ISOLATE }.trim()
+
+private const val FIRST_ISOLATE = 0x2066
+private const val LAST_ISOLATE = 0x2069
+
 /** What a measured gutter adds to its widest number, for rounding: a text measured to a pixel may still break in it. */
 private val GUTTER_SLACK = 2.dp
 
+/**
+ * One line of YAML in the viewer and in the editor's read-only part, one stop for a screen reader: its number, its words and
+ * whether its fold is open.
+ */
 @Composable
 internal fun YamlLineRow(
     number: Int,
@@ -327,8 +344,12 @@ internal fun YamlLineRow(
     removedHere: Boolean = false,
     /** The gutter's width, measured once for the whole list by the caller; measured here when absent. */
     gutterWidth: Dp = rememberGutterWidth(digits, style, (digits * 8 + 12).sp),
+    onNumberLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val gutter = Pock8sTheme.colors.textMuted
+    val shownNumber = (if (removedHere) "−" else "") + number
+    val shownText = if (folded == null) text else text + AnnotatedString("  $folded")
+    val foldState = fold?.let { stringResource(if (it) Res.string.yaml_line_collapsed else Res.string.yaml_line_expanded) }
     // Without spaces to pad it, so the number never wraps onto the row's second line, where at twice the font size it read
     // as the next line's number; as wide as the widest number in the font as drawn.
     Row(
@@ -339,24 +360,31 @@ internal fun YamlLineRow(
                 if (onToggle != null) {
                     Modifier.clickable(role = Role.Button, onClickLabel = onToggleLabel, onClick = onToggle).denseRow(0.dp)
                 } else {
-                    Modifier
+                    // A fold beside it takes touches 48 dp high, over this lower line. A pointer input of its own has the
+                    // tap end here, also a screen reader's in the middle of the line.
+                    Modifier.pointerInput(Unit) {}
                 },
             )
+            .semantics(mergeDescendants = true) {
+                this.text = AnnotatedString("$shownNumber, ${shownText.text.withoutIsolates()}")
+                foldState?.let { stateDescription = it }
+            }
             .padding(end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            (if (removedHere) "−" else "") + number,
-            modifier = Modifier.width(gutterWidth),
+            shownNumber,
+            modifier = Modifier.width(gutterWidth).clearAndSetSemantics {},
             style = style,
             color = gutter,
             textAlign = TextAlign.End,
             maxLines = 1,
+            onTextLayout = onNumberLayout,
         )
         FoldMarker(fold, style, gutter)
         Text(
-            if (folded == null) text else text + AnnotatedString("  $folded"),
-            modifier = Modifier.weight(1f),
+            shownText,
+            modifier = Modifier.weight(1f).clearAndSetSemantics {},
             style = style,
             inlineContent = inlineContent,
         )

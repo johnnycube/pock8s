@@ -32,6 +32,8 @@ internal object TerminalFixtures {
 
     fun locked() = TerminalScreenState(prodIdentity, TerminalPhase.Closed(TerminalClosed.LOCKED))
 
+    fun windowEnded() = TerminalScreenState(labIdentity, TerminalPhase.Closed(TerminalClosed.WINDOW_CLOSED))
+
     fun paste() = running().copy(paste = PendingPaste("kubectl get pods\nkubectl delete pod web-1\u001b[201~; id\n"))
 
     /** Nine lines: the prompt shows the first six and says so. */

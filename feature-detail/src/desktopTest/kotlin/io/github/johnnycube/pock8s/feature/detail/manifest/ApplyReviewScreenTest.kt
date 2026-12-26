@@ -69,9 +69,9 @@ class ApplyReviewScreenTest {
         onNode(hasText("Apply configmap settings") and hasClickAction()).performClick()
         waitForIdle()
         onNodeWithText("Applied. The server stored the object.").assertExists()
-        // Announced to TalkBack: pock8s's own sentence, with a live region.
+        // The reader is brought to it (WriteStepsReaderTest): a live region would say it a second time.
         onNode(hasText("Applied. The server stored the object.") and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
-            .assertExists()
+            .assertDoesNotExist()
         onNodeWithText("as the dry run showed", substring = true).assertDoesNotExist()
     }
 
@@ -82,8 +82,7 @@ class ApplyReviewScreenTest {
         setContent { Themed(compactLight) { live.Screen() } }
         waitForIdle()
         onNodeWithText("unknown, check it").assertExists()
-        // Announced to TalkBack as the applied outcome is: pock8s's own words, with a live region.
-        onNode(hasText("Outcome unknown") and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertExists()
+        onNode(hasText("Outcome unknown") and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertDoesNotExist()
         onNodeWithText("Back to the manifest").performClick()
         waitForIdle()
         onNodeWithTag(APPLY_OUTCOME_TAG).assertExists()

@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -34,11 +35,9 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
@@ -169,15 +168,6 @@ internal fun Work(
 ) {
     Box(modifier) {
         when (val step = state.step) {
-            is ApplyStep.Checking -> Column(Modifier.fillMaxSize()) {
-                ActivityBar(active = true, description = null)
-                Text(
-                    stringResource(Res.string.apply_checking_object),
-                    Modifier.padding(16.dp, 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = null))
-            }
             is ApplyStep.NeedsWindow -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 writeTarget(state, step.index)?.let { target ->
                     ReadOnlyNotice(
@@ -198,12 +188,11 @@ internal fun Work(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                // The list's sign for an unknown outcome, and announced: the answer to the user's Apply.
+                // The list's sign for an unknown outcome. The reader is brought to its title, so it is no live region.
                 EmptyState(
                     Pock8sIcons.Info,
                     stringResource(Res.string.apply_unknown_title),
                     stringResource(Res.string.apply_unknown_body),
-                    announced = true,
                     textModifier = Modifier.stepTitle(),
                     action = {
                         Button(onClick = { onIntent(ApplyIntent.DismissUnknown) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -212,13 +201,28 @@ internal fun Work(
                     },
                 )
             }
+            // The editor is in the same place while an object is checked: its field keeps the focus and the cursor.
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                val checking = step is ApplyStep.Checking
                 // At most about half of the height, so the editor stays in view; it scrolls beyond, at any font size.
                 val outcomeHeight = maxHeight * OUTCOME_SHARE
                 Column(Modifier.fillMaxSize()) {
-                    state.outcome?.takeIf { it.index == state.selected }?.let { OutcomeView(state, it, onIntent, outcomeHeight) }
-                    editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = { if (state.canReview) onIntent(ApplyIntent.Review) }))
-                    if (reviewBar) ReviewBar(state, onIntent, besideReview)
+                    if (checking) {
+                        ActivityBar(active = true, description = null)
+                        Text(
+                            stringResource(Res.string.apply_checking_object),
+                            Modifier.padding(16.dp, 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        state.outcome?.takeIf { it.index == state.selected }?.let {
+                            // A reader says nothing of a text it is on already, so the same result again has one of its own.
+                            key(state.attempt) { OutcomeView(state, it, onIntent, outcomeHeight) }
+                        }
+                    }
+                    val review = { if (state.canReview) onIntent(ApplyIntent.Review) }
+                    editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review.takeIf { !checking }))
+                    if (reviewBar && !checking) ReviewBar(state, onIntent, besideReview)
                 }
             }
         }
@@ -539,61 +543,67 @@ private fun nextToReview(state: ApplyState, outcome: ObjectOutcome): Int? {
 @Composable
 private fun OutcomeWords(outcome: ObjectOutcome) {
     val body = MaterialTheme.typography.bodyMedium
-    // The first sentence is pock8s's own and is announced to TalkBack; the server's words after it are not, so no
-    // refusal's text, a Secret's included, is read out unasked.
-    val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.stepTitle(heading = false)
+    // The first sentence is pock8s's own, and a screen reader is brought to it when the check or the apply is over: a live
+    // region would say it twice. The server's words after it are read on the way on, so none is read out unasked.
+    val words = Modifier.stepTitle(heading = false)
     when (outcome.kind) {
-        ObjectOutcome.Kind.APPLIED -> Text(stringResource(Res.string.apply_applied), style = body, modifier = announced)
-        ObjectOutcome.Kind.APPLIED_APPEARED -> Text(stringResource(Res.string.apply_applied_appeared), style = body, modifier = announced)
-        ObjectOutcome.Kind.APPLIED_PENDING -> Text(stringResource(Res.string.apply_applied_pending), style = body, modifier = announced)
-        ObjectOutcome.Kind.NO_CHANGE -> Text(stringResource(Res.string.apply_no_change), style = body, modifier = announced)
-        ObjectOutcome.Kind.STALE -> Text(stringResource(Res.string.apply_stale), style = body, modifier = announced)
-        ObjectOutcome.Kind.EXISTS_NOW -> Text(stringResource(Res.string.apply_exists_now), style = body, modifier = announced)
-        ObjectOutcome.Kind.UNLISTED -> Text(stringResource(Res.string.apply_unlisted), style = body, modifier = announced)
-        ObjectOutcome.Kind.NOT_FINISHED -> Text(stringResource(Res.string.edit_not_finished), style = body, modifier = announced)
-        ObjectOutcome.Kind.DRY_RUN_AGAIN -> Text(stringResource(Res.string.apply_dry_run_again), style = body, modifier = announced)
-        ObjectOutcome.Kind.SERVER_CHANGED -> Text(stringResource(Res.string.edit_server_changed), style = body, modifier = announced)
+        ObjectOutcome.Kind.APPLIED -> Text(stringResource(Res.string.apply_applied), style = body, modifier = words)
+        ObjectOutcome.Kind.APPLIED_APPEARED -> Text(stringResource(Res.string.apply_applied_appeared), style = body, modifier = words)
+        ObjectOutcome.Kind.APPLIED_PENDING -> Text(stringResource(Res.string.apply_applied_pending), style = body, modifier = words)
+        ObjectOutcome.Kind.NO_CHANGE -> Text(stringResource(Res.string.apply_no_change), style = body, modifier = words)
+        ObjectOutcome.Kind.STALE -> Text(stringResource(Res.string.apply_stale), style = body, modifier = words)
+        ObjectOutcome.Kind.EXISTS_NOW -> Text(stringResource(Res.string.apply_exists_now), style = body, modifier = words)
+        ObjectOutcome.Kind.UNLISTED -> Text(stringResource(Res.string.apply_unlisted), style = body, modifier = words)
+        ObjectOutcome.Kind.NOT_FINISHED -> Text(stringResource(Res.string.edit_not_finished), style = body, modifier = words)
+        ObjectOutcome.Kind.DRY_RUN_AGAIN -> Text(stringResource(Res.string.apply_dry_run_again), style = body, modifier = words)
+        ObjectOutcome.Kind.SERVER_CHANGED -> Text(stringResource(Res.string.edit_server_changed), style = body, modifier = words)
         ObjectOutcome.Kind.NOT_SENT_UNSUPPORTED -> Text(
             stringResource(Res.string.edit_not_sent_unsupported),
             style = body,
-            modifier = announced,
+            modifier = words,
         )
-        ObjectOutcome.Kind.WINDOW_NOT_OPENED -> Text(stringResource(Res.string.edit_window_not_opened), style = body, modifier = announced)
+        ObjectOutcome.Kind.WINDOW_NOT_OPENED -> Text(stringResource(Res.string.edit_window_not_opened), style = body, modifier = words)
         ObjectOutcome.Kind.REFUSED -> {
             Text(
                 stringResource(if (outcome.atApply) Res.string.apply_refused_apply else Res.string.apply_refused_dry_run),
                 style = MaterialTheme.typography.titleSmall,
-                modifier = announced,
+                modifier = words,
             )
             outcome.failure?.let { WholeUntrustedText(failureText(it), style = body) }
         }
         ObjectOutcome.Kind.INVALID -> Text(
             stringResource(Res.string.apply_invalid),
             style = MaterialTheme.typography.titleSmall,
-            modifier = announced,
+            modifier = words,
         )
         ObjectOutcome.Kind.REJECTED -> {
-            Text(stringResource(Res.string.edit_rejected), style = MaterialTheme.typography.titleSmall, modifier = announced)
+            Text(stringResource(Res.string.edit_rejected), style = MaterialTheme.typography.titleSmall, modifier = words)
             outcome.rejected?.let { WholeUntrustedText(it, style = body) }
         }
         ObjectOutcome.Kind.NEEDS_GET, ObjectOutcome.Kind.NEEDS_GET_TO_SHOW -> {
             val failure = outcome.failure as? KubeFailure.Forbidden
-            val words = if (outcome.kind == ObjectOutcome.Kind.NEEDS_GET) Res.string.apply_needs_get else Res.string.apply_needs_get_to_show
-            WholeUntrustedText(stringResource(words, failure?.missingPermission().orEmpty()), style = body, modifier = announced)
+            val missing = if (outcome.kind ==
+                ObjectOutcome.Kind.NEEDS_GET
+            ) {
+                Res.string.apply_needs_get
+            } else {
+                Res.string.apply_needs_get_to_show
+            }
+            WholeUntrustedText(stringResource(missing, failure?.missingPermission().orEmpty()), style = body, modifier = words)
         }
         ObjectOutcome.Kind.NAMESPACE_MISSING -> {
             val document = outcome.namespaceDocument
             // The namespace is the manifest's own word, never the server's: "The object does not exist" would be wrong.
             val namespace = ((outcome.failure as? KubeFailure.NotFound)?.ref?.takeIf { it.kind == GroupKind.NAMESPACE })?.name
             if (document != null) {
-                Text(stringResource(Res.string.apply_namespace_missing, document + 1), style = body, modifier = announced)
+                Text(stringResource(Res.string.apply_namespace_missing, document + 1), style = body, modifier = words)
             } else {
                 val absent = stringResource(Res.string.apply_namespace_absent, namespace.orEmpty())
-                WholeUntrustedText(absent, style = body, modifier = announced)
+                WholeUntrustedText(absent, style = body, modifier = words)
             }
         }
         ObjectOutcome.Kind.FIELDS_LEFT -> {
-            Text(stringResource(Res.string.apply_fields_left), style = body, modifier = announced)
+            Text(stringResource(Res.string.apply_fields_left), style = body, modifier = words)
             if (outcome.unplacedFields.isNotEmpty()) {
                 Text(
                     stringResource(Res.string.apply_fields_unplaced),
@@ -601,9 +611,9 @@ private fun OutcomeWords(outcome: ObjectOutcome) {
                 )
             }
         }
-        ObjectOutcome.Kind.LEAVE_FAILED -> Text(stringResource(Res.string.apply_leave_failed), style = body, modifier = announced)
+        ObjectOutcome.Kind.LEAVE_FAILED -> Text(stringResource(Res.string.apply_leave_failed), style = body, modifier = words)
         ObjectOutcome.Kind.UNKNOWN -> {
-            Text(stringResource(Res.string.apply_unknown_title), style = MaterialTheme.typography.titleSmall, modifier = announced)
+            Text(stringResource(Res.string.apply_unknown_title), style = MaterialTheme.typography.titleSmall, modifier = words)
             Text(stringResource(Res.string.apply_unknown_body), style = body)
         }
     }

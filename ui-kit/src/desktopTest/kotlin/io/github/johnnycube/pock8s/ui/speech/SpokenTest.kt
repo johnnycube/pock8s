@@ -1,9 +1,13 @@
 package io.github.johnnycube.pock8s.ui.speech
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -73,13 +77,41 @@ class SpokenTest {
         "age 63 minutes" to { spokenCell("Age", "63m") },
         "Duration 12 seconds" to { spokenCell("Duration", "12s") },
         "Last Schedule 5 minutes" to { spokenCell("Last Schedule", "5m") },
-        null to { spokenCell("CPU", "587m") },
-        null to { spokenCell("Size", "5d") },
+        "CPU 587m" to { spokenCell("CPU", "587m") },
+        "Size 5d" to { spokenCell("Size", "5d") },
         null to { spokenCell("", "5m") },
-        null to { spokenCell("Node", "worker-1") },
-        null to { spokenCell("Ready", "True") },
-        null to { spokenCell("Ready", "99999999999/1") },
+        "Node worker-1" to { spokenCell("Node", "worker-1") },
+        "Ready True" to { spokenCell("Ready", "True") },
+        "Ready 99999999999/1" to { spokenCell("Ready", "99999999999/1") },
     )
+
+    /** kubectl's brackets say that the server knows no value; a screen reader makes "less than none greater than" of them. */
+    @Test
+    fun aCellWithoutAValueSaysSo() = check(
+        "External-IP none" to { spokenCell("External-IP", "<none>") },
+        "age unknown" to { spokenCell("Age", "<unknown>") },
+        null to { spokenCell("Class", "") },
+    )
+
+    /** As it is drawn: the cut is counted, and the name of the column stays before it. */
+    @Test
+    fun aLongCellSaysWhatWasCut() = check(
+        "Message ${"m".repeat(256)} 344 more characters" to { spokenCell("Message", "m".repeat(600)) },
+    )
+
+    @Test
+    fun whatIsCutFromASpokenFormIsCounted() = runDesktopComposeUiTest {
+        setContent {
+            Pock8sTheme {
+                UntrustedText("0/1", spoken = "s".repeat(5000))
+                Box(Modifier.testTag("row").rowWords("name", "w".repeat(1100)))
+            }
+        }
+        val spoken = onNodeWithText("0/1").fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        assertEquals("s".repeat(4096) + " 904 more characters", spoken)
+        val row = onNodeWithTag("row").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        assertEquals("name, ${"w".repeat(1024)} 76 more characters", row)
+    }
 
     @Test
     fun aSpokenFormIsAddedAndTheDrawnWordsStay() = runDesktopComposeUiTest {

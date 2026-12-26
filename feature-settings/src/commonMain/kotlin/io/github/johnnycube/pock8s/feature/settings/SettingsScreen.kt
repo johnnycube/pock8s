@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -98,6 +99,8 @@ import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.rowWords
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -254,12 +257,12 @@ private fun OpenRow(label: String, meaning: String, tag: String, onClick: () -> 
             .clip(RoundedCornerShape(8.dp))
             .focusReturnsHere(tag)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {}
+            .rowWords(label, meaning)
             .testTag(tag)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(meaning, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
         }
@@ -348,6 +351,7 @@ private fun <T> ChoiceGroup(
                         .clip(RoundedCornerShape(8.dp))
                         .focusBackAfter(!enabled)
                         .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(option) })
+                        .rowWords(label(option), meaning(option))
                         .testTag(tag(option))
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -360,7 +364,10 @@ private fun <T> ChoiceGroup(
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
                     // The radio button greys itself when disabled; the words follow it.
-                    Column(Modifier.weight(1f).padding(end = 4.dp).alpha(alpha), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        Modifier.weight(1f).padding(end = 4.dp).alpha(alpha).clearAndSetSemantics {},
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         // The swatch sits beside the label, not beside the meaning, so the meaning keeps the full width
                         // and wraps between words at large text sizes.
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -414,7 +421,7 @@ private fun Notice(text: String, onDismiss: () -> Unit, done: Boolean = false) {
             Text(
                 text,
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp).spokenInRow(text),
             )
             TextAction(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
                 Text(stringResource(Res.string.dismiss))

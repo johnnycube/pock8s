@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +46,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.rowWords
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
@@ -132,12 +134,13 @@ private fun EntryRow(entry: LicenceEntry, isSelected: Boolean, onIntent: (Licenc
             .drawBehind { if (isSelected) drawRect(colors.accent, size = Size(3.dp.toPx(), size.height)) }
             .focusReturnsHere(LicencesTags.item(entry.id))
             .clickable(role = Role.Button) { onIntent(LicencesIntent.Open(entry.id)) }
-            .semantics(mergeDescendants = true) { selected = isSelected }
+            .semantics { if (isSelected) selected = true }
+            .rowWords(entry.name, entry.note, entry.licence)
             .testTag(LicencesTags.item(entry.id))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.name, style = MaterialTheme.typography.bodyLarge)
             if (entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
             Text(entry.licence, style = MaterialTheme.typography.bodyMedium)

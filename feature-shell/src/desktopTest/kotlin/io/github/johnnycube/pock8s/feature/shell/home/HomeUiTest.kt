@@ -5,9 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -49,11 +50,13 @@ import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.STAG
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
+import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.TestReader
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +67,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -536,12 +540,87 @@ class HomeUiTest {
         assertEquals(emptyList(), home)
     }
 
-    @Test
-    fun `the bar is said when the user asked and not when Home opened`() = listOf(true, false).forEach { asked ->
-        home(HomeSamples.loading.copy(asked = asked)) { _, _ ->
-            val live = onNodeWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
-            assertEquals(if (asked) LiveRegionMode.Polite else null, live, "asked: $asked")
+    /** What is announced while [step] runs and five seconds after it. */
+    private fun DesktopComposeUiTest.announced(step: () -> Unit): List<String> {
+        val said = mutableListOf<String>()
+        var last = emptySet<Int>()
+        step()
+        repeat(50) {
+            mainClock.advanceTimeBy(100)
+            val nodes = onAllNodesWithTag(ANNOUNCEMENT_TAG).fetchSemanticsNodes()
+            nodes.filter { it.id !in last }.forEach { said += it.config[SemanticsProperties.ContentDescription].single() }
+            last = nodes.map { it.id }.toSet()
         }
+        return said
+    }
+
+    /** Home's own check when it opens is nothing the user waits for. */
+    @Test
+    fun `a refresh the user asked for says its start and its end once and Home's own check nothing`() =
+        listOf(true, false).forEach { asked ->
+            var state by mutableStateOf(HomeSamples.mixed)
+            ScreenshotMatrix.render(
+                ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+                content = { HomeScreen(shell.clusters, true, {}, home = state, onHomeIntent = {}) },
+            ) {
+                mainClock.autoAdvance = false
+                assertEquals(emptyList(), announced {})
+                val checking = state.clusters.mapValues { it.value.copy(checking = true) }
+                val start = announced { state = state.copy(asked = asked, clusters = checking) }
+                assertEquals(if (asked) listOf("Checking the clusters") else emptyList(), start)
+                val end = announced { state = HomeSamples.mixed.copy(asked = asked) }
+                val feed = HomeSamples.mixed.feed.size
+                assertEquals(if (asked) listOf("Checked. 2 of 3 clusters answered, $feed objects need attention") else emptyList(), end)
+                assertNull(
+                    onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().firstOrNull()?.config
+                        ?.getOrNull(SemanticsProperties.LiveRegion),
+                )
+            }
+        }
+
+    /** The reader is on the row; its age goes on for the eye, and is not read out each time it changes. */
+    @Test
+    fun `the row a screen reader is on keeps its spoken age`() {
+        var state by mutableStateOf(HomeSamples.mixed)
+        val reader = TestReader()
+        val tag = HomeTags.cluster("PRD")
+        ScreenshotMatrix.render(
+            ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+            content = { reader.Provide { HomeScreen(shell.clusters, true, {}, home = state, onHomeIntent = {}) } },
+        ) {
+            fun spoken() = onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
+            onNodeWithTag(HomeTags.LIST).performScrollToNode(hasTestTag(tag))
+            runOnIdle { reader.goTo(tag) }
+            waitForIdle()
+            val before = spoken()
+            state = state.copy(now = state.now + 10.minutes)
+            waitForIdle()
+            assertEquals(before, spoken())
+            runOnIdle { reader.goTo(null) }
+            waitForIdle()
+            assertNotEquals(before, spoken())
+        }
+    }
+
+    @Test
+    fun `only the active cluster says that it is selected`() = home(HomeSamples.mixed) { _, _ ->
+        for (row in shell.clusters) {
+            onNodeWithTag(HomeTags.LIST).performScrollToNode(hasTestTag(HomeTags.cluster(row.badge.code)))
+            val selected = onNodeWithTag(
+                HomeTags.cluster(row.badge.code),
+            ).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected)
+            assertEquals(if (row.active) true else null, selected, row.badge.code)
+        }
+    }
+
+    /** The word of the environment was a stop beside the row's. */
+    @Test
+    fun `a cluster's row of the table is one stop with its button`() = home(HomeSamples.mixed, ScreenshotSize.EXPANDED) { _, _ ->
+        val inside = onNodeWithTag(HomeTags.cluster("PRD"), useUnmergedTree = true).fetchSemanticsNode()
+        fun stops(node: SemanticsNode): List<SemanticsNode> =
+            node.children.filter { it.config.isMergingSemanticsOfDescendants } + node.children.flatMap(::stops)
+        val named = stops(inside).map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() }
+        assertEquals(1, named.size, "$named")
     }
 
     /** The button's words alone say neither all of what, nor whether that is open. */

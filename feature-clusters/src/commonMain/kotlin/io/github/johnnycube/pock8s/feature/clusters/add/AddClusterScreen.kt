@@ -250,9 +250,16 @@ private fun SourceCard(source: Source, enabled: Boolean, modifier: Modifier, onC
 private fun DoneStep(result: List<ResultRow>, dropped: Int, onIntent: (AddClusterIntent) -> Unit) {
     val imported = result.filterIsInstance<ResultRow.Imported>()
     val rejected = result.filterIsInstance<ResultRow.Rejected>()
+    val summary = if (imported.size ==
+        1
+    ) {
+        stringResource(Res.string.done_summary_one)
+    } else {
+        stringResource(Res.string.done_summary, imported.size)
+    }
     Text(
-        if (imported.size == 1) stringResource(Res.string.done_summary_one) else stringResource(Res.string.done_summary, imported.size),
-        Modifier.stepTitle(),
+        summary,
+        Modifier.spokenInRow(summary).stepTitle(),
         style = MaterialTheme.typography.titleMedium,
     )
     if (dropped > 0) {
@@ -331,7 +338,7 @@ internal fun LabelledCheckbox(checked: Boolean, onChange: (Boolean) -> Unit, tex
             text,
             style = MaterialTheme.typography.bodyMedium,
             color = if (enabled) Pock8sTheme.colors.text else Pock8sTheme.colors.textMuted,
-            modifier = Modifier.padding(start = 12.dp).then(if (text.endsWith(".")) Modifier.spokenInRow(text) else Modifier),
+            modifier = Modifier.padding(start = 12.dp).spokenInRow(text),
         )
     }
 }

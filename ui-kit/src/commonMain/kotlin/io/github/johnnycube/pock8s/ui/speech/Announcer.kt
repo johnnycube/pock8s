@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -21,7 +23,11 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.johnnycube.pock8s.ui.activity.ActivityBarHeight
+import io.github.johnnycube.pock8s.ui.overlay.rememberSteppedBack
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** Test tag of what an [AnnouncerHost] says, while it says it. */
@@ -64,6 +70,28 @@ fun AnnouncerHost(announcer: Announcer) {
     val said = announcer.said ?: return
     // A node of its own for each: of words that stay a screen reader says nothing.
     key(said) { SaidOnce(said.sentence, onSaid = { announcer.said = null }) }
+}
+
+/**
+ * Says [said] once each time [change] becomes another, [settle] after the last change, so that a filter being typed is
+ * answered at its end. The first value says nothing: a screen that opens is read from its title. While a sheet covers this
+ * place or [said] is null, which is an answer that is not there yet, it waits; an empty one ends the wait.
+ */
+@Composable
+fun AnnounceOn(change: Any?, said: String?, settle: Duration = Duration.ZERO) {
+    val announcer = rememberAnnouncer()
+    val words by rememberUpdatedState(said)
+    val steppedBack by rememberUpdatedState(rememberSteppedBack())
+    val first = remember { booleanArrayOf(true) }
+    LaunchedEffect(change) {
+        if (first[0]) {
+            first[0] = false
+            return@LaunchedEffect
+        }
+        delay(settle)
+        snapshotFlow { words.takeUnless { steppedBack() } }.filterNotNull().first().takeIf { it.isNotEmpty() }?.let(announcer::say)
+    }
+    AnnouncerHost(announcer)
 }
 
 @Composable

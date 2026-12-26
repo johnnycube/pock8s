@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -29,7 +30,9 @@ class DescriptorSemanticsTest {
         waitForIdle()
     }
 
-    private fun DesktopComposeUiTest.header(name: String): SemanticsNodeInteraction = onNode(hasText(name) and hasClickAction())
+    private fun DesktopComposeUiTest.header(name: String): SemanticsNodeInteraction = onNode(
+        hasText(name) and hasClickAction() and !SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription),
+    )
 
     private fun SemanticsNodeInteraction.stateDescription(): String =
         fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription).orEmpty()

@@ -7,7 +7,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
@@ -32,7 +31,8 @@ class LicencesScreenTest {
         ScreenshotMatrix.render(compact, content = { LicencesScreen(sampleList(), onIntent = {}) }) {
             for (entry in SampleEntries) {
                 onNodeWithTag(LicencesTags.item(entry.id)).performScrollTo().assert(isButton)
-                    .assert(hasText(entry.name)).assert(hasText(entry.note)).assert(hasText(entry.licence))
+                    .assert(hasText(entry.name, substring = true)).assert(hasText(entry.note.removeSuffix("."), substring = true))
+                    .assert(hasText(entry.licence, substring = true))
                     .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             }
             onNodeWithTag(LicencesTags.BACK).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
@@ -46,7 +46,7 @@ class LicencesScreenTest {
             val entry = SampleEntries.first { it.id == "okhttp" }
             val texts = onNodeWithTag(LicencesTags.item(entry.id)).performScrollTo().fetchSemanticsNode()
                 .config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
-            assertEquals(listOf(entry.name, entry.note, entry.licence), texts)
+            assertEquals(listOf("${entry.name}, ${entry.note.removeSuffix(".")}, ${entry.licence}"), texts)
         }
     }
 
@@ -83,7 +83,8 @@ class LicencesScreenTest {
         val expanded = ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.LIGHT)
         ScreenshotMatrix.render(expanded, content = { LicencesScreen(sampleList("atkinson-next"), onIntent = {}) }) {
             onNodeWithTag(LicencesTags.item("atkinson-next")).assertIsSelected()
-            onNodeWithTag(LicencesTags.item("pock8s")).assertIsNotSelected()
+            // A row that is not says nothing: "Not selected" came after every name.
+            onNodeWithTag(LicencesTags.item("pock8s")).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
         }
     }
 
