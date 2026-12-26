@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -56,6 +57,23 @@ class EmptyStateTest {
                 assertEquals(if (announced) LiveRegionMode.Polite else null, text.getOrNull(SemanticsProperties.LiveRegion))
             }
         }
+    }
+
+    @Test
+    fun theIconGrowsWithTheText() {
+        fun height(fontScale: Float): Float {
+            var found = 0f
+            // Texts of one line at both sizes, so that what they add is known and the rest is the icon.
+            ScreenshotMatrix.renderWindow(400, 860, fontScale = fontScale, content = { EmptyState(Pock8sIcons.Kind, "None", "Empty.") }) {
+                val whole = onNodeWithTag(EmptyStateTags.TEXT).getUnclippedBoundsInRoot()
+                val title = onNodeWithText("None", useUnmergedTree = true).getUnclippedBoundsInRoot()
+                found = (title.top - whole.top).value
+            }
+            return found
+        }
+        // 40 dp of icon, and 12 dp below it.
+        assertEquals(52f, height(1f), 0.5f)
+        assertEquals(92f, height(2f), 0.5f)
     }
 
     /** TalkBack reads the title and the sentence as one heading; the icon says nothing, the action is a stop of its own. */

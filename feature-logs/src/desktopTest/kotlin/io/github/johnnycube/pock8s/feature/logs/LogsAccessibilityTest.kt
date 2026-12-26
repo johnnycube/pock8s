@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.logs
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,8 +25,13 @@ import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogPhase
 import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
 import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
+import io.github.johnnycube.pock8s.ui.testing.assertTouchTargets
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -55,6 +61,20 @@ class LogsAccessibilityTest {
                 val heights = lines.fetchSemanticsNodes().indices.map { lines[it].getUnclippedBoundsInRoot().height }
                 assertTrue(heights.isNotEmpty() && heights.all { it >= height }, "large $large: $heights")
             }
+        }
+    }
+
+    /** A line half under the toolbar reaches past its edge for Android; the toolbar's buttons keep their whole frame. */
+    @Test
+    fun aLineHalfUnderTheToolbarTakesNothingFromItsButtons() = ScreenshotSize.entries.forEach { size ->
+        // Unwrapped, so that a line is lower than a finger needs and does reach out.
+        val state = LogsFixtures.single().copy(wrap = false, following = false)
+        val under = LazyListState(firstVisibleItemIndex = 5, firstVisibleItemScrollOffset = 12)
+        ScreenshotMatrix.render(ScreenshotVariant(size, ScreenshotTheme.DARK), height = 500, content = {
+            LogsScreen(state, onIntent = {}, listState = under)
+        }) {
+            assertEquals(5 to 12, under.firstVisibleItemIndex to under.firstVisibleItemScrollOffset, "$size: a line is cut at the top")
+            assertTouchTargets()
         }
     }
 

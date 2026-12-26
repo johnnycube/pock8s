@@ -53,6 +53,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.paste_hint
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_hint_one
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_label
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -145,12 +146,15 @@ private fun FromKubeconfig(state: ClusterCredentialState, onIntent: (ClusterCred
             OutlinedButton(
                 onClick = { onIntent(ClusterCredentialIntent.OpenFile) },
                 enabled = !state.busy,
-                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(CredentialTags.OPEN_FILE),
+                modifier = Modifier
+                    .focusBackAfter(state.busy)
+                    .heightIn(min = Dimensions.MinTouchTarget)
+                    .testTag(CredentialTags.OPEN_FILE),
             ) { Text(stringResource(Res.string.credential_open_file)) }
             OutlinedButton(
                 onClick = { onIntent(ClusterCredentialIntent.ScanQr) },
                 enabled = !state.busy,
-                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(CredentialTags.SCAN),
+                modifier = Modifier.focusBackAfter(state.busy).heightIn(min = Dimensions.MinTouchTarget).testTag(CredentialTags.SCAN),
             ) { Text(stringResource(Res.string.credential_scan)) }
         }
         val paste = state.paste
@@ -191,7 +195,11 @@ private fun ChooseContext(state: ClusterCredentialState, onIntent: (ClusterCrede
             OutlinedButton(
                 onClick = { onIntent(ClusterCredentialIntent.ChooseContext(name)) },
                 enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget).testTag(CredentialTags.context(name)),
+                modifier = Modifier
+                    .focusBackAfter(state.busy)
+                    .fillMaxWidth()
+                    .heightIn(min = Dimensions.MinTouchTarget)
+                    .testTag(CredentialTags.context(name)),
             ) { UntrustedText(name) }
         }
     }

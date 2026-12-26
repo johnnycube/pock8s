@@ -21,6 +21,7 @@
     <string name="picker_loading_namespaces">Loading the namespaces of the cluster</string>
     <string name="picker_loading_kinds">Loading the kinds the cluster serves</string>
     <string name="picker_no_match">Nothing matches %1$s</string>
+    <string name="picker_close">Close</string>
     <string name="picker_not_allowed">Restricted: no permission to list this kind</string>
     <string name="picker_restricted_open">Open it and ask the cluster</string>
     <string name="picker_notice_namespaces_stale">The cluster is unreachable. These are the namespaces it listed last.</string>
@@ -40,6 +41,7 @@
     <string name="shell_notice_no_previous">There is no previous value yet.</string>
     <string name="shell_notice_switch_failed">That value cannot be set. Check the name and try again.</string>
     <string name="shell_notice_write_window_not_opened">The write window did not open. The cluster stays read-only.</string>
+    <string name="shell_notice_copy_refused">Nothing was copied: the text is too large for the clipboard, which is as it was.</string>
     <string name="shell_activity_none">Nothing is running. Logs, terminals and port-forwards will show here.</string>
     <string name="shell_activity">Activity</string>
 
@@ -95,6 +97,9 @@
     <string name="home_attention_count">Needs attention · %1$d</string>
     <string name="home_attention_show_all">Show all %1$d</string>
     <string name="home_attention_show_fewer">Show fewer</string>
+    <!-- For a screen reader; each begins with the words on the button. -->
+    <string name="home_attention_show_all_of">Show all %1$d of Needs attention</string>
+    <string name="home_attention_show_fewer_of">Show fewer of Needs attention</string>
     <string name="home_attention_not_checked">Not checked yet. Pull down or tap Refresh to check every cluster. Pinned clusters are checked when Home opens.</string>
     <plurals name="home_attention_none">
         <item quantity="one">Nothing needs attention in the %1$d cluster that answered.</item>

@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -86,6 +87,7 @@ import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.input.rememberFieldText
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
@@ -142,15 +144,7 @@ fun PortForwardScreen(
         }
         val loading = state.choices == ChoicesState.Loading
         ActivityBar(loading, if (loading) stringResource(Res.string.start_resolving) else null)
-        FocusOnStep(
-            when (state.step) {
-                StartStep.Planning, StartStep.Connecting -> null
-                StartStep.Editing, is StartStep.Failed -> "form"
-                is StartStep.Confirm -> "confirm"
-                is StartStep.NeedsWindow -> "needs window"
-                is StartStep.Started -> "started"
-            },
-        )
+        FocusOnStep(shownStep(state.step))
         HorizontalDivider(color = Pock8sTheme.colors.line)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = horizontal, vertical = 12.dp),
@@ -172,6 +166,29 @@ fun PortForwardScreen(
         }
     }
 }
+
+/**
+ * The step for [FocusOnStep]; null while a forward is planned or opened. The form stays in view then and is no new step when
+ * the start fails: its button has the focus again ([focusBackAfter]). After a question it is one.
+ */
+@Composable
+private fun shownStep(step: StartStep): String? {
+    val last = remember { ShownStep() }
+    val shown = when (step) {
+        StartStep.Planning, StartStep.Connecting -> return FORM.takeIf { last.name == FORM }
+        StartStep.Editing, is StartStep.Failed -> FORM
+        is StartStep.Confirm -> "confirm"
+        is StartStep.NeedsWindow -> "needs window"
+        is StartStep.Started -> "started"
+    }
+    last.name = shown
+    return shown
+}
+
+/** No state of Compose: it is written while composing, and nothing is drawn from it. */
+private class ShownStep(var name: String? = null)
+
+private const val FORM = "form"
 
 @Composable
 private fun Ready(
@@ -301,7 +318,7 @@ private fun Ready(
             Button(
                 onClick = { onIntent(PortForwardIntent.Start) },
                 enabled = state.canStart,
-                modifier = Modifier.testTag(START_TAG),
+                modifier = Modifier.focusBackAfter(busy).testTag(START_TAG),
             ) { ButtonProgress(busy) { Text(stringResource(Res.string.start_button)) } }
         }
     }

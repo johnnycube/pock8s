@@ -37,6 +37,7 @@ import io.github.johnnycube.pock8s.feature.logs.generated.sources
 import io.github.johnnycube.pock8s.feature.logs.generated.sources_following
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
@@ -62,7 +63,7 @@ private const val NAME_LENGTH = 96
 @Composable
 internal fun SourceChips(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, horizontal: Dp) {
     LazyRow(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().keepsReach(),
         contentPadding = PaddingValues(horizontal = horizontal, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

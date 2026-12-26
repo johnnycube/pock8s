@@ -82,6 +82,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_charts_wa
 import io.github.johnnycube.pock8s.navigation.ClusterSettingsSection
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusWarningText
@@ -179,7 +180,10 @@ internal fun ChartsSection(
                 OutlinedButton(
                     onClick = { ask(ClusterSettingsIntent.LookAgain) },
                     enabled = !busy && charts.detection != DetectionStatus.Looking,
-                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.CHARTS_LOOK),
+                    modifier = Modifier
+                        .focusBackAfter(busy || charts.detection == DetectionStatus.Looking)
+                        .heightIn(min = Dimensions.MinTouchTarget)
+                        .testTag(SettingsTags.CHARTS_LOOK),
                 ) {
                     val custom = mode == PrometheusMode.CUSTOM
                     Text(stringResource(if (custom) Res.string.settings_charts_check_again else Res.string.settings_charts_look_again))
@@ -238,7 +242,8 @@ private fun ColumnScope.Status(charts: ChartsState, busy: Boolean, onIntent: (Cl
             }
             is PrometheusDetection.Unknown -> Words(stringResource(Res.string.settings_charts_unknown, failureText(result.failure)))
             else -> {
-                PrometheusWarningText(result, onCopy = rememberCopyText())
+                val copy = rememberCopyText()
+                PrometheusWarningText(result, onCopy = { copy(it) })
                 if (result is PrometheusDetection.Ambiguous) {
                     result.candidates.forEach { candidate ->
                         WholeUntrustedText(candidate.endpoint.label, style = Pock8sTheme.type.mono)
@@ -249,6 +254,7 @@ private fun ColumnScope.Status(charts: ChartsState, busy: Boolean, onIntent: (Cl
                             onClick = { onIntent(ClusterSettingsIntent.UseCandidate(candidate.endpoint)) },
                             enabled = !busy,
                             modifier = Modifier
+                                .focusBackAfter(busy)
                                 .heightIn(min = Dimensions.MinTouchTarget)
                                 .testTag(SettingsTags.useCandidate(candidate.endpoint)),
                         ) { Text(stringResource(Res.string.settings_charts_use), Modifier.spokenAs(use)) }
@@ -292,7 +298,7 @@ private fun EndpointFields(
     OutlinedButton(
         onClick = onSave,
         enabled = charts.endpointChanged && !busy,
-        modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.CHARTS_SAVE),
+        modifier = Modifier.focusBackAfter(busy).heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.CHARTS_SAVE),
     ) { Text(stringResource(Res.string.settings_charts_save)) }
 }
 

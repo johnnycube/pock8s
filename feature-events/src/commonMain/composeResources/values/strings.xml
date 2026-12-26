@@ -33,4 +33,6 @@
         <item quantity="one">%1$d line</item>
         <item quantity="other">%1$d lines</item>
     </plurals>
+    <!-- After "Show all of": what a folded text is, for a screen reader. -->
+    <string name="message_of">the message of %1$s</string>
 </resources>

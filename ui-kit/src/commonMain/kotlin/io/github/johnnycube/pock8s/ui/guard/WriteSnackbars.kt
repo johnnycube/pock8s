@@ -48,6 +48,7 @@ import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
 import io.github.johnnycube.pock8s.ui.keys.ReaderMark
 import io.github.johnnycube.pock8s.ui.keys.readerMark
 import io.github.johnnycube.pock8s.ui.keys.rememberFocusRule
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.overlay.FocusAfterOverlay
 import io.github.johnnycube.pock8s.ui.overlay.LocalFocusAfterOverlay
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
@@ -207,7 +208,8 @@ fun DelayedWriteSnackbar(
                 Text(clusterCode, style = Pock8sTheme.type.code)
                 WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The bar below says its progress on more than its own height, which was the lower edge of Cancel.
+            Row(Modifier.keepsReach(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(
                     sendsIn,
                     style = MaterialTheme.typography.labelMedium,

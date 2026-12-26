@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,7 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -118,6 +118,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_server_changed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_warnings
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_warnings_truncated
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_not_opened
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
 import io.github.johnnycube.pock8s.ui.failure.failureText
@@ -161,11 +162,15 @@ internal fun Work(
     editor: io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor?,
     onIntent: (ApplyIntent) -> Unit,
     modifier: Modifier = Modifier,
+    /** False while the user types on a phone held sideways, where its row would take the text's last line. */
+    reviewBar: Boolean = true,
+    /** Drawn before the Review button, in its row. */
+    besideReview: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Box(modifier) {
         when (val step = state.step) {
             is ApplyStep.Checking -> Column(Modifier.fillMaxSize()) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                ActivityBar(active = true, description = null)
                 Text(
                     stringResource(Res.string.apply_checking_object),
                     Modifier.padding(16.dp, 8.dp),
@@ -186,7 +191,7 @@ internal fun Work(
             is ApplyStep.Review -> Review(state, step, onIntent)
             is ApplyStep.Conflict -> ConflictView(step, onIntent)
             is ApplyStep.Applying -> Column(Modifier.fillMaxWidth()) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                ActivityBar(active = true, description = null)
                 Text(stringResource(Res.string.apply_applying), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
             is ApplyStep.Unknown -> Box(
@@ -213,7 +218,7 @@ internal fun Work(
                 Column(Modifier.fillMaxSize()) {
                     state.outcome?.takeIf { it.index == state.selected }?.let { OutcomeView(state, it, onIntent, outcomeHeight) }
                     editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = { if (state.canReview) onIntent(ApplyIntent.Review) }))
-                    ReviewBar(state, onIntent)
+                    if (reviewBar) ReviewBar(state, onIntent, besideReview)
                 }
             }
         }
@@ -245,10 +250,20 @@ internal fun Modifier.applyEscape(
 
 /** The Review button for the selected object, at the bottom where a thumb reaches it. */
 @Composable
-private fun ReviewBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
+private fun ReviewBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit, beside: (@Composable RowScope.() -> Unit)?) {
     val current = state.selected?.let { state.objects.getOrNull(it) } ?: return
     HorizontalDivider(color = Pock8sTheme.colors.line)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+    Row(
+        // The object's line has its own space at the start.
+        if (beside == null) {
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        } else {
+            Modifier.fillMaxWidth().padding(end = 16.dp, top = 4.dp, bottom = 4.dp)
+        },
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        beside?.invoke(this)
         val label = stringResource(Res.string.apply_review_label, current.kind.orEmpty(), spoken(current.name.orEmpty()))
         Button(
             onClick = { onIntent(ApplyIntent.Review) },
@@ -411,7 +426,7 @@ private fun OwnedField(owned: FieldManagerConflict) {
 private fun ConflictView(step: ApplyStep.Conflict, onIntent: (ApplyIntent) -> Unit) {
     Column(Modifier.fillMaxSize().testTag(APPLY_CONFLICT_TAG)) {
         if (step.leaving) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            ActivityBar(active = true, description = null)
             Text(stringResource(Res.string.apply_leaving), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
         }
         Column(

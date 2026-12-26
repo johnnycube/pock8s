@@ -133,6 +133,7 @@ import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.failure.localNetworkText
 import io.github.johnnycube.pock8s.ui.failure.tooManyRequestsText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -328,7 +329,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         enabled = enabled && !busy,
         colors = ButtonDefaults.buttonColors(containerColor = Pock8sTheme.colors.accent, contentColor = Pock8sTheme.colors.onAccent)
             .keptWhileBusy(busy),
-        modifier = modifier.heightIn(min = Dimensions.MinTouchTarget).focusReturnsHere(),
+        modifier = modifier.focusBackAfter(busy).heightIn(min = Dimensions.MinTouchTarget).focusReturnsHere(),
     ) {
         ButtonProgress(busy) { Text(text) }
     }

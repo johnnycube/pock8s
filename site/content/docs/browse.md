@@ -232,7 +232,8 @@ The detail of an object has these tabs:
 - **YAML:** see below.
 
 Long texts from the cluster, such as a condition message, an event or an annotation, show their first lines. When a
-text is cut off, **Show all** below it opens the whole text in place, and **Show less** folds it again. A name too
+text is cut off, **Show all** below it opens the whole text in place, and **Show less** folds it again. A screen reader hears
+which text that is and whether it is open. A name too
 long for its place is never cut without a mark: on one line "…" stands in its middle, so its end stays in view; on
 more lines, as in the header with large text, "…" ends the last line.
 
@@ -336,7 +337,7 @@ The rest of the detail is the same in each of these cases.
 ## YAML viewer
 
 The YAML tab shows the object with syntax highlighting, line numbers and folding. You can search with next and
-previous match, collapse or expand everything, and copy the YAML. The YAML is copied as sensitive and taken off the
+previous match, collapse or expand everything, and copy the YAML. On a phone held sideways all of this stands in one row. The YAML is copied as sensitive and taken off the
 clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 
 **Edit YAML** stands at the top of the tab and opens the [YAML editor](../edit/), as on the overview. It follows the

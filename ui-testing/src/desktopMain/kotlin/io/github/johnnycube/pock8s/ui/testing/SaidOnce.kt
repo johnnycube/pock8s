@@ -40,7 +40,7 @@ private data class Words(val description: String?, val text: String?, val ofTheC
     val said: String get() = description ?: text.orEmpty()
 }
 
-private val SemanticsNode.canBePressed: Boolean
+internal val SemanticsNode.canBePressed: Boolean
     get() = SemanticsActions.OnClick in config || SemanticsProperties.ToggleableState in config || SemanticsProperties.Selected in config
 
 private fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }

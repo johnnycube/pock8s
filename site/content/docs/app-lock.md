@@ -83,7 +83,7 @@ your identity provider issues a new refresh token on every renewal, do you log i
 
 ## The clipboard
 
-pock8s copies in two ways:
+pock8s copies in two ways. When Android refuses a copy, pock8s says so and does not call the text copied.
 
 - **Names and commands**, such as **Copy name**, **Copy kubectl command** and **Copy check for admin**, are copied as
   plain text and stay on the clipboard.

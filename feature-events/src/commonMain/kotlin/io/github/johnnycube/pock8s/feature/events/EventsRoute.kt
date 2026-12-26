@@ -20,11 +20,12 @@ fun EventsRoute(viewModel: EventsViewModel, modifier: Modifier = Modifier) {
     val previous = remember(viewModel) { (handoff?.peek() as? EventsHandoff)?.takeIf { it.key == viewModel.handoffKey }?.state }
     val settled = state.content != EventsContent.Syncing
     LaunchedEffect(handoff, state, settled) { if (settled) handoff?.put(EventsHandoff(viewModel.handoffKey, state)) }
+    val copy = rememberCopyText()
     EventsScreen(
         state,
         viewModel::onIntent,
         modifier,
-        onCopy = rememberCopyText(),
+        onCopy = { copy(it) },
         listState = rememberLazyListState(),
         previous = previous,
     )

@@ -1,19 +1,26 @@
 package io.github.johnnycube.pock8s.feature.portforward
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -25,6 +32,9 @@ import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import io.github.johnnycube.pock8s.domain.model.PortForwardTraffic
 import io.github.johnnycube.pock8s.domain.usecase.portforward.PortChoice
 import io.github.johnnycube.pock8s.domain.usecase.portforward.PortForwardChoices
+import io.github.johnnycube.pock8s.ui.guard.WriteTarget
+import io.github.johnnycube.pock8s.ui.keys.LocalPaneTitles
+import io.github.johnnycube.pock8s.ui.keys.PaneTitle
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -190,5 +200,47 @@ class PortForwardAccessibilityTest {
             readerSettles()
             assertTrue("127.0.0.1:41873" in reader.on.orEmpty(), "${reader.on}")
         }
+    }
+
+    /**
+     * A start that fails without a question before it leaves the form where it was: the focus is on Start again and the reader
+     * stays, as nothing new is on the screen. After a question the form is a new step.
+     */
+    @Test
+    fun aStartThatFailsIsNoNewStepUnlessAQuestionCameBefore() {
+        val failed = StartStep.Failed(StartFailure.Forward(PortForwardFailure.LocalPortInUse(8080)))
+        val question = WriteTarget("PRD", "prod-eu", Environment.PRODUCTION, "shop", "Pod", listOf(pod.name))
+        var state by mutableStateOf(ready)
+        val reader = TestReader()
+        val variant = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)
+        ScreenshotMatrix.render(variant, content = {
+            reader.ProvideScreen {
+                // As the shell gives it to a screen whose title is not the route's.
+                Box {
+                    LocalPaneTitles.current?.let { PaneTitle(PANE, it) }
+                    PortForwardScreen(state, onIntent = {})
+                }
+            }
+        }) {
+            reader.attach(this)
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            onNodeWithTag(START_TAG).requestFocus()
+            for (step in listOf(StartStep.Planning, StartStep.Connecting, failed)) {
+                state = ready.copy(step = step)
+                readerSettles()
+            }
+            assertEquals(emptyList(), reader.brought)
+            onNodeWithTag(START_TAG).assertIsFocused()
+            for (step in listOf(StartStep.NeedsWindow(question), StartStep.Connecting, failed)) {
+                state = ready.copy(step = step)
+                readerSettles()
+            }
+            assertEquals(PANE, reader.on)
+            assertEquals(2, reader.brought.distinct().size, "the question, then the form: ${reader.brought}")
+        }
+    }
+
+    private companion object {
+        const val PANE = "Forward of a pod"
     }
 }

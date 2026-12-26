@@ -12,7 +12,8 @@ import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 fun PortForwardRoute(viewModel: PortForwardViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val opener = rememberAddressOpener()
-    PortForwardScreen(state, viewModel::onIntent, modifier, onCopy = rememberCopyText(), onOpen = opener::open, unopened = opener.unopened)
+    val copy = rememberCopyText()
+    PortForwardScreen(state, viewModel::onIntent, modifier, onCopy = { copy(it) }, onOpen = opener::open, unopened = opener.unopened)
 }
 
 /** The activity tray as the shell shows it; coming back to it reads the notification permission again. */
@@ -24,5 +25,6 @@ fun ActivityRoute(viewModel: ActivityViewModel, modifier: Modifier = Modifier) {
         viewModel.onIntent(ActivityIntent.Refresh)
         onPauseOrDispose {}
     }
-    ActivityScreen(state, viewModel::onIntent, modifier, onCopy = rememberCopyText(), onOpen = opener::open, unopened = opener.unopened)
+    val copy = rememberCopyText()
+    ActivityScreen(state, viewModel::onIntent, modifier, onCopy = { copy(it) }, onOpen = opener::open, unopened = opener.unopened)
 }

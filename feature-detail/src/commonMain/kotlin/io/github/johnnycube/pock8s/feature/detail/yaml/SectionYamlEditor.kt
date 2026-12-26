@@ -6,7 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
@@ -606,7 +605,7 @@ class SectionYamlEditor(
 
     @Composable
     private fun Toolbar(matches: List<YamlMatch>) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        YamlToolbar(end = true, search = {
             // A search may be for a Secret's key: the keyboard is asked not to learn it.
             PrivateKeyboard {
                 OutlinedTextField(
@@ -636,9 +635,7 @@ class SectionYamlEditor(
                 IconAction(Pock8sIcons.ChevronUp, stringResource(Res.string.yaml_previous), onClick = { step(-1, matches) })
                 IconAction(Pock8sIcons.ChevronDown, stringResource(Res.string.yaml_next), onClick = { step(1, matches) })
             }
-        }
-        // Wraps rather than pushing Undo and Redo out of the window with large text on a phone.
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+        }) {
             TextAction(onClick = { collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
             TextAction(onClick = { collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
             TextAction(onClick = ::undo, enabled = canUndo) { Text(stringResource(Res.string.editor_undo)) }

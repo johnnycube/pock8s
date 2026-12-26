@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +51,7 @@ import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.clearOfEdges
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_clusters
@@ -74,7 +77,12 @@ fun ContextRail(state: ContextBarState, rail: RailState, actions: ContextBarActi
     val colors = Pock8sTheme.colors
     Surface(color = colors.raised, contentColor = colors.text, modifier = modifier.fillMaxHeight().width(Dimensions.RailWidth)) {
         Column(
-            Modifier.fillMaxSize().semantics { isTraversalGroup = true }.padding(vertical = 8.dp),
+            // Its ground reaches the edges; the clock and the gesture bar are not over its buttons.
+            Modifier
+                .fillMaxSize()
+                .clearOfEdges(WindowInsetsSides.Vertical)
+                .semantics { isTraversalGroup = true }
+                .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             IconAction(Pock8sIcons.Home, stringResource(Res.string.context_home), actions.onHome, Modifier.testTag(ContextTags.HOME))
@@ -86,13 +94,18 @@ fun ContextRail(state: ContextBarState, rail: RailState, actions: ContextBarActi
             ) {
                 RailHeading(stringResource(Res.string.context_clusters))
                 rail.clusters.forEach { cluster ->
-                    RailCluster(cluster, active = cluster.id == state.cluster?.id) { actions.onCluster(cluster.id) }
+                    // Keyed, so a tile and its focus belong to the cluster, not to a place another cluster moves into.
+                    key(cluster.id) {
+                        RailCluster(cluster, active = cluster.id == state.cluster?.id) { actions.onCluster(cluster.id) }
+                    }
                 }
                 if (rail.kinds.isNotEmpty()) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = colors.line)
                     RailHeading(stringResource(Res.string.context_pinned_kinds))
                     rail.kinds.forEach { kind ->
-                        RailKind(kind, active = kind.kind == state.kind?.kind) { actions.onKind(kind.kind) }
+                        key(kind.kind) {
+                            RailKind(kind, active = kind.kind == state.kind?.kind) { actions.onKind(kind.kind) }
+                        }
                     }
                 }
             }

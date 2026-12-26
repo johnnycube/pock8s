@@ -336,6 +336,7 @@ class DiffConfirmationTest {
         assertTrue(confirmed.isEmpty())
     }
 
+    /** One: a confirmation takes all the height there is, and a second one below it would have none. */
     @Test
     fun screenshots() = ScreenshotMatrix.capture("diff-confirmation", height = 900) {
         Column(Modifier.widthIn(max = 560.dp)) {
@@ -349,16 +350,6 @@ class DiffConfirmationTest {
             ) {
                 Text("data.mode: on -> off")
             }
-            DiffConfirmation(
-                TARGET.copy(clusterCode = "PRD", clusterName = "prod-eu-1", environment = Environment.PRODUCTION),
-                "Save config map",
-                Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", true),
-                receipt,
-                onConfirm = {},
-                onCancel = {},
-                consequence = "You keep your value over a change someone else made: type the name to overwrite it.",
-                destructive = true,
-            ) { Text("data.mode: on -> off") }
         }
     }
 

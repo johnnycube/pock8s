@@ -64,6 +64,8 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
 import io.github.johnnycube.pock8s.ui.action.ActionStep
+import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
+import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.keys.LocalPaneTitles
@@ -278,6 +280,28 @@ class RowInteractionTest {
         waitForIdle()
         onNodeWithText("Copy kubectl command").assertIsNotEnabled()
         onNodeWithText(NOT_SAFE).assertExists()
+    }
+
+    /** Android can refuse a copy. The shell says so; the sheet closes and does not call the name copied. */
+    @Test
+    fun aNameWhoseCopyWasRefusedIsNotCalledCopied() = uiTest(compactLight) {
+        val intents = mutableListOf<ListIntent>()
+        var takes = false
+        val copier = object : TextCopier {
+            override fun copy(text: String, sensitive: Boolean): Boolean = takes
+        }
+        setContent {
+            Themed(compactLight) {
+                CompositionLocalProvider(LocalTextCopier provides copier) {
+                    ResourceListScreen(ListFixtures.withSheet(), onIntent = { intents += it })
+                }
+            }
+        }
+        onNodeWithText("Copy name").performClick()
+        assertEquals<ListIntent>(ListIntent.DismissActions, intents.last())
+        takes = true
+        onNodeWithText("Copy name").performClick()
+        assertEquals<ListIntent>(ListIntent.NameCopied, intents.last())
     }
 
     /**

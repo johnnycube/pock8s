@@ -72,6 +72,8 @@ import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenCountdown
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
@@ -130,7 +132,10 @@ internal fun RevealBar(
         RevealPhase.Closed -> reveal.notice?.let { noticeText(it) }
     } ?: return
     val failed = reveal.phase == RevealPhase.Closed && reveal.notice !is RevealNotice.Ended
-    Column(modifier.fillMaxWidth().testTag(REVEAL_BAR_TAG).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier.fillMaxWidth().keepsReach().testTag(REVEAL_BAR_TAG).padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         // Why it failed may be the server's words, so it is drawn as those are everywhere.
         WholeUntrustedText(
             status,
@@ -228,7 +233,9 @@ internal fun RevealToggle(
             RowAction(
                 onClick = onShow,
                 enabled = reveal.phase != RevealPhase.Verifying && !reading,
-                modifier = Modifier.testTag(revealShowTag(path)).semantics {
+                modifier = Modifier.focusBackAfter(
+                    reveal.phase == RevealPhase.Verifying || reading,
+                ).testTag(revealShowTag(path)).semantics {
                     onClick(label) {
                         onShow()
                         true

@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +43,9 @@ import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
 import io.github.johnnycube.pock8s.feature.shell.picker.WriteWindowRow
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
+import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.ContextTags
 import io.github.johnnycube.pock8s.ui.testing.BackTester
@@ -360,6 +366,32 @@ class ShellUiTest {
                 waitForIdle()
                 onNodeWithTag(active).assertIsDisplayed()
             }
+        }
+    }
+
+    /** Whatever screen copies: Android refused the text, so nothing may look as if it had been copied. */
+    @Test
+    fun `a copy that Android refused is said in the shell's notice`() = ScreenshotSize.entries.forEach { size ->
+        val harness = ShellHarness()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.viewModel(scope)
+        try {
+            ScreenshotMatrix.render(ScreenshotVariant(size, ScreenshotTheme.DARK), content = {
+                CompositionLocalProvider(LocalTextCopier provides TextCopier { _, _ -> false }) {
+                    val state by viewModel.state.collectAsState()
+                    ShellScreen(state, viewModel::onIntent) {
+                        val copy = rememberCopyText()
+                        Button(onClick = { copy("a long log") }) { Text("Copy all") }
+                    }
+                }
+            }) {
+                onNodeWithTag(ShellTags.NOTICE).assertDoesNotExist()
+                onNodeWithText("Copy all").performClick()
+                waitForIdle()
+                onNode(hasText("Nothing was copied", substring = true) and hasAnyAncestor(hasTestTag(ShellTags.NOTICE))).assertIsDisplayed()
+            }
+        } finally {
+            scope.cancel()
         }
     }
 }

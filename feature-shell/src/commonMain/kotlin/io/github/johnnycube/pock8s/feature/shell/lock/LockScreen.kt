@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,8 +54,10 @@ import io.github.johnnycube.pock8s.feature.shell.resources.lock_software_keys
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_title
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_unlock
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_unlocking
+import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
 import io.github.johnnycube.pock8s.ui.guard.HoldToConfirmButton
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -249,10 +250,14 @@ private fun UnlockButton(unlocking: Boolean, onIntent: (LockIntent) -> Unit, act
         onClick = { onIntent(LockIntent.Unlock) },
         enabled = !unlocking,
         colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-        modifier = actionModifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget + 4.dp).testTag(LockTags.UNLOCK),
+        modifier = actionModifier
+            .fillMaxWidth()
+            .heightIn(min = Dimensions.MinTouchTarget + 4.dp)
+            .testTag(LockTags.UNLOCK)
+            .focusBackAfter(unlocking),
     ) {
         if (unlocking) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.textMuted)
+            ActivitySpinner(Modifier.size(18.dp), color = colors.textMuted)
             Text(stringResource(Res.string.lock_unlocking), modifier = Modifier.padding(start = 10.dp))
         } else {
             Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -1,7 +1,22 @@
 package io.github.johnnycube.pock8s.feature.terminal
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.ui.guard.TYPED_CONFIRMATION_TAG
 import io.github.johnnycube.pock8s.ui.testing.LargeRows
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
@@ -93,5 +108,53 @@ class TerminalScreenshotTest {
     @Test
     fun exitedLargeFont() = ScreenshotMatrix.captureLargeFont("terminal-exited", height = 860) {
         TerminalScreen(TerminalFixtures.exited(), TerminalFixtures.shell(19, 20), onIntent = {})
+    }
+
+    /** On a phone held sideways, and above its keyboard, drawn as a plain box: who and where in one line, output, the keys. */
+    @Test
+    fun runningSideways() = listOf("sideways" to 0, "sideways-keyboard" to 254).forEach { (file, covered) ->
+        ScreenshotMatrix.captureWindow("terminal-running", file, 923, 411) {
+            Sideways(covered) {
+                TerminalScreen(
+                    TerminalFixtures.running(),
+                    TerminalFixtures.shell(
+                        110,
+                        if (covered >
+                            0
+                        ) {
+                            2
+                        } else {
+                            9
+                        },
+                    ),
+                    {},
+                    keyboard = it,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun confirmSideways() = listOf("sideways" to 0, "sideways-keyboard" to 254).forEach { (file, covered) ->
+        ScreenshotMatrix.captureWindow(
+            "terminal-confirm",
+            file,
+            923,
+            411,
+            interact = { if (covered > 0) onNodeWithTag(TYPED_CONFIRMATION_TAG).performScrollTo().requestFocus() },
+        ) {
+            Sideways(covered) { TerminalScreen(TerminalFixtures.confirm(), TerminalFrame.blank(110, 5), {}, keyboard = it) }
+        }
+    }
+
+    @Composable
+    private fun Sideways(covered: Int, content: @Composable (WindowInsets) -> Unit) {
+        Column(Modifier.fillMaxSize().padding(top = 52.dp)) {
+            Box(Modifier.weight(1f)) { content(WindowInsets(bottom = covered.dp)) }
+            Box(Modifier.fillMaxWidth().height(86.dp))
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().height(covered.dp).background(Color.Gray))
+        }
     }
 }

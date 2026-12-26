@@ -1,10 +1,18 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseFailure
 import io.github.johnnycube.pock8s.feature.shell.database.DatabaseIntent
@@ -113,5 +121,19 @@ class DatabaseScreenTest {
     ) {
         assertOnlyTheSheetIsInReach()
         onAllNodes(isHeading()).assertCountEquals(1)
+    }
+
+    @Test
+    fun `after a try that failed Try again has the keyboard's focus again`() {
+        var state by mutableStateOf(DatabaseScreenState(failure = DatabaseFailure.PASSING))
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = { DatabaseScreen(state, {}) }) {
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            onNodeWithTag(DatabaseTags.TRY_AGAIN).assertIsFocused()
+            state = state.copy(trying = true)
+            waitForIdle()
+            state = state.copy(trying = false)
+            waitForIdle()
+            onNodeWithTag(DatabaseTags.TRY_AGAIN).assertIsFocused()
+        }
     }
 }

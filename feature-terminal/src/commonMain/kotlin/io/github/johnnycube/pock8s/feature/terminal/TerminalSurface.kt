@@ -447,7 +447,7 @@ fun hardwareKey(event: KeyEvent): TerminalIntent? {
 /** One cell's size in pixels. */
 internal data class Cell(val width: Float, val height: Float)
 
-private fun cellOf(measurer: TextMeasurer, style: TextStyle): Cell {
+internal fun cellOf(measurer: TextMeasurer, style: TextStyle): Cell {
     val sample = measurer.measure(AnnotatedString(SAMPLE), style, softWrap = false, maxLines = 1)
     return Cell(sample.size.width.toFloat() / SAMPLE.length, sample.size.height.toFloat())
 }
@@ -582,7 +582,7 @@ private const val SENTINEL = "  "
 private val MENU_CLOSES = 1.seconds
 private const val SAMPLE = "MMMMMMMMMMMMMMMMMMMM"
 private const val TEXT_CACHE = 512
-private const val LINE_HEIGHT = 1.25f
+internal const val LINE_HEIGHT = 1.25f
 private const val ASCII_END = 0x7F
 private const val CURSOR_ALPHA = 0.55f
 private const val OPAQUE = 0xFF000000.toInt()

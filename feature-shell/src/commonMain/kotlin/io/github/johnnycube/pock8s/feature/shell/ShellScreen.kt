@@ -73,6 +73,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_opened
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_activity
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_activity_none
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_dismiss
+import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_copy_refused
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_no_previous
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_switch_failed
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_write_window_not_opened
@@ -82,6 +83,7 @@ import io.github.johnnycube.pock8s.ui.action.LeftWritesHost
 import io.github.johnnycube.pock8s.ui.activity.LocalPaneHandoff
 import io.github.johnnycube.pock8s.ui.activity.PaneHandoff
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.clipboard.LocalCopyRefused
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.ContextBarActions
 import io.github.johnnycube.pock8s.ui.context.ContextBreadcrumb
@@ -180,19 +182,26 @@ fun ShellScreen(
         onStopOrDispose { currentOnIntent(ShellIntent.ShellOnScreen(false)) }
     }
     val connections = remember { ConnectionSpeech() }
+    val copyRefused = remember { { currentOnIntent(ShellIntent.CopyRefused) } }
     CompositionLocalProvider(
         LocalFocusAfterOverlay provides focusAfter,
         LocalSheetCover provides cover,
         LocalConnectionSpeech provides connections,
+        LocalCopyRefused provides copyRefused,
     ) {
         Box(
             modifier
                 .fillMaxSize()
                 .background(Pock8sTheme.colors.canvas)
                 .testTag(ShellTags.ROOT)
-                .onFocusChanged { focusInside = it.hasFocus }
+                .onFocusChanged {
+                    focusInside = it.hasFocus
+                    if (it.hasFocus) focus.begun = true
+                }
                 // Without a keyboard the system may give it the focus too, as after another activity: the keys then work at once.
-                .ringlessFocus(focus) { inputMode.inputMode != InputMode.Keyboard }
+                // With one, only the first time: when the phone is turned, Android gives the focus of the new activity away
+                // before the shell asks, and else to the control that lies where it was, such as a list's filter.
+                .ringlessFocus(focus) { !focus.begun || inputMode.inputMode != InputMode.Keyboard }
                 .focusable()
                 // While a sheet is open no key opens anything behind it. Esc closes a sheet of the shell; one of a screen takes
                 // it itself, and where that did not happen the screen behind it stays all the same.
@@ -241,7 +250,7 @@ fun ShellScreen(
                     ContextDock(state.bar, actions, Modifier.outOfReachUnderSheets())
                 }
             }
-            state.picker?.let { PickerOverlay(it, layoutClass, onIntent, with(LocalDensity.current) { breadcrumb.toDp() }) }
+            state.picker?.let { PickerOverlay(it, layoutClass, onIntent, with(LocalDensity.current) { breadcrumb.toDp() }, keyboard) }
             if (state.palette != null) palette()
             state.openCluster?.let { OpenClusterOverlay(it, layoutClass, onIntent) }
         }
@@ -261,7 +270,11 @@ private class RinglessFocus {
     /** No state of Compose: it is read when the focus is asked for, and its change must not take the focus away. */
     var open = false
 
+    /** The focus was here or in the shell once, or was asked for. */
+    var begun = false
+
     fun take() {
+        begun = true
         open = true
         open = requester.requestFocus(FocusDirection.Enter)
     }
@@ -522,6 +535,7 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit, mod
         ShellNotice.NO_PREVIOUS -> Res.string.shell_notice_no_previous
         ShellNotice.SWITCH_FAILED -> Res.string.shell_notice_switch_failed
         ShellNotice.WRITE_WINDOW_NOT_OPENED -> Res.string.shell_notice_write_window_not_opened
+        ShellNotice.COPY_REFUSED -> Res.string.shell_notice_copy_refused
     }
     Surface(
         color = Pock8sTheme.colors.raised,

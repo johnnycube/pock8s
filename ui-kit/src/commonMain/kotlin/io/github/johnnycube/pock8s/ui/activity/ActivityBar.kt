@@ -80,7 +80,9 @@ fun rememberActivityShown(active: Boolean, atOnce: Boolean = false): Boolean {
  * Screen readers get an indeterminate progress node with [description] ("Loading pods in shop", "Reconnecting to lab"),
  * announced politely once when it appears and never focused. Pass null when another element on screen (a skeleton)
  * already carries the description, so it is not read twice, and keep it null when the answer is there: the bar stays for
- * its minimum time, and a description it takes only then is read as if the loading had started again.
+ * its minimum time, and a description it takes only then is read as if the loading had started again. [announced] is false
+ * for what the user did not ask for, such as Home's own check when it opens: that bar is seen and can be found, and
+ * interrupts nobody.
  *
  * With animations off on the device the bar does not move; it draws a static centred segment that still says busy.
  */
@@ -90,6 +92,7 @@ fun ActivityBar(
     description: String?,
     modifier: Modifier = Modifier,
     shown: Boolean = rememberActivityShown(active),
+    announced: Boolean = true,
 ) {
     val timing = LocalActivityTiming.current
     val alpha by animateFloatAsState(
@@ -116,7 +119,7 @@ fun ActivityBar(
                         currentDescription?.let {
                             progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                             contentDescription = it
-                            liveRegion = LiveRegionMode.Polite
+                            if (announced) liveRegion = LiveRegionMode.Polite
                         }
                     }
                 } else {

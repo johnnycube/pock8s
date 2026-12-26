@@ -33,11 +33,13 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlMatch
  * The Deployment `shop/web` on the clusters of an [EditRig], as the read gateway opens, checks and renders it and the
  * write channel answers its dry runs and saves: a small server in memory. [change] is someone else's edit between open
  * and save; a body whose `resourceVersion` is not the object's is a stale 409, as the API server answers.
+ *
+ * [namespace] is the reference's only: the texts keep theirs, so it is for what a screen shows around them.
  */
-class EditCluster(val rig: EditRig = EditRig(), val cluster: ClusterId = rig.lab.profile.id) {
+class EditCluster(val rig: EditRig = EditRig(), val cluster: ClusterId = rig.lab.profile.id, namespace: String = "shop") {
     data class Server(val version: Int, val replicas: Int, val image: String)
 
-    val ref: ObjectRef = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
+    val ref: ObjectRef = ObjectRef(GroupKind.DEPLOYMENT, namespace, "web")
     var server: Server = Server(7, 2, "nginx:1.25")
         private set
 

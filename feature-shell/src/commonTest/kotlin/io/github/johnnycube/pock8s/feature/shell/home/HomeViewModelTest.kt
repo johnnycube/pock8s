@@ -315,4 +315,50 @@ class HomeViewModelTest {
         assertEquals(harness.time.now() + 5.minutes, viewModel.state.value.now)
         assertEquals(asked, harness.sessions.glanced.size, "nothing refreshes in the background")
     }
+
+    /** Home asks by itself each time it opens; only what the user asked for is said (spec, "Loading and waiting"). */
+    @Test
+    fun `only a refresh by the user counts as asked`() = homeTest { viewModel ->
+        listOf(PROD, STAGING, LAB).forEach { harness.port(it).delays[GroupKind.POD] = 5.seconds }
+        viewModel.onIntent(HomeIntent.Opened)
+        runCurrent()
+        assertTrue(viewModel.state.value.refreshing)
+        assertFalse(viewModel.state.value.asked)
+
+        everyone(viewModel)
+        runCurrent()
+        assertTrue(viewModel.state.value.asked)
+
+        // Leaving cuts it short, and opening again goes on with it by itself.
+        viewModel.onIntent(HomeIntent.Left)
+        viewModel.onIntent(HomeIntent.Opened)
+        runCurrent()
+        assertTrue(viewModel.state.value.refreshing)
+        assertFalse(viewModel.state.value.asked)
+    }
+
+    /** Its row says it, by name and with its result; the bar would say it a second time. */
+    @Test
+    fun `the check of one row is said by the row and not by the bar`() = homeTest { viewModel ->
+        everyone(viewModel)
+        runCurrent()
+        assertTrue(viewModel.state.value.asked)
+
+        harness.port(LAB).delays[GroupKind.POD] = 5.seconds
+        viewModel.onIntent(HomeIntent.Check(LAB))
+        runCurrent()
+        assertTrue(viewModel.state.value.refreshing)
+        assertFalse(viewModel.state.value.asked)
+    }
+
+    @Test
+    fun `the check of one row does not silence a refresh that runs`() = homeTest { viewModel ->
+        harness.port(STAGING).delays[GroupKind.POD] = 5.seconds
+        everyone(viewModel)
+        runCurrent()
+        viewModel.onIntent(HomeIntent.Check(LAB))
+        runCurrent()
+        assertTrue(viewModel.state.value.refreshing)
+        assertTrue(viewModel.state.value.asked)
+    }
 }

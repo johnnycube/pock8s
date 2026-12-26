@@ -55,6 +55,7 @@ import io.github.johnnycube.pock8s.feature.events.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.events.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.events.generated.grouped
 import io.github.johnnycube.pock8s.feature.events.generated.last_seen
+import io.github.johnnycube.pock8s.feature.events.generated.message_of
 import io.github.johnnycube.pock8s.feature.events.generated.open_object
 import io.github.johnnycube.pock8s.feature.events.generated.retry
 import io.github.johnnycube.pock8s.feature.events.generated.show_all
@@ -398,6 +399,7 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
             ExpandableUntrustedText(
                 row.message,
                 collapsedLines = 2,
+                of = stringResource(Res.string.message_of, row.reason),
                 style = MaterialTheme.typography.bodySmall,
                 maxLength = MESSAGE_LENGTH,
             )
@@ -450,6 +452,7 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
         ExpandableUntrustedText(
             row.message,
             collapsedLines = 2,
+            of = stringResource(Res.string.message_of, row.reason),
             modifier = Modifier.weight(2.4f),
             style = MaterialTheme.typography.bodySmall,
             maxLength = MESSAGE_LENGTH,

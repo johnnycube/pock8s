@@ -54,6 +54,7 @@ import io.github.johnnycube.pock8s.ui.keys.quietFocus
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.clearOfEdges
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.layout.screenEdges
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.overlay_close
@@ -216,7 +217,7 @@ fun Overlay(
                 Box(Modifier.quietFocus(focus.start))
                 if (showTitle) {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp),
+                        Modifier.fillMaxWidth().keepsReach().padding(start = 20.dp, end = 4.dp, top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

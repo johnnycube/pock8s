@@ -22,4 +22,7 @@
         <item quantity="one">%1$d rule</item>
         <item quantity="other">%1$d rules</item>
     </plurals>
+    <!-- After "Show all of": what a folded text is, for a screen reader. -->
+    <string name="groups_of">your groups</string>
+    <string name="incomplete_reason_of">what the server said</string>
 </resources>

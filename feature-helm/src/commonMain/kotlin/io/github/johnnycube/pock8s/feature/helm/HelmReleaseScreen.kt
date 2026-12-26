@@ -216,7 +216,8 @@ private const val TIME = "T"
 @Composable
 fun HelmReleaseRoute(viewModel: HelmReleaseViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HelmReleaseScreen(state, viewModel::onIntent, modifier, onCopy = rememberCopyText())
+    val copy = rememberCopyText()
+    HelmReleaseScreen(state, viewModel::onIntent, modifier, onCopy = { copy(it) })
 }
 
 /**

@@ -11,5 +11,6 @@ import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 @Composable
 fun AccessRoute(viewModel: AccessViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    AccessScreen(state, viewModel::onIntent, modifier, onCopy = rememberCopyText(), listState = rememberLazyListState())
+    val copy = rememberCopyText()
+    AccessScreen(state, viewModel::onIntent, modifier, onCopy = { copy(it) }, listState = rememberLazyListState())
 }

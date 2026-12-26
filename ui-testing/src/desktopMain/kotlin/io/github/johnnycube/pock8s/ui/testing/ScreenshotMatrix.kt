@@ -82,7 +82,7 @@ object ScreenshotMatrix {
 
     /**
      * Captures [content] in every cell of [sizes] by [themes], and checks that a screen reader hears each control once
-     * ([assertSaidOnce]), as every capture here does. [height] overrides the window height for components that
+     * ([assertSaidOnce]) and that each is large enough for a finger ([assertTouchTargets]), as every capture here does. [height] overrides the window height for components that
      * do not need a whole screen. [interact] runs after the first composition, for states reached by input such as an
      * open picker; it receives the cell so it can find size-specific nodes.
      */
@@ -101,6 +101,7 @@ object ScreenshotMatrix {
                     interact(variant)
                     waitForIdle()
                     assertSaidOnce()
+                    assertTouchTargets()
                     onRoot().captureRoboImage("screenshots/$name/${variant.fileName}", roborazziOptions = options)
                 }
             }
@@ -139,6 +140,7 @@ object ScreenshotMatrix {
                 waitForIdle()
                 val file = "large-font-${theme.name.lowercase().replace('_', '-')}.png"
                 assertSaidOnce()
+                assertTouchTargets()
                 onRoot().captureRoboImage("screenshots/$name/$file", roborazziOptions = options)
             }
         }
@@ -165,6 +167,7 @@ object ScreenshotMatrix {
             renderSideways(theme, content) {
                 val file = "sideways-${theme.name.lowercase().replace('_', '-')}.png"
                 assertSaidOnce()
+                assertTouchTargets()
                 onRoot().captureRoboImage("screenshots/$name/$file", roborazziOptions = options)
             }
         }
@@ -209,6 +212,7 @@ object ScreenshotMatrix {
                 waitForIdle()
                 val image = "$file-${theme.name.lowercase().replace('_', '-')}.png"
                 assertSaidOnce()
+                assertTouchTargets()
                 onRoot().captureRoboImage("screenshots/$name/$image", roborazziOptions = options)
             }
         }

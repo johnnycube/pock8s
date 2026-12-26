@@ -31,7 +31,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -227,6 +226,7 @@ import io.github.johnnycube.pock8s.feature.detail.reveal.ShownValueBlock
 import io.github.johnnycube.pock8s.feature.detail.reveal.ValueProblemText
 import io.github.johnnycube.pock8s.feature.detail.reveal.hiddenSpoken
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
@@ -246,6 +246,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
+import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -344,10 +345,20 @@ fun ApplyScreen(
         // fold away and the text gets the height, as on Edit YAML (at twice the font size no line was left). The review
         // shows the target again before anything is sent.
         val typing = layout == Layout.COMPACT && keyboardOpen(keyboard) && state.step == ApplyStep.Objects
+        // On a phone held sideways the rows above and below the text left it no line: the target stands in the title's row and
+        // the object beside Review, and while the user types only the text and its own row are left.
+        val low = layout == Layout.COMPACT && lowWindow()
         Column(Modifier.fillMaxSize().applyEscape(state, sheet = layout == Layout.COMPACT, onIntent)) {
-            TopBar(state, editor, onIntent, onPaste, onOpenFile)
+            if (!(low && typing)) TopBar(state, editor, onIntent, onPaste, onOpenFile, withTarget = low)
             if (!typing) {
-                TargetStrip(state, showNamespace = layout != Layout.EXPANDED || !state.inObjects, onIntent)
+                if (!low) {
+                    TargetStrip(
+                        state,
+                        showNamespace = layout != Layout.EXPANDED || !state.inObjects,
+                        onIntent,
+                        Modifier.fillMaxWidth(),
+                    )
+                }
                 HorizontalDivider(color = Pock8sTheme.colors.line)
             }
             state.notice?.let { Notice(it, onIntent) }
@@ -359,7 +370,7 @@ fun ApplyScreen(
                 when (state.step) {
                     ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
                     else -> when (layout) {
-                        Layout.COMPACT -> Compact(state, editor, onIntent, onCopySecret, typing)
+                        Layout.COMPACT -> Compact(state, editor, onIntent, onCopySecret, typing, low)
                         Layout.MEDIUM -> Medium(state, editor, onIntent, onCopySecret, keyboardOpen(keyboard))
                         Layout.EXPANDED -> Expanded(state, editor, onIntent, onCopySecret)
                     }
@@ -419,14 +430,16 @@ private fun TopBar(
     onIntent: (ApplyIntent) -> Unit,
     onPaste: () -> Unit,
     onOpenFile: () -> Unit,
+    withTarget: Boolean,
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconAction(Pock8sIcons.Back, stringResource(Res.string.apply_back), onClick = { onIntent(ApplyIntent.Leave) })
         Text(
             stringResource(Res.string.apply_title),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).screenTitle(),
+            modifier = (if (withTarget) Modifier else Modifier.weight(1f)).screenTitle(),
         )
+        if (withTarget) TargetStrip(state, showNamespace = true, onIntent, Modifier.weight(1f), band = false)
         if (state.step == ApplyStep.Objects) ReplaceMenu(editor, onIntent, onPaste, onOpenFile)
     }
 }
@@ -460,17 +473,26 @@ private fun ReplaceMenu(editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, on
     }
 }
 
-/** Where the manifest goes, always in view: the environment's band and code first, then the default namespace. */
+/**
+ * Where the manifest goes, always in view: the environment's band and code first, then the default namespace. The [band]
+ * belongs to the window's edge; within the title's row it would be a stray mark, and the swatch says the same.
+ */
 @Composable
-private fun TargetStrip(state: ApplyState, showNamespace: Boolean, onIntent: (ApplyIntent) -> Unit) {
+private fun TargetStrip(
+    state: ApplyState,
+    showNamespace: Boolean,
+    onIntent: (ApplyIntent) -> Unit,
+    modifier: Modifier,
+    band: Boolean = true,
+) {
     val target = state.target
     val colors = Pock8sTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(APPLY_TARGET_TAG),
+        modifier.heightIn(min = 48.dp).testTag(APPLY_TARGET_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (target != null) {
-            EnvironmentBand(target.environment, Modifier.width(8.dp).height(48.dp))
+            if (band) EnvironmentBand(target.environment, Modifier.width(8.dp).height(48.dp))
             Row(
                 Modifier.padding(horizontal = 12.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -622,13 +644,19 @@ private fun Compact(
     onIntent: (ApplyIntent) -> Unit,
     onCopySecret: (String) -> Boolean,
     keyboardOpen: Boolean,
+    low: Boolean,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = maxHeight
         Column(Modifier.fillMaxSize()) {
             ReadingBar(state, onIntent)
             val current = state.selected?.let { state.objects.getOrNull(it) }
-            if (current != null && !keyboardOpen) CurrentObject(state, current, onIntent)
+            // Beside Review in a low window; a check, a review and what follows have no such row.
+            val beside = low && state.step == ApplyStep.Objects
+            if (current != null && !keyboardOpen && !beside) {
+                CurrentObject(state, current, onIntent, Modifier.fillMaxWidth())
+                HorizontalDivider(color = Pock8sTheme.colors.line)
+            }
             // The review replaces the editor and its problems; the line above still names the object.
             if (state.step == ApplyStep.Objects) Problems(state, current, onIntent, Modifier.heightIn(max = 180.dp))
             // The panel takes what it needs, up to a third of the height it shares with the editor, and folds to its
@@ -636,7 +664,14 @@ private fun Compact(
             if (state.step == ApplyStep.Objects) {
                 SealedValuesPanel(state, current, onIntent, onCopySecret, room = room, keyboardOpen = keyboardOpen, phone = true)
             }
-            Work(state, editor, onIntent, Modifier.weight(1f))
+            Work(
+                state,
+                editor,
+                onIntent,
+                Modifier.weight(1f),
+                reviewBar = !(low && keyboardOpen),
+                besideReview = current?.takeIf { beside }?.let { { CurrentObject(state, it, onIntent, Modifier.weight(1f)) } },
+            )
         }
         if (state.listOpen && state.objects.isNotEmpty() && state.step == ApplyStep.Objects) {
             ObjectSheet(state, onIntent, Modifier.align(Alignment.BottomCenter))
@@ -709,7 +744,7 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
 private fun ReadingBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
     when (state.reading) {
         Reading.PENDING -> Column(Modifier.fillMaxWidth()) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            ActivityBar(active = true, description = null)
             Text(stringResource(Res.string.apply_checking), Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodySmall)
         }
         Reading.FAILED -> Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
@@ -761,7 +796,7 @@ private fun ListHeader(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
 @Composable
 private fun ReadingFile() {
     Column(Modifier.fillMaxWidth().testTag(APPLY_READING_FILE_TAG)) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        ActivityBar(active = true, description = null)
         Text(stringResource(Res.string.apply_reading_file), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -1022,12 +1057,11 @@ private fun SealedHeader(
 
 /** "2 of 3 · Deployment web · shop · not previewed", and a chevron to the list. */
 @Composable
-private fun CurrentObject(state: ApplyState, current: ManifestObject, onIntent: (ApplyIntent) -> Unit) {
+private fun CurrentObject(state: ApplyState, current: ManifestObject, onIntent: (ApplyIntent) -> Unit, modifier: Modifier) {
     val position = stringResource(Res.string.apply_position, (state.selected ?: 0) + 1, state.objects.size)
     val label = stringResource(Res.string.apply_show_objects)
     Row(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClickLabel = label) { onIntent(ApplyIntent.ShowList(true)) }
             .padding(start = 16.dp, end = 8.dp)
@@ -1039,7 +1073,6 @@ private fun CurrentObject(state: ApplyState, current: ManifestObject, onIntent: 
         ObjectSummary(state, current, Modifier.weight(1f))
         Icon(Pock8sIcons.ChevronUp, contentDescription = null)
     }
-    HorizontalDivider(color = Pock8sTheme.colors.line)
 }
 
 /** The list as a sheet over the editor, on a phone: the rows, Previous and Next, and Close. */

@@ -18,7 +18,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -46,6 +45,7 @@ import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
+import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
@@ -194,7 +194,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 const val ACTION_STEP_TAG = "action-step"
@@ -355,7 +354,7 @@ private fun StepContent(step: ActionStep, typed: Int, onEvent: (ActionEvent) -> 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            ActivitySpinner(Modifier.size(20.dp), color = Pock8sTheme.colors.accent)
             WholeUntrustedText(stringResource(Res.string.std_working, step.ref.name), style = MaterialTheme.typography.bodyMedium)
         }
         is ActionStep.StillOut -> InputFrame(step, onEvent, nextEnabled = true, next = Res.string.std_start_again) {

@@ -105,6 +105,15 @@ class ActivityIndicatorTest {
         assertEquals(0, barCount())
     }
 
+    /** What the user did not ask for is seen, and can be found, and interrupts nobody. */
+    @Test
+    fun aBarThatIsNotAnnouncedIsNoLiveRegion() = test {
+        setContent { Themed(ActivityTiming.Still) { ActivityBar(true, "Checking clusters", announced = false) } }
+        onNodeWithTag(ACTIVITY_BAR_TAG)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Checking clusters")))
+    }
+
     @Test
     fun theBarTakesNoSpaceSoShowingItMovesNothing() = test {
         var active by mutableStateOf(false)
@@ -147,6 +156,32 @@ class ActivityIndicatorTest {
         assertTrue(pixels[pixels.width / 2, row].alpha > 0.99f)
         assertTrue(pixels[4, row].alpha < 0.5f, "edge ${pixels[4, row]}")
         assertEquals(0f, pixels[pixels.width / 2, row + 1].alpha, "the bar is two rows high and draws nothing below")
+    }
+
+    /** Three quarters of a ring that stands still: as much of it now as later, and at the same place. */
+    @Test
+    fun withAnimationsOffTheSpinnerIsAStillArc() = test(
+        motion = object : MotionDurationScale {
+            override val scaleFactor: Float = 0f
+        },
+    ) {
+        mainClock.autoAdvance = false
+        setContent {
+            Themed(ActivityTiming.Default) {
+                ActivitySpinner(Modifier.size(40.dp).testTag("spinner"), color = Color.White, strokeWidth = 4.dp)
+            }
+        }
+        fun drawn() = onNodeWithTag("spinner").captureToImage().toPixelMap().let { pixels ->
+            (0 until pixels.height).flatMap { y ->
+                (0 until pixels.width).filter { x -> pixels[x, y].alpha > 0.5f }.map { x -> x to y }
+            }.toSet()
+        }
+        mainClock.advanceTimeBy(100)
+        val first = drawn()
+        // A ring of 40 dp, 4 dp wide, has about 450 pixels.
+        assertTrue(first.size in 280..400, "${first.size} pixels are drawn")
+        mainClock.advanceTimeBy(330)
+        assertEquals(first, drawn())
     }
 
     /** An enabled busy button tells a screen reader that it loads, from the first moment, and says nothing when idle. */

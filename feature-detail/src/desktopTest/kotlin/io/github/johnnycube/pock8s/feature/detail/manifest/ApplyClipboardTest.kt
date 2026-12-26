@@ -108,7 +108,7 @@ class ApplyClipboardTest {
     fun theOfferToClearGoesWhenTheClipboardChanged() = uiTest(compactLight) {
         val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         val copier = object : TextCopier {
-            override fun copy(text: String, sensitive: Boolean) = Unit
+            override fun copy(text: String, sensitive: Boolean): Boolean = true
 
             override val clipboardChanges: Flow<Unit> = changes
         }
@@ -189,7 +189,7 @@ class ApplyClipboardTest {
     fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = uiTest(compactLight) {
         val held = MutableStateFlow(false)
         val copier = object : TextCopier {
-            override fun copy(text: String, sensitive: Boolean) = Unit
+            override fun copy(text: String, sensitive: Boolean): Boolean = true
 
             override val sensitiveCopyHeld: StateFlow<Boolean> = held
         }

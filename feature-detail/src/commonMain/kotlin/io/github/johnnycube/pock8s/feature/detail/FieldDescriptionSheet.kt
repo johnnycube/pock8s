@@ -56,7 +56,10 @@ import io.github.johnnycube.pock8s.feature.detail.generated.field_about_list
 import io.github.johnnycube.pock8s.feature.detail.generated.field_about_map
 import io.github.johnnycube.pock8s.feature.detail.generated.field_about_type
 import io.github.johnnycube.pock8s.feature.detail.generated.field_default
+import io.github.johnnycube.pock8s.feature.detail.generated.field_default_of
 import io.github.johnnycube.pock8s.feature.detail.generated.field_description
+import io.github.johnnycube.pock8s.feature.detail.generated.field_description_of
+import io.github.johnnycube.pock8s.feature.detail.generated.field_description_of_named
 import io.github.johnnycube.pock8s.feature.detail.generated.field_enum
 import io.github.johnnycube.pock8s.feature.detail.generated.field_enum_more
 import io.github.johnnycube.pock8s.feature.detail.generated.field_failed_title
@@ -287,7 +290,13 @@ private fun Described(field: FieldDescription) {
         }
         field.default?.takeUnless { field.required && it in ZERO_VALUES }?.let { default ->
             Fact(Res.string.field_default) {
-                ExpandableUntrustedText(default, collapsedLines = 3, style = Pock8sTheme.type.monoSmall, maxLength = LITERAL_LENGTH)
+                ExpandableUntrustedText(
+                    default,
+                    collapsedLines = 3,
+                    of = stringResource(Res.string.field_default_of),
+                    style = Pock8sTheme.type.monoSmall,
+                    maxLength = LITERAL_LENGTH,
+                )
             }
         }
         field.listType?.let { Fact(Res.string.field_list_type) { Literal(it) } }
@@ -329,23 +338,24 @@ private fun Described(field: FieldDescription) {
         val holder = field.path.take(field.path.steps.size - 1).name
         val label = if (field.position == FieldPosition.ITEM) Res.string.field_about_list else Res.string.field_about_map
         val lines = if (description == null) DESCRIPTION_LINES else SECONDARY_LINES
-        ClusterText(stringResource(label, holder), container, FIELD_CONTAINER_TAG, lines)
+        ClusterText(stringResource(label, holder), container, FIELD_CONTAINER_TAG, lines, holder)
     }
     // kubectl explain prints the type's text after the field's; so does the sheet, under the type's name.
     val typeName = field.typeName
     val typeDescription = field.typeDescription
     if (typeName != null && typeDescription != null) {
-        ClusterText(stringResource(Res.string.field_about_type, typeName), typeDescription, FIELD_TYPE_TAG, SECONDARY_LINES)
+        ClusterText(stringResource(Res.string.field_about_type, typeName), typeDescription, FIELD_TYPE_TAG, SECONDARY_LINES, typeName)
     }
 }
 
 /**
  * A text of the cluster under a label of the app. A rule down its side marks where the cluster's text begins and ends:
  * lines in it that look like the facts above are still inside it. Plain text: no Markdown, no links, control and
- * direction characters escaped. The label names a field or type, which is the cluster's too.
+ * direction characters escaped. The label names a field or type, which is the cluster's too;
+ * [holder] is that name alone, where the text is not the field's own description.
  */
 @Composable
-private fun ClusterText(label: String, text: String, tag: String, collapsedLines: Int = DESCRIPTION_LINES) {
+private fun ClusterText(label: String, text: String, tag: String, collapsedLines: Int = DESCRIPTION_LINES, holder: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         UntrustedText(
             label,
@@ -362,6 +372,10 @@ private fun ClusterText(label: String, text: String, tag: String, collapsedLines
         ExpandableUntrustedText(
             readable,
             collapsedLines = collapsedLines,
+            of =
+            holder?.let {
+                stringResource(Res.string.field_description_of_named, it)
+            } ?: stringResource(Res.string.field_description_of),
             modifier = Modifier
                 .testTag(tag)
                 .drawBehind { drawLine(rule, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), strokeWidth = 2.dp.toPx()) }

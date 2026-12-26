@@ -41,9 +41,11 @@ import io.github.johnnycube.pock8s.feature.access.generated.column_verbs
 import io.github.johnnycube.pock8s.feature.access.generated.empty
 import io.github.johnnycube.pock8s.feature.access.generated.failed_title
 import io.github.johnnycube.pock8s.feature.access.generated.groups
+import io.github.johnnycube.pock8s.feature.access.generated.groups_of
 import io.github.johnnycube.pock8s.feature.access.generated.identity_unknown
 import io.github.johnnycube.pock8s.feature.access.generated.incomplete_body
 import io.github.johnnycube.pock8s.feature.access.generated.incomplete_reason
+import io.github.johnnycube.pock8s.feature.access.generated.incomplete_reason_of
 import io.github.johnnycube.pock8s.feature.access.generated.incomplete_title
 import io.github.johnnycube.pock8s.feature.access.generated.loading
 import io.github.johnnycube.pock8s.feature.access.generated.refresh
@@ -257,6 +259,7 @@ private fun Identity(state: AccessScreenState, horizontal: Dp) {
                 ExpandableUntrustedText(
                     subject.groups.joinToString("  "),
                     collapsedLines = 2,
+                    of = stringResource(Res.string.groups_of),
                     style = Pock8sTheme.type.monoSmall,
                     maxLength = MESSAGE_LENGTH,
                 )
@@ -279,7 +282,13 @@ private fun Incomplete(reason: String?, horizontal: Dp) {
                     style = MaterialTheme.typography.labelMedium,
                     color = Pock8sTheme.colors.textMuted,
                 )
-                ExpandableUntrustedText(reason, collapsedLines = 3, style = Pock8sTheme.type.monoSmall, maxLength = MESSAGE_LENGTH)
+                ExpandableUntrustedText(
+                    reason,
+                    collapsedLines = 3,
+                    of = stringResource(Res.string.incomplete_reason_of),
+                    style = Pock8sTheme.type.monoSmall,
+                    maxLength = MESSAGE_LENGTH,
+                )
             }
         }
     }

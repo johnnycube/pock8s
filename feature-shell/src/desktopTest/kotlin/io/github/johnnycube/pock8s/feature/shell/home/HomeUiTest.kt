@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,6 +13,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -44,6 +48,7 @@ import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.PROD
 import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.STAGING
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
@@ -519,6 +524,36 @@ class HomeUiTest {
         home(HomeState(), size) { _, _ ->
             val inTheRow = hasAnyAncestor(hasTestTag(HomeTags.health("PRD")))
             onNode(hasText("Not checked") and inTheRow, useUnmergedTree = true).assertExists("$size")
+        }
+    }
+
+    /** A screen reader that goes past the first row scrolls without a finger: no pull, and no indicator over the first rows. */
+    @Test
+    fun `a scroll at the top without a finger pulls nothing`() = home(HomeSamples.healthy) { _, home ->
+        onNodeWithTag(HomeTags.LIST).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -300f) }
+        waitForIdle()
+        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).assertCountEquals(0)
+        assertEquals(emptyList(), home)
+    }
+
+    @Test
+    fun `the bar is said when the user asked and not when Home opened`() = listOf(true, false).forEach { asked ->
+        home(HomeSamples.loading.copy(asked = asked)) { _, _ ->
+            val live = onNodeWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
+            assertEquals(if (asked) LiveRegionMode.Polite else null, live, "asked: $asked")
+        }
+    }
+
+    /** The button's words alone say neither all of what, nor whether that is open. */
+    @Test
+    fun `show all says what it belongs to and whether it is open`() = listOf(false, true).forEach { open ->
+        home(HomeSamples.mixed.copy(feedExpanded = open)) { _, home ->
+            onNodeWithTag(HomeTags.LIST).performScrollToNode(hasTestTag(HomeTags.SHOW_ALL))
+            val name = if (open) "Show fewer of Needs attention" else "Show all ${HomeSamples.mixed.feed.size} of Needs attention"
+            onNodeWithTag(HomeTags.SHOW_ALL)
+                .assertContentDescriptionEquals(name)
+                .performSemanticsAction(if (open) SemanticsActions.Collapse else SemanticsActions.Expand)
+            assertEquals(listOf<HomeIntent>(HomeIntent.ShowAll(!open)), home)
         }
     }
 }

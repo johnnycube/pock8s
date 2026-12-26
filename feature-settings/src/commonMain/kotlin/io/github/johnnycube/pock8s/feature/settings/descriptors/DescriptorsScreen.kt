@@ -42,7 +42,6 @@ import io.github.johnnycube.pock8s.domain.descriptor.DescriptorIssue
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorTrust
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.status.HealthState
-import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescriptorReview
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ReviewedDescriptor
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.UserDescriptorFile
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.UserDescriptorState
@@ -131,6 +130,7 @@ import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.FilePickFailure
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -209,7 +209,10 @@ fun DescriptorsScreen(state: DescriptorsState, onIntent: (DescriptorsIntent) -> 
                             OutlinedButton(
                                 onClick = { onIntent(DescriptorsIntent.Discard) },
                                 enabled = !state.busy,
-                                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.CANCEL),
+                                modifier = Modifier
+                                    .focusBackAfter(state.busy)
+                                    .heightIn(min = Dimensions.MinTouchTarget)
+                                    .testTag(DescriptorsTags.CANCEL),
                             ) { Text(stringResource(Res.string.descriptors_remove)) }
                             TextAction(
                                 onClick = { onIntent(DescriptorsIntent.ClosePrompt) },
@@ -231,7 +234,10 @@ private fun ColumnScope.ListContent(state: DescriptorsState, onIntent: (Descript
         OutlinedButton(
             onClick = onImport,
             enabled = !state.busy && !state.readingFile,
-            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.IMPORT),
+            modifier = Modifier
+                .focusBackAfter(state.busy || state.readingFile)
+                .heightIn(min = Dimensions.MinTouchTarget)
+                .testTag(DescriptorsTags.IMPORT),
         ) { Text(stringResource(Res.string.descriptors_import)) }
         val progress = when {
             state.readingFile -> Res.string.descriptors_reading
@@ -317,7 +323,10 @@ private fun FileCard(file: UserDescriptorFile, removing: Boolean, busy: Boolean,
                         OutlinedButton(
                             onClick = { onIntent(DescriptorsIntent.ConfirmRemove) },
                             enabled = !busy,
-                            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.CONFIRM_REMOVE),
+                            modifier = Modifier
+                                .focusBackAfter(busy)
+                                .heightIn(min = Dimensions.MinTouchTarget)
+                                .testTag(DescriptorsTags.CONFIRM_REMOVE),
                         ) { Text(stringResource(Res.string.descriptors_remove)) }
                         TextAction(
                             onClick = { onIntent(DescriptorsIntent.CancelRemove) },
@@ -332,7 +341,10 @@ private fun FileCard(file: UserDescriptorFile, removing: Boolean, busy: Boolean,
                     OutlinedButton(
                         onClick = { onIntent(DescriptorsIntent.Review(file.id)) },
                         enabled = !busy,
-                        modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.review(file.id)),
+                        modifier = Modifier
+                            .focusBackAfter(busy)
+                            .heightIn(min = Dimensions.MinTouchTarget)
+                            .testTag(DescriptorsTags.review(file.id)),
                     ) { Text(stringResource(Res.string.descriptors_review)) }
                 }
                 TextAction(
@@ -384,13 +396,19 @@ private fun TrustPrompt(prompt: DescriptorPrompt.Trust, busy: Boolean, onIntent:
                 Button(
                     onClick = { onIntent(DescriptorsIntent.Trust) },
                     enabled = !busy && !prompt.settling,
-                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.USE),
+                    modifier = Modifier
+                        .focusBackAfter(busy || prompt.settling)
+                        .heightIn(min = Dimensions.MinTouchTarget)
+                        .testTag(DescriptorsTags.USE),
                 ) { Text(stringResource(Res.string.descriptors_trust_use)) }
             }
             OutlinedButton(
                 onClick = { onIntent(DescriptorsIntent.Discard) },
                 enabled = !busy,
-                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(DescriptorsTags.CANCEL),
+                modifier = Modifier
+                    .focusBackAfter(busy)
+                    .heightIn(min = Dimensions.MinTouchTarget)
+                    .testTag(DescriptorsTags.CANCEL),
             ) { Text(stringResource(Res.string.descriptors_trust_cancel)) }
         }
     }

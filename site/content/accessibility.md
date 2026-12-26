@@ -73,7 +73,7 @@ This is about pock8s {{< version >}}.
   Development or Lab beside the patterned square.
 - **Touch targets.** The design system sets 48 dp as the smallest touch target. Rows of text you can tap, in a detail, its
   YAML and a log, are lower by default; **Settings > Rows and keys > Large** makes each of them, and every key of the
-  terminal, at least 48 dp high.
+  terminal, at least 48 dp high, and every key of the terminal 48 dp wide as well.
 - **Contrast.** Text has at least 4.5:1 against its background, also on a selected row, a selected chip and the tinted
   lines of a diff, and the edge of a chip, a text field or an outlined button at least 3:1. The same holds for the words on
   a button you hold, on both sides of the fill while it runs under them, and the stripes that mark production have at least
@@ -91,16 +91,19 @@ This is about pock8s {{< version >}}.
   instead of the old rows.
 - **Terminal colours.** Text in the terminal has at least 4.5:1 against the ground it is drawn on, whatever colours the
   program chose, dimmed text included. Lines and blocks a program draws keep their colour.
+- **Show all** says to a screen reader what it opens, such as the message of an event, and whether that is open now.
+- **Copied** is said only of a copy that Android took. When it refuses one, pock8s says that.
 - **Actions without colour.** A text action is underlined, and an action inside a row has an edge.
 - **Reduced motion.** With animations turned off in Android, the activity bar and the spinner stand still and stay
-  visible.
+  visible, on every screen and in every button.
 - **Themes.** System (follows Android's dark theme setting), dark, light and true black, chosen in
   [Settings](/docs/settings/) and applied at once, the lock screen included. The choices there are radio buttons that
   a screen reader speaks with their meaning.
 - **Typeface.** Atkinson Hyperlegible Next and Mono keep `0` and `O`, and `1`, `l` and `I`, apart.
 - **Keyboard.** The focused control has a ring around it of at least 3:1 in every theme. With a hardware keyboard a few
   keys work outside text fields: `:` opens the command palette, `/` opens it with `/` to filter the list, `0` shows all
-  namespaces, `l` opens the logs and Esc goes back. In a sheet Tab goes round, and Esc closes it.
+  namespaces, `l` opens the logs and Esc goes back. In a sheet Tab goes round, and Esc closes it. A button that waits for
+  its request, such as **Unlock**, has the focus again when it can be pressed again.
   [Navigate](/docs/navigate/#keyboard) lists all of them.
 
 ### Known not to work yet

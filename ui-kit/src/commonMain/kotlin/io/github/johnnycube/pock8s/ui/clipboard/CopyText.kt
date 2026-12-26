@@ -22,7 +22,8 @@ import kotlinx.coroutines.flow.first
  * a terminal acts on ([pasteSafe]).
  */
 fun interface TextCopier {
-    fun copy(text: String, sensitive: Boolean)
+    /** False when nothing was copied: the platform refused the text as too large, and the clipboard is as it was. */
+    fun copy(text: String, sensitive: Boolean): Boolean
 
     /**
      * A Secret's value the user asked to copy: exactly these characters, never [pasteSafe]'s version of them, flagged
@@ -64,17 +65,27 @@ const val SECRET_COPY_LIMIT: Int = 256 * 1024
 /** The copier of the app; null means plain copies to the platform clipboard. */
 val LocalTextCopier: ProvidableCompositionLocal<TextCopier?> = staticCompositionLocalOf { null }
 
-/** Copies text that holds no secret: names, `kubectl` commands. */
+/**
+ * Hears of every copy of [rememberCopyText] and [rememberCopySensitiveText] that the platform refused. The shell provides it and
+ * says in its notice that nothing was copied, so that no copy button is silent about it.
+ */
+val LocalCopyRefused: ProvidableCompositionLocal<() -> Unit> = staticCompositionLocalOf { {} }
+
+/**
+ * Copies text that holds no secret: names, `kubectl` commands. False when nothing was copied: a screen that says "Copied" does
+ * not say it then. That nothing was copied is said by the shell ([LocalCopyRefused]).
+ */
 @Composable
-fun rememberCopyText(): (String) -> Unit = rememberCopy(sensitive = false)
+fun rememberCopyText(): (String) -> Boolean = rememberCopy(sensitive = false)
 
 /**
  * Copies text that may hold a secret: YAML (Secret data is masked there, but a ConfigMap or an environment variable of a
  * pod is not) and log lines, which carry tokens more often than they should. When in doubt, copy with this. On a target
- * without a [TextCopier] (desktop, iOS today) the copy is plain: nothing flags or clears it there.
+ * without a [TextCopier] (desktop, iOS today) the copy is plain: nothing flags or clears it there. False when nothing was
+ * copied, as with [rememberCopyText].
  */
 @Composable
-fun rememberCopySensitiveText(): (String) -> Unit = rememberCopy(sensitive = true)
+fun rememberCopySensitiveText(): (String) -> Boolean = rememberCopy(sensitive = true)
 
 /**
  * Copies a Secret's value exactly ([TextCopier.copySecret]); false when nothing was copied: the value is longer than
@@ -122,14 +133,18 @@ fun rememberClearClipboard(): () -> Boolean {
  */
 @Suppress("DEPRECATION")
 @Composable
-private fun rememberCopy(sensitive: Boolean): (String) -> Unit {
+private fun rememberCopy(sensitive: Boolean): (String) -> Boolean {
     val copier = LocalTextCopier.current
     val clipboard = LocalClipboardManager.current
+    val refused by rememberUpdatedState(LocalCopyRefused.current)
     return remember(copier, clipboard, sensitive) {
         if (copier != null) {
-            { text -> copier.copy(text, sensitive) }
+            { text -> copier.copy(text, sensitive).also { copied -> if (!copied) refused() } }
         } else {
-            { text -> clipboard.setText(AnnotatedString(pasteSafe(text))) }
+            { text ->
+                clipboard.setText(AnnotatedString(pasteSafe(text)))
+                true
+            }
         }
     }
 }

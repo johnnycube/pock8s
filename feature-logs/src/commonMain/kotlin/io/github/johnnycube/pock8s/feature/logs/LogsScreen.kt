@@ -119,6 +119,7 @@ import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.speech.Announcer
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
@@ -306,7 +307,7 @@ private fun Toolbar(
         ) { Text(stringResource(Res.string.copy_visible), Modifier.spokenAs(copyDescription)) }
     }
     if (layout == LayoutClass.COMPACT) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = horizontal)) {
+        Column(Modifier.fillMaxWidth().keepsReach().padding(horizontal = horizontal)) {
             FilterField(filter, setFilter, Modifier.fillMaxWidth())
             // Wraps instead of scrolling sideways: at large text Previous and Copy were cut at the edge.
             FlowRow(
@@ -318,7 +319,7 @@ private fun Toolbar(
         }
     } else {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = horizontal),
+            Modifier.fillMaxWidth().keepsReach().padding(horizontal = horizontal),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -457,7 +458,7 @@ private data class ShownBanners(
 
 @Composable
 private fun Banner(health: HealthState, text: String, horizontal: Dp, action: @Composable () -> Unit) {
-    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().keepsReach()) {
         Row(Modifier.padding(start = horizontal, end = 8.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusGlyph(health, size = 16.dp)
             UntrustedText(

@@ -95,7 +95,8 @@ internal fun helmRowTag(namespace: String, release: String): String = "helm-row:
 @Composable
 fun HelmListRoute(viewModel: HelmListViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HelmListScreen(state, viewModel::onIntent, modifier, onCopy = rememberCopyText())
+    val copy = rememberCopyText()
+    HelmListScreen(state, viewModel::onIntent, modifier, onCopy = { copy(it) })
 }
 
 /**

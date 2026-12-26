@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -24,6 +26,15 @@ val LocalLargeRows = staticCompositionLocalOf { false }
  */
 @Composable
 fun Modifier.denseRow(vertical: Dp, compact: Dp = 0.dp): Modifier =
-    heightIn(min = if (LocalLargeRows.current) Dimensions.MinTouchTarget else compact)
+    compactByChoice().heightIn(min = if (LocalLargeRows.current) Dimensions.MinTouchTarget else compact)
         .wrapContentHeight(Alignment.CenterVertically)
         .padding(vertical = vertical)
+
+/**
+ * Marks what is smaller than a touch target until the user chooses large rows and keys. A test asks a whole touch target of every
+ * control without this mark.
+ */
+@Composable
+fun Modifier.compactByChoice(): Modifier = if (LocalLargeRows.current) this else semantics { this[CompactByChoice] = Unit }
+
+val CompactByChoice = SemanticsPropertyKey<Unit>("CompactByChoice")

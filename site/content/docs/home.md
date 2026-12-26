@@ -21,7 +21,7 @@ Home does not connect to every cluster when the app starts.
   cluster that was asked less than a minute ago is not asked again. After a start of the app no connection is open yet,
   so Home then asks the pinned clusters only; the cluster marked **Active** shows its last answer and its age until you
   open a list on it, refresh, or check it.
-- **Pull down** or tap **Refresh** next to "Needs attention" to ask every cluster.
+- **Pull down** with a finger, or tap **Refresh** next to "Needs attention" to ask every cluster.
 - The **refresh button** of a cluster row asks that one cluster.
 
 Nothing is asked in the background, and nothing is asked while the app is locked. Leaving Home or switching to
@@ -41,7 +41,7 @@ One list across all clusters, the worst first and then the newest. It shows:
 - nodes that are not ready.
 
 Each row has the status glyph and word, the kind and name, the reason, the namespace, how long it has been in that
-state, and the cluster. Five rows show at first; **Show all** shows the rest.
+state, and the cluster. Five rows show at first; **Show all** shows the rest, and **Show fewer** folds them again.
 
 **Tap a row** to open the object. pock8s switches the cluster, the namespace and the kind for you, so the dock and
 the palette are already where the object is. System back takes you back to Home, scrolled where you left it.

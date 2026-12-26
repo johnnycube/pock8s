@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Constraints
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import kotlin.math.roundToInt
 
 /** The key the user has asked to sort by, while the rows do not have that order yet, and the rows shown last. */
@@ -157,7 +158,8 @@ internal fun HeaderOverList(
         layout(constraints.maxWidth, constraints.maxHeight) {
             var y = -away
             head.forEach {
-                it.placeRelative(0, y)
+                // In front, so that a row half under it takes nothing of its buttons' reach (keepsReach).
+                it.placeRelative(0, y, zIndex = 1f)
                 y += it.height
             }
             body.forEach { it.placeRelative(0, shown) }

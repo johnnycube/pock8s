@@ -27,11 +27,13 @@ class CopyTextTest {
         }
     }
 
+    /** Takes every text, but refuses one that begins with "too large". */
     private class RecordingCopier : TextCopier {
         val copies = mutableListOf<Pair<String, Boolean>>()
 
-        override fun copy(text: String, sensitive: Boolean) {
+        override fun copy(text: String, sensitive: Boolean): Boolean {
             copies += text to sensitive
+            return !text.startsWith("too large")
         }
     }
 
@@ -106,5 +108,29 @@ class CopyTextTest {
 
         assertEquals(listOf("web-7d4b9" to false, "password: hunter2" to true), copier.copies)
         assertNull(clipboard.copied, "with a copier nothing bypasses it")
+    }
+
+    @Test
+    fun aCopyThatWasRefusedIsAnsweredAndToldToTheShell() = runComposeUiTest(testTimeout = 5.minutes) {
+        var refused = 0
+        val answers = mutableListOf<Boolean>()
+        setContent {
+            CompositionLocalProvider(LocalTextCopier provides RecordingCopier(), LocalCopyRefused provides { refused++ }) {
+                val copy = rememberCopyText()
+                val copySensitive = rememberCopySensitiveText()
+                Button(
+                    onClick = {
+                        answers += copy("web-7d4b9")
+                        answers += copy("too large: a command")
+                        answers += copySensitive("too large: a YAML")
+                    },
+                ) { Text("Copy") }
+            }
+        }
+
+        onNodeWithText("Copy").performClick()
+
+        assertEquals(listOf(true, false, false), answers)
+        assertEquals(2, refused)
     }
 }

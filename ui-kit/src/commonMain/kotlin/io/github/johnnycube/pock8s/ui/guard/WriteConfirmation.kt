@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,9 +62,11 @@ import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.layout.onKeyboardOpenings
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.resources.Res
@@ -327,7 +328,7 @@ fun DiffConfirmation(
             ) {
                 body()
             }
-            Column(Modifier.fillMaxWidth().onSizeChanged { footerHeight = it.height }) { footer() }
+            Column(Modifier.fillMaxWidth().keepsReach().onSizeChanged { footerHeight = it.height }) { footer() }
         }
     }
 }
@@ -522,7 +523,7 @@ fun DryRunPreview(state: DryRunState, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    ActivitySpinner(Modifier.size(16.dp), color = colors.accent)
                     Text(stringResource(Res.string.guard_dry_run_running), style = MaterialTheme.typography.bodyMedium)
                 }
                 is DryRunState.Accepted -> {

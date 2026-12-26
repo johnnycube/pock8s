@@ -217,6 +217,8 @@
     <string name="edit_window_not_opened">The write window did not open. Nothing was sent.</string>
     <string name="edit_rebased">Rebased on the current version. Review the changes again: a new dry run is needed.</string>
     <string name="edit_rebased_mine">Rebased, keeping your values over theirs. Review the changes again: saving now asks for the object's name.</string>
+    <!-- Said by a screen reader while it runs; on the screen only a bar shows it. -->
+    <string name="edit_rebasing">Putting your edit on the current version</string>
     <string name="edit_rebase_failed">The rebase failed. Your draft is kept.</string>
     <string name="edit_masked_changed">A masked value changed on the cluster and in your edit, and masked values cannot be merged. Open the current version to start again from it:</string>
     <string name="edit_discard_title">Discard your changes?</string>
@@ -530,4 +532,11 @@
     <string name="reveal_mib">%1$s MiB</string>
     <string name="value_not_copied">The value could not be copied. The clipboard is as it was.</string>
     <string name="copied_value">Copied. pock8s clears it from the clipboard after 60 seconds or at the lock; if you are in another app then, when you come back.</string>
+    <!-- After "Show all of": what a folded text is, for a screen reader. -->
+    <string name="value_of">the value of %1$s</string>
+    <string name="message_of">the message of %1$s</string>
+    <string name="relation_kind_of">the kind</string>
+    <string name="field_default_of">the default</string>
+    <string name="field_description_of">the description</string>
+    <string name="field_description_of_named">the description of %1$s</string>
 </resources>

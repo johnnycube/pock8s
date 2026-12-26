@@ -65,6 +65,7 @@ import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.localNetworkText
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -247,7 +248,7 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
                         onClick = { onIntent(ServerTrustIntent.AcceptChange) },
                         enabled = !busy,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.status(HealthState.FAILED)),
-                        modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(TrustTags.ACCEPT),
+                        modifier = Modifier.focusBackAfter(busy).heightIn(min = Dimensions.MinTouchTarget).testTag(TrustTags.ACCEPT),
                     ) { Text(stringResource(Res.string.trust_accept)) }
                 }
                 Text(stringResource(Res.string.trust_accept_body), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)

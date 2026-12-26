@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -54,7 +53,9 @@ import io.github.johnnycube.pock8s.feature.shell.resources.database_reset_body
 import io.github.johnnycube.pock8s.feature.shell.resources.database_reset_keep
 import io.github.johnnycube.pock8s.feature.shell.resources.database_reset_title
 import io.github.johnnycube.pock8s.feature.shell.resources.database_try_again
+import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -214,10 +215,14 @@ private fun Failed(failure: DatabaseFailure, state: DatabaseScreenState, onInten
         onClick = { onIntent(DatabaseIntent.TryAgain) },
         enabled = !state.trying,
         colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-        modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget + 4.dp).testTag(DatabaseTags.TRY_AGAIN),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = Dimensions.MinTouchTarget + 4.dp)
+            .testTag(DatabaseTags.TRY_AGAIN)
+            .focusBackAfter(state.trying),
     ) {
         if (state.trying) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.textMuted)
+            ActivitySpinner(Modifier.size(18.dp), color = colors.textMuted)
             Text(stringResource(Res.string.database_try_again), modifier = Modifier.padding(start = 10.dp))
         } else {
             Text(stringResource(Res.string.database_try_again))

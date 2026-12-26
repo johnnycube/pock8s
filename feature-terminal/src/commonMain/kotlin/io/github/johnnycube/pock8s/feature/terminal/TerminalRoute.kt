@@ -19,12 +19,13 @@ fun TerminalRoute(viewModel: TerminalViewModel, modifier: Modifier = Modifier) {
     // The suspend Clipboard API has no common way to read text yet; the older manager reads it on every target.
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
+    val copy = rememberCopySensitiveText()
     TerminalScreen(
         state,
         frame,
         viewModel::onIntent,
         modifier,
-        onCopy = rememberCopySensitiveText(),
+        onCopy = { copy(it) },
         onPaste = { clipboard.getText()?.text },
     )
 }

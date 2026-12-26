@@ -164,7 +164,7 @@ class DetailInteractionTest {
         val copied = mutableListOf<String>()
         var state by mutableStateOf(DetailFixtures.packActionsBlocked())
         setContent {
-            Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = { copied += it }) { intents += it } }
+            Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = copied::add) { intents += it } }
         }
 
         onNodeWithTag(packActionTag("suspend")).performScrollTo().assertUnavailable()
@@ -245,7 +245,7 @@ class DetailInteractionTest {
         val copied = mutableListOf<String>()
         setContent {
             Themed(compactLight) {
-                DetailFixtures.Screen(DetailFixtures.deploymentAs(AccessRoles.narrow), ScreenshotSize.COMPACT, onCopy = { copied += it })
+                DetailFixtures.Screen(DetailFixtures.deploymentAs(AccessRoles.narrow), ScreenshotSize.COMPACT, onCopy = copied::add)
             }
         }
 
@@ -608,7 +608,7 @@ class DetailInteractionTest {
         var state by mutableStateOf(DetailFixtures.deploymentYaml())
         setContent {
             Themed(compactLight) {
-                DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = { plain += it }, onCopySensitive = { sensitive += it }) {
+                DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = plain::add, onCopySensitive = sensitive::add) {
                     intents +=
                         it
                 }
@@ -638,7 +638,7 @@ class DetailInteractionTest {
     fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = uiTest(compactLight) {
         val held = MutableStateFlow(true)
         val copier = object : TextCopier {
-            override fun copy(text: String, sensitive: Boolean) = Unit
+            override fun copy(text: String, sensitive: Boolean): Boolean = true
 
             override val sensitiveCopyHeld: StateFlow<Boolean> = held
         }
@@ -665,6 +665,25 @@ class DetailInteractionTest {
         intents.clear()
         state = DetailFixtures.deploymentYaml { onIntent(DetailIntent.Copied) }
         waitForIdle()
+        assertEquals(emptyList(), intents)
+    }
+
+    /** Android can refuse a copy. The shell says so; the screen does not call the text copied. */
+    @Test
+    fun aCopyThatWasRefusedIsNotCalledCopied() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        var state by mutableStateOf(DetailFixtures.deploymentYaml())
+        val refused = { _: String -> false }
+        setContent {
+            Themed(compactLight) {
+                DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = refused, onCopySensitive = refused, onIntent = {
+                    intents += it
+                })
+            }
+        }
+        onNodeWithText("Copy").performClick()
+        state = DetailFixtures.deploymentOverview()
+        onNodeWithText("Copy name").performClick()
         assertEquals(emptyList(), intents)
     }
 }

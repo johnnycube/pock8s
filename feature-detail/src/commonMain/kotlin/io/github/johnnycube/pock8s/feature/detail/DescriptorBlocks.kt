@@ -44,6 +44,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.relation_cut_page
 import io.github.johnnycube.pock8s.feature.detail.generated.relation_cut_size
 import io.github.johnnycube.pock8s.feature.detail.generated.relation_forbidden
 import io.github.johnnycube.pock8s.feature.detail.generated.relation_found
+import io.github.johnnycube.pock8s.feature.detail.generated.relation_kind_of
 import io.github.johnnycube.pock8s.feature.detail.generated.relation_missing
 import io.github.johnnycube.pock8s.feature.detail.generated.relation_none
 import io.github.johnnycube.pock8s.feature.detail.generated.relation_not_allowed
@@ -63,6 +64,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.section_owners
 import io.github.johnnycube.pock8s.feature.detail.generated.section_relations
 import io.github.johnnycube.pock8s.feature.detail.generated.section_spec
 import io.github.johnnycube.pock8s.feature.detail.generated.section_status
+import io.github.johnnycube.pock8s.feature.detail.generated.value_of
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.chips.RowAction
@@ -178,6 +180,7 @@ private fun Section(section: SectionReading, appTitles: Set<String>, fromUser: B
             ExpandableUntrustedText(
                 field.value,
                 collapsedLines = 4,
+                of = stringResource(Res.string.value_of, field.label),
                 modifier = Modifier.weight(0.55f),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -265,6 +268,7 @@ private fun RelationRow(target: RelationTarget, modifier: Modifier, onIntent: (D
                     state is RelationState.NotAllowed -> ExpandableUntrustedText(
                         state.kind,
                         collapsedLines = 1,
+                        of = stringResource(Res.string.relation_kind_of),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Pock8sTheme.colors.text,
                     )

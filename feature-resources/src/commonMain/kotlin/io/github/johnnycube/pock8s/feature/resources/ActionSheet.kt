@@ -135,8 +135,8 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             // Opens the apply screen in this namespace; the apply itself goes through its own review.
             if (sheet.applyHere) SheetItem(Res.string.action_apply_here) { onIntent(ListIntent.ApplyHere(key)) }
             SheetItem(Res.string.action_copy_name) {
-                copy(ref.name)
-                onIntent(ListIntent.NameCopied)
+                // The shell says of a refused copy that it was; the sheet closes either way.
+                onIntent(if (copy(ref.name)) ListIntent.NameCopied else ListIntent.DismissActions)
             }
             // Offered only when every word of it is plain: the name and the namespace are the cluster's text.
             // Otherwise the item keeps its place, disabled, and says why (nothing is hidden silently).
@@ -201,7 +201,7 @@ private fun UnsafeCommandItem() {
 
 /** Logs: a read like Details, or, when it is known to be denied, visible and disabled with the missing permission. */
 @Composable
-private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () -> Unit) {
+private fun LogsItem(logs: LogsActionModel, copy: (String) -> Boolean, onClick: () -> Unit) {
     val permission = logs.missing ?: return SheetItem(Res.string.action_logs, onClick)
     val missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(permission))
     val label = stringResource(Res.string.action_logs)
@@ -232,7 +232,7 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
 
 /** Beside the line it copies the check of, and in large text under it: beside it, the line would break within its words. */
 @Composable
-private fun CopyCheck(missing: MissingPermission?, of: String, copy: (String) -> Unit) {
+private fun CopyCheck(missing: MissingPermission?, of: String, copy: (String) -> Boolean) {
     missing?.kubectl()?.let { command -> RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true, of = of) } }
 }
 
@@ -241,7 +241,7 @@ private fun CopyCheck(missing: MissingPermission?, of: String, copy: (String) ->
  * one it denies. Delete is in the colour of failure.
  */
 @Composable
-private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (StandardAction?) -> Unit) {
+private fun WriteItem(action: WriteActionModel, copy: (String) -> Boolean, onAct: (StandardAction?) -> Unit) {
     val standard = action.action
     val label = if (standard == null) stringResource(Res.string.action_edit) else standardActionTitle(standard)
     val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }

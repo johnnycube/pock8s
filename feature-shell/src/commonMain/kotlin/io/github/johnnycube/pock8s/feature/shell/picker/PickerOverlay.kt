@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +54,7 @@ import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_add_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_all_namespaces
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_close
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window_detail
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_cluster
@@ -102,6 +105,9 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
+import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
+import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
@@ -134,7 +140,7 @@ object PickerTags {
  * bottom (spec, "Context dock": previous value, favourites, recents, full list, from the thumb upward); on expanded
  * windows it is a popover under the breadcrumb that reads from the top. It opens without the keyboard, per the
  * answer to the spec's open question; the search field is one tap away. [breadcrumb] is the height the breadcrumb takes,
- * which grows with the font.
+ * which grows with the font. [keyboard] is the platform's by default; a test hands in its own.
  *
  * The query is `rememberSaveable`, so rotating or resizing with a half-typed name keeps it.
  */
@@ -144,16 +150,23 @@ fun PickerOverlay(
     layoutClass: LayoutClass,
     onIntent: (ShellIntent) -> Unit,
     breadcrumb: Dp = Dimensions.BreadcrumbHeight + Dimensions.EnvironmentBand,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val placement = OverlayPlacement.forPicker(layoutClass)
     var query by rememberSaveable(content.slot) { mutableStateOf("") }
     var showRestricted by rememberSaveable(content.slot) { mutableStateOf(false) }
+    val close = { onIntent(ShellIntent.ClosePicker) }
+    // Between the clock and the keyboard of a phone held sideways is the height of two rows. The list has one of them: the
+    // title waits until the keyboard goes, and Close stands beside the field that was tapped to get here.
+    val tight = placement.growsUpward && lowWindow() && keyboardOpen(keyboard)
     Overlay(
         title = stringResource(titleOf(content.slot)),
         placement = placement,
-        onDismiss = { onIntent(ShellIntent.ClosePicker) },
+        onDismiss = close,
         bottomInset = Dimensions.DockHeight + Dimensions.EnvironmentBand,
         popoverOffset = PaddingValues(start = Dimensions.RailWidth + 8.dp, top = breadcrumb),
+        keyboard = keyboard,
+        showTitle = !tight,
     ) {
         val select: (PickerValue) -> Unit = { value -> onIntent(selectIntent(value)) }
         val manual = manualNamespace(content, query)
@@ -161,32 +174,45 @@ fun PickerOverlay(
         // At the top of the sheet, on the edge under its title; it takes no height, so nothing moves when it goes.
         ActivityBar(content.loading, loadingDescription(content.slot), shown = loadingShown)
         val search = @Composable {
-            SearchField(content.slot, query, onChange = { query = it }) {
-                val match = filter(content, query).flatMap { it.rows }.firstOrNull()
-                when {
-                    manual != null -> select(PickerValue.Namespace(manual))
-                    match != null -> select(match.value)
+            Row(Modifier.keepsReach(), verticalAlignment = Alignment.CenterVertically) {
+                val padding = if (tight) PaddingValues(start = 16.dp, top = 2.dp, bottom = 2.dp) else SEARCH_PADDING
+                SearchField(content.slot, query, onChange = { query = it }, Modifier.weight(1f).padding(padding)) {
+                    val match = filter(content, query).flatMap { it.rows }.firstOrNull()
+                    when {
+                        manual != null -> select(PickerValue.Namespace(manual))
+                        match != null -> select(match.value)
+                    }
+                }
+                if (tight) {
+                    IconAction(
+                        Pock8sIcons.Close,
+                        stringResource(Res.string.picker_close),
+                        close,
+                        tint = Pock8sTheme.colors.textMuted,
+                    )
                 }
             }
         }
         if (!placement.growsUpward) search()
-        Notices(content)
+        if (!tight) Notices(content)
         val sections = filter(content, query)
         // A typed name narrows the restricted kinds too, so the counter never claims a match the query does not have.
         val restricted = content.restricted.filter { matches(it, query.trim()) }
         // Beside the list and not in it: with four clusters it was the row above what the sheet shows.
-        val window = content.writeWindow?.takeIf { query.isEmpty() && !content.loading }
+        val window = content.writeWindow?.takeIf { query.isEmpty() && !content.loading && !tight }
         if (window != null && placement.growsUpward) WindowRow(window, onIntent)
         val list = rememberLazyListState()
         if (content.slot == ContextSlot.CLUSTER) {
             val skeletons = if (content.loading) List(PICKER_SKELETON_ROWS, ::skeletonKey) else emptyList()
             OpenAtSelected(list, skeletons + listOfNotNull(MANUAL_KEY.takeIf { manual != null }), sections, placement.growsUpward)
         }
+        // The one row above the keyboard is the match that Enter takes, not the row the list was at before the typing.
+        LaunchedEffect(query, tight) { if (tight && query.isNotEmpty()) list.scrollToItem(0) }
         LazyColumn(
             state = list,
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth().testTag(PickerTags.LIST),
             reverseLayout = placement.growsUpward,
-            contentPadding = PaddingValues(vertical = 4.dp),
+            contentPadding = if (tight) PaddingValues() else PaddingValues(vertical = 4.dp),
         ) {
             // Placeholder rows hold the sheet's height from the start of the load and show after the activity delay, so
             // the sheet neither jumps when they appear nor when the names replace them.
@@ -217,7 +243,7 @@ fun PickerOverlay(
                     }
                 }
             }
-            sections.forEach { section -> section(section, placement.growsUpward, onIntent, select) }
+            sections.forEach { section -> section(section, placement.growsUpward, bestNearField = tight, onIntent, select) }
             if (query.isNotEmpty() && sections.isEmpty() && restricted.isEmpty() && manual == null && !content.loading) {
                 item(key = "no-match") { Muted(stringResource(Res.string.picker_no_match, query)) }
             }
@@ -254,7 +280,7 @@ fun PickerOverlay(
 
 /** Opening the window is the decision a covered screen must not take; closing it is always safe. */
 @Composable
-private fun WindowRow(window: WriteWindowRow, onIntent: (ShellIntent) -> Unit) {
+private fun WindowRow(window: WriteWindowRow, onIntent: (ShellIntent) -> Unit) = Box(Modifier.keepsReach()) {
     if (window.left == null) {
         ObscuredTouchGuard { WriteWindowItem(window) { onIntent(ShellIntent.OpenWriteWindow(window.cluster)) } }
     } else {
@@ -295,6 +321,8 @@ private fun OpenAtSelected(list: LazyListState, before: List<String>, sections: 
 }
 
 private fun skeletonKey(index: Int): String = "skeleton-$index"
+
+private val SEARCH_PADDING = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 
 private const val MANUAL_KEY = "manual"
 
@@ -514,6 +542,7 @@ private fun matches(row: PickerRow, needle: String): Boolean = needle.isEmpty() 
 private fun LazyListScope.section(
     section: PickerSection,
     growsUpward: Boolean,
+    bestNearField: Boolean,
     onIntent: (ShellIntent) -> Unit,
     select: (PickerValue) -> Unit,
 ) {
@@ -523,7 +552,7 @@ private fun LazyListScope.section(
         if (header != SectionKind.SCOPE) item(key = headerKey(header)) { SectionHeader(header, first) }
     }
     if (!growsUpward) headerItem()
-    shownRows(section, growsUpward).forEach { row ->
+    shownRows(section, growsUpward && !bestNearField).forEach { row ->
         item(key = rowKey(header, row)) {
             PickerRowItem(row, header, onSelect = { select(row.value) }, onFavourite = { favourite ->
                 val slot = when (row.value) {
@@ -647,7 +676,7 @@ private fun ClusterCode(code: String) {
 }
 
 @Composable
-private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> Unit, onDone: () -> Unit) {
+private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> Unit, modifier: Modifier, onDone: () -> Unit) {
     val hint = stringResource(
         when (slot) {
             ContextSlot.CLUSTER -> Res.string.picker_search_cluster
@@ -668,7 +697,7 @@ private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> 
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onGo = { onDone() }),
             suffix = fieldName(hint, query),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag(PickerTags.SEARCH),
+            modifier = modifier.testTag(PickerTags.SEARCH),
         )
     }
 }

@@ -53,6 +53,7 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.latched
 import io.github.johnnycube.pock8s.terminal.TerminalKey
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LocalLargeRows
+import io.github.johnnycube.pock8s.ui.layout.compactByChoice
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -112,7 +113,7 @@ private val SECOND_PAGE: List<RowKey> = listOf(
  * ([LocalLargeRows]) each is 48 dp wide too, and they take as many lines as they need instead of scrolling.
  *
  * The row is there, dimmed and without effect, while the shell is still being opened, so the surface has its final size
- * before the shell starts and the shell does not get a second size right away.
+ * before the shell starts and the shell does not get a second size right away. [end] stands after the page key.
  */
 @Composable
 internal fun KeyRow(
@@ -120,12 +121,15 @@ internal fun KeyRow(
     onIntent: (TerminalIntent) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    end: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         color = Pock8sTheme.colors.raised,
         modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED_ALPHA).testTag(KEY_ROW_TAG),
     ) {
-        Row(Modifier.padding(4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        // Above the keyboard of a phone held sideways, where [end] stands here, every dp counts for a second line of output.
+        val edge = if (end != null) 2.dp else 4.dp
+        Row(Modifier.padding(horizontal = 4.dp, vertical = edge), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
             Keys(state, onIntent, enabled, Modifier.weight(1f))
             // Outside the scrolling part, so the other page is always one tap away.
             val other = if (state.keyPage == 0) Res.string.keys_more else Res.string.keys_back
@@ -138,6 +142,7 @@ internal fun KeyRow(
                     onIntent(TerminalIntent.KeyPage(1 - state.keyPage))
                 },
             )
+            end?.invoke()
         }
     }
 }
@@ -214,6 +219,7 @@ private fun KeyFace(
             .clip(shape)
             .border(1.dp, if (highlighted) colors.accent else colors.outline, shape)
             .then(modifier)
+            .compactByChoice()
             .semantics {
                 contentDescription = name
                 state?.let { stateDescription = it }

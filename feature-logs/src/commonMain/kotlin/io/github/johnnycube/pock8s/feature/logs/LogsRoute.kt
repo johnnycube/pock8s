@@ -16,13 +16,15 @@ import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 @Composable
 fun LogsRoute(viewModel: LogsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val copy = rememberCopyText()
+    val copySensitive = rememberCopySensitiveText()
     // The admin's `kubectl` command is a plain copy; log lines are sensitive.
     LogsScreen(
         state,
         viewModel::onIntent,
         modifier,
-        onCopy = rememberCopyText(),
+        onCopy = { copy(it) },
         listState = rememberLazyListState(),
-        onCopySensitive = rememberCopySensitiveText(),
+        onCopySensitive = { copySensitive(it) },
     )
 }

@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -77,7 +78,9 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_not_ch
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_open
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_remembered
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_all
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_all_of
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_fewer
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_fewer_of
 import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_since
 import io.github.johnnycube.pock8s.feature.shell.resources.home_check
 import io.github.johnnycube.pock8s.feature.shell.resources.home_check_result
@@ -152,6 +155,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.pullByTouchOnly
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
@@ -162,6 +166,7 @@ import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.foldButton
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.EarlierContent
@@ -221,7 +226,11 @@ fun HomeScreen(
     val pull = rememberPullToRefreshState()
     val refresh = { onHomeIntent(HomeIntent.Refresh) }
     Box(modifier.fillMaxSize().pullToRefresh(isRefreshing = false, state = pull, onRefresh = refresh)) {
-        LazyColumn(Modifier.fillMaxSize().testTag(HomeTags.LIST), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().pullByTouchOnly().testTag(HomeTags.LIST),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
             attention(clusters, home, wide, onIntent, onHomeIntent, refresh)
             item(key = "title") { TitleRow(onIntent) }
             if (table) item(key = "header") { HeaderRow() }
@@ -231,7 +240,13 @@ fun HomeScreen(
                 HorizontalDivider(color = Pock8sTheme.colors.line, modifier = Modifier.padding(start = 20.dp))
             }
         }
-        ActivityBar(home.refreshing, stringResource(Res.string.home_refreshing), Modifier.align(Alignment.TopStart))
+        // Home's own check when it opens is seen and not said: it would be said each time the user comes back to Home.
+        ActivityBar(
+            home.refreshing,
+            stringResource(Res.string.home_refreshing),
+            Modifier.align(Alignment.TopStart),
+            announced = home.asked,
+        )
         // The pull only shows how far it is; the wait itself is the bar's and the rows' (spec, "Loading and waiting").
         PullToRefreshDefaults.Indicator(state = pull, isRefreshing = false, modifier = Modifier.align(Alignment.TopCenter))
     }
@@ -267,17 +282,28 @@ private fun LazyListScope.attention(
         }
         if (feed.size > FEED_COLLAPSED_ROWS) {
             item(key = "attention-more") {
+                val open = home.feedExpanded
+                val toggle = { onHomeIntent(HomeIntent.ShowAll(!open)) }
+                val name = if (open) {
+                    stringResource(Res.string.home_attention_show_fewer_of)
+                } else {
+                    stringResource(Res.string.home_attention_show_all_of, feed.size)
+                }
                 TextAction(
-                    onClick = { onHomeIntent(HomeIntent.ShowAll(!home.feedExpanded)) },
-                    modifier = Modifier.padding(start = 8.dp).heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.SHOW_ALL),
+                    onClick = toggle,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .heightIn(min = Dimensions.MinTouchTarget)
+                        .testTag(HomeTags.SHOW_ALL)
+                        .foldButton(name, open, toggle),
                 ) {
-                    Text(
-                        if (home.feedExpanded) {
-                            stringResource(Res.string.home_attention_show_fewer)
-                        } else {
-                            stringResource(Res.string.home_attention_show_all, feed.size)
-                        },
-                    )
+                    val words = if (open) {
+                        stringResource(Res.string.home_attention_show_fewer)
+                    } else {
+                        stringResource(Res.string.home_attention_show_all, feed.size)
+                    }
+                    // The button's name begins with these words.
+                    Text(words, Modifier.clearAndSetSemantics {})
                 }
             }
         }

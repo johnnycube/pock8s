@@ -94,6 +94,7 @@ class HomeViewModel(
      * cluster (CONTRIBUTING.md: rotation keeps what is running), so the next opening asks these again.
      */
     private val cutShort = MutableStateFlow<Set<ClusterId>>(emptySet())
+    private val asked = MutableStateFlow(false)
     private val expanded = MutableStateFlow(savedState.get<Boolean>(KEY_EXPANDED) ?: false)
 
     val state: StateFlow<HomeState> = combine(
@@ -103,19 +104,30 @@ class HomeViewModel(
         expanded,
         ages.onStart { emit(clock.now()) },
         ::stateOf,
-    ).stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), HomeState(feedExpanded = expanded.value, now = clock.now()))
+    ).combine(asked) { state, byUser ->
+        state.copy(asked = byUser)
+    }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), HomeState(feedExpanded = expanded.value, now = clock.now()))
 
     fun onIntent(intent: HomeIntent) {
         when (intent) {
-            HomeIntent.Opened -> viewModelScope.launch(checks) {
-                val pinned = useCases.observeClusters().first().filter { it.pinned }.map { it.id }
-                val live = useCases.observeLiveClusters().first()
-                val unfinished = cutShort.getAndUpdate { emptySet() }
-                launch { ask(unfinished) }
-                ask(pinned + live - unfinished, notAskedFor = REOPEN_AFTER)
+            HomeIntent.Opened -> {
+                asked.value = false
+                viewModelScope.launch(checks) {
+                    val pinned = useCases.observeClusters().first().filter { it.pinned }.map { it.id }
+                    val live = useCases.observeLiveClusters().first()
+                    val unfinished = cutShort.getAndUpdate { emptySet() }
+                    launch { ask(unfinished) }
+                    ask(pinned + live - unfinished, notAskedFor = REOPEN_AFTER)
+                }
             }
-            HomeIntent.Refresh -> viewModelScope.launch(checks) { ask(useCases.observeClusters().first().map { it.id }) }
-            is HomeIntent.Check -> viewModelScope.launch(checks) { ask(listOf(intent.cluster)) }
+            HomeIntent.Refresh -> {
+                asked.value = true
+                viewModelScope.launch(checks) { ask(useCases.observeClusters().first().map { it.id }) }
+            }
+            is HomeIntent.Check -> {
+                if (answers.value.values.none { it.checking }) asked.value = false
+                viewModelScope.launch(checks) { ask(listOf(intent.cluster)) }
+            }
             is HomeIntent.ShowAll -> {
                 expanded.value = intent.expanded
                 savedState[KEY_EXPANDED] = intent.expanded

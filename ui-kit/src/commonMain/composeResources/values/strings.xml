@@ -136,6 +136,9 @@
     <string name="failure_action_open_settings">Open settings</string>
     <string name="text_show_all">Show all</string>
     <string name="text_show_less">Show less</string>
+    <!-- For a screen reader; %1$s is what the text is: "the message of Ready". Each begins with the words on the button. -->
+    <string name="text_show_all_of">Show all of %1$s</string>
+    <string name="text_show_less_of">Show less of %1$s</string>
     <!-- Label selectors: why a typed selector is refused. %1$s and %2$s are what the user typed. -->
     <string name="selector_empty">-l needs a label selector, such as app=web.</string>
     <string name="selector_more_than_one">Only one -l per filter. Join requirements with commas, such as app=web,tier=db.</string>

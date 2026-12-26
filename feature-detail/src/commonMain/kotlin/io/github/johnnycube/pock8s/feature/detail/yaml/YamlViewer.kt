@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -68,6 +70,8 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.denseRow
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
+import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.yaml.render
 import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
@@ -147,6 +151,8 @@ fun YamlViewer(
     onCopy: () -> Unit,
     modifier: Modifier = Modifier,
     state: YamlViewerState = rememberYamlViewerState(),
+    /** One more button, before the search in the one row of a low window and in a row of its own elsewhere. */
+    lead: (@Composable () -> Unit)? = null,
 ) {
     val styles = tokenStyles()
     val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(
@@ -172,7 +178,7 @@ fun YamlViewer(
     }
 
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        YamlToolbar(end = false, lead = lead, search = {
             // The search takes the object's own words, a Secret's keys among them: no suggestions and no learning, as the
             // editor's search (PrivateKeyboard).
             Box(Modifier.weight(1f)) {
@@ -211,13 +217,10 @@ fun YamlViewer(
                 IconAction(Pock8sIcons.ChevronUp, previous, onClick = { state.step(-1, matches.size) })
                 IconAction(Pock8sIcons.ChevronDown, next, onClick = { state.step(1, matches.size) })
             }
-        }
-        // Flows onto a second line when the buttons do not fit beside the count (twice the font size on 320 dp: in a row,
-        // the count wrapped a letter a line and the toolbar took about 240 dp of a phone's height).
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        }) { oneRow ->
             Text(
                 stringResource(Res.string.yaml_lines, document.lineCount),
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                modifier = (if (oneRow) Modifier else Modifier.weight(1f)).padding(start = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = Pock8sTheme.colors.textMuted,
             )
@@ -248,6 +251,41 @@ fun YamlViewer(
         }
     }
 }
+
+/**
+ * The [search] of a YAML text and its [actions]: two rows, or one in a low window, where two and the screen's own header left
+ * no line of the text in view on a phone held sideways. The actions go on to one more row where they do not fit, as at twice
+ * the font size on 320 dp. One tree in both, so the search keeps its focus when the phone is turned. [end] puts the actions at
+ * the end; [actions] is told whether all is one row.
+ */
+@Composable
+internal fun YamlToolbar(
+    end: Boolean,
+    search: @Composable RowScope.() -> Unit,
+    lead: (@Composable () -> Unit)? = null,
+    actions: @Composable FlowRowScope.(oneRow: Boolean) -> Unit,
+) {
+    val oneRow = lowWindow()
+    FlowRow(
+        Modifier.fillMaxWidth().keepsReach().padding(horizontal = 8.dp),
+        horizontalArrangement = if (end) Arrangement.End else Arrangement.Start,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (lead != null) Box(if (oneRow) Modifier.padding(start = 4.dp) else Modifier.fillMaxWidth().padding(start = 4.dp)) { lead() }
+        Row(
+            // A fixed width, which the weight stretches: FlowRow would else ask the text field how wide it would like to be, and
+            // on Android the field asks to be measured again after each such question, without end.
+            (if (oneRow) Modifier.weight(1f).width(SEARCH_LEAST) else Modifier.fillMaxWidth())
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = search,
+        )
+        actions(oneRow)
+    }
+}
+
+/** What the search keeps beside the actions; with less, the actions go to the next row. */
+private val SEARCH_LEAST = 200.dp
 
 /**
  * The width of a line-number gutter of [digits] cells in [style], a removal's sign counting as a cell: the widest such

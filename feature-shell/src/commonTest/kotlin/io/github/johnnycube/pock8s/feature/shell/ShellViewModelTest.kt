@@ -552,4 +552,12 @@ class ShellViewModelTest {
         viewModel.onIntent(ShellIntent.ToggleFavourite(ContextSlot.CLUSTER, "staging", favourite = false))
         assertTrue(assertNotNull(viewModel.state.value.picker).sections.none { it.kind == SectionKind.FAVOURITES })
     }
+
+    @Test
+    fun `a refused copy is said until it is dismissed`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.CopyRefused)
+        assertEquals(ShellNotice.COPY_REFUSED, viewModel.state.value.notice)
+        viewModel.onIntent(ShellIntent.DismissNotice)
+        assertNull(viewModel.state.value.notice)
+    }
 }

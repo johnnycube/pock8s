@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -289,6 +288,7 @@ class ShellViewModel(
                 notice.value = null
                 openedByRequest.value = null
             }
+            ShellIntent.CopyRefused -> notice.value = ShellNotice.COPY_REFUSED
             is ShellIntent.Write -> useCases.writes.onEvent(intent.event)
             is ShellIntent.OpenWriteWindow -> viewModelScope.launch {
                 when (useCases.requestWriteWindow(intent.cluster)) {

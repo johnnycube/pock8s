@@ -24,6 +24,8 @@ data class HomeState(
     val pinned: Set<ClusterId> = emptySet(),
     /** The time ages are counted from; a ticker moves it, no request does. */
     val now: Instant = Instant.DISTANT_PAST,
+    /** The user asked for the checks that run: a pull or Refresh. Not Home that opened, and not one row, which says it itself. */
+    val asked: Boolean = false,
 ) {
     val refreshing: Boolean get() = clusters.values.any { it.checking }
 

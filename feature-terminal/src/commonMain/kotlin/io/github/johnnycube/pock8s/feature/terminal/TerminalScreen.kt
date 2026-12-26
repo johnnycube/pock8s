@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.terminal
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,13 +26,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.model.ExecFailure
@@ -103,6 +108,8 @@ import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
+import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.rememberSteppedBack
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
@@ -147,6 +154,10 @@ private const val WINDOW_MINUTES = 10
  * terminal surface, and the key row until the session ended. The confirmation, the read-only notice and the end states
  * sit over the surface, so the last output stays in view behind an ended session.
  *
+ * Above the [keyboard] of a phone held sideways there is room for four lines. The strip is one of them there, its actions stand
+ * in the key row, and the output has the rest. A question has all of it: it lies over the strip and the keys, which keep their
+ * room, so that the shell keeps its size ([Stage]).
+ *
  * A screen reader hears new output in the app's words ([OutputAnnouncements]). Only [TerminalSurface] draws what the
  * program printed. Everything else on this screen is the app's own text, and the
  * names of the cluster, pod and container go through [UntrustedText].
@@ -180,10 +191,18 @@ fun TerminalScreen(
         if (latched && intent.reachesShell) input.lineChanged()
     }
     if (running) OutputAnnouncements(frame, rememberSteppedBack(), speech, announcer)
-    Column(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
-        IdentityStrip(
+    val low = lowWindow()
+    val tight = low && keyboardOpen(keyboard)
+    val asks = low && state.asks
+    // Kept here: the keyboard may close when the menu opens, and its button then moves from the key row to the strip.
+    var menuOpen by remember { mutableStateOf(false) }
+    val actions = @Composable {
+        ActionsMenu(
             state,
             running,
+            enabled = !(tight && asks),
+            menuOpen,
+            onOpen = { menuOpen = it },
             canScrollUp = frame.scrolledBack < frame.scrollback,
             canScrollDown = frame.scrolledBack > 0,
             beside,
@@ -191,30 +210,76 @@ fun TerminalScreen(
             onPaste = { onPaste()?.let { beside(TerminalIntent.Paste(it)) } },
             onShowKeyboard = input::showKeyboard,
         )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            AnnouncerHost(announcer)
-            TerminalSurface(frame, state.fontSize, typed, Modifier.fillMaxSize(), acceptsInput = running, input = input)
-            if (frame.scrolledBack > 0) {
-                TextAction(
-                    onClick = { onIntent(TerminalIntent.ScrollToBottom) },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag(BOTTOM_TAG),
-                ) { Text(stringResource(Res.string.jump_to_bottom)) }
+    }
+    Column(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
+        if (!tight) IdentityStrip(state, actions)
+        Stage(
+            Modifier.weight(1f).fillMaxWidth(),
+            // Also while the shell opens, so the surface has its final size when the shell starts and no resize follows. For the
+            // same reason they stay where they are under a question, which on a phone held sideways needs their height.
+            keys = {
+                if (!state.phase.ended) {
+                    KeyRow(state, beside, Modifier.onlyRoom(asks), enabled = running && !asks, end = if (tight) actions else null)
+                }
+            },
+            card = { Overlay(state, beside, keyboard) },
+            cardOverKeys = asks,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                if (tight) IdentityLine(state, Modifier.onlyRoom(asks))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    AnnouncerHost(announcer)
+                    // What the shell asks for first; the text field takes the focus once it runs.
+                    FocusOnStep(
+                        when (state.phase) {
+                            TerminalPhase.Planning -> "planning"
+                            is TerminalPhase.Confirm -> "confirm"
+                            is TerminalPhase.NeedsWindow -> "needs window"
+                            else -> null
+                        },
+                    )
+                    TerminalSurface(frame, state.fontSize, typed, Modifier.fillMaxSize(), acceptsInput = running, input = input)
+                    if (frame.scrolledBack > 0) {
+                        TextAction(
+                            onClick = { onIntent(TerminalIntent.ScrollToBottom) },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag(BOTTOM_TAG),
+                        ) { Text(stringResource(Res.string.jump_to_bottom)) }
+                    }
+                }
             }
-            // What the shell asks for first; the text field takes the focus once it runs.
-            FocusOnStep(
-                when (state.phase) {
-                    TerminalPhase.Planning -> "planning"
-                    is TerminalPhase.Confirm -> "confirm"
-                    is TerminalPhase.NeedsWindow -> "needs window"
-                    else -> null
-                },
-            )
-            Overlay(state, beside, Modifier.align(Alignment.BottomCenter))
         }
-        // Also while the shell opens, so the surface has its final size when the shell starts and no resize follows.
-        if (!state.phase.ended) KeyRow(state, beside, enabled = running)
     }
 }
+
+/**
+ * The output with the [keys] under it, and the [card] at the bottom over the output, or over both ([cardOverKeys]). The card
+ * takes no room from either, so none that comes or goes changes the size of the shell.
+ */
+@Composable
+private fun Stage(
+    modifier: Modifier,
+    keys: @Composable () -> Unit,
+    card: @Composable () -> Unit,
+    cardOverKeys: Boolean,
+    output: @Composable () -> Unit,
+) = Layout(listOf(output, keys, card), modifier) { (outputs, rows, cards), constraints ->
+    val width = constraints.maxWidth
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val row = rows.map { it.measure(loose) }
+    val above = constraints.maxHeight - (row.maxOfOrNull { it.height } ?: 0)
+    val shown = outputs.map { it.measure(Constraints.fixed(width, above)) }
+    val bottom = if (cardOverKeys) constraints.maxHeight else above
+    val over = cards.map { it.measure(loose.copy(maxHeight = bottom)) }
+    layout(width, constraints.maxHeight) {
+        shown.forEach { it.place(0, 0) }
+        // Before the card where it stands above them, so that its shadow does not fall on the keys.
+        row.forEach { it.place(0, above, zIndex = if (cardOverKeys) 0f else 1f) }
+        over.forEach { it.place(Alignment.CenterHorizontally.align(it.width, width, layoutDirection), bottom - it.height) }
+    }
+}
+
+/** While [on] this takes its room and nothing else: it is not drawn, and a screen reader does not find it. */
+private fun Modifier.onlyRoom(on: Boolean): Modifier = if (on) drawWithContent { }.clearAndSetSemantics { } else this
 
 /**
  * Who and where, always whole: the environment, the cluster's code and the session's state on the first line, then the
@@ -222,17 +287,7 @@ fun TerminalScreen(
  * never push the names off a narrow screen or a large font.
  */
 @Composable
-private fun IdentityStrip(
-    state: TerminalScreenState,
-    running: Boolean,
-    canScrollUp: Boolean,
-    canScrollDown: Boolean,
-    onIntent: (TerminalIntent) -> Unit,
-    onCopy: () -> Unit,
-    onPaste: () -> Unit,
-    onShowKeyboard: () -> Unit,
-) {
-    val identity = state.identity
+private fun IdentityStrip(state: TerminalScreenState, actions: @Composable () -> Unit) {
     Surface(color = Pock8sTheme.colors.surface, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -244,29 +299,51 @@ private fun IdentityStrip(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        Modifier.semantics(mergeDescendants = true) {},
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        identity.environment?.let { EnvironmentSwatch(it) }
-                        UntrustedText(identity.clusterCode, style = MaterialTheme.typography.labelLarge)
-                    }
+                    ClusterCode(state.identity)
                     Status(state.phase)
                 }
-                UntrustedText(
-                    "${identity.namespace}/${identity.pod}/${identity.container}",
-                    modifier = Modifier.testTag(IDENTITY_TAG),
-                    style = Pock8sTheme.type.monoSmall,
-                    color = Pock8sTheme.colors.textMuted,
-                    maxLines = Int.MAX_VALUE,
-                    softBreakAfter = "/",
-                )
+                ContainerPath(state.identity)
             }
-            ActionsMenu(state, running, canScrollUp, canScrollDown, onIntent, onCopy, onPaste, onShowKeyboard)
+            actions()
         }
     }
 }
+
+/** The [IdentityStrip] in one line, as long as its names fit into one: above the keyboard of a phone held sideways. */
+@Composable
+private fun IdentityLine(state: TerminalScreenState, modifier: Modifier) {
+    Surface(color = Pock8sTheme.colors.surface, modifier = modifier.fillMaxWidth()) {
+        FlowRow(
+            Modifier.padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            ClusterCode(state.identity)
+            Status(state.phase)
+            ContainerPath(state.identity)
+        }
+    }
+}
+
+@Composable
+private fun ClusterCode(identity: TerminalIdentity) = Row(
+    Modifier.semantics(mergeDescendants = true) {},
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    identity.environment?.let { EnvironmentSwatch(it) }
+    UntrustedText(identity.clusterCode, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+private fun ContainerPath(identity: TerminalIdentity) = UntrustedText(
+    "${identity.namespace}/${identity.pod}/${identity.container}",
+    modifier = Modifier.testTag(IDENTITY_TAG),
+    style = Pock8sTheme.type.monoSmall,
+    color = Pock8sTheme.colors.textMuted,
+    maxLines = Int.MAX_VALUE,
+    softBreakAfter = "/",
+)
 
 /**
  * Copy, the keyboard, Paste, scrolling by a page, the text size, Disconnect and Close. A drag and a pinch are the quick ways to scroll
@@ -277,6 +354,9 @@ private fun IdentityStrip(
 private fun ActionsMenu(
     state: TerminalScreenState,
     running: Boolean,
+    enabled: Boolean,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
     canScrollUp: Boolean,
     canScrollDown: Boolean,
     onIntent: (TerminalIntent) -> Unit,
@@ -284,18 +364,18 @@ private fun ActionsMenu(
     onPaste: () -> Unit,
     onShowKeyboard: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
     val description = stringResource(Res.string.actions_description)
     Box {
         TextAction(
-            onClick = { open = true },
+            onClick = { onOpen(true) },
+            enabled = enabled,
             modifier = Modifier.testTag(ACTIONS_TAG).semantics { contentDescription = description },
         ) {
             Text(stringResource(Res.string.actions), Modifier.clearAndSetSemantics {})
             Icon(Pock8sIcons.ChevronDown, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(16.dp.scaledLikeText()))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            val close = { open = false }
+        DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }) {
+            val close = { onOpen(false) }
             MenuItem(stringResource(Res.string.copy_screen), COPY_TAG, close, onCopy)
             if (running) {
                 MenuItem(stringResource(Res.string.keyboard_show), KEYBOARD_TAG, close, onShowKeyboard)
@@ -368,12 +448,21 @@ private fun Status(phase: TerminalPhase) {
     }
 }
 
+/** Whether [Overlay] shows a card to answer first. The clipboard notice is none: it is one line and leaves the keys in use. */
+private val TerminalScreenState.asks: Boolean
+    get() = phase is TerminalPhase.Confirm || phase is TerminalPhase.NeedsWindow || phase.ended || paste != null
+
 @Composable
-private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Unit, modifier: Modifier) {
+private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Unit, keyboard: WindowInsets) {
     val phase = state.phase
-    val card = modifier.padding(12.dp).widthIn(max = 560.dp).fillMaxWidth()
+    val scroll = rememberScrollState()
+    // The keyboard brought the field into view; without it the question starts with its target again.
+    val typing = keyboardOpen(keyboard)
+    LaunchedEffect(typing) { if (!typing) scroll.animateScrollTo(0) }
+    val margin = if (lowWindow()) 4.dp else 12.dp
+    val card = Modifier.padding(horizontal = 12.dp, vertical = margin).widthIn(max = 560.dp).fillMaxWidth()
     when {
-        phase is TerminalPhase.Confirm -> Card(card) {
+        phase is TerminalPhase.Confirm -> Card(card, scroll) {
             WriteConfirmation(
                 target = phase.target,
                 consequence = stringResource(Res.string.confirm_consequence, state.identity.container),
@@ -381,9 +470,10 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                 friction = phase.friction,
                 onConfirm = { onIntent(TerminalIntent.Confirm(it)) },
                 onCancel = { onIntent(TerminalIntent.Leave) },
+                keyboard = keyboard,
             )
         }
-        phase is TerminalPhase.NeedsWindow -> Card(card) {
+        phase is TerminalPhase.NeedsWindow -> Card(card, scroll) {
             ReadOnlyNotice(
                 phase.target,
                 WINDOW_MINUTES,
@@ -391,7 +481,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                 onCancel = { onIntent(TerminalIntent.Leave) },
             )
         }
-        phase.ended -> Card(card) {
+        phase.ended -> Card(card, scroll) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 endText(phase)?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
                 FlowRow(
@@ -409,7 +499,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                 }
             }
         }
-        state.paste != null -> Card(card) {
+        state.paste != null -> Card(card, scroll) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(Res.string.paste_title), style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -449,7 +539,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                 }
             }
         }
-        state.clipboardRefused -> Card(card) {
+        state.clipboardRefused -> Card(card, scroll) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(Res.string.clipboard_refused),
@@ -463,13 +553,13 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
 }
 
 @Composable
-private fun Card(modifier: Modifier, content: @Composable () -> Unit) {
+private fun Card(modifier: Modifier, scroll: ScrollState, content: @Composable () -> Unit) {
     Surface(
         modifier = modifier,
         color = Pock8sTheme.colors.raised,
         shape = MaterialTheme.shapes.medium,
         shadowElevation = 6.dp,
-    ) { Box(Modifier.verticalScroll(rememberScrollState())) { content() } }
+    ) { Box(Modifier.verticalScroll(scroll)) { content() } }
 }
 
 /** What an ended session says. Failures from the server may carry its words, so the text is drawn untrusted. */

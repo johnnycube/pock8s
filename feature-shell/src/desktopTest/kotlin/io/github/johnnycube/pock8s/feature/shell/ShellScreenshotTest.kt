@@ -222,6 +222,23 @@ class ShellScreenshotTest {
         content = withCutout { ShellScreen(ShellSamples.kindPicker, onIntent = {}, routeContent = { ListRows() }) },
     )
 
+    /** The keyboard, drawn as a plain box, leaves the height of two rows: one is the field, the other a result. */
+    @Test
+    fun `kind picker above the keyboard of a phone held sideways`() = ScreenshotMatrix.captureWindow(
+        "shell-picker-kind",
+        "sideways-keyboard",
+        SIDEWAYS_WIDTH,
+        SIDEWAYS_HEIGHT,
+        interact = { onNodeWithTag(PickerTags.SEARCH).performTextInput("deploy") },
+    ) {
+        CompositionLocalProvider(LocalScreenEdges provides WindowInsets(left = 52.dp, top = 52.dp, bottom = 24.dp)) {
+            ShellScreen(ShellSamples.kindPicker, onIntent = {}, keyboard = WindowInsets(bottom = 251.dp))
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().height(251.dp).background(Color.Gray))
+        }
+    }
+
     /** At twice the font a name wraps instead of losing its middle, and a code stays one word. */
     @Test
     fun `cluster picker in large text`() = ScreenshotMatrix.captureLargeFont("shell-picker-cluster", height = 1100) {

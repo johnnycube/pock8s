@@ -168,9 +168,7 @@ class SensitiveClipboard(
         knownOurs = false
     }
 
-    override fun copy(text: String, sensitive: Boolean) {
-        put(pasteSafe(text), sensitive)
-    }
+    override fun copy(text: String, sensitive: Boolean): Boolean = put(pasteSafe(text), sensitive)
 
     /**
      * A Secret's value: exactly as it is, control characters and CR LF included, since a credential changed by a single

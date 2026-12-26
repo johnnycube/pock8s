@@ -75,6 +75,10 @@ is the terminal, and under that the key row.
 
 {{< screenshot src="feature-terminal/terminal-running/compact-dark.png" alt="A shell in shop/api-7d9c-x1/api: a listing with coloured names, and the key row with ESC, TAB, CTRL, ALT and the arrows" caption="A shell on a phone" >}}
 
+With the keyboard open on a phone held sideways, the cluster, the state and the container stand in one line and **Actions** at the
+end of the key row, so that lines of output stay in view. A confirmation takes the whole height then, and shows its target
+again when you hide the keyboard.
+
 ## With a screen reader
 
 A double tap on the terminal opens the keyboard, and each line in view can be read by itself; the one with the cursor

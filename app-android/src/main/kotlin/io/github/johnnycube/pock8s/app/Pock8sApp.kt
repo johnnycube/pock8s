@@ -432,7 +432,8 @@ private fun PaletteHost(palette: PaletteViewModel, request: PaletteRequest, onSh
     }
     val state by palette.state.collectAsStateWithLifecycle()
     // The palette copies `kubectl auth can-i` commands only: names, no secret.
-    PaletteScreen(state, palette::onIntent, onCopy = rememberCopyText())
+    val copy = rememberCopyText()
+    PaletteScreen(state, palette::onIntent, onCopy = { copy(it) })
 }
 
 /** The root of everything the lock hides. */

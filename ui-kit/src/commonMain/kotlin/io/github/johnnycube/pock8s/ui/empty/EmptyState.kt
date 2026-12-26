@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
 object EmptyStateTags {
@@ -37,8 +38,8 @@ object EmptyStateTags {
  * empty and what to do, and at most one [action] that helps, such as **Clear filters** or **Show all events**. Never
  * dummy content, and never in place of a failure or a forbidden list, which keep their own blocks.
  *
- * The shape is poctos's `EmptyState`, kept the same in both apps: centred, at most 400 dp wide, the icon 40 dp in
- * the muted ink, the title in `titleMedium`, the sentence in `bodyMedium` and the muted ink (5.7:1 on the light canvas,
+ * The shape is poctos's `EmptyState`, kept the same in both apps: centred, at most 400 dp wide, the icon 40 dp at the
+ * normal font size and in the muted ink, the title in `titleMedium`, the sentence in `bodyMedium` and the muted ink (5.7:1 on the light canvas,
  * 6.9:1 on the dark one, 8.3:1 on true black). The icon says nothing a screen reader needs; the title and the sentence
  * are one stop and a heading, so TalkBack reads both together and a heading swipe finds the empty state. The action is
  * a stop of its own. [announced] makes that stop a polite live region, for a state that comes as the answer to what the
@@ -69,7 +70,12 @@ fun EmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.padding(bottom = 4.dp).size(40.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.padding(bottom = 4.dp).size(40.dp.scaledLikeText()),
+            )
             Text(title, style = MaterialTheme.typography.titleMedium, color = colors.text, textAlign = TextAlign.Center)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted, textAlign = TextAlign.Center)
         }

@@ -100,6 +100,9 @@ enum class ShellNotice {
 
     /** The authentication for a write window failed or its proof was refused; the cluster stays read-only. */
     WRITE_WINDOW_NOT_OPENED,
+
+    /** Android refused a text as too large for its clipboard: nothing was copied, and the clipboard is as it was. */
+    COPY_REFUSED,
 }
 
 sealed interface ShellIntent {
@@ -158,6 +161,9 @@ sealed interface ShellIntent {
     data class Navigate(val route: Route) : ShellIntent
 
     data object DismissNotice : ShellIntent
+
+    /** A copy of any screen was refused by the platform. */
+    data object CopyRefused : ShellIntent
 
     /** A button of a write whose screen is not on the display: its Cancel while it counts down, Dismiss or Check. */
     data class Write(val event: LeftWriteEvent) : ShellIntent

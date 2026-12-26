@@ -1,12 +1,17 @@
 package io.github.johnnycube.pock8s.ui.keys
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 
 /**
  * Lets the focus go to a control when the app asks for it, also in touch mode, where Compose gives a button none: a
@@ -69,6 +74,33 @@ class QuietFocus {
 }
 
 fun Modifier.quietFocus(focus: QuietFocus): Modifier = then(focus.modifier)
+
+/**
+ * On a button that is disabled while its request runs ([working]), which takes the keyboard focus from it: after a request
+ * that leaves the button there, as a failed one, the focus is back on it. Only where it was on it before. As in poctos.
+ */
+@Composable
+fun Modifier.focusBackAfter(working: Boolean): Modifier {
+    val modes = LocalInputModeManager.current
+    val kept = remember { KeptFocus() }
+    // Read while composing the change, before the disabled button loses the focus.
+    if (working && !kept.working) kept.due = kept.focused
+    kept.working = working
+    LaunchedEffect(working) {
+        if (working || !kept.due) return@LaunchedEffect
+        kept.due = false
+        if (modes.inputMode == InputMode.Keyboard) kept.requester.requestFocusIfThere()
+    }
+    return focusRequester(kept.requester).onFocusChanged { kept.focused = it.isFocused }
+}
+
+/** No state of Compose: it is written while composing, and nothing is drawn from it. */
+private class KeptFocus {
+    val requester = FocusRequester()
+    var focused = false
+    var working = false
+    var due = false
+}
 
 /**
  * Asks for the focus only of a control that is there after the frame: it may be gone or disabled meanwhile, and a

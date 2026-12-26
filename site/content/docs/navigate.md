@@ -33,7 +33,9 @@ where the app has its dock, under it in the tablet's picker. It is there when th
 [write window](../write-safety/), and hides while you search and while the clusters load. The picker opens where the
 active cluster is in view.
 
-A phone held sideways keeps this layout: the dock, and lists with two-line rows, all beside the camera. On medium
+A phone held sideways keeps this layout: the dock, and lists with two-line rows, all beside the camera. With the keyboard
+open a picker there shows its search field, **Close** and the rows, with the match that Enter takes beside the field; its title and **Open write window** are back when you hide
+the keyboard. On medium
 windows, such as a foldable, the dock stays and the list and the detail sit side by side; until you open an object, a
 list with many columns takes the whole width.
 

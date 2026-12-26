@@ -72,7 +72,7 @@ class RootDirArgument(@get:Internal val rootDir: File) : CommandLineArgumentProv
 // source set, tests included, for generic font families. Those sources are inputs, so a change in any of them reruns
 // the test instead of reusing a cached pass.
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
-    inputs.files(fileTree(rootDir) { include("ui-kit/src/**", "ui-testing/src/**", "feature-*/src/**") })
+    inputs.files(fileTree(rootDir) { include("ui-kit/src/**", "ui-testing/src/**", "feature-*/src/**", "app-android/src/**") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("uiSources")
     jvmArgumentProviders += RootDirArgument(rootDir)

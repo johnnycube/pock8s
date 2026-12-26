@@ -384,8 +384,8 @@ object DetailFixtures {
     fun Screen(
         state: DetailState,
         size: ScreenshotSize,
-        onCopy: (String) -> Unit = {},
-        onCopySensitive: (String) -> Unit = {},
+        onCopy: (String) -> Boolean = { true },
+        onCopySensitive: (String) -> Boolean = { true },
         onIntent: (DetailIntent) -> Unit = {},
     ) {
         // Phones show the detail full screen with back; tablets show it in the list's pane with close.

@@ -93,6 +93,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.theme_true_black_m
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -283,7 +284,10 @@ private fun ActionLogSection(state: SettingsState, onIntent: (SettingsIntent) ->
         OutlinedButton(
             onClick = { onIntent(SettingsIntent.ExportActionLog) },
             enabled = !state.exporting && state.actionLogSize > 0,
-            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.EXPORT_ACTION_LOG),
+            modifier = Modifier
+                .focusBackAfter(state.exporting)
+                .heightIn(min = Dimensions.MinTouchTarget)
+                .testTag(SettingsTags.EXPORT_ACTION_LOG),
         ) { Text(stringResource(Res.string.action_log_export)) }
         state.exportNotice?.let { notice ->
             val text = when (notice) {
@@ -342,6 +346,7 @@ private fun <T> ChoiceGroup(
                         .fillMaxWidth()
                         .heightIn(min = Dimensions.MinTouchTarget)
                         .clip(RoundedCornerShape(8.dp))
+                        .focusBackAfter(!enabled)
                         .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(option) })
                         .testTag(tag(option))
                         .padding(vertical = 6.dp),

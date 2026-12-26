@@ -136,6 +136,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.hint_not_checked_bod
 import io.github.johnnycube.pock8s.feature.detail.generated.hint_pack_action
 import io.github.johnnycube.pock8s.feature.detail.generated.label_filter
 import io.github.johnnycube.pock8s.feature.detail.generated.logs_missing_permission
+import io.github.johnnycube.pock8s.feature.detail.generated.message_of
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_age
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_created
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_deletion
@@ -170,6 +171,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.tab_yaml
 import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_nothing_loaded
 import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
+import io.github.johnnycube.pock8s.feature.detail.generated.value_of
 import io.github.johnnycube.pock8s.feature.detail.generated.writes_note
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_failed
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
@@ -211,10 +213,13 @@ import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.denseRow
+import io.github.johnnycube.pock8s.ui.layout.keepsReach
+import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
 import io.github.johnnycube.pock8s.ui.metrics.UsageSection
@@ -297,11 +302,11 @@ fun DetailScreen(
     state: DetailState,
     onIntent: (DetailIntent) -> Unit,
     modifier: Modifier = Modifier,
-    onCopy: (String) -> Unit = {},
+    onCopy: (String) -> Boolean = { false },
     onBack: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     view: DetailViewState = rememberDetailViewState(),
-    onCopySensitive: (String) -> Unit = {},
+    onCopySensitive: (String) -> Boolean = { false },
     /** A Secret's value, copied exactly or not at all; false when nothing was copied. */
     onCopySecret: (String) -> Boolean = { false },
 ) {
@@ -360,8 +365,8 @@ private val LocalFieldOrigin = staticCompositionLocalOf<FieldOrigin?> { null }
 private fun DetailContent(
     state: DetailState,
     onIntent: (DetailIntent) -> Unit,
-    onCopy: (String) -> Unit,
-    onCopySensitive: (String) -> Unit,
+    onCopy: (String) -> Boolean,
+    onCopySensitive: (String) -> Boolean,
     onCopySecret: (String) -> Boolean,
     onBack: (() -> Unit)?,
     onClose: (() -> Unit)?,
@@ -393,6 +398,7 @@ private fun DetailContent(
         if (state.tabs.size > 1) {
             PrimaryScrollableTabRow(
                 selectedTabIndex = state.tabs.indexOf(state.tab).coerceAtLeast(0),
+                modifier = Modifier.keepsReach(),
                 edgePadding = 8.dp,
                 divider = { HorizontalDivider(color = Pock8sTheme.colors.line) },
             ) {
@@ -449,7 +455,10 @@ private fun DetailTab.title(): StringResource = when (this) {
 
 @Composable
 private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().keepsReach().padding(start = 4.dp, end = 8.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (onBack != null) IconAction(Pock8sIcons.Back, stringResource(Res.string.back), onBack) else Spacer(Modifier.width(12.dp))
         // With large text the status moves beside the namespace, under the name, which gets the width and two lines:
         // beside the badge, a Secret's or a Deployment's name showed as "secret…" at twice the font size on a narrow
@@ -518,7 +527,7 @@ private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Uni
 private fun Unavailable(
     state: DetailState,
     phase: DetailPhase,
-    onCopy: (String) -> Unit,
+    onCopy: (String) -> Boolean,
     retry: () -> Unit,
     resolve: () -> Unit,
     retrying: Boolean,
@@ -591,7 +600,7 @@ private fun Overview(
     overview: OverviewModel,
     layout: LayoutClass,
     onIntent: (DetailIntent) -> Unit,
-    onCopy: (String) -> Unit,
+    onCopy: (String) -> Boolean,
     onCopySecret: (String) -> Boolean,
     view: DetailViewState,
 ) {
@@ -607,10 +616,10 @@ private fun Overview(
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
     val summary: LazyListScope.() -> Unit = {
         item(key = "actions") { ActionsBlock(state, onIntent, onCopy) }
-        descriptorItems(state.described, layout, onIntent, onCopy)
+        descriptorItems(state.described, layout, onIntent) { onCopy(it) }
         state.usage?.let { usage ->
             section("usage", Res.string.section_usage)
-            item(key = "usage-body") { UsageSection(usage.state, usage.capacity, state.now, onCopy) }
+            item(key = "usage-body") { UsageSection(usage.state, usage.capacity, state.now, onCopy = { onCopy(it) }) }
         }
         state.prometheus?.takeIf { it != PrometheusState.Hidden }?.let { prometheus ->
             section("prometheus", Res.string.section_prometheus)
@@ -619,7 +628,7 @@ private fun Overview(
                     prometheus,
                     onOpenSettings = { onIntent(DetailIntent.OpenPrometheusSettings) },
                     onDismiss = { onIntent(DetailIntent.DismissPrometheusWarning(it)) },
-                    onCopy = onCopy,
+                    onCopy = { onCopy(it) },
                 )
             }
         }
@@ -829,6 +838,7 @@ private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .keepsReach()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onToggle)
             .padding(top = 8.dp),
@@ -879,6 +889,7 @@ private fun KeyAndValue(key: String, value: String, keyModifier: Modifier, value
         ExpandableUntrustedText(
             value,
             collapsedLines = 4,
+            of = stringResource(Res.string.value_of, key),
             modifier = valueModifier,
             style = MaterialTheme.typography.bodySmall,
             maxLength = MESSAGE_LENGTH,
@@ -965,6 +976,7 @@ private fun ConditionRow(condition: ConditionModel, onDescribe: () -> Unit) {
                 ExpandableUntrustedText(
                     it,
                     collapsedLines = 4,
+                    of = stringResource(Res.string.message_of, condition.type),
                     style = MaterialTheme.typography.bodySmall,
                     color = Pock8sTheme.colors.textMuted,
                     maxLength = MESSAGE_LENGTH,
@@ -995,7 +1007,7 @@ private fun TreeRow(
     // A value that can be shown: Show at the end of its line, and the value itself inline below it, in this window.
     val model = reveals.model
     val mono = Pock8sTheme.type.monoSmall
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().keepsReach()) {
         // Wraps instead of squeezing: at twice the font size on a phone the mask and Show go to the next line, whole.
         FlowRow(
             modifier
@@ -1060,6 +1072,7 @@ private fun TreeLineRow(
             is TreeValue.Scalar -> ExpandableUntrustedText(
                 value.text,
                 collapsedLines = 6,
+                of = stringResource(Res.string.value_of, line.key),
                 modifier = Modifier.weight(1f),
                 // As the YAML tab draws them: told by weight and style. Red would read as failed.
                 style = when (value.kind) {
@@ -1079,7 +1092,7 @@ private fun TreeLineRow(
  * locked with the reason (product rule); a tap on it opens the hint that says why, and starts nothing.
  */
 @Composable
-private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.actions.drill?.let { drill ->
@@ -1116,8 +1129,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 )
             }
             OutlinedButton(onClick = {
-                onCopy(state.ref.name)
-                onIntent(DetailIntent.Copied)
+                if (onCopy(state.ref.name)) onIntent(DetailIntent.Copied)
             }) { Text(stringResource(Res.string.action_copy_name)) }
         }
         state.actions.logs?.missing?.let { missing ->
@@ -1261,7 +1273,7 @@ private fun ActionButton(
         onClick = { if (blocked != null) onExplain() else onClick() },
         // Disabled only while checking; a blocked one stays tappable, also for a screen reader, for its hint.
         enabled = !checking,
-        modifier = modifier.focusReturnsHere(),
+        modifier = modifier.focusBackAfter(checking).focusReturnsHere(),
         colors = if (red) ButtonDefaults.outlinedButtonColors(contentColor = failure) else ButtonDefaults.outlinedButtonColors(),
         border = if (red) BorderStroke(1.dp, failure) else ButtonDefaults.outlinedButtonBorder(!checking),
     ) {
@@ -1286,7 +1298,7 @@ private fun blockText(block: ActionBlock): String = if (block.checked) {
  * announced as it opens. Nothing starts from here.
  */
 @Composable
-private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Boolean) {
     val action = when (val target = hint.action) {
         is HintedAction.Write -> writeTitle(target.action)
         HintedAction.Logs -> stringResource(Res.string.action_logs)
@@ -1325,7 +1337,7 @@ private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Un
  * size on 320 dp the line broke mid-word into ten narrow lines).
  */
 @Composable
-private fun MissingPermission(actions: String, missing: String, command: String?, onCopy: (String) -> Unit) {
+private fun MissingPermission(actions: String, missing: String, command: String?, onCopy: (String) -> Boolean) {
     val text = @Composable { modifier: Modifier ->
         Column(modifier) {
             Text(actions, style = MaterialTheme.typography.labelMedium)
@@ -1519,6 +1531,7 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
             ExpandableUntrustedText(
                 group.message,
                 collapsedLines = 3,
+                of = stringResource(Res.string.message_of, group.reason),
                 style = MaterialTheme.typography.bodySmall,
                 maxLength = MESSAGE_LENGTH,
             )
@@ -1533,7 +1546,7 @@ private fun YamlTab(
     retryHold: RetryHold<YamlTabState.Failed>,
     onIntent: (DetailIntent) -> Unit,
     /** YAML is copied as sensitive: Secret data is masked, but a ConfigMap or a pod's environment may hold a password. */
-    onCopy: (String) -> Unit,
+    onCopy: (String) -> Boolean,
     view: YamlViewerState,
     shown: Boolean,
     description: String,
@@ -1552,18 +1565,24 @@ private fun YamlTab(
         }
         loading -> if (shown) YamlSkeleton(description)
         state is YamlTabState.Ready -> Column(Modifier.fillMaxSize()) {
-            if (edit != null) YamlEditRow(edit, onIntent)
+            // In a low window the button stands beside the search; a denied one keeps its row, as its reason needs the width.
+            val beside = edit != null && edit.missing == null && lowWindow()
+            if (edit != null && !beside) YamlEditRow(edit, onIntent)
             YamlViewer(
                 document = state.document,
                 onCopy = {
-                    onCopy(state.text)
-                    onIntent(DetailIntent.CopiedSensitive)
+                    if (onCopy(state.text)) onIntent(DetailIntent.CopiedSensitive)
                 },
                 state = view,
+                lead = edit.takeIf { beside }?.let { { YamlEditButton(it, onIntent) } },
             )
         }
     }
 }
+
+@Composable
+private fun YamlEditButton(edit: WriteActionModel, onIntent: (DetailIntent) -> Unit) =
+    WriteButton(edit, onIntent, Modifier.focusReturnsHere(YAML_EDIT_TAG).testTag(YAML_EDIT_TAG))
 
 /**
  * Edit YAML at the top of the YAML tab: the overview's [WriteButton] on the overview's model, so it is enabled,
@@ -1575,7 +1594,7 @@ private fun YamlTab(
  */
 @Composable
 private fun YamlEditRow(edit: WriteActionModel, onIntent: (DetailIntent) -> Unit) {
-    val button = @Composable { WriteButton(edit, onIntent, Modifier.focusReturnsHere(YAML_EDIT_TAG).testTag(YAML_EDIT_TAG)) }
+    val button = @Composable { YamlEditButton(edit, onIntent) }
     // The namespace is the cluster's text. Never cut: this line is what the user sends to an admin.
     val reason = edit.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp).testTag(YAML_EDIT_ROW_TAG)) {

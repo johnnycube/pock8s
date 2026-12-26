@@ -28,7 +28,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -45,6 +44,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -124,6 +124,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebase_failed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebase_hint
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebased
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebased_mine
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebasing
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_refused
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_refused_save
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rejected
@@ -150,20 +151,27 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_warnings_trunca
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_closed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_not_opened
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.saysTheServersWords
 import io.github.johnnycube.pock8s.ui.guard.DiffConfirmation
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
+import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.guard.WriteTargetHeader
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
+import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -176,6 +184,7 @@ internal const val EDIT_REVIEW_TAG = "edit-review"
 internal const val EDIT_CONFLICT_TAG = "edit-conflict"
 internal const val EDIT_PROBLEMS_FOLDED_TAG = "edit-problems-folded"
 internal const val EDIT_REFUSAL_TAG = "edit-refusal"
+internal const val EDIT_TARGET_TAG = "edit-target"
 
 /** Wide enough for two columns of YAML side by side (medium and expanded windows). */
 private val SIDE_BY_SIDE_WIDTH = 600.dp
@@ -199,8 +208,12 @@ fun EditScreen(
     BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         // On a phone the keyboard leaves little room: while the user types, the target, the notices and the problems
         // fold away, and the text gets the height.
-        val typing = !sideBySide(maxWidth) && editor?.editing == true && state.step is EditStep.Editing
-        EditColumn(state, editor, typing, onIntent)
+        val phone = !sideBySide(maxWidth) && state.step is EditStep.Editing
+        // On a phone held sideways the target stands in the title's row, and above the keyboard only the text and its own row
+        // are left.
+        val low = phone && lowWindow()
+        val textOnly = low && keyboardOpen(keyboard)
+        EditColumn(state, editor, typing = textOnly || (phone && editor?.editing == true), low, textOnly, onIntent)
     }
     if (state.confirmingDiscard) {
         DiscardDraftDialog(onDiscard = { onIntent(EditIntent.Discard) }, onKeepEditing = { onIntent(EditIntent.KeepEditing) })
@@ -208,10 +221,19 @@ fun EditScreen(
 }
 
 @Composable
-private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, onIntent: (EditIntent) -> Unit) {
+private fun EditColumn(
+    state: EditState,
+    editor: YamlEditor?,
+    typing: Boolean,
+    low: Boolean,
+    textOnly: Boolean,
+    onIntent: (EditIntent) -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
-        TopBar(state, typing, onIntent)
-        HorizontalDivider(color = Pock8sTheme.colors.line)
+        if (!textOnly) {
+            TopBar(state, typing, low, onIntent)
+            HorizontalDivider(color = Pock8sTheme.colors.line)
+        }
         state.message?.let { Message(it) }
         FocusOnStep(state.step.shown())
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -250,9 +272,9 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                         textModifier = Modifier.stepTitle(),
                     )
                 }
-                is EditStep.Editing -> Editing(state, step, editor, typing, onIntent)
+                is EditStep.Editing -> Editing(state, step, editor, typing, low, textOnly, onIntent)
                 EditStep.Checking -> Column {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    ActivityBar(active = true, description = null)
                     Text(
                         stringResource(Res.string.edit_checking),
                         Modifier.padding(16.dp, 8.dp).announced(),
@@ -312,7 +334,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
 }
 
 @Composable
-private fun TopBar(state: EditState, typing: Boolean, onIntent: (EditIntent) -> Unit) {
+private fun TopBar(state: EditState, typing: Boolean, low: Boolean, onIntent: (EditIntent) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Pock8sIcons.Back, stringResource(Res.string.edit_back), onClick = { onIntent(EditIntent.Leave) })
@@ -321,12 +343,35 @@ private fun TopBar(state: EditState, typing: Boolean, onIntent: (EditIntent) -> 
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f).screenTitle(),
             )
+            if (low) state.target?.let { TargetInTitle(it) }
         }
         // The confirmation and the window's notice name the target themselves; twice would push the diff down.
         val named = state.step is EditStep.Review || state.step == EditStep.NeedsWindow
-        if (!named && !typing) state.target?.let { WriteTargetHeader(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        if (!named && !typing && !low) state.target?.let { WriteTargetHeader(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         if (!typing) state.notices.forEach { EditNoticeRow(it) }
     }
+}
+
+/**
+ * The target in short, for a low window: the title beside it names the object, and the review shows the target whole. It has
+ * at most half the row, so a long namespace is shortened and not the title.
+ */
+@Composable
+private fun TargetInTitle(target: WriteTarget) = Row(
+    Modifier.atMostHalf().padding(horizontal = 12.dp).semantics(mergeDescendants = true) {}.testTag(EDIT_TARGET_TAG),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    EnvironmentSwatch(target.environment, named = false)
+    Text(target.clusterCode, style = Pock8sTheme.type.code)
+    Text(environmentName(target.environment), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
+    target.namespace?.let { UntrustedText(it, Modifier.weight(1f, fill = false), style = Pock8sTheme.type.monoSmall) }
+}
+
+/** As wide as its content, up to half of the room there is. A weight would keep the half also for a short content. */
+private fun Modifier.atMostHalf(): Modifier = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth / 2))
+    layout(content.width, content.height) { content.placeRelative(0, 0) }
 }
 
 /** One notice of the live object (a controller, GitOps, kubectl apply): also above the apply screen's review. */
@@ -381,7 +426,15 @@ internal fun editMessageText(message: EditMessage): String = when (message) {
 }
 
 @Composable
-private fun Editing(state: EditState, step: EditStep.Editing, editor: YamlEditor?, typing: Boolean, onIntent: (EditIntent) -> Unit) {
+private fun Editing(
+    state: EditState,
+    step: EditStep.Editing,
+    editor: YamlEditor?,
+    typing: Boolean,
+    low: Boolean,
+    textOnly: Boolean,
+    onIntent: (EditIntent) -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         if (state.message == EditMessage.STALE_AT_PREPARE) {
             TextAction(onClick = { onIntent(EditIntent.OpenCurrent) }, modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -391,8 +444,9 @@ private fun Editing(state: EditState, step: EditStep.Editing, editor: YamlEditor
         Problems(step, collapsed = typing, onLine = { line -> editor?.edit(line - 1) })
         val review = { onIntent(EditIntent.Review) }
         editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review))
+        if (textOnly) return@Column
         HorizontalDivider(color = Pock8sTheme.colors.line)
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(12.dp, if (low) 2.dp else 12.dp), horizontalArrangement = Arrangement.End) {
             Button(onClick = review) { Text(stringResource(Res.string.edit_review)) }
         }
     }
@@ -710,9 +764,13 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
             step.maskedChanged.forEach { UntrustedText(it.text, style = mono, maxLines = 2) }
             Button(onClick = { onIntent(EditIntent.OpenCurrent) }) { Text(stringResource(Res.string.edit_open_current)) }
         }
-        if (step.rebasing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (step.rebasing) ActivityBar(active = true, description = stringResource(Res.string.edit_rebasing))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(onClick = { onIntent(EditIntent.Rebase) }, enabled = !step.rebasing && step.maskedChanged.isEmpty()) {
+            Button(
+                onClick = { onIntent(EditIntent.Rebase) },
+                enabled = !step.rebasing && step.maskedChanged.isEmpty(),
+                modifier = Modifier.focusBackAfter(step.rebasing),
+            ) {
                 Text(stringResource(Res.string.edit_rebase))
             }
             Text(stringResource(Res.string.edit_rebase_hint), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
@@ -725,6 +783,7 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
                 OutlinedButton(
                     onClick = { onIntent(EditIntent.Overwrite) },
                     enabled = enabled,
+                    modifier = Modifier.focusBackAfter(step.rebasing),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = danger),
                     border = BorderStroke(1.dp, if (enabled) danger else colors.line),
                 ) {
@@ -784,7 +843,7 @@ private fun Labelled(label: String, value: String) {
 @Composable
 private fun Progress(text: String, modifier: Modifier = Modifier) {
     Column(Modifier.fillMaxWidth()) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        ActivityBar(active = true, description = null)
         UntrustedText(text, modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }

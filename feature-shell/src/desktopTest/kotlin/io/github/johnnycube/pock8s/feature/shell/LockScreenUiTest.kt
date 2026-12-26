@@ -1,12 +1,20 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import io.github.johnnycube.pock8s.feature.shell.lock.LockFailure
 import io.github.johnnycube.pock8s.feature.shell.lock.LockIntent
 import io.github.johnnycube.pock8s.feature.shell.lock.LockScreen
@@ -100,6 +108,21 @@ class LockScreenUiTest {
             ScreenshotMatrix.render(compact, content = { LockScreen(LockScreenState(failure = failure), {}) }) {
                 onNodeWithText(words, substring = true).assertExists()
             }
+        }
+    }
+
+    /** Unlock is off while the prompt is up: a prompt that failed gives the focus back, so Enter tries again. */
+    @Test
+    fun `after a failed prompt unlock has the keyboard's focus again`() {
+        var state by mutableStateOf(LockScreenState())
+        ScreenshotMatrix.render(compact, content = { LockScreen(state, {}) }) {
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            onNodeWithTag(LockTags.UNLOCK).assertIsFocused()
+            state = LockScreenState(unlocking = true)
+            waitForIdle()
+            state = LockScreenState(failure = LockFailure.CANCELLED)
+            waitForIdle()
+            onNodeWithTag(LockTags.UNLOCK).assertIsFocused()
         }
     }
 }

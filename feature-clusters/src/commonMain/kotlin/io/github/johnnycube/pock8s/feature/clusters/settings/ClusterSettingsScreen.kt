@@ -81,6 +81,7 @@ import io.github.johnnycube.pock8s.navigation.ClusterSettingsSection
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -184,7 +185,10 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
                     OutlinedButton(
                         onClick = { onIntent(ClusterSettingsIntent.SaveName) },
                         enabled = state.nameChanged && !state.busy,
-                        modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.SAVE_NAME),
+                        modifier = Modifier
+                            .focusBackAfter(state.busy)
+                            .heightIn(min = Dimensions.MinTouchTarget)
+                            .testTag(SettingsTags.SAVE_NAME),
                     ) { Text(stringResource(Res.string.settings_save_name)) }
                 }
                 Section(stringResource(Res.string.settings_environment)) {
@@ -334,7 +338,10 @@ private fun RemoveConfirmation(cluster: ClusterSummary, busy: Boolean, onIntent:
                     onClick = { onIntent(ClusterSettingsIntent.ConfirmRemove) },
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = danger, contentColor = Pock8sTheme.colors.canvas),
-                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.CONFIRM_REMOVE),
+                    modifier = Modifier
+                        .focusBackAfter(busy)
+                        .heightIn(min = Dimensions.MinTouchTarget)
+                        .testTag(SettingsTags.CONFIRM_REMOVE),
                 ) { UntrustedText(stringResource(Res.string.settings_remove_confirm, cluster.name), maxLength = 60) }
             }
         }

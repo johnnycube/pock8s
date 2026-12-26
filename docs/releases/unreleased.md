@@ -135,7 +135,7 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   credential**. **Add credential** takes it from a kubeconfig with the same server, or lets you type a token. The
   cluster and its settings stay.
 - **Rows and keys.** **Settings > Rows and keys** has two sizes. Compact, the default, is what you know; Large makes every row
-  of a detail, foldable YAML line, log line and terminal key at least 48 dp high.
+  of a detail, foldable YAML line, log line and terminal key at least 48 dp high, and the keys 48 dp wide as well.
 - **The terminal with a screen reader or a keyboard.** New output is announced once it stands still, each line can be read by
   itself, and a double tap or **Show keyboard** under **Actions** opens the keyboard. Output that came while a picker, the
   command palette or a question was open is not read out; one sentence says so when that has closed. Ctrl+Shift+Tab and
@@ -515,6 +515,24 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   check** says what it is for. **Refresh** on My access says once that it loads.
 - These points were heard with TalkBack on an emulator, but not the server trust, the read-only step and the result of Edit
   YAML, and a typed name, which only tests check. Nothing was tried on a device.
+- **More of a phone held sideways.** With the keyboard open the terminal showed no line of output, and its
+  confirmations went behind the keyboard. Now lines stay in view, and a confirmation takes the height there is and
+  shows its target again when the keyboard goes. The pickers show the result that Enter takes above the keyboard. The
+  YAML tab, **Edit YAML** and **Apply a manifest** showed no line of the text until you scrolled; their buttons share
+  a row now, and the two editors name the target beside the title.
+- **Turning the phone** no longer puts the keyboard's focus into a list's filter, which opened the on-screen keyboard.
+- **The rail of a tablet** starts below the clock and the status icons.
+- **Home and a screen reader.** Moving up at the top of Home left the refresh sign over the first rows. Only a finger pulls it
+  down now; **Refresh** does the same. The check that Home makes when it opens is not announced each time.
+- **Frames of a screen reader on small buttons.** The chips of a log, the tabs of a detail, the **Close** of a sheet and other
+  buttons above a list had a frame half as high as they are, because the rows under them took the rest.
+- **Remove animations.** On the unlock and database screens, in the buttons of an action, on **Edit YAML** and on **Apply a
+  manifest** the sign that something runs was gone with animations off. It stands still now and stays visible, as elsewhere.
+- **A copy that Android refuses** is no longer called copied. pock8s says that it was refused.
+- **Show all** tells a screen reader what it belongs to and whether it is open.
+- **The keyboard's focus** is back on a button that was disabled while its request ran, such as **Unlock**, **Add cluster** or
+  **Save**. The rail keeps the focus on its cluster when the clusters change their order.
+- **The sign of an empty list** grows with the font size.
 
 ## Fixes found by the checks of 0.4.0
 
