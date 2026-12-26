@@ -1,0 +1,27 @@
+# 0009: One script makes a release, and the key comes from a secret store
+
+Status: accepted (26 December 2026). It adds to [0008](0008-releases-signed-locally.md), and prepares Google Play, which is not part of 1.0.
+
+## Context
+
+The maintainer's half of a release was a list of commands, and the release key lay on that computer all the time. The sibling app poctos
+is released to Google Play too, and there two procedures could drift apart. pock8s follows it to Google Play later.
+
+## Decision
+
+- `scripts/release.sh` runs the maintainer's half: it checks the tag and what GitHub built, signs, and stops, so that the APK can be tried;
+  the stage `publish` then makes the release public. What makes a release right stays in `tools/sign-release.py`.
+- The key comes from the maintainer's OpenBao when it signs, into a folder in memory that goes when the step ends. Its certificate must be
+  the one that the entry names and the one that this repository names. Publishing needs no key.
+- The scripts and tools are those of poctos but for names, the half for Google Play included. That half is switched off by one line,
+  `NO_PLAY_BUNDLE` in `tools/sign-release.py`: the script says so and goes on with GitHub, and a bundle in the draft is refused.
+- When pock8s goes to Google Play, one release goes to both, from one tag and one build of GitHub's. Google Play comes first and GitHub
+  last, because Google can refuse an upload and a public release cannot be taken back. The upload may then use a service account of
+  Google's, for testing tracks unless the maintainer names production and confirms it. No workflow gets a key or that account.
+
+## Consequences
+
+- A release depends on a server. `--local` signs with a keystore from a medium when it cannot be reached.
+- The login to OpenBao becomes what has to be guarded: its token lies in a file and can fetch the key until it expires or is revoked.
+- A change of the scripts or of `tools/sign-*.py` is made in both repositories.
+- `scripts/fastlane` pins about a hundred gems that nothing here runs yet. They are there so that the two folders stay equal.

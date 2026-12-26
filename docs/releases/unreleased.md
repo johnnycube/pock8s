@@ -250,7 +250,7 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - `releaseApk` signs only with the keystore that `POCK8S_RELEASE_KEYSTORE` names. The build no longer looks for one in a folder
   of its own; without the setting `releaseApk` stops and says why (`docs/RELEASING.md`).
 - GitHub builds the APK of a release from its signed tag, and the maintainer signs that very file on their own computer with
-  `tools/sign-release.py`. The signing key is no longer on GitHub (`docs/RELEASING.md`, "Sign and publish").
+  `scripts/release.sh`. The signing key is no longer on GitHub (`docs/RELEASING.md`, "The release script").
 - A build type `minified` runs the release code on an emulator, under its own application id and with the debug signature.
   `verifyMinifiedIsRelease`, part of every build, fails unless its APK holds the same code as the release APK
   (`docs/RELEASING.md`, "The minified check").

@@ -40,6 +40,14 @@ of the keys it trusts, outside the repository, and signs only for a tag, and wit
 rests on the maintainer checking that commit before running the script, and on building the tag themselves to compare, as GitHub's
 statement below does not say which runner built the APK ([docs/RELEASING.md](docs/RELEASING.md), "Sign and publish").
 
+The maintainer's script (`scripts/release.sh`) fetches the key from a secret store of the maintainer's when it signs, and keeps it in the
+clear only in a folder in memory, for the user alone, until that step is over. It leaves no key on the disk. What stays there is the login
+to the store: a token in a file of the home folder. Until it expires or is revoked, a program that runs as the maintainer, or a copy of the
+disk, is enough to fetch the key as the script does. So the token should be short-lived, be allowed to read this entry alone, and be
+revoked after a release. A keystore that the maintainer keeps for the case that the store cannot be reached belongs on a medium that is not
+connected; one that stays on the computer undoes all of this. A computer that is taken over during a release still means a signing key
+that is taken ([docs/RELEASING.md](docs/RELEASING.md), "The key comes from OpenBao").
+
 This is so after 0.4.0. Older releases have no SBOM and no attestation, not all of them were built by the
 workflow, and the workflow signed some of them with a key kept in GitHub's secrets.
 

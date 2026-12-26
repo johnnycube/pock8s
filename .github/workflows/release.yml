@@ -1,7 +1,7 @@
 name: Release
 
 # Builds the APK of a signed version tag and leaves it, without a signature, in a draft release. The maintainer signs that very file
-# on their own computer with tools/sign-release.py, which also makes the release public. No signing key is on GitHub, and no job
+# on their own computer with scripts/release.sh, which also makes the release public. No signing key is on GitHub, and no job
 # here needs a secret. docs/RELEASING.md has the steps. Four jobs, each with no more than it needs:
 #
 #   check    the tag is signed by the maintainer, and the commit is fit for a release; nothing is built before
@@ -283,4 +283,4 @@ jobs:
           gh release create "$TAG" "unsigned/pock8s-$VERSION-unsigned.apk" "unsigned/pock8s-$VERSION-unsigned.sha256" \
             "unsigned/pock8s-$VERSION.cdx.json" \
             --draft --title "pock8s $VERSION" --notes-file "docs/releases/$TAG.md" --verify-tag
-          echo "The draft waits for its signature: tools/sign-release.py $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "The draft waits for its signature: scripts/release.sh $TAG" | tee -a "$GITHUB_STEP_SUMMARY"

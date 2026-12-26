@@ -1,6 +1,6 @@
 # 0008: GitHub builds a release, the maintainer signs it on their own computer
 
-Status: accepted (25 December 2026)
+Status: accepted (25 December 2026). [0009](0009-one-release-script.md) says where the key comes from, and how Google Play joins.
 
 ## Context
 

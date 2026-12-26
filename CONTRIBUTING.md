@@ -254,8 +254,9 @@ Actions are pinned by commit, with the version in a comment, and they match the 
 the release to its commit (`git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>`, and its `^{}` line for an annotated
 tag). `actionlint` and `zizmor` check the workflows, in the hook and in CI. The step "Fit the build into the runner" stands in three
 workflows; keep the copies the same. `release.yml` builds a pushed version tag and leaves the unsigned APK in a draft release; the maintainer
-signs it on their own computer with `tools/sign-release.py`. No workflow signs or needs a secret. A release key or its password never
-enters the repository, GitHub, a log or a command line.
+signs it on their own computer with `scripts/release.sh`. No workflow signs or needs a secret. A release key or its password never
+enters the repository, GitHub, a log or a command line. `scripts/` and `tools/sign-*.py` with their tests are the same in poctos but for the
+names: change both.
 
 Two builds of one commit give the same unsigned APK ([docs/RELEASING.md](docs/RELEASING.md), "Reproduce a release"). So no date,
 path, commit, host name or anything else of the machine may enter a resource, an asset or the code. After a change of the Android
