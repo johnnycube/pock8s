@@ -21,25 +21,27 @@ class ObserveActionLogSize(private val log: ActionLogStore) {
  * CSV for the action log. Plain text in the domain, because the export is a file the user opens in a spreadsheet,
  * not a JSON document.
  *
- * Every cell is quoted, a quote inside it doubled. Identity, names and kinds come from the cluster, so a cell whose
- * first character other than white space, control and format characters and characters above U+FFFF is `=`, `+`, `-`
- * or `@`, or their fullwidth forms, and a cell that starts with a tab or a line break, gets a leading apostrophe: a
- * spreadsheet then shows it as text instead of running it as a formula (CSV injection). LibreOffice drops a NUL when it
- * reads the file, so `=1` behind one is a formula there. The log is a record: such characters are looked past, not taken
- * out of the cell.
+ * Every cell is quoted, a quote inside it doubled. Identity, names and kinds come from the cluster, and the cluster's
+ * name from a kubeconfig or the user, so a cell whose first character other than white space, control and format
+ * characters and characters above U+FFFF is `=`, `+`, `-` or `@`, or their fullwidth forms, and a cell that starts
+ * with a tab or a line break, gets a leading apostrophe: a spreadsheet then shows it as text instead of running it as
+ * a formula (CSV injection). LibreOffice drops a NUL when it reads the file, so `=1` behind one is a formula there.
+ * The log is a record: such characters are looked past, not taken out of the cell.
  *
  * Quotes alone may not keep a cell whole everywhere. In many languages a spreadsheet splits a line at `;`, some at a tab.
  * One that then lets only the line's first quote open a quoted text starts a new cell at a `;`, a tab or a line break
  * inside any later cell. LibreOffice does split at a line break, and at a separator right behind the opening quote; Excel
  * is untested. So the part after each of them gets its apostrophe by the same rule, with quotes skipped like white space.
  *
- * The `attempt` column ties the STARTED line of a sent write to its outcome line. The `origin` column, last so a sheet
- * made for the older columns still reads them, names a built-in pack's action.
+ * The `attempt` column ties the STARTED line of a sent write to its outcome line. The `origin` column names a built-in
+ * pack's action. The `cluster` and `code` columns hold the name and code the entry was written with, so a rename or a
+ * removal changes no older line. `cluster_id`, last because it says nothing to a reader, tells apart two clusters that had
+ * the same name one after the other, and ties the lines of a renamed one together.
  */
 object ActionLogCsv {
     val HEADER: List<String> = listOf(
         "time", "attempt", "cluster", "code", "environment", "identity", "verb", "group", "kind", "namespace", "objects",
-        "subresource", "tier", "dry_run", "result", "detail", "origin",
+        "subresource", "tier", "dry_run", "result", "detail", "origin", "cluster_id",
     )
 
     fun format(entries: List<ActionLogEntry>): String = buildString {
@@ -49,7 +51,7 @@ object ActionLogCsv {
                 listOf(
                     entry.at.toString(),
                     entry.attempt,
-                    entry.cluster.value,
+                    entry.clusterName,
                     entry.clusterCode,
                     entry.environment.name,
                     entry.identity.orEmpty(),
@@ -64,6 +66,7 @@ object ActionLogCsv {
                     entry.outcome.name,
                     entry.detail.orEmpty(),
                     entry.origin.orEmpty(),
+                    entry.cluster.value,
                 ),
             )
         }

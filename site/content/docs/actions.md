@@ -183,7 +183,7 @@ why, for example that its call would act on another object, and nothing is sent.
 
 The action log records a pack's action with its origin: the pack, the descriptor, the action and the SHA-256 of the
 pack's text, for example `flux pack: flux-kustomization/suspend sha256:3f…`. pock8s has no screen that lists the log's
-entries; the origin is the last column of the exported CSV. An action whose body is too long to show whole in the
+entries; the origin is the column `origin` of the exported CSV. An action whose body is too long to show whole in the
 confirmation is never offered for sending.
 
 ## Not in this release

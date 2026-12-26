@@ -146,9 +146,14 @@ deleted. A write that was sent takes two lines: one when it is sent and one with
 stay when you remove the cluster.
 
 The log stays on the phone. To take a copy, open [Settings](../settings/), go to **Action log** and tap **Export as
-CSV**. Android asks where to save the file. If pock8s locks meanwhile, it writes the file after you unlock it. Every
-value stands in quotes. Where a spreadsheet could run a value, or the part of it after a semicolon, a tab or a line
-break, as a formula, a `'` stands before it, so the spreadsheet shows it as text. This is checked with
+CSV**. Android asks where to save the file. If pock8s locks meanwhile, it writes the file after you unlock it.
+
+The columns `cluster` and `code` hold the cluster's name and code as they were at the time of the action, also when
+you renamed or removed the cluster since. The last column, `cluster_id`, is the id pock8s gave the cluster. It tells
+two clusters apart that had the same name, for example one you removed and added again.
+
+Every value stands in quotes. Where a spreadsheet could run a value, or the part of it after a semicolon, a tab or a
+line break, as a formula, a `'` stands before it, so the spreadsheet shows it as text. This is checked with
 LibreOffice, with comma, semicolon and tab as separator, and not with Excel. If you choose another separator in the
 import dialog, such as a space, a colon or a pipe, a value can still be split so that a part starts like a formula.
 

@@ -571,7 +571,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **The sign of an empty list** grows with the font size.
 - **The action log's CSV** is written only while pock8s is unlocked, and has every value in quotes. A `'` stands
   before every part that starts like a formula, also behind a NUL or another character that does not show. Checked with
-  LibreOffice, with comma, semicolon and tab as separator.
+  LibreOffice, with comma, semicolon and tab as separator. `cluster` holds the cluster's name now; its id is the last
+  column, `cluster_id`, which a sheet that read `cluster` as an id must use.
 
 ## Fixes found by the checks of 0.4.0
 

@@ -19,7 +19,7 @@ class ExportActionLogTest {
     private val entry = ActionLogEntry(
         at = Instant.parse("2026-12-08T09:30:00Z"),
         attempt = "a-1",
-        cluster = ClusterId("prod"),
+        cluster = ClusterId("id-1"),
         clusterCode = "PRD",
         clusterName = "prod-eu",
         environment = Environment.PRODUCTION,
@@ -41,25 +41,50 @@ class ExportActionLogTest {
         val scale = entry.copy(attempt = "a-2", verb = ActionVerb.SCALE, target = GroupKind.DEPLOYMENT, names = listOf("api"))
         log.append(scale.copy(outcome = ActionOutcome.STARTED))
         log.append(scale.copy(outcome = ActionOutcome.CANCELLED))
-        val scaled = "\"2026-12-08T09:30:00Z\",\"a-2\",\"prod\",\"PRD\",\"PRODUCTION\",\"ada@example.com\",\"SCALE\",\"apps\"," +
+        val scaled = "\"2026-12-08T09:30:00Z\",\"a-2\",\"prod-eu\",\"PRD\",\"PRODUCTION\",\"ada@example.com\",\"SCALE\",\"apps\"," +
             "\"Deployment\",\"shop\",\"api\",\"\",\"T2_DESTRUCTIVE_SMALL\",\"false\","
         assertEquals(
             "\"time\",\"attempt\",\"cluster\",\"code\",\"environment\",\"identity\",\"verb\",\"group\",\"kind\",\"namespace\"," +
-                "\"objects\",\"subresource\",\"tier\",\"dry_run\",\"result\",\"detail\",\"origin\"\r\n" +
-                "\"2026-12-08T09:30:00Z\",\"a-1\",\"prod\",\"PRD\",\"PRODUCTION\",\"ada@example.com\",\"DELETE\",\"\",\"Pod\"," +
-                "\"shop\",\"api-1\",\"\",\"T2_DESTRUCTIVE_SMALL\",\"false\",\"SUCCEEDED\",\"\",\"\"\r\n" +
-                scaled + "\"STARTED\",\"\",\"\"\r\n" +
-                scaled + "\"CANCELLED\",\"\",\"\"\r\n",
+                "\"objects\",\"subresource\",\"tier\",\"dry_run\",\"result\",\"detail\",\"origin\",\"cluster_id\"\r\n" +
+                "\"2026-12-08T09:30:00Z\",\"a-1\",\"prod-eu\",\"PRD\",\"PRODUCTION\",\"ada@example.com\",\"DELETE\",\"\",\"Pod\"," +
+                "\"shop\",\"api-1\",\"\",\"T2_DESTRUCTIVE_SMALL\",\"false\",\"SUCCEEDED\",\"\",\"\",\"id-1\"\r\n" +
+                scaled + "\"STARTED\",\"\",\"\",\"id-1\"\r\n" +
+                scaled + "\"CANCELLED\",\"\",\"\",\"id-1\"\r\n",
             ExportActionLog(log)(),
         )
     }
 
     @Test
-    fun aPacksActionNamesItsOriginInTheLastColumn() = runTest {
+    fun aPacksActionNamesItsOrigin() = runTest {
         val log = FakeActionLogStore()
         log.append(entry.copy(verb = ActionVerb.PATCH, origin = "flux pack: flux-kustomization/suspend"))
-        val row = ExportActionLog(log)().split("\r\n")[1]
-        assertEquals("\"flux pack: flux-kustomization/suspend\"", row.substringAfterLast(","))
+        assertEquals(listOf("flux pack: flux-kustomization/suspend"), column(ExportActionLog(log)(), "origin"))
+    }
+
+    /** The log keeps the name and code of the time of the action, so a rename or a removal changes no older line. */
+    @Test
+    fun aClusterIsNamedAsItWasAtTheActionAndItsIdTiesTheLinesTogether() = runTest {
+        val log = FakeActionLogStore()
+        log.append(entry)
+        log.append(entry.copy(clusterName = "prod-west", clusterCode = "PRW"))
+        log.append(entry.copy(cluster = ClusterId("id-2")))
+        val csv = ExportActionLog(log)()
+        assertEquals(listOf("prod-eu", "prod-west", "prod-eu"), column(csv, "cluster"))
+        assertEquals(listOf("PRD", "PRW", "PRD"), column(csv, "code"))
+        assertEquals(listOf("id-1", "id-1", "id-2"), column(csv, "cluster_id"))
+        assertEquals("cluster_id", ActionLogCsv.HEADER.last())
+    }
+
+    /** The user types the name and the code, or takes the name from a kubeconfig somebody else wrote. */
+    @Test
+    fun aClustersNameAndCodeCannotBecomeAFormulaOrBreakTheRow() = runTest {
+        val log = FakeActionLogStore()
+        log.append(entry.copy(clusterName = "=HYPERLINK(\"x\"),y", clusterCode = "@A"))
+        log.append(entry.copy(clusterName = "eu;=1+1\nwest", clusterCode = "-1"))
+        val csv = ExportActionLog(log)()
+        assertEquals(listOf("'=HYPERLINK(\"x\"),y", "eu;'=1+1\nwest"), column(csv, "cluster"))
+        assertEquals(listOf("'@A", "'-1"), column(csv, "code"))
+        assertTrue(split(csv, ',').all { it.size == ActionLogCsv.HEADER.size }, "every row has the header's columns")
     }
 
     @Test
@@ -164,6 +189,11 @@ class ExportActionLogTest {
                 assertFalse(first != null && first in "=+-@\uFF1D", "a formula when split at '$separator': $cell")
             }
         }
+    }
+
+    private fun column(csv: String, name: String): List<String> = split(csv, ',').let { rows ->
+        val at = rows.first().indexOf(name)
+        rows.drop(1).map { it.getOrElse(at) { "no column $name" } }
     }
 
     /**
