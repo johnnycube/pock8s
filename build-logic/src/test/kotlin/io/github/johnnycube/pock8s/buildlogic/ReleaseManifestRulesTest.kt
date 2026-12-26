@@ -118,4 +118,76 @@ class ReleaseManifestRulesTest {
         )
         assertEquals(1, violations(xml).size)
     }
+
+    private val permissions = """
+        <uses-permission android:name="android.permission.INTERNET" />
+        <uses-permission android:name="android.permission.CAMERA" />
+        <permission android:name="io.github.johnnycube.pock8s.OWN" android:protectionLevel="signature" />
+    """
+    private val allowedPermissions = setOf(
+        "uses-permission android.permission.INTERNET",
+        "uses-permission android.permission.CAMERA",
+        "permission io.github.johnnycube.pock8s.OWN protectionLevel=signature",
+    )
+
+    private fun permissionViolations(topLevel: String) = ReleaseManifestRules.permissionViolations(
+        manifest("", "").replace("<application", "$topLevel<application"),
+        allowedPermissions,
+    )
+
+    @Test
+    fun `the permissions of the list pass`() {
+        assertEquals(emptyList(), permissionViolations(permissions))
+    }
+
+    @Test
+    fun `a permission that is not on the list fails and says where to record it`() {
+        val found = permissionViolations("""$permissions<uses-permission android:name="android.permission.READ_CONTACTS" />""").single()
+        assertTrue("\"uses-permission android.permission.READ_CONTACTS\"" in found, found)
+        assertTrue("ReleasePermissions" in found && "docs/RELEASING.md, \"The permissions\"" in found, found)
+    }
+
+    @Test
+    fun `a permission of the list that the manifest lacks fails`() {
+        val found = permissionViolations(
+            permissions.replace("""<uses-permission android:name="android.permission.CAMERA" />""", ""),
+        ).single()
+        assertTrue("\"uses-permission android.permission.CAMERA\" is on the allow-list but not in" in found, found)
+    }
+
+    @Test
+    fun `the other ways to ask for something fail as well`() {
+        val found = permissionViolations(
+            """
+            $permissions
+            <uses-permission-sdk-23 android:name="android.permission.READ_CONTACTS" />
+            <permission android:name="com.example.OWN" />
+            <queries>
+                <package android:name="com.example.other" />
+                <provider android:authorities="com.example.files" />
+                <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+            </queries>
+            """,
+        )
+        val expected = listOf(
+            "permission com.example.OWN",
+            "queries intent (action android.intent.action.VIEW) (data scheme=https)",
+            "queries package com.example.other",
+            "queries provider authorities=com.example.files",
+            "uses-permission-sdk-23 android.permission.READ_CONTACTS",
+        )
+        assertEquals(expected, found.map { it.substringAfter('"').substringBefore('"') })
+    }
+
+    @Test
+    fun `an entry with other attributes than listed fails on both sides`() {
+        val found = permissionViolations(permissions.replace("signature", "normal"))
+        assertEquals(2, found.size, found.toString())
+        assertTrue("protectionLevel=normal" in found[0] && "protectionLevel=signature" in found[1], found.toString())
+    }
+
+    @Test
+    fun `every permission of the release has a reason`() {
+        assertEquals(emptySet(), ReleasePermissions.allowed.filterValues { it.isBlank() }.keys)
+    }
 }

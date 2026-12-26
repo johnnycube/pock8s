@@ -39,12 +39,7 @@ object ReleaseManifestRules {
         allowedGuardPermissions: Set<String>,
         allowedBrowsable: Set<String> = emptySet(),
     ): List<String> {
-        val document = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = true
-            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        }.newDocumentBuilder().parse(manifestXml.byteInputStream())
-        val manifest = document.documentElement
+        val manifest = parse(manifestXml)
         val packageName = manifest.getAttribute("package")
         val result = mutableListOf<String>()
 
@@ -74,6 +69,59 @@ object ReleaseManifestRules {
         return result
     }
 
+    /**
+     * Returns one line for each entry of [declarations] that is not in [allowed], and one for each entry of [allowed] that the
+     * manifest no longer has, so that the list always says what the release really asks for.
+     */
+    fun permissionViolations(manifestXml: String, allowed: Set<String>): List<String> {
+        val declared = declarations(manifestXml)
+        val extra = (declared - allowed).sorted().map {
+            "\"$it\" is in the merged release manifest but not on the allow-list. If pock8s needs it, add it with its reason to " +
+                "ReleasePermissions in build-logic and record it in $RECORD. If not, remove it with tools:node=\"remove\" in " +
+                "app-android/src/main/AndroidManifest.xml."
+        }
+        val missing = (allowed - declared).sorted().map {
+            "\"$it\" is on the allow-list but not in the merged release manifest. If that is intended, take it out of " +
+                "ReleasePermissions in build-logic and out of $RECORD."
+        }
+        return extra + missing
+    }
+
+    /**
+     * The permissions that the manifest asks for or declares, and the other apps it wants to see (`queries`), one line each:
+     * the tag, the name, then every other attribute, so that a changed `maxSdkVersion` or `protectionLevel` is a change too.
+     * For example `uses-permission android.permission.CAMERA` or `queries package com.example`.
+     */
+    fun declarations(manifestXml: String): Set<String> = parse(manifestXml).childElements().flatMap { element ->
+        when (element.tagName) {
+            in permissionTags -> listOf(element.describe())
+            "queries" -> element.childElements().map { "queries ${it.describe()}" }
+            else -> emptyList()
+        }
+    }.toSet()
+
+    private const val RECORD = "docs/RELEASING.md, \"The permissions\""
+
+    private val permissionTags =
+        setOf("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m", "permission", "permission-group", "permission-tree")
+
+    private fun Element.describe(): String {
+        val others = (0 until attributes.length).map { attributes.item(it) }
+            .filter { it.namespaceURI == ANDROID_NS && it.localName != "name" }
+            .map { "${it.localName}=${it.nodeValue}" }
+            .sorted()
+        val children = childElements().map { "(${it.describe()})" }
+        return (listOf(tagName, getAttributeNS(ANDROID_NS, "name")) + others + children).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
+    private fun Element.childElements(): List<Element> = (0 until childNodes.length).mapNotNull { childNodes.item(it) as? Element }
+
+    private fun parse(manifestXml: String): Element = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    }.newDocumentBuilder().parse(manifestXml.byteInputStream()).documentElement
+
     private const val BROWSABLE = "android.intent.category.BROWSABLE"
 
     private fun Element.hasCategory(category: String): Boolean {
@@ -100,17 +148,22 @@ abstract class VerifyReleaseManifest : DefaultTask() {
     @get:Input
     abstract val allowedBrowsable: SetProperty<String>
 
+    /** Exactly what the manifest may ask for and declare, see [ReleaseManifestRules.declarations]. */
+    @get:Input
+    abstract val allowedPermissions: SetProperty<String>
+
     @get:OutputFile
     abstract val report: RegularFileProperty
 
     @TaskAction
     fun verify() {
+        val manifest = mergedManifest.get().asFile.readText()
         val violations = ReleaseManifestRules.violations(
-            mergedManifest.get().asFile.readText(),
+            manifest,
             allowedExported.get(),
             allowedGuardPermissions.get(),
             allowedBrowsable.get(),
-        )
+        ) + ReleaseManifestRules.permissionViolations(manifest, allowedPermissions.get())
         val reportFile: File = report.get().asFile
         reportFile.parentFile.mkdirs()
         reportFile.writeText(violations.joinToString(separator = "\n", postfix = "\n").ifBlank { "OK\n" })

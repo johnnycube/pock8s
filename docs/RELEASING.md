@@ -453,6 +453,29 @@ aapt2 dump badging pock8s-0.1.0.apk | head -1
   refuse its software-only Keystore, so the app stops at the lock screen there ("Unlock failed"). "The minified check"
   runs the same code on an emulator; the real device is the part only it can answer.
 
+### The permissions
+
+`verifyReleaseManifest`, part of `check` and of every release build, compares the merged release manifest with
+`ReleasePermissions` in `build-logic`: the permissions it asks for, those it declares, and the other apps it wants to see
+(`queries`). Both must be equal, so an update of a library that brings a permission stops the build, and so does an entry that
+the manifest no longer has. The list holds the reason of each entry. In short:
+
+| Permission | Why |
+| --- | --- |
+| `INTERNET` | the clusters and identity providers of the user |
+| `ACCESS_LOCAL_NETWORK` | clusters on the LAN, from Android 17 on |
+| `ACCESS_NETWORK_STATE` | whether a VPN carries a LAN address |
+| `HIDE_OVERLAY_WINDOWS` | no window of another app over a confirmation |
+| `CAMERA` | the scan of a kubeconfig QR code |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` | a running port-forward and its notification |
+| `USE_BIOMETRIC`, `USE_FINGERPRINT` | the unlock; from androidx.biometric |
+| `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, the app's own | receivers closed to other apps; from androidx.core |
+
+When the build names a new one, find the library that brings it in
+`app-android/build/outputs/logs/manifest-merger-release-report.txt`. If the app does not need it, remove it in the app's manifest with
+`tools:node="remove"`. If it does, the same commit adds it to the list, to this table, to "Permissions" in
+`site/content/privacy.md` and to the listing in `fastlane/metadata/android/en-US/full_description.txt`.
+
 ### The minified check
 
 R8 removes what the code does not call and renames the rest. Code that something finds by name at run time, a

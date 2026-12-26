@@ -72,9 +72,12 @@ aside, encrypted, until the next reset. Uninstalling the app deletes everything.
 | Network state | Seeing whether a VPN carries a LAN address |
 | Camera | Scanning a kubeconfig QR code; asked only when you choose that source, never when the app starts. Frames are read on the phone and never saved |
 | Hide overlay windows | Hiding other apps' overlays while pock8s is in front |
-| Biometrics | Unlocking the app and the vault |
+| Biometrics and fingerprint | Unlocking the app and the vault |
 | Foreground service | Keeping a [port-forward](/docs/port-forward/) open while you use another app, for 30 minutes at most |
 | Notifications | Showing the notification of a running port-forward; asked after you start the first one |
+
+Some tools also list a permission of pock8s's own, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. It gives pock8s no access to
+anything; it keeps other apps from sending messages to parts of pock8s that are not meant for them.
 
 ## Downloads
 
