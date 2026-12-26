@@ -56,7 +56,7 @@ protected, and where the borders between the library, the domain and the app run
 - Strings from clusters are untrusted: one renderer isolates bidi, escapes control and zero-width
   characters, caps length, never auto-links.
 - Secrets: `data`, `stringData` and the last-applied annotation are masked in YAML and detail views.
-  Secrets are listed from Table data only.
+  Secrets are listed from Table data with metadata only, and every annotation is dropped on receipt.
 - For later versions, decided now so contracts do not drift: imported descriptors are view-only in version 1;
   delete tiers use an allow-list (T2 only for controller-owned Pods, Jobs, Events; any object with finalizers
   is T3); writes need a single-use permit minted only by `ActionGuard` after confirmation.

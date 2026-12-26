@@ -89,6 +89,12 @@ the clipboard is as it was.
 
 - The security log records one line per reveal: that values of the Secret `<namespace>/<name>` on that cluster were
   shown. It holds no key, no value and no hash of one.
+- For a list of Secrets, a search and a Secret you open, pock8s keeps no value of `data`, `stringData` or the annotation
+  `last-applied-configuration` without a reveal. The cluster sends them along with a Secret you open, and often with a
+  list (in that annotation of `kubectl apply`), and pock8s drops them as soon as it has read the answer. What the read
+  itself leaves in memory stays until the memory is reused.
+- Copies that other tools keep in annotations of their own (kapp, for example) are shown as they are on an opened
+  Secret and in its YAML.
 - A value is never written to disk, never in the app's saved state, never logged and never in an error. When the
   reveal ends, pock8s drops the value and overwrites the copy it holds; the copies that Android's text drawing and the
   read from the cluster leave in memory are not under its control and stay until the memory is reused. While pock8s is

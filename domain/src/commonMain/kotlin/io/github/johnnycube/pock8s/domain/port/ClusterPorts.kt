@@ -53,7 +53,8 @@ interface ResourcePort {
      * `HealthRules` from a `HealthInput` the adapter projects from each included object.
      *
      * [keep] names the subtrees a descriptor reads: each row then carries them in [ResourceRow.kept] (with `apiVersion`
-     * and `kind`, [KeptFields]), or [ResourceRow.keptTooLarge]. A Secret's rows never keep anything, whatever [keep] says.
+     * and `kind`, [KeptFields]), or [ResourceRow.keptTooLarge]. A Secret's rows never keep anything, whatever [keep] says,
+     * and a Secret is listed with metadata only, whose annotations the adapter drops before it keeps a row.
      */
     fun watchTable(
         type: ResourceType,
@@ -90,7 +91,7 @@ interface ResourcePort {
     /**
      * Whether each of [targets] exists, by name (a detail's relations): one Table list with `includeObject=None` per
      * kind and namespace, whose rows carry their cells and no object, the names taken from the name column; never a
-     * GET, never an object's metadata or annotations, so nothing of a Secret but its name enters memory. An answer that
+     * GET, never an object's metadata or annotations, so no value of a Secret enters memory. An answer that
      * is no Table, or larger than `RelationLimits.MAX_READ_BYTES`, is not parsed. A cluster-scoped kind is looked up
      * without the namespace; a namespaced one without a namespace is [LookupAnswer.Unreadable], as is a name that is no
      * Kubernetes name. At most `RelationLimits.MAX_TARGETS` targets in `RelationLimits.MAX_READS` reads; the others are

@@ -1,16 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.kubekmp.client.IncludeObject
-import io.github.johnnycube.kubekmp.client.KubeClient
-import io.github.johnnycube.kubekmp.client.ListOptions
-import io.github.johnnycube.kubekmp.client.TableOptions
-import io.github.johnnycube.kubekmp.client.WatchOptions
-import io.github.johnnycube.kubekmp.client.informer.InformerEvent
-import io.github.johnnycube.kubekmp.client.informer.InformerPage
 import io.github.johnnycube.kubekmp.client.informer.InformerSnapshot
-import io.github.johnnycube.kubekmp.client.informer.InformerSource
-import io.github.johnnycube.kubekmp.core.CollectionRef
-import io.github.johnnycube.kubekmp.core.TableRow
 import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KeptFields
@@ -24,7 +14,6 @@ import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.status.HealthRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -173,20 +162,4 @@ internal object Kept {
         }
         return JsonObject(result)
     }
-}
-
-/**
- * A Table source whose rows carry object metadata only. Secrets are listed this way (decision 0001): the full object
- * would hold every Secret value of the namespace in memory for as long as the list is open.
- */
-internal class MetadataTableSource(private val client: KubeClient, private val target: CollectionRef) : InformerSource<TableRow> {
-    private val table = TableOptions(IncludeObject.METADATA)
-
-    override suspend fun list(options: ListOptions): InformerPage<TableRow> {
-        val page = client.listTable(target, options, table)
-        return InformerPage(page.rows, page.resourceVersion, page.continueToken, page.columns)
-    }
-
-    override fun watch(options: WatchOptions): Flow<InformerEvent<TableRow>> =
-        client.watchTable(target, options, table).map { InformerEvent(it.event, it.columns) }
 }

@@ -115,8 +115,8 @@ internal class KubeResourcePort(
         val phases: Flow<Phase<TableRow>> = try {
             val client = holder.get()
             val target = collection(type, scope)
-            // Secrets are listed from Table data only (decision 0001); every other kind carries its object for health.
-            val source = if (type.groupKind == GroupKind.SECRET) MetadataTableSource(client, target) else TableSource(client, target)
+            // A Secret's row holds none of its values (decision 0001); every other kind carries its object for health.
+            val source = if (type.groupKind == GroupKind.SECRET) SecretTableSource(client, target) else TableSource(client, target)
             val options = informerOptions.selecting(labelSelector = selectors.labels, fieldSelector = selectors.fields)
             live(type, source, TableRowIdentity, options, subject, refreshes.filter { it == key }.map { })
         } catch (cancellation: CancellationException) {
@@ -187,23 +187,32 @@ internal class KubeResourcePort(
             is Outcome.Success -> resolved.value
         }
         val subject = RequestSubject("list", type.group, type.plural, ref.namespace, ref = ref)
-        val phases = try {
+        val states = try {
             val client = holder.get()
             val target = collection(type, ref.namespace?.let(NamespaceScope::Named) ?: NamespaceScope.ClusterWide)
             val options = informerOptions.selecting(fieldSelector = "metadata.name=${ref.name}")
             // A detail has no refresh of its own: a kind that cannot be watched is listed at the interval, and its Retry
             // after a failure collects the object again, which lists anew ([SharedFlows.get]).
-            live(type, ObjectSource(client, target), KubeObjectIdentity, options, subject, emptyFlow())
+            if (type.groupKind == GroupKind.SECRET) {
+                live(type, SecretDetailSource(client, target), ObjectDetailIdentity, options, subject, emptyFlow())
+                    .objectStates { items -> items.firstOrNull { it.ref.name == ref.name } }
+            } else {
+                live(type, ObjectSource(client, target), KubeObjectIdentity, options, subject, emptyFlow())
+                    .objectStates { items -> items.firstOrNull { it.name == ref.name }?.let { Objects.detail(type.groupKind, it) } }
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
-            Phases.failed(KubeFailures.of(error, subject, auth))
+            Phases.failed<KubeObject>(KubeFailures.of(error, subject, auth)).objectStates { null }
         }
+        emitAll(states)
+    }
+
+    /** The states of one object, which [detailOf] finds among the items of its collection. */
+    private fun <T> Flow<Phase<T>>.objectStates(detailOf: (List<T>) -> ObjectDetail?): Flow<ObjectState> = flow {
         var lastKnown: ObjectDetail? = null
-        emitAll(
-            phases.map { phase ->
-                fun detailOf(items: List<KubeObject>): ObjectDetail? =
-                    items.firstOrNull { it.name == ref.name }?.let { Objects.detail(type.groupKind, it) }
+        collect { phase ->
+            emit(
                 when (phase) {
                     is Phase.Syncing -> ObjectState.Loading
                     is Phase.Ready -> when (val detail = detailOf(phase.snapshot.items)) {
@@ -216,9 +225,9 @@ internal class KubeResourcePort(
                     }
                     is Phase.Forbidden -> ObjectState.Forbidden(phase.failure)
                     is Phase.Failed -> ObjectState.Failed(phase.failure)
-                }
-            },
-        )
+                },
+            )
+        }
     }
 
     override suspend fun yaml(ref: ObjectRef, masking: MaskingPolicy): Outcome<String> = resolve(ref.kind).flatMap { type ->

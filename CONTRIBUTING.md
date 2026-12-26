@@ -366,6 +366,8 @@ The fence around the writes, so that no other code can send one:
   `RevealGrant` of the graph's one `SecretReveals`, after a fresh authentication for one cluster and one Secret. A grant ends after two
   minutes, at a lock, in the background, at Hide and when its screen leaves, and its values are wiped. The annotation
   `last-applied-configuration` is not revealed.
+- An informer keeps what its source hands it, so the sources of a Secret's list and detail (`SecretSources.kt`) take the values off
+  first. A new path that lists or watches Secrets does the same and gets a case in `SecretMemoryTest`.
 - Grants, values, the factory, the authority and the use cases of the reveal are final classes with private constructors, never a data
   class and never open. `CapabilityFenceTest` holds forgeries of them, `WriteGateArchitectureTest` keeps each to its home.
 - A value is shown inline only, never in a dialog, a sheet or a menu, and cannot be selected. It is copied only by the tap on Copy,

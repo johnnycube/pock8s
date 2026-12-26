@@ -460,6 +460,10 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **A deleted object** "waits for its finalizers" only when it has some; any other says that it is being deleted.
 - **The port-forward notification** names both ports first, so Android no longer cuts the local one.
 - **A Secret's hidden value** shows its size in bytes, as `kubectl describe` does, not the length of its base64 text.
+- **The values of a Secret you only look at no longer stay in memory.** An open list of Secrets kept the annotation in which `kubectl apply`
+  stores the whole Secret, and an open Secret kept its values behind the masked ones. Neither was shown, logged or
+  written to disk. pock8s now drops these values as soon as an answer of the cluster is read, before it keeps anything.
+  A copy that another tool keeps in its own annotation (kapp, for example) is still kept and shown on an open Secret.
 - **Smaller words.** Home says **Not checked** for a cluster it has not asked; a CPU's percentage fits the value beside
   it; "The server answered 503" has no colon without a reason after it; a single hidden row or usage read is counted in
   the singular; a Helm release says how it was applied only when it says so itself.
