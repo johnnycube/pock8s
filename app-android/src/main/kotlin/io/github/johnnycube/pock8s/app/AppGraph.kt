@@ -633,10 +633,14 @@ interface AppGraph {
         observeVaultState,
     )
 
-    /** The save dialog of the action log export; app-scoped so a result survives a rotation. */
+    /**
+     * The save dialog of the action log export; app-scoped so a result survives a rotation. A place picked while the app
+     * is locked is written to after the unlock, never before.
+     */
     @Provides
     @SingleIn(AppScope::class)
-    fun provideActionLogFiles(application: Application): AndroidActionLogFiles = AndroidActionLogFiles(application)
+    fun provideActionLogFiles(application: Application, appLock: AppLock): AndroidActionLogFiles =
+        AndroidActionLogFiles(application.contentResolver, appLock.state.map { it == LockState.Unlocked })
 
     @Provides
     fun provideResourceListUseCases(

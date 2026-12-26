@@ -566,6 +566,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **The keyboard's focus** is back on a button that was disabled while its request ran, such as **Unlock**, **Add cluster** or
   **Save**. The rail keeps the focus on its cluster when the clusters change their order.
 - **The sign of an empty list** grows with the font size.
+- **The action log's CSV** is written only while pock8s is unlocked, and has every value in quotes. A `'` stands
+  before every part that starts like a formula, also behind a NUL or another character that does not show. Checked with
+  LibreOffice, with comma, semicolon and tab as separator.
 
 ## Fixes found by the checks of 0.4.0
 

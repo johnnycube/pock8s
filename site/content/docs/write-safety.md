@@ -146,8 +146,11 @@ deleted. A write that was sent takes two lines: one when it is sent and one with
 stay when you remove the cluster.
 
 The log stays on the phone. To take a copy, open [Settings](../settings/), go to **Action log** and tap **Export as
-CSV**. Android asks where to save the file. A value that a spreadsheet could run as a formula, also one behind spaces
-or written with fullwidth signs, gets a leading `'`, so opening the file runs nothing.
+CSV**. Android asks where to save the file. If pock8s locks meanwhile, it writes the file after you unlock it. Every
+value stands in quotes. Where a spreadsheet could run a value, or the part of it after a semicolon, a tab or a line
+break, as a formula, a `'` stands before it, so the spreadsheet shows it as text. This is checked with
+LibreOffice, with comma, semicolon and tab as separator, and not with Excel. If you choose another separator in the
+import dialog, such as a space, a colon or a pipe, a value can still be split so that a part starts like a formula.
 
 {{< screenshot src="feature-settings/settings-action-log/expanded-dark.png" alt="Settings on a tablet: Appearance and App lock side by side, below them Action log with Actions recorded: 42, what is recorded, the button Export as CSV and the message The action log is saved" caption="The action log in the settings, on a tablet" >}}
 

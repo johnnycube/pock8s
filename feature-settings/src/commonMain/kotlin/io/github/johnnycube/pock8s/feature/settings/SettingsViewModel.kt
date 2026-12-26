@@ -81,15 +81,17 @@ class SettingsViewModel(
         }
     }
 
-    /** The CSV is made in memory and handed to the save dialog; nothing is written inside the app's storage. */
+    /**
+     * The CSV is made in memory once the save dialog has given a place and the app is unlocked; nothing is written inside
+     * the app's storage.
+     */
     private fun export() {
         if (local.value.exporting) return
         local.update { it.copy(exporting = true, exportNotice = null) }
         viewModelScope.launch {
             val result = try {
-                val csv = useCases.exportActionLog()
                 val day = useCases.clock.now().toString().take(DATE_LENGTH)
-                useCases.actionLogFiles.save("pock8s-actions-$day.csv", csv)
+                useCases.actionLogFiles.save("pock8s-actions-$day.csv") { useCases.exportActionLog() }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {

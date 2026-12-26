@@ -61,7 +61,7 @@ class SettingsViewModelTest {
     private val saved = mutableListOf<Pair<String, String>>()
     private var saveResult = SaveResult.SAVED
     private val files = ActionLogFiles { name, csv ->
-        saved += name to csv
+        saved += name to csv()
         saveResult
     }
 
@@ -270,7 +270,7 @@ class SettingsViewModelTest {
 
         val (name, csv) = saved.single()
         assertEquals("pock8s-actions-2026-12-05.csv", name)
-        assertEquals(ActionLogCsv.HEADER.joinToString(","), csv.lineSequence().first())
+        assertEquals(ActionLogCsv.HEADER.joinToString(",") { "\"$it\"" }, csv.lineSequence().first())
         assertEquals(2, csv.trimEnd().lines().size)
         assertEquals(ExportNotice.SAVED, settings.state.value.exportNotice)
         assertFalse(settings.state.value.exporting)
