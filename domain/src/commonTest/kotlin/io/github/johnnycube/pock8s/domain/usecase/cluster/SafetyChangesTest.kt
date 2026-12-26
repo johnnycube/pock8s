@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.guard.SecuritySettingChange
 import io.github.johnnycube.pock8s.domain.guard.SettingsDecision
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -17,6 +18,8 @@ import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -24,6 +27,10 @@ import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityAuditLog
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -139,6 +146,7 @@ class ChangeClusterSafetyTest {
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AcceptCaChangeTest {
     private val clusters = FakeClusterRepository()
     private val verifier = FakeReauthProofVerifier()
@@ -188,6 +196,95 @@ class AcceptCaChangeTest {
         val required = assertIs<SettingsDecision.RequiresReauth>((accept(cluster.id, newPin) as Outcome.Success).value)
         accept(cluster.id, newPin, verifier.issue(required.purpose))
         assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
+    }
+
+    /**
+     * The database fails while a changed CA is accepted. Either half leaves the trust screen its step: a consent that was
+     * not written leaves the old pin, so "could not save" is true and the next try finishes both.
+     */
+    @Test
+    fun aFailedConsentWriteLeavesTheOldPinForTheNextTry() = runTest {
+        clusters.save(cluster)
+        consent.allow(identity, ServerBinding(cluster.endpoint.origin, pin))
+        var full = true
+        val failing = object : IdentityConsentStore by consent {
+            override suspend fun allow(identity: IdentityId, binding: ServerBinding) {
+                if (full) throw IllegalStateException("SQLITE_FULL")
+                consent.allow(identity, binding)
+            }
+        }
+        val accept = AcceptCaChange(clusters, AuthorizeSecuritySettings(verifier, audit), FakeSha256, failing, sessions)
+
+        assertEquals(Outcome.Failure(KubeFailure.LocalData(saving = true)), accept.confirmed())
+        assertEquals(pin, clusters[cluster.id]?.endpoint?.pin, "not saved, as the screen says")
+        assertEquals(setOf(ServerBinding(cluster.endpoint.origin, pin)), consent.allowed(identity))
+        assertTrue(sessions.renewed.isEmpty())
+
+        full = false
+        assertIs<SettingsDecision.Allowed>((accept.confirmed() as Outcome.Success).value)
+        assertEquals(newPin, clusters[cluster.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
+        assertEquals(listOf(cluster.id), sessions.renewed)
+    }
+
+    /**
+     * The pin's write fails after the consent moved: the consent names the CA the user just accepted and covers no other, so
+     * neither this cluster with its old pin nor another cluster of the address with a third CA gets the login by it.
+     */
+    @Test
+    fun aFailedPinWriteLeavesTheConsentWithTheAcceptedCaOnly() = runTest {
+        clusters.save(cluster)
+        consent.allow(identity, ServerBinding(cluster.endpoint.origin, pin))
+        var full = true
+        val failing = object : ClusterRepository by clusters {
+            override suspend fun save(config: ClusterConfig) {
+                if (full) throw IllegalStateException("SQLITE_FULL")
+                clusters.save(config)
+            }
+        }
+        val accept = AcceptCaChange(failing, AuthorizeSecuritySettings(verifier, audit), FakeSha256, consent, sessions)
+
+        assertEquals(Outcome.Failure(KubeFailure.LocalData(saving = true)), accept.confirmed())
+        assertEquals(pin, clusters[cluster.id]?.endpoint?.pin)
+        val third = cluster.endpoint.withPin(CaFingerprint("cc".repeat(32)))
+        assertTrue(consent.allowed(identity).none { it.covers(third) || it.covers(cluster.endpoint) }, "no other CA is covered")
+
+        full = false
+        assertIs<SettingsDecision.Allowed>((accept.confirmed() as Outcome.Success).value)
+        assertEquals(newPin, clusters[cluster.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
+        assertEquals(listOf(cluster.id), sessions.renewed)
+    }
+
+    /** Back while the accepted CA is written: the consent, the pin and the renewal all land, as with a first pin. */
+    @Test
+    fun aCancelWhileAcceptingLeavesNoHalfStep() = runTest {
+        clusters.save(cluster)
+        consent.allow(identity, ServerBinding(cluster.endpoint.origin, pin))
+        val writing = CompletableDeferred<Unit>()
+        val slow = object : ClusterRepository by clusters {
+            override suspend fun save(config: ClusterConfig) {
+                writing.await()
+                clusters.save(config)
+            }
+        }
+        val accept = AcceptCaChange(slow, AuthorizeSecuritySettings(verifier, audit), FakeSha256, consent, sessions)
+
+        val accepting = launch { accept.confirmed() }
+        runCurrent()
+        accepting.cancel()
+        writing.complete(Unit)
+        accepting.join()
+
+        assertEquals(newPin, clusters[cluster.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
+        assertEquals(listOf(cluster.id), sessions.renewed)
+    }
+
+    /** Both steps of the protocol: asks which proof is needed, then calls again with it. */
+    private suspend fun AcceptCaChange.confirmed(): Outcome<SettingsDecision> {
+        val required = assertIs<SettingsDecision.RequiresReauth>((this(cluster.id, newPin) as Outcome.Success).value)
+        return this(cluster.id, newPin, verifier.issue(required.purpose))
     }
 
     @Test

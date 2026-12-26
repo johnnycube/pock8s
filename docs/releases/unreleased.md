@@ -386,6 +386,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   the login, the question to the server, the logout or the reconnection that came with it. A reconnection that fails
   right after a login says that you are signed in. A first CA pin whose login
   consent could not be saved is not kept: the trust screen still offers Pin, and nothing trusts the server until it works.
+- Accepting a changed certificate authority is one step. Before, when the login's consent could not be saved, pock8s said
+  that nothing was saved but kept the new authority, and the next try did nothing. Now the old one stays, and the trust
+  screen offers the change again. Allowing a server for a login no longer says that it failed after it was saved.
 - A cluster you enter by hand with a CA fingerprint is stored together with its pin. Before, a save that failed after the
   cluster was stored left it without the pin, and an OIDC login's consent was bound to the pin in a separate step.
 - The clean-up after the unlock, and the removal of a cluster, keep the login of another cluster whose stored entry

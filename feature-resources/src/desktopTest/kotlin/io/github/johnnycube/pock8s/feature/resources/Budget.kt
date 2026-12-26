@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -12,81 +13,95 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Performance budgets that hold on a machine busy with other builds. A fixed limit in seconds measures the machine as
- * much as the code (a load average of 40 on 16 cores doubled and tripled it), so a budget test here asserts three
- * things that do not depend on how fast the machine is:
+ * Performance budgets that hold on a machine busy with other builds, and on a slower one. A fixed limit in seconds
+ * measures the machine as much as the code (a load average of 40 on 16 cores doubled and tripled it), so a budget test
+ * here asserts four things:
  *
  * 1. **Structure**: how many items the lazy list composed ([composedCount]). A list that composes every row fails
  *    this on any machine, however fast.
- * 2. **A ratio**: the CPU time of the scripted work on the big input against the same script on a small one, measured
- *    in the same JVM a moment apart ([assertScalesLikeReference]). Load slows both alike; work proportional to the
- *    input does not cancel out.
- * 3. **A generous ceiling** ([CEILING]) that only a hang or a gross regression reaches.
+ * 2. **Allocated bytes**, the big input's against the small one's, for the same scripted work. What a thread allocates
+ *    depends on what it runs and not on the load, so this ratio has the tight limit ([assertScalesLikeReference]).
+ * 3. **CPU time**, compared in the same way, for work that allocates nothing. It does depend on the load: the same jumps
+ *    took 270 ms on a quiet laptop and 840 ms on a busy one. So the two inputs are measured in turns, the fastest run of
+ *    each counts, and the limit, [CPU_RATIO], is about six times the ratio seen here, which is 1. It protects against
+ *    work proportional to the input, whose ratio is the size factor, 12 to 20 in these tests.
+ * 4. **A generous ceiling** ([CEILING]) that only a hang or a gross regression reaches.
  *
- * Time is the CPU time of the JVM's Java threads ([threadCpu]), not of the whole process: the JIT and the garbage
- * collector are not what the test is about, and they take longer under load. [bestOf] takes the fastest of two runs,
- * which drops a run that paid for the JIT or was descheduled. Two, not more, because a Compose test body is cut off
- * after a minute of wall time and a loaded machine needs several seconds per run.
+ * Both are those of the JVM's Java threads ([cost]), not of the whole process: the JIT and the garbage collector are not
+ * what the test is about, and they take longer under load.
  */
 internal object Budget {
     /** The most any budget test may take in CPU time, whatever the ratio says. A quiet laptop needs under a tenth of it. */
     val CEILING: Duration = 60.seconds
 
+    /** The most CPU time the big input may take, as a multiple of the small one's. */
+    const val CPU_RATIO: Double = 6.0
+
+    /** How often each input is measured; the least of each counts. */
+    private const val RUNS = 3
+
+    /** What a piece of work cost the JVM's Java threads. */
+    data class Cost(val cpu: Duration, val bytes: Long)
+
     /**
-     * CPU time of the JVM's Java threads while [block] runs: the test thread and whatever other threads Compose
-     * composes and draws on, but not the JIT compiler and the garbage collector, which the JVM does not list. A thread
-     * that ends during [block] is not counted, which the test dispatcher's threads do not do.
+     * The cost of [block] on the JVM's Java threads: the test thread and whatever other threads Compose composes and draws
+     * on, but not the JIT compiler and the garbage collector, which the JVM does not list. A thread that ends during
+     * [block] is not counted, which the test dispatcher's threads do not do.
      */
-    inline fun threadCpu(block: () -> Unit): Duration {
-        val before = javaThreadCpu()
+    fun cost(block: () -> Unit): Cost {
+        val before = javaThreads()
         block()
-        val after = javaThreadCpu()
-        return after.entries.sumOf { (id, cpu) -> cpu - (before[id] ?: 0L) }.nanoseconds
+        val after = javaThreads()
+        fun spent(of: (Cost) -> Long) = after.entries.sumOf { (id, cost) -> of(cost) - (before[id]?.let(of) ?: 0L) }
+        return Cost(spent { it.cpu.inWholeNanoseconds }.nanoseconds, spent { it.bytes })
     }
 
-    fun javaThreadCpu(): Map<Long, Long> {
-        val threads = ManagementFactory.getThreadMXBean()
-        return threads.allThreadIds.associateWith { threads.getThreadCpuTime(it) }.filterValues { it >= 0 }
-    }
-
-    /** The fastest of [runs] runs of [block]; [between] runs before each of them and is not counted. */
-    inline fun bestOf(runs: Int = 2, between: () -> Unit = {}, block: () -> Unit): Duration {
-        var best = Duration.INFINITE
-        repeat(runs) {
-            between()
-            val took = threadCpu(block)
-            if (took < best) best = took
-        }
-        return best
+    private fun javaThreads(): Map<Long, Cost> {
+        val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+        return threads.allThreadIds
+            .associateWith { Cost(threads.getThreadCpuTime(it).nanoseconds, threads.getThreadAllocatedBytes(it)) }
+            .filterValues { it.cpu >= Duration.ZERO && it.bytes >= 0 }
     }
 
     /**
-     * Fails when [measured] is more than [maxRatio] times [reference], or above [ceiling]. [reference] is the same
-     * script on an input a few times smaller, so for work that does not grow with the input the ratio is about 1 and
-     * for work proportional to the input it is the size factor. A reference under [FLOOR] counts as [FLOOR], so a
-     * reference too fast to measure cannot make the ratio meaningless.
+     * Measures [reference] and [measured], the same script on a small and on a big input, in turns, and fails when the big
+     * one allocates more than [maxRatio] times what the small one does, takes more than [CPU_RATIO] times its CPU time, or
+     * goes over [CEILING]. For work that does not grow with the input the ratios are about 1, for work proportional to
+     * the input the size factor. A reference under [FLOOR] counts as [FLOOR], so a reference too fast to measure
+     * cannot make the ratio meaningless.
      */
-    fun assertScalesLikeReference(
-        what: String,
-        reference: Duration,
-        measured: Duration,
-        maxRatio: Double,
-        ceiling: Duration = CEILING,
-    ) {
-        val base = maxOf(reference, FLOOR)
-        val ratio = measured / base
-        println("BUDGET $what: reference=$reference measured=$measured ratio=${"%.2f".format(ratio)} limit=$maxRatio")
-        assertTrue(
-            ratio <= maxRatio,
-            "$what: $measured of CPU is ${"%.1f".format(ratio)} times the $reference of the small input (limit $maxRatio)",
+    fun assertScalesLikeReference(what: String, reference: () -> Cost, measured: () -> Cost, maxRatio: Double) {
+        // One run of each that does not count, so the JIT's warm-up and what is made once make neither look dear.
+        reference()
+        measured()
+        val runs = List(RUNS) { reference() to measured() }
+        val small = Cost(runs.minOf { it.first.cpu }, runs.minOf { it.first.bytes })
+        val big = Cost(runs.minOf { it.second.cpu }, runs.minOf { it.second.bytes })
+        val cpu = big.cpu / maxOf(small.cpu, FLOOR)
+        val bytes = big.bytes.toDouble() / small.bytes
+        println(
+            "BUDGET $what: allocated ${small.bytes} and ${big.bytes} ratio=${"%.2f".format(bytes)} limit=$maxRatio, " +
+                "CPU ${small.cpu} and ${big.cpu} ratio=${"%.2f".format(cpu)} limit=$CPU_RATIO",
         )
-        assertTrue(measured < ceiling, "$what took $measured of CPU, over the ceiling of $ceiling")
+        assertTrue(bytes <= maxRatio, "$what: ${big.bytes} bytes allocated, ${small.bytes} for the small input (limit $maxRatio times)")
+        assertTrue(cpu <= CPU_RATIO, "$what: ${big.cpu} of CPU, ${small.cpu} for the small input (limit $CPU_RATIO times)")
+        assertTrue(big.cpu < CEILING, "$what took ${big.cpu} of CPU, over the ceiling of $CEILING")
     }
+
+    /**
+     * The places a scroll test visits in a list of [count] items, the last one at the end: [STOPS] of them spread over
+     * the list, each more than a third of it from the one before. So every jump, in a small list too, lands on a screen of
+     * items that were not composed. Walked in order, the small list kept most of a screen from one place to the next, and
+     * the big one looked three times as dear for that alone.
+     */
+    fun stops(count: Int): List<Int> = List(STOPS) { (it * STRIDE % STOPS) * (count - 1) / (STOPS - 1) } + (count - 1)
 
     fun hasTestTagStartingWith(prefix: String): SemanticsMatcher =
         SemanticsMatcher("test tag starts with $prefix") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true }
 
     private val FLOOR: Duration = 50.milliseconds
+    private const val STOPS = 21
+    private const val STRIDE = 8
 }
 
 /** How many nodes in the semantics tree have a test tag starting with [prefix]: the items a lazy list has composed. */

@@ -36,7 +36,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 
 /** The editor on screen: the token lock, the keystroke budget, and the screen following each edit. */
 @OptIn(ExperimentalTestApi::class)
@@ -231,7 +230,7 @@ class EditInteractionTest {
 
     /**
      * A keystroke in a 5,000-line object costs what it costs in a 400-line one, because the text field holds one block
-     * of at most 150 lines either way. CPU time of the same typing, ratio 3 (see [Budget]).
+     * of at most 150 lines either way. The cost of the same typing, ratio 3 (see [Budget]).
      */
     @Test
     fun aKeystrokeInAFiveThousandLineObjectStaysWithinBudget() = uiTest(expandedDark) {
@@ -243,18 +242,16 @@ class EditInteractionTest {
         setContent { Themed(expandedDark) { shown.Content(Modifier.fillMaxSize()) } }
         waitForIdle()
 
-        fun measure(editor: SectionYamlEditor, runs: Int = 2): Duration {
+        fun measure(editor: SectionYamlEditor): Budget.Cost {
             shown = editor
             waitForIdle()
             val field = onNodeWithTag(EDITOR_SECTION_TAG)
-            return Budget.bestOf(runs = runs) { repeat(KEYSTROKES) { field.performTextInput("x") } }
+            return Budget.cost { repeat(KEYSTROKES) { field.performTextInput("x") } }
         }
-        measure(small, runs = 1)
-        val reference = measure(small)
-        val elapsed = measure(large)
+        val what = "$KEYSTROKES keystrokes in a 150-line block of 5,000 lines"
+        Budget.assertScalesLikeReference(what, { measure(small) }, { measure(large) }, maxRatio = 3.0)
         assertTrue(large.text.length > small.text.length * 10)
         assertEquals(150, fieldText().lines().size, "the open block is the full 150 lines")
-        Budget.assertScalesLikeReference("$KEYSTROKES keystrokes in a 150-line block of 5,000 lines", reference, elapsed, maxRatio = 3.0)
     }
 
     /** Typing after the dry run drops the diff: the confirmation is only ever of the latest dry run. */

@@ -338,6 +338,16 @@ subprojects {
     }
 }
 
+// How long a UI test may take before it counts as hung. Compose's runDesktopComposeUiTest runs a test inside a second runTest
+// that knows nothing of its testTimeout and keeps the default of one minute, so the limit that the tests pass
+// (ScreenshotMatrix.TEST_TIMEOUT) never applied, and a rendering on a busy machine failed after a minute. This sets that
+// default to the same limit; TestTimeoutTest in ui-kit holds the two together.
+subprojects {
+    tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+        systemProperty("kotlinx.coroutines.test.default_timeout", "5m")
+    }
+}
+
 // Where main code comes from: the architecture tests scan every Kotlin file outside the build output and the test
 // source sets (ShippedSources in domain-testing), so no main compilation may read from elsewhere. checkSourceFolders
 // (build-logic, SourceFolders.kt) runs with check in every module and judges every file each main compilation reads:

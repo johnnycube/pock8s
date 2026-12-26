@@ -102,6 +102,17 @@ class DatabaseFailuresTest {
         assertShown("Saving the consent", GrantServerConsent(clusters, failing, TestTime(), log, sessions)(oidc.id))
     }
 
+    /** The clusters to renew cannot be read: nothing was allowed and nothing is in the log, as the message says. */
+    @Test
+    fun aConsentWhoseClustersCannotBeReadIsNotGiven() = runTest {
+        val unlisted = object : ClusterRepository by clusters {
+            override fun observeAll(): Flow<List<ClusterConfig>> = flow { throw Broken() }
+        }
+        assertShown("Saving the consent", GrantServerConsent(unlisted, consent, TestTime(), log, sessions)(oidc.id))
+        assertEquals(emptySet(), consent.allowed(identity.id))
+        assertEquals(emptyList(), log.events)
+    }
+
     @Test
     fun theLogin() = runTest {
         val identities = object : IdentityRepository by FakeIdentityRepository(listOf(identity)) {

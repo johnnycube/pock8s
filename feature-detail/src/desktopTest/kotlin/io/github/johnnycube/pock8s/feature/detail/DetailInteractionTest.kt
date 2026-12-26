@@ -66,7 +66,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 
 @OptIn(ExperimentalTestApi::class)
 class DetailInteractionTest {
@@ -568,8 +567,8 @@ class DetailInteractionTest {
     }
 
     /**
-     * A 5,000-line object scrolls through without work proportional to its length. Three checks that do not depend on
-     * the machine's speed (see [Budget]): the lazy list composes a screenful of lines, the jumps cost about what the
+     * A 5,000-line object scrolls through without work proportional to its length. Checks that hold on a
+     * slow or busy machine (see [Budget]): the lazy list composes a screenful of lines, the jumps cost about what the
      * same jumps through 250 lines cost, and a ceiling far above both.
      */
     @Test
@@ -581,22 +580,18 @@ class DetailInteractionTest {
         waitForIdle()
 
         fun jumpThrough(lines: YamlDocument) {
-            for (index in 0 until lines.lineCount step lines.lineCount / 20) onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(index)
-            onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(lines.lineCount - 1)
+            for (index in Budget.stops(lines.lineCount)) onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(index)
         }
-        fun measure(lines: YamlDocument, runs: Int = 2): Duration {
+        fun measure(lines: YamlDocument): Budget.Cost {
             shown = lines
             waitForIdle()
             assertComposesOnScreenOnly("yaml-line:", lines.lineCount)
-            return Budget.bestOf(runs = runs, between = { onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(0) }) { jumpThrough(lines) }
+            onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(0)
+            return Budget.cost { jumpThrough(lines) }
         }
-        // one unmeasured pass on the small input, so the JIT's warm-up does not make the reference look slow
-        measure(small, runs = 1)
-        val reference = measure(small)
-        val elapsed = measure(document)
-
+        val what = "jumps through ${document.lineCount} lines"
+        Budget.assertScalesLikeReference(what, { measure(small) }, { measure(document) }, maxRatio = 1.5)
         onNodeWithTag(yamlLineTag(document.lineCount - 1)).assertIsDisplayed()
-        Budget.assertScalesLikeReference("jumps through ${document.lineCount} lines", reference, elapsed, maxRatio = 3.0)
     }
 
     /** Names and commands are plain copies; YAML may hold a secret and takes the sensitive path (spec, "Security model"). */

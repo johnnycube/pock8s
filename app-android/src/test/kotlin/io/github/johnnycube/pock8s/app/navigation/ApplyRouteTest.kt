@@ -59,9 +59,7 @@ import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -139,6 +137,13 @@ class ApplyRouteTest {
         }
     }
 
+    /**
+     * The app's ViewModel, with its computation on the calling thread: the waits below move the main looper's clock, which
+     * does not wait for a background thread.
+     */
+    private fun applyViewModel(args: ApplyArgs, saved: SavedStateHandle): ApplyViewModel =
+        useCases.viewModel(args, navigator, saved, editors, debounce = ZERO, computation = Dispatchers.Unconfined)
+
     @Composable
     private fun Host() {
         val routes = rememberRouteViewModels()
@@ -148,7 +153,7 @@ class ApplyRouteTest {
         if (top is Route.Apply) {
             RouteScope(routes, top.toString()) {
                 val vm = viewModel(key = "apply:$top") {
-                    useCases.viewModel(ApplyArgs(top.cluster, top.namespace), navigator, createSavedStateHandle(), editors, debounce = ZERO)
+                    applyViewModel(ApplyArgs(top.cluster, top.namespace), createSavedStateHandle())
                 }
                 // The app's own branch, with its BackHandler, as Pock8sApp composes it.
                 ApplyBranch(vm, overlay = false)
@@ -157,12 +162,15 @@ class ApplyRouteTest {
         }
     }
 
-    /** Waits until [done] holds for the apply on screen, moving the main looper's clock, and names the state it got. */
+    /**
+     * Waits until [done] holds for the apply on screen, moving the main looper's clock, and names the state it got. The
+     * screen has composed that state when this returns: Back goes to the handler the state enables.
+     */
     private fun await(what: String, done: (ApplyViewModel) -> Boolean): ApplyViewModel {
         repeat(ROUNDS) {
+            compose.waitForIdle()
             shown?.let { if (done(it)) return it }
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(STEP_MILLIS))
-            compose.waitForIdle()
         }
         throw AssertionError("expected $what, got ${shown?.state?.value}; sent ${session.writes.sent.size}")
     }
@@ -237,7 +245,7 @@ class ApplyRouteTest {
     @Test
     fun `after process death no manifest, review or receipt comes back`() {
         val saved = SavedStateHandle()
-        val vm = useCases.viewModel(ApplyArgs(cluster, "shop"), navigator, saved, editors, debounce = ZERO, scope = vmScope())
+        val vm = applyViewModel(ApplyArgs(cluster, "shop"), saved)
         vm.onIntent(ApplyIntent.Paste(TEXT))
         idle { vm.state.value.canReview }
         vm.onIntent(ApplyIntent.Review)
@@ -246,14 +254,12 @@ class ApplyRouteTest {
         // What the system keeps of the route: its saved state, every value it holds, and nothing else.
         val kept = saved.keys().associateWith { saved.get<Any?>(it) }
         kept.values.forEach { value -> assertFalse(value.toString().contains("settings") || value.toString().contains("fast"), "$value") }
-        val restored = useCases.viewModel(ApplyArgs(cluster, "shop"), navigator, SavedStateHandle(kept), editors, scope = vmScope())
+        val restored = applyViewModel(ApplyArgs(cluster, "shop"), SavedStateHandle(kept))
         assertEquals(ApplyStep.NotStored, restored.state.value.step)
         assertNull(restored.editor)
         assertTrue(restored.state.value.objects.isEmpty())
         assertNull(restored.state.value.outcome)
     }
-
-    private fun vmScope() = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private fun idle(done: () -> Boolean) {
         repeat(ROUNDS) {

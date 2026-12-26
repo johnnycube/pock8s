@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.app.lock
 import android.Manifest
 import android.app.Application
 import android.os.Build
+import android.os.PowerManager
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
@@ -20,14 +21,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** The first frame of a process is the lock screen; nothing of the app is composed. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
 class LockGateTest {
+    // Before the rule launches the activity. With the screen on, the lock screen asks for the unlock at its first focus, and
+    // the lock is Unlocking until the prompt answers, on a thread this test does not wait for: it saw Locked or Unlocking by
+    // the load of the machine. With the screen off nothing asks, and the lock stays as the process began it. That the first
+    // focus asks with the screen on is LockPromptWiringTest's.
     init {
-        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(application).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        shadowOf(application.getSystemService(PowerManager::class.java)).setIsInteractive(false)
     }
 
     @get:Rule
@@ -38,13 +44,7 @@ class LockGateTest {
         compose.onNodeWithTag(LockTags.SCREEN).assertExists()
         compose.onNodeWithTag(APP_CONTENT_TAG).assertDoesNotExist()
         val lock = (compose.activity.application as Pock8sApplication).graph.appLock
-        // The window has the focus at once, so the lock screen asks for the unlock (LockGate) and the lock is Unlocking until
-        // the prompt answers. Robolectric's prompt answers when it likes: run alone, "no screen lock" within 0.1 s, so the lock
-        // is Locked again; in the full suite not within 10 s. Either is the lock screen with nothing of the app composed, which
-        // is what this test is for; only Unlocked would not be (it once failed asking for Locked and seeing Unlocking). Why
-        // the prompt does not answer in the full suite is not known yet.
-        val state = lock.state.value
-        assertTrue(state is LockState.Locked || state == LockState.Unlocking, "$state")
+        assertEquals<LockState>(LockState.Locked(), lock.state.value)
     }
 
     @Test

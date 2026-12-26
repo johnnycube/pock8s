@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
-import kotlin.time.Duration
 
 /**
  * A budget check, not a frame-time measurement: 60 fps can only be measured on a device. Here a 5,000-row list must
@@ -27,22 +26,14 @@ class ListPerformanceTest {
         setContent { Themed(expandedDark) { ResourceListScreen(shown, onIntent = {}) } }
         waitForIdle()
 
-        fun measure(target: ResourceListState, runs: Int = 2): Duration {
+        fun measure(target: ResourceListState): Budget.Cost {
             shown = target
             waitForIdle()
             assertComposesOnScreenOnly("row:", target.rows.size)
-            val rows = target.rows.size
-            return Budget.bestOf(runs = runs, between = { onNodeWithTag(LIST_TAG).performScrollToIndex(0) }) {
-                for (index in 0 until rows step rows / 20) onNodeWithTag(LIST_TAG).performScrollToIndex(index)
-                onNodeWithTag(LIST_TAG).performScrollToIndex(rows - 1)
-            }
+            onNodeWithTag(LIST_TAG).performScrollToIndex(0)
+            return Budget.cost { for (index in Budget.stops(target.rows.size)) onNodeWithTag(LIST_TAG).performScrollToIndex(index) }
         }
-        // one unmeasured pass on the small input, so the JIT's warm-up does not make the reference look slow
-        measure(small, runs = 1)
-        val reference = measure(small)
-        val elapsed = measure(state)
-
+        Budget.assertScalesLikeReference("jumps through 5,000 rows", { measure(small) }, { measure(state) }, maxRatio = 1.5)
         onNodeWithTag(rowTag(state.rows.last().key)).assertIsDisplayed()
-        Budget.assertScalesLikeReference("jumps through 5,000 rows", reference, elapsed, maxRatio = 3.0)
     }
 }

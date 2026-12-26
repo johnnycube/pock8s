@@ -69,7 +69,9 @@ object ScreenshotMatrix {
 
     /**
      * How long one rendering may take. The default of a minute is too short when `./gradlew build` runs lint, native
-     * compilations and several test JVMs in parallel on a small machine; a slow render is not a failed one.
+     * compilations and several test JVMs in parallel on a small machine; a slow render is not a failed one. Nothing in a
+     * test waits for this time: it only ends a test that hangs. The root build file sets the same limit for the runTest
+     * that Compose wraps around every desktop test, which does not know this one.
      */
     val TEST_TIMEOUT: Duration = 5.minutes
 

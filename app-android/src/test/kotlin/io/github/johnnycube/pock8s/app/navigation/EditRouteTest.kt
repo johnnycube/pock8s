@@ -38,6 +38,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlMatch
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -111,7 +112,14 @@ class EditRouteTest {
         if (top is Route.Edit) {
             RouteScope(routes, top.toString()) {
                 val vm = viewModel(key = "edit:$top") {
-                    useCases.viewModel(EditArgs(top.cluster, top.ref), navigator, createSavedStateHandle(), editors)
+                    // Computes on the calling thread: awaitStep moves the main looper's clock, which waits for no other thread.
+                    useCases.viewModel(
+                        EditArgs(top.cluster, top.ref),
+                        navigator,
+                        createSavedStateHandle(),
+                        editors,
+                        computation = Dispatchers.Unconfined,
+                    )
                 }
                 SideEffect { shown = vm }
             }

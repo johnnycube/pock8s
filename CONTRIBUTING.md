@@ -455,8 +455,10 @@ list is widened only with a case that shows the gap.
 - A test that reads files outside its module declares them as inputs of its task in the root `build.gradle.kts` (`repositoryFiles`,
   `licenceFiles`, `kotlinFiles`). Otherwise the build cache hands back an old pass.
 - A budget is no limit in seconds, as a busy computer is two to three times slower. `Budget`, a copy in the `desktopTest` of each module
-  that has one, counts the items a list composed and compares the CPU time of a big input with that of a small one. Common code uses
-  `WallBudget` of `domain-testing`.
+  that has one, counts the items a list composed and compares the allocated bytes and, with a wide limit, the CPU time of a big input
+  with those of a small one. Common code uses `WallBudget` of `domain-testing`.
+- A UI test counts as hung after `ScreenshotMatrix.TEST_TIMEOUT`, which the root build file sets for the `runTest` that Compose puts
+  around it as well.
 - A regex runs on ICU on Android, not on the JDK's engine. Escape every `{`, `}` and `]` that is meant literally. Use no `\p{..}`,
   `\h`, `\R`, `\X`, class intersection, unbounded lookbehind, back reference beyond the groups, or `[:` in a class. `\d \w \s \b` and
   `(?i)` are Unicode-aware there, so a validator spells `[0-9]`. `AndroidRegexArchitectureTest` walks every regex by these rules and
