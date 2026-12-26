@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.io.encoding.Base64
 
 /**
- * The values a reveal covers: each value of a Secret's `data` (base64, as the API keeps it) and `stringData` (text),
- * one per tap. Nothing else is read through a reveal: every other field is shown without one.
+ * The values a reveal covers: each value of a Secret's `data` (base64, as the API keeps it), of its `stringData` and of
+ * its annotations (text), one per tap. Nothing else is read through a reveal: every other field is shown without one.
  *
  * Not the `last-applied-configuration` annotation, which [SecretMasking] masks too: on a Secret it repeats every value,
  * so one tap would show them all. It stays masked; a later version may show it with its values masked again.
@@ -21,12 +21,16 @@ object RevealPaths {
         return when {
             keys.size == 2 && keys[0] == DATA -> RevealedValue.Encoding.BASE64
             keys.size == 2 && keys[0] == STRING_DATA -> RevealedValue.Encoding.TEXT
+            keys.size == 3 && keys[0] == METADATA && keys[1] == ANNOTATIONS && keys[2] != SecretMasking.LAST_APPLIED ->
+                RevealedValue.Encoding.TEXT
             else -> null
         }
     }
 
     private const val DATA = "data"
     private const val STRING_DATA = "stringData"
+    private const val METADATA = "metadata"
+    private const val ANNOTATIONS = "annotations"
 }
 
 /**
@@ -43,7 +47,7 @@ object RevealPaths {
  */
 class RevealedValue private constructor(
     private val grant: RevealGrant,
-    /** Where the value stands in the Secret: `data.<key>` or `stringData.<key>`. */
+    /** Where the value stands in the Secret: `data.<key>`, `stringData.<key>` or `metadata.annotations.<key>`. */
     val path: ObjectPath,
     val encoding: Encoding,
     stored: String,

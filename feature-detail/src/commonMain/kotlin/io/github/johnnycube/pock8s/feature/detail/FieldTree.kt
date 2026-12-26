@@ -14,11 +14,12 @@ import io.github.johnnycube.pock8s.domain.model.RevealPaths
 internal object FieldTree {
     /**
      * [revealsFor]: the kind of the object when [node] is its root, so a masked value that a reveal covers (a Secret's
-     * `data` and `stringData`, [RevealPaths]) carries its path; null for a subtree (spec, status).
+     * `data`, `stringData` and annotations, [RevealPaths]) carries its path; null for a subtree (spec, status). [at]: the
+     * keys from the root to [node] when it is not the root itself.
      */
-    fun lines(node: FieldNode?, revealsFor: GroupKind? = null): List<TreeLine> {
+    fun lines(node: FieldNode?, revealsFor: GroupKind? = null, at: List<String> = emptyList()): List<TreeLine> {
         val out = ArrayList<TreeLine>()
-        val root = if (revealsFor == null) null else emptyList<String>()
+        val root = at.takeIf { revealsFor != null }
         when (node) {
             is FieldNode.Fields -> node.entries.forEach { add(out, it.name, it.value, null, 0, revealsFor, root?.plus(it.name)) }
             is FieldNode.Items -> node.values.forEachIndexed { index, value ->

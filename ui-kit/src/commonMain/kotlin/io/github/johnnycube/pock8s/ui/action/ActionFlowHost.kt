@@ -43,6 +43,7 @@ import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
@@ -139,6 +140,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_failed_said
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_current
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_duplicate
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_empty
+import io.github.johnnycube.pock8s.ui.resources.std_metadata_hidden
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_hint
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_key
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_label
@@ -395,7 +397,9 @@ private fun StepContent(step: ActionStep, typed: Int, onEvent: (ActionEvent) -> 
                 Text(stringResource(Res.string.std_metadata_none), style = MaterialTheme.typography.bodyMedium)
             }
             step.current.entries.take(SHOWN_ENTRIES).forEach { (key, value) ->
-                UntrustedText("$key=$value", style = Pock8sTheme.type.monoSmall, maxLength = 253, maxLines = 2)
+                // A Secret's annotation: its key, and that the value is hidden, not the mask as if it were the value.
+                val line = if (value == SecretMasking.MASK) stringResource(Res.string.std_metadata_hidden, key) else "$key=$value"
+                UntrustedText(line, style = Pock8sTheme.type.monoSmall, maxLength = 253, maxLines = 2)
             }
             // Labels and annotations are technical text, an annotation's value can hold a host or a token: the keyboard is
             // asked not to suggest or learn from it, as in the other text fields of the app (PrivateKeyboard).

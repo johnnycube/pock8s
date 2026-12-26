@@ -2,9 +2,11 @@ package io.github.johnnycube.pock8s.ui.action
 
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -29,6 +31,20 @@ class MetadataPrivacyTest {
                     .assertExists()
                 assertTrue(privacy.wrapped >= 1, "$action")
             }
+        }
+    }
+
+    /** The mask is no value to copy into the lines: a Secret's annotation says that its value is hidden. */
+    @Test
+    fun aSecretsAnnotationShowsItsKeyAndNoMask() {
+        val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
+        val current = mapOf("kapp.k14s.io/original" to SecretMasking.MASK)
+        val step = ActionStep.MetadataInput(secret, StandardAction.EDIT_ANNOTATIONS, "", current, null)
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK), content = {
+            ActionFlowHost(ActionFlowState(step = step), LayoutClass.COMPACT, onEvent = {})
+        }) {
+            onNode(hasText("kapp.k14s.io/original (value hidden)")).assertExists()
+            onNode(hasText(SecretMasking.MASK, substring = true)).assertDoesNotExist()
         }
     }
 }

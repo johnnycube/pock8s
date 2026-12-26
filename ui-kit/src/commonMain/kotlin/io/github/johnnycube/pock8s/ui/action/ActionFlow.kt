@@ -94,8 +94,8 @@ sealed interface ActionStep {
     }
 
     /**
-     * The lines of a label or annotation edit. [current] is what the object has now, without what the app masks, shown
-     * so the user sees what they change. [problem] is the first line that is not a change.
+     * The lines of a label or annotation edit. [current] is what the object has now, without the last-applied
+     * configuration, shown so the user sees what they change; a Secret's annotation is there with [SecretMasking.MASK] for its value. [problem] is the first line that is not a change.
      */
     data class MetadataInput(
         override val ref: ObjectRef,

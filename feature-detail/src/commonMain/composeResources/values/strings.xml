@@ -239,7 +239,7 @@
     <string name="edit_problem_version">metadata.resourceVersion and metadata.uid must stay as they were opened. They tell the server what you edited.</string>
     <string name="edit_problem_managed_fields">metadata.managedFields is the server's; leave it out.</string>
     <string name="edit_problem_token">A masked value is locked, and this one was moved, copied or broken. Undo that change, or delete the value whole.</string>
-    <string name="edit_problem_masked_set">Setting a Secret value comes in a later version. Keep the masked value or delete it.</string>
+    <string name="edit_problem_masked_set">Setting a Secret value comes in a later version. Keep the masked value or delete it. Edit annotations sets a Secret's annotation.</string>
     <string name="edit_problem_unknown_field">The schema does not know this field. The server decides in the dry run.</string>
     <string name="edit_problem_type">The schema expects another type here. The server decides in the dry run.</string>
     <string name="edit_server_refused">The server refused the object:</string>

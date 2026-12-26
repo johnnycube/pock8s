@@ -694,6 +694,8 @@ class DetailViewModel(
         deletionRequestedAt = detail.deletionRequestedAt,
         labels = detail.labels.toList().sortedBy { it.first },
         annotations = detail.annotations.toList().sortedBy { it.first },
+        revealableAnnotations = FieldTree.lines(detail.content.at(*ANNOTATIONS), detail.ref.kind, ANNOTATIONS.asList())
+            .filter { (it.value as? TreeValue.Hidden)?.reveal != null }.associateBy { it.key },
         owners = listOfNotNull(controllerOwner(detail)),
         conditions = detail.conditions.map(::condition),
         finalizers = detail.finalizers,
@@ -897,6 +899,8 @@ class DetailViewModel(
         val OWNER_TIMEOUT = 3.seconds
     }
 }
+
+private val ANNOTATIONS = arrayOf("metadata", "annotations")
 
 /** The mask at [path] (keys only) of a masked object's [content], or null when nothing masked stands there. */
 internal fun maskAt(content: FieldNode.Fields, path: ObjectPath): FieldNode.Masked? {

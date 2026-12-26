@@ -55,6 +55,18 @@ class EditNoticesTest {
         assertEquals(listOf(EditNotice.GitOps(GitOpsTool.ARGO_CD, null)), EditNotices.of(base(obj(), synced)))
     }
 
+    /** A Secret's annotation values are masked, so its Argo CD application is named only where a label names it. */
+    @Test
+    fun aMaskedArgoTrackingStillSaysArgoCd() {
+        val annotations = obj("argocd.argoproj.io/tracking-id" to FieldNode.Masked(27))
+        assertEquals(listOf(EditNotice.GitOps(GitOpsTool.ARGO_CD, null)), EditNotices.of(base(obj("annotations" to annotations))))
+        val labels = obj("argocd.argoproj.io/instance" to text("shop"))
+        assertEquals(
+            listOf(EditNotice.GitOps(GitOpsTool.ARGO_CD, "shop")),
+            EditNotices.of(base(obj("annotations" to annotations, "labels" to labels))),
+        )
+    }
+
     @Test
     fun theLastAppliedConfigurationSaysKubectlApplyManagesIt() {
         val annotations = obj(SecretMasking.LAST_APPLIED to FieldNode.Masked(), "helm.toolkit.fluxcd.io/x" to text("y"))

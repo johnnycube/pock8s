@@ -134,7 +134,7 @@ data class FieldOwnership(val byPath: Map<ObjectPath, List<FieldOwner>> = emptyM
  * An object opened for editing: what the editor starts from and what every later step compares with.
  *
  * [text] is the YAML the editor shows, without `managedFields`, with each masked value (a Secret's `data` and
- * `stringData`, `last-applied-configuration`) as a token that only the read gateway can put the value back for; [content]
+ * `stringData` and annotations, `last-applied-configuration` of any kind) as a token that only the read gateway can put the value back for; [content]
  * is the same object as a masked tree with fingerprints. Neither holds a secret value. [resourceVersion] and [uid] make
  * the save a conflict if the object changed or was recreated since.
  *

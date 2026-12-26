@@ -466,7 +466,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **The values of a Secret you only look at no longer stay in memory.** An open list of Secrets kept the annotation in which `kubectl apply`
   stores the whole Secret, and an open Secret kept its values behind the masked ones. Neither was shown, logged or
   written to disk. pock8s now drops these values as soon as an answer of the cluster is read, before it keeps anything.
-  A copy that another tool keeps in its own annotation (kapp, for example) is still kept and shown on an open Secret.
+- **A Secret's annotations are masked** like its values, since tools such as kapp keep a copy of the whole Secret in one. Their keys
+  stay visible, **Show** shows one value after the same verification, and **Edit annotations** still sets them; Edit YAML keeps or removes them.
 - **Smaller words.** Home says **Not checked** for a cluster it has not asked; a CPU's percentage fits the value beside
   it; "The server answered 503" has no colon without a reason after it; a single hidden row or usage read is counted in
   the singular; a Helm release says how it was applied only when it says so itself.

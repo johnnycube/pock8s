@@ -64,10 +64,10 @@ class EditPortTest {
         assertEquals("41", base.resourceVersion)
         assertFalse(base.truncated)
         val tokens = Regex("⟪masked:[0-9a-f]{32}:[0-9]⟫").findAll(base.text).map { it.value }.toList()
-        assertEquals(3, tokens.size, base.text)
+        assertEquals(4, tokens.size, base.text)
         assertEquals(1, tokens.map { it.substringAfter(':').substringBefore(':') }.distinct().size, "one nonce per opening")
         assertTrue("team: payments" in base.text, base.text)
-        assertTrue("owner: ops" in base.text, base.text)
+        assertTrue("owner: \"⟪masked:" in base.text || "owner: ⟪masked:" in base.text, base.text)
         assertFalse("managedFields" in base.text, base.text)
         val masked = assertIs<FieldNode.Masked>(base.content.at("data", "password"))
         assertEquals("supersecret".length, masked.length)
@@ -141,6 +141,35 @@ class EditPortTest {
         assertEquals(canonical(EditFixtures.secret()).replace("\"team\":\"payments\"", "\"team\":\"billing\""), edit.body)
         val changes = ObjectDiff.changes(base.content, edit.content, base.listKeys, Noise(false))
         assertEquals(listOf(ObjectPath.of("metadata", "labels", "team")), changes.map { it.path })
+    }
+
+    /** kapp keeps the whole object in an annotation of its own: hidden like a value, sent back as it was, removable. */
+    @Test
+    fun anotherToolsCopyInAnAnnotationIsHiddenAndSentBackUnchanged() = runTest {
+        val copy = """{\"data\":{\"password\":\"$PASSWORD\"}}\n"""
+        val live = canonical(EditFixtures.secret()).replace("\"owner\":\"ops\"", "\"kapp.k14s.io/original\":\"$copy\",\"owner\":\"ops\"")
+        val rig = Rig().apply { seedSecret(EditFixtures.obj(live)) }
+        val base = rig.open(SECRET_REF)
+        assertFalse(PASSWORD in base.text, base.text)
+        val masked = assertIs<FieldNode.Masked>(base.content.at("metadata", "annotations", "kapp.k14s.io/original"))
+        assertNotNull(masked.fingerprint)
+        assertEquals(live, rig.ready(base, base.text).body)
+        val edit = rig.ready(base, base.text.replace("team: payments", "team: billing"))
+        assertEquals(live.replace("\"team\":\"payments\"", "\"team\":\"billing\""), edit.body)
+        val removed = rig.ready(base, removeLine(base.text, "kapp.k14s.io/original:"))
+        assertFalse("kapp" in removed.body, "a removed line removes the annotation")
+        assertTrue("\"owner\":\"ops\"" in removed.body, "and keeps the other one")
+    }
+
+    @Test
+    fun aSecretsAnnotationTypedIntoTheTextIsRefusedLikeAValue() = runTest {
+        val rig = Rig().apply { seedSecret() }
+        val base = rig.open(SECRET_REF)
+        val invalid = rig.invalid(base, replaceLine(base.text, "owner:", "    owner: dev"))
+        assertEquals(listOf(EditProblem.Kind.MASKED_VALUE_SET), invalid.kinds())
+        assertEquals("metadata.annotations.owner", invalid.problems.single().path)
+        val added = rig.invalid(base, replaceLine(base.text, "owner:", "${lineOf(base.text, "owner:")}\n    note: x"))
+        assertEquals(listOf(EditProblem.Kind.MASKED_VALUE_SET), added.kinds())
     }
 
     @Test

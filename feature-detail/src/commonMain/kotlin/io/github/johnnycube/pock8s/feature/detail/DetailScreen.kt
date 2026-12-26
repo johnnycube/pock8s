@@ -609,6 +609,17 @@ private fun Overview(
 ) {
     var labelsOpen by rememberSaveable { mutableStateOf(true) }
     var annotationsOpen by rememberSaveable { mutableStateOf(false) }
+    // The reveal's bar stands above the values the last Show was tapped among: a Secret's annotations or its data.
+    var askedAnnotation by rememberSaveable { mutableStateOf(false) }
+    val barAtAnnotations = askedAnnotation && annotationsOpen
+    fun reveals(annotations: Boolean) = RevealRows(
+        state.reveal,
+        state.ref.name,
+        onIntent = {
+            if (it is DetailIntent.ShowValue) askedAnnotation = annotations
+            onIntent(it)
+        },
+    ) { copied -> onIntent(if (onCopySecret(copied)) DetailIntent.ValueCopied else DetailIntent.ValueNotCopied) }
     // Branches below the first level start closed; this holds the ones the user toggled, so updates keep the folds.
     var toggled by rememberSaveable { mutableStateOf(listOf<String>()) }
     val toggledSet = toggled.toSet()
@@ -666,8 +677,14 @@ private fun Overview(
             }
         }
         if (annotationsOpen) {
+            val reveals = reveals(annotations = true)
+            if (barAtAnnotations && overview.revealableAnnotations.isNotEmpty()) revealBar("annotations", reveals)
             items(overview.annotations, key = { "annotation:" + it.first }) { (key, value) ->
-                KeyValue(key, value, onDescribe = { describe(FieldPath("metadata", "annotations", key)) })
+                val onDescribe = { describe(FieldPath("metadata", "annotations", key)) }
+                when (val line = overview.revealableAnnotations[key]) {
+                    null -> KeyValue(key, value, onDescribe)
+                    else -> TreeRow(line, collapsed = false, toggle = {}, Modifier, reveals, onDescribe)
+                }
             }
         }
         if (overview.finalizers.isNotEmpty()) {
@@ -685,10 +702,18 @@ private fun Overview(
     val trees: LazyListScope.() -> Unit = {
         tree("spec", Res.string.section_spec, overview.spec, collapsed(overview.spec), toggle, FieldPath("spec"), describe)
         tree("status", Res.string.section_status, overview.status, collapsed(overview.status), toggle, FieldPath("status"), describe)
-        val reveals = RevealRows(state.reveal, state.ref.name, onIntent) { copied ->
-            onIntent(if (onCopySecret(copied)) DetailIntent.ValueCopied else DetailIntent.ValueNotCopied)
-        }
-        tree("other", Res.string.section_data, overview.other, collapsed(overview.other), toggle, FieldPath(), describe, reveals)
+        val reveals = reveals(annotations = false)
+        tree(
+            "other",
+            Res.string.section_data,
+            overview.other,
+            collapsed(overview.other),
+            toggle,
+            FieldPath(),
+            describe,
+            reveals,
+            withBar = !barAtAnnotations,
+        )
     }
     val padding = PaddingValues(horizontal = horizontal, vertical = 12.dp)
 
@@ -796,19 +821,24 @@ private fun LazyListScope.tree(
     describe: (FieldPath) -> Unit,
     /** A Secret's values that can be shown after a verification; only in the object's own section. */
     reveals: RevealRows? = null,
+    /** Whether the reveal's bar stands here; it stands in one place. */
+    withBar: Boolean = true,
 ) {
     if (lines.isEmpty()) return
     section(key, title)
-    val revealSaysSomething = reveals != null && (reveals.model.phase != RevealPhase.Closed || reveals.model.notice != null)
-    if (reveals != null && revealSaysSomething && lines.any { (it.value as? TreeValue.Hidden)?.reveal != null }) {
-        item(key = "$key-reveal") { RevealBar(reveals.model, reveals.secretName, onHide = { reveals.onIntent(DetailIntent.HideValues) }) }
-    }
+    if (reveals != null && withBar && lines.any { (it.value as? TreeValue.Hidden)?.reveal != null }) revealBar(key, reveals)
     items(FieldTree.visible(lines, collapsed), key = { "$key:" + it.id }, contentType = { "tree" }) { line ->
         TreeRow(line, line.id in collapsed, toggle, Modifier.testTag(treeLineTag("$key.${line.id}")), reveals) {
             // The path is read off the lines when it is asked for; no row computes one to be drawn.
             describe(root + FieldTree.path(lines, line))
         }
     }
+}
+
+/** The reveal's bar, while the reveal has something to say. */
+private fun LazyListScope.revealBar(key: String, reveals: RevealRows) {
+    if (reveals.model.phase == RevealPhase.Closed && reveals.model.notice == null) return
+    item(key = "$key-reveal") { RevealBar(reveals.model, reveals.secretName, onHide = { reveals.onIntent(DetailIntent.HideValues) }) }
 }
 
 /** What the rows of a Secret's values need to show and hide them. */

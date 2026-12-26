@@ -15,7 +15,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * One live object for the detail view. Secret data, `stringData` and the last-applied annotation are masked here,
+ * One live object for the detail view. Secret data, `stringData`, annotations and the last-applied annotation are masked here,
  * whatever the adapter did, so no adapter bug can put a Secret on screen. Connectivity failures keep the last known
  * object with its age, like lists do.
  */

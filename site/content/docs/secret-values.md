@@ -15,7 +15,9 @@ server decides, pock8s only asks it.
 ## Show a value
 
 1. Open the Secret and stay on its **Overview**. Under **Other fields**, each key of `data` and `stringData` reads
-   "•••• hidden" with its length and has **Show** beside it.
+   "•••• hidden" with its length and has **Show** beside it. So does each annotation under **Annotations**: tools such
+   as kapp keep a copy of the whole Secret in one, so pock8s hides the value of every annotation of a Secret.
+   Only `last-applied-configuration` has no **Show**.
 2. Tap **Show** on the value you need. The system asks for your fingerprint, face or screen lock. The prompt
    names the Secret, its namespace and the cluster.
 3. After the verification, that one value is shown in place, below its key, and the line of the key says **shown**.
@@ -89,12 +91,10 @@ the clipboard is as it was.
 
 - The security log records one line per reveal: that values of the Secret `<namespace>/<name>` on that cluster were
   shown. It holds no key, no value and no hash of one.
-- For a list of Secrets, a search and a Secret you open, pock8s keeps no value of `data`, `stringData` or the annotation
-  `last-applied-configuration` without a reveal. The cluster sends them along with a Secret you open, and often with a
-  list (in that annotation of `kubectl apply`), and pock8s drops them as soon as it has read the answer. What the read
+- For a list of Secrets, a search and a Secret you open, pock8s keeps no value of `data`, `stringData` or an
+  annotation without a reveal. The cluster sends them along with a Secret you open, and often with a list (in the
+  annotation of `kubectl apply`, for example), and pock8s drops them as soon as it has read the answer. What the read
   itself leaves in memory stays until the memory is reused.
-- Copies that other tools keep in annotations of their own (kapp, for example) are shown as they are on an opened
-  Secret and in its YAML.
 - A value is never written to disk, never in the app's saved state, never logged and never in an error. When the
   reveal ends, pock8s drops the value and overwrites the copy it holds; the copies that Android's text drawing and the
   read from the cluster leave in memory are not under its control and stay until the memory is reused. While pock8s is

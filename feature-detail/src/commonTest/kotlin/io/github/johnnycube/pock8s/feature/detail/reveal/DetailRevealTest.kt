@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.RevealedValue
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.SecretValueRead
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -130,6 +131,32 @@ class DetailRevealTest {
         assertEquals(SecurityEventKind.SECRET_VALUES_SHOWN, line.kind)
         assertEquals("shop/db", line.detail)
         viewModel.onIntent(DetailIntent.HideValues)
+    }
+
+    /** One annotation per tap under the same reveal; `last-applied-configuration` repeats every value and has no Show. */
+    @Test
+    fun anAnnotationOfASecretIsShownLikeAValue() = runTest(dispatcher) {
+        val note = ObjectPath.of("metadata", "annotations", "tool.example.com/note")
+        harness.secretValues.values[note] = "FAKE-test-note"
+        val annotations = mapOf("tool.example.com/note" to "FAKE-test-note", SecretMasking.LAST_APPLIED to "FAKE-copy")
+        val plain = secretDetail()
+        val metadata = fields("name" to text("db"), "annotations" to fields(*annotations.map { it.key to text(it.value) }.toTypedArray()))
+        val content = FieldNode.Fields(plain.content.entries.map { if (it.name == "metadata") Field("metadata", metadata) else it })
+        val viewModel = detail(detail = plain.copy(annotations = annotations, content = content))
+        val overview = assertNotNull(viewModel.state.value.overview)
+        assertFalse("FAKE-" in overview.toString(), "$overview")
+        assertEquals(annotations.keys.sorted(), overview.annotations.map { it.first }, "every key stays visible")
+        assertEquals(setOf("tool.example.com/note"), overview.revealableAnnotations.keys)
+        val hidden = assertIs<TreeValue.Hidden>(overview.revealableAnnotations.values.single().value)
+        assertEquals(TreeValue.Hidden("FAKE-test-note".length, note), hidden)
+
+        viewModel.onIntent(DetailIntent.ShowValue(PASSWORD))
+        viewModel.onIntent(DetailIntent.ShowValue(note))
+        assertEquals(1, harness.prompted.size)
+        assertEquals("FAKE-test-note", viewModel.shownText(note))
+        assertFalse(viewModel.reveal.shown.getValue(note).changed)
+        viewModel.onIntent(DetailIntent.HideValues)
+        assertTrue(viewModel.reveal.shown.isEmpty())
     }
 
     @Test

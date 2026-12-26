@@ -74,7 +74,7 @@ class EditAnswerFingerprintsTest {
         for (dryRun in listOf(true, false)) {
             val answer = answer(sent.send(body.withVersionOf(sent), dryRun))
             val opened = EditTexts.maskedValues(sent.base.content)
-            assertEquals(3, opened.size, "both values and the last-applied copy")
+            assertEquals(4, opened.size, "both values and both annotations")
             assertEquals(opened, EditTexts.maskedValues(answer.content), "the same paths, lengths and fingerprints")
             assertEquals(
                 sent.rig.masking.fingerprints.of(PASSWORD),

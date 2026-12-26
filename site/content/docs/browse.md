@@ -347,7 +347,7 @@ has none. Your search and the place you scrolled to stay as they are: when you c
 shows the line you left it at, and only **Next**, **Previous** or a new search moves it to a match. The keyboard is
 asked not to learn from the search and to show no suggestions, as in the editor.
 
-`managedFields` are left out. Secret values and the `last-applied-configuration` annotation are masked as `'***'`. They stay
+`managedFields` are left out. The values and annotations of a Secret, and the `last-applied-configuration` annotation of any object, are masked as `'***'`. They stay
 masked here also while values are shown on the overview.
 
 ## Events

@@ -100,6 +100,21 @@ class SecretValuePortTest {
     }
 
     @Test
+    fun anAnnotationIsRevealedAsTextUnderTheSameGrant() = runTest {
+        val owner = ObjectPath(listOf(Step.Key("metadata"), Step.Key("annotations"), Step.Key("owner")))
+        val grant = grant()
+        val value = assertIs<SecretValueRead.Shown>(read(grant, owner)).value
+        assertEquals("ops", value.text())
+        assertEquals("ops", value.utf8())
+        val detail = Objects.detail(SECRET_REF.kind, EditFixtures.secret())
+        val mask = assertIs<FieldNode.Masked>(detail.content.at("metadata", "annotations", "owner"))
+        assertFalse(value.differsFrom(mask))
+        app.window.closeAll()
+        assertNull(value.text())
+        assertEquals(SecretValueRead.Ended, read(grant, owner))
+    }
+
+    @Test
     fun theLastAppliedCopyIsNotRevealed() = runTest {
         // It repeats every value: one tap would show them all.
         assertEquals(SecretValueRead.NotCovered, read(grant(), LAST_APPLIED_PATH))
@@ -182,9 +197,9 @@ class SecretValuePortTest {
     @Test
     fun aPathNoRevealCoversSendsNothing() = runTest {
         val type = ObjectPath(listOf(Step.Key("type")))
-        val owner = ObjectPath(listOf(Step.Key("metadata"), Step.Key("annotations"), Step.Key("owner")))
-        assertEquals(SecretValueRead.NotCovered, read(grant(), type))
-        assertEquals(SecretValueRead.NotCovered, read(grant(), owner))
+        val label = ObjectPath(listOf(Step.Key("metadata"), Step.Key("labels"), Step.Key("team")))
+        val annotations = ObjectPath(listOf(Step.Key("metadata"), Step.Key("annotations")))
+        listOf(type, label, annotations).forEach { assertEquals(SecretValueRead.NotCovered, read(grant(), it), it.text) }
         assertEquals(0, gets())
     }
 

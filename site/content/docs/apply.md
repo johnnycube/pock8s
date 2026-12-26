@@ -51,7 +51,8 @@ not opened; the screen says which, without showing the text. A byte order mark a
 
 pock8s seals a Secret's values the moment the text comes in, by Paste, Open file or a paste into the editor, before
 the editor shows it. Each value of a Secret's `data` and `stringData`, and its `last-applied-configuration`
-annotation, is taken out of the text and a locked chip stands in its place. The values go back only into what the dry
+annotation, is taken out of the text and a locked chip stands in its place. Its other annotations stay in the text as
+you wrote them; the diff and the review mask them. The values go back only into what the dry
 run and the apply send. The editor, its undo, the problems, the diff, the review, the action log and everything the
 screen keeps never hold one. Every object whose `kind` is `Secret` is sealed, in a multi-document text and in the
 items of any list, at any depth (`kind: List`, `SecretList`, a list inside a list).

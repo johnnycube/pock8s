@@ -100,23 +100,33 @@ data class MaskingPolicy(
     val maskedFields: Set<String>,
     /** Annotations whose values are replaced. */
     val maskedAnnotations: Set<String>,
+    /** Every annotation's value is replaced, whatever its key. */
+    val maskEveryAnnotation: Boolean = false,
     /** `metadata.managedFields` is noise for people and is always dropped. */
     val dropManagedFields: Boolean = true,
-)
+) {
+    /** Whether the value of the annotation [key] is replaced. */
+    fun hidesAnnotation(key: String): Boolean = maskEveryAnnotation || key in maskedAnnotations
+}
 
 object SecretMasking {
     const val LAST_APPLIED: String = "kubectl.kubernetes.io/last-applied-configuration"
 
-    /** The last-applied annotation repeats the whole object, Secret data included, so it is masked on every kind. */
+    /**
+     * The last-applied annotation repeats the whole object, Secret data included, so it is masked on every kind. On a
+     * Secret every annotation value is: other tools keep such a copy too (kapp's `kapp.k14s.io/original`), and a list of
+     * the known ones would show the copy of a tool nobody listed.
+     */
     fun policyFor(kind: GroupKind): MaskingPolicy = MaskingPolicy(
         maskedFields = if (kind == GroupKind.SECRET) setOf("data", "stringData") else emptySet(),
         maskedAnnotations = setOf(LAST_APPLIED),
+        maskEveryAnnotation = kind == GroupKind.SECRET,
     )
 
     fun mask(detail: ObjectDetail): ObjectDetail {
         val policy = policyFor(detail.ref.kind)
         return detail.copy(
-            annotations = detail.annotations.mapValues { (key, value) -> if (key in policy.maskedAnnotations) MASK else value },
+            annotations = detail.annotations.mapValues { (key, value) -> if (policy.hidesAnnotation(key)) MASK else value },
             content = mask(detail.content, policy),
         )
     }
@@ -145,17 +155,17 @@ object SecretMasking {
     }
 
     private fun maskAnnotations(annotations: FieldNode, policy: MaskingPolicy): FieldNode {
-        val fields = annotations as? FieldNode.Fields ?: return annotations
+        val fields = annotations as? FieldNode.Fields
+            ?: return if (policy.maskEveryAnnotation && annotations != FieldNode.Null) FieldNode.Masked() else annotations
         return FieldNode.Fields(
             // A value masked already keeps its fingerprint, as in [maskValues]: masking twice (the gateway, then the edit's
             // preview) must not make an unchanged `last-applied-configuration` look changed.
             fields.entries.map {
-                if (it.name in policy.maskedAnnotations &&
-                    it.value !is FieldNode.Masked
-                ) {
-                    Field(it.name, FieldNode.Masked())
-                } else {
-                    it
+                when {
+                    it.value is FieldNode.Masked || !policy.hidesAnnotation(it.name) -> it
+                    // No reveal shows it, so nothing asks for its size.
+                    it.name == LAST_APPLIED -> Field(it.name, FieldNode.Masked())
+                    else -> Field(it.name, FieldNode.Masked(sizeOf(ANNOTATIONS, it.value)))
                 }
             },
         )

@@ -55,7 +55,8 @@ protected, and where the borders between the library, the domain and the app run
   import reports them. `proxy-url` is reported as unsupported.
 - Strings from clusters are untrusted: one renderer isolates bidi, escapes control and zero-width
   characters, caps length, never auto-links.
-- Secrets: `data`, `stringData` and the last-applied annotation are masked in YAML and detail views.
+- Secrets: `data`, `stringData` and every annotation value are masked in YAML and detail views (since 2026-12-26 every
+  annotation, not only last-applied: other tools keep a copy of the object in theirs).
   Secrets are listed from Table data with metadata only, and every annotation is dropped on receipt.
 - For later versions, decided now so contracts do not drift: imported descriptors are view-only in version 1;
   delete tiers use an allow-list (T2 only for controller-owned Pods, Jobs, Events; any object with finalizers

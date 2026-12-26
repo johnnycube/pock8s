@@ -11,6 +11,7 @@ import io.github.johnnycube.kubekmp.core.WatchEvent
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.EditBase
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
@@ -178,21 +179,32 @@ class SecretMemoryTest {
     @Test
     fun aSecretsDetailHoldsKeysAndSizesButNoValue() = runTest {
         val rig = Rig(this)
-        rig.client.put(secrets, secret(annotations = KUBECTL))
+        rig.client.put(secrets, secret())
         val states = rig.open(rig.session.resources.observe(db))
         val detail = assertIs<ObjectState.Ready>(states.last()).detail
         assertEquals(FieldNode.Masked(SecretMasking.sizeOf("data", VALUE)), detail.content.at("data", "password"))
+        assertEquals(FieldNode.Masked(VALUE.length), detail.content.at("metadata", "annotations", "tool.example.com/note"))
+        assertEquals(setOf(SecretMasking.LAST_APPLIED, "kapp.k14s.io/original", "tool.example.com/note"), detail.annotations.keys)
         rig.assertNoValue(states)
 
         val watch = rig.client.awaitWatch()
-        watch.send(WatchEvent.Modified(secret(version = "11", annotations = KUBECTL)))
+        watch.send(WatchEvent.Modified(secret(version = "11")))
         runCurrent()
         assertEquals("11", assertIs<ObjectState.Ready>(states.last()).detail.resourceVersion)
         rig.assertNoValue(states)
 
-        watch.send(WatchEvent.Deleted(secret(version = "12", annotations = KUBECTL)))
+        watch.send(WatchEvent.Deleted(secret(version = "12")))
         runCurrent()
         assertEquals("11", assertIs<ObjectState.Deleted>(states.last()).lastKnown?.resourceVersion)
+        rig.assertNoValue(states)
+    }
+
+    @Test
+    fun aSecretsDetailThatIsPolledHoldsNoValue() = runTest {
+        val rig = Rig(this, watchable = false)
+        rig.client.put(secrets, secret())
+        val states = rig.open(rig.session.resources.observe(db))
+        assertEquals("7", assertIs<ObjectState.Ready>(states.last()).detail.resourceVersion)
         rig.assertNoValue(states)
     }
 
@@ -200,10 +212,21 @@ class SecretMemoryTest {
     @Test
     fun theYamlViewLeavesNoValueBehind() = runTest {
         val rig = Rig(this)
-        rig.client.put(secrets, secret(annotations = KUBECTL))
+        rig.client.put(secrets, secret())
         val yaml = assertIs<Outcome.Success<String>>(rig.session.resources.yaml(db, SecretMasking.policyFor(GroupKind.SECRET))).value
         assertTrue("password" in yaml, yaml)
+        assertTrue("kapp.k14s.io/original" in yaml && "tool.example.com/note" in yaml, "the keys stay visible: $yaml")
         rig.assertNoValue(yaml)
+    }
+
+    /** The editor's text holds a token for each value; the values are read again when the edit is checked. */
+    @Test
+    fun anOpenedEditHoldsNoValue() = runTest {
+        val rig = Rig(this)
+        rig.client.put(secrets, secret())
+        val base = assertIs<Outcome.Success<EditBase>>(rig.session.edits.open(db, TestWriteAuthority().edits)).value
+        assertTrue("tool.example.com/note" in base.text, base.text)
+        rig.assertNoValue(base)
     }
 
     /** The walk is not blind: a label is kept, for the row shows it, and is found through the session alone. */
@@ -228,7 +251,9 @@ class SecretMemoryTest {
         const val VALUE = "Q0FOQVJZLXZhbHVlLW9mLWEtc2VjcmV0"
         const val APPLIED = """{\"data\":{\"password\":\"$VALUE\"}}"""
         const val KUBECTL = """"kubectl.kubernetes.io/last-applied-configuration":"$APPLIED""""
-        const val EVERY_TOOL = """$KUBECTL,"kapp.k14s.io/original":"$APPLIED""""
+
+        /** kubectl's copy, kapp's, and an annotation of a tool nobody listed. */
+        const val EVERY_TOOL = """$KUBECTL,"kapp.k14s.io/original":"$APPLIED","tool.example.com/note":"$VALUE""""
         val COLUMNS = listOf(
             TableColumn("Name", "string", "name"),
             TableColumn("Type", "string"),
@@ -239,17 +264,17 @@ class SecretMemoryTest {
         fun core(watchable: Boolean) =
             """{"kind":"APIGroupDiscoveryList","apiVersion":"apidiscovery.k8s.io/v2","items":[{"metadata":{},"versions":[
               {"version":"v1","resources":[{"resource":"secrets","responseKind":{"kind":"Secret"},"scope":"Namespaced",
-              "singularResource":"secret","verbs":["get","list"${if (watchable) ",\"watch\"" else ""}]}]}]}]}"""
+              "singularResource":"secret","verbs":["get","list","update"${if (watchable) ",\"watch\"" else ""}]}]}]}]}"""
 
         fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
 
         /** A Secret with its value in every place one can be: its data, the copies tools keep, and a field set's value. */
-        fun secret(name: String = "db", version: String = "7", annotations: String = EVERY_TOOL) = KubeObject(
+        fun secret(name: String = "db", version: String = "7") = KubeObject(
             json(
                 """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"$name","namespace":"team-a","uid":"uid-$name",
                   "resourceVersion":"$version","creationTimestamp":"2026-12-01T08:00:00Z","labels":{"app":"db"},
                   "ownerReferences":[{"apiVersion":"example.com/v1","kind":"Shop","name":"shop","uid":"uid-shop"}],
-                  "annotations":{$annotations},
+                  "annotations":{$EVERY_TOOL},
                   "managedFields":[{"manager":"kubectl","fieldsV1":{"f:metadata":{"f:finalizers":{"v:$VALUE":{}}}}}]},
                   "type":"Opaque","data":{"password":"$VALUE"},"stringData":{"token":"$VALUE"}}""",
             ),

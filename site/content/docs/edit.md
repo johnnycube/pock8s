@@ -50,16 +50,17 @@ mode for the two flags but may still show its suggestions; pock8s cannot make a 
 
 Above the editor pock8s says when a change may not last: when a controller owns the object (a ReplicaSet of a
 Deployment), when Flux or Argo CD applies it from a repository, or when it carries `kubectl apply`'s last applied
-configuration. These notices add no extra step.
+configuration. On a Secret, an application that only Argo CD's annotation names is not named. These notices add no extra step.
 
 {{< screenshot src="feature-detail/edit-editor/compact-dark.png" alt="The editor on a phone: the cluster and object at the top, a notice that Flux applies the object, the server's reason next to spec.replicas, and the YAML with line numbers" caption="Editing, after the server refused a value" >}}
 
 ## Secrets
 
 The values of a Secret are never shown and never leave the cluster's answer: each one is a chip marked with a lock that
-you can keep or delete as a whole, but not change, split, copy or type. You can edit a Secret's
-labels, annotations, type and keys. Setting a new value, or `stringData`, comes in a later version; the editor says so
-when you try.
+you can keep or delete as a whole, but not change, split, copy or type. The values of its
+annotations are chips too, since a tool can keep a copy of the Secret there. You can edit a Secret's labels, type and
+keys, and set an annotation with [Edit annotations](../actions/). Setting a new value, or `stringData`, comes in a later
+version; the editor says so when you try.
 
 When the cluster refuses a change to a Secret, its message could quote the stored values, so pock8s hides the message. It
 still shows the kind of reason and the policy or webhook that refused, by the name the cluster gives it. A field that a

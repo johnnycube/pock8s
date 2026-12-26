@@ -52,8 +52,8 @@ internal class SecretTableSource(private val client: KubeClient, private val tar
 }
 
 /**
- * The source of one Secret's detail: masked as it arrives, so its informer holds the keys and sizes and no value that
- * `SecretMasking` knows; a copy in another tool's annotation stays. The informer ends a wait between two tries early at
+ * The source of one Secret's detail: masked as it arrives, so its informer holds the keys and sizes and no value,
+ * of an annotation neither. The informer ends a wait between two tries early at
  * the client's close only for kube-kmp's own sources; here the session's scope, cancelled before the client closes, ends it.
  */
 internal class SecretDetailSource(client: KubeClient, target: CollectionRef) : InformerSource<ObjectDetail> {

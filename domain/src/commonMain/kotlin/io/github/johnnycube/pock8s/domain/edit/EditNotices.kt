@@ -53,6 +53,8 @@ object EditNotices {
         FLUX_LABELS.firstNotNullOfOrNull { label -> text(labels?.get(label)) }?.let { return EditNotice.GitOps(GitOpsTool.FLUX, it) }
         text(annotations?.get(ARGO_TRACKING))?.let { return EditNotice.GitOps(GitOpsTool.ARGO_CD, it.substringBefore(':')) }
         text(labels?.get(ARGO_INSTANCE))?.let { return EditNotice.GitOps(GitOpsTool.ARGO_CD, it) }
+        // A Secret's annotation values are masked: that Argo CD tracks it still shows, by which application does not.
+        if (annotations?.get(ARGO_TRACKING) is FieldNode.Masked) return EditNotice.GitOps(GitOpsTool.ARGO_CD, null)
         val managers = base.ownership.byPath.values.flatten().map { it.manager }.toSet()
         return when {
             managers.any { it in FLUX_MANAGERS } -> EditNotice.GitOps(GitOpsTool.FLUX, null)

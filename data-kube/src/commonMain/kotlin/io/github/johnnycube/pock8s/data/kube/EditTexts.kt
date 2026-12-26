@@ -22,7 +22,7 @@ import kotlinx.serialization.json.JsonUnquotedLiteral
 /**
  * The text of an edit and its masked values.
  *
- * A masked value (a Secret's `data` and `stringData` values, `last-applied-configuration` on every kind: whatever
+ * A masked value (a Secret's `data`, `stringData` and annotation values, `last-applied-configuration` on every kind: whatever
  * [SecretMasking] hides) is written into the editor's text as a token, `⟪masked:<nonce>:<n>⟫`. `<nonce>` is random per
  * opening, so nothing the cluster wrote into an object can pass for a token; `<n>` counts the masked values of the
  * object in its order. The gateway keeps neither the values nor the nonce: the nonce is read back from the base's own

@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.text
@@ -37,6 +38,10 @@ internal object RevealFixtures {
     val TOKEN = key("data", "token")
     val USER = key("stringData", "user")
 
+    val KAPP = key("metadata", "annotations", "kapp.k14s.io/original")
+    val OWNER = key("metadata", "annotations", "example.com/owner")
+    private val APPLIED = key("metadata", "annotations", SecretMasking.LAST_APPLIED)
+
     /** Values as stored: `data` in base64, `stringData` as text. */
     val values: Map<ObjectPath, String> = mapOf(
         PASSWORD to b64("FAKE-test-password"),
@@ -44,6 +49,13 @@ internal object RevealFixtures {
         CONFIG to b64("FAKE: test-only\nlevel: \"not a real secret\"\n"),
         TOKEN to b64("FAKE-test-token-0000"),
         USER to "FAKE-test-user",
+    )
+
+    /** [values] and three annotations: kapp's copy of the Secret, kubectl's, and one of no known tool. */
+    val annotated: Map<ObjectPath, String> = values + mapOf(
+        KAPP to "{\"data\":{\"password\":\"FAKE-kapp-copy\"}}",
+        APPLIED to "{\"data\":{\"password\":\"FAKE-kubectl-copy\"}}",
+        OWNER to "FAKE-test-owner",
     )
 
     fun b64(text: String): String = Base64.Default.encode(text.encodeToByteArray())
@@ -54,12 +66,13 @@ internal object RevealFixtures {
             stored.filterKeys { (it.steps.first() as ObjectPath.Step.Key).name == name }
                 .map { (path, value) -> Field((path.steps.last() as ObjectPath.Step.Key).name, text(value)) },
         )
+        val annotations = section("metadata")
         return Fixtures.secretDetail().copy(
             uid = uid,
             resourceVersion = version,
-            annotations = emptyMap(),
+            annotations = annotations.entries.associate { it.name to (it.value as FieldNode.Text).value },
             content = fields(
-                "metadata" to fields("name" to text("db")),
+                "metadata" to fields("name" to text("db"), "annotations" to annotations),
                 "type" to text("Opaque"),
                 "data" to section("data"),
                 "stringData" to section("stringData"),
@@ -120,10 +133,11 @@ internal object RevealFixtures {
         size: ScreenshotSize,
         onIntent: (DetailIntent) -> Unit = {},
         onCopySecret: (String) -> Boolean = { true },
+        atSummary: Boolean = false,
     ) {
         val twoColumns = size == ScreenshotSize.EXPANDED
         val yaml = rememberYamlViewerState()
-        val view = remember { DetailViewState(LazyListState(if (twoColumns) 0 else SUMMARY_ITEMS), LazyListState(0), yaml) }
+        val view = remember { DetailViewState(LazyListState(if (twoColumns || atSummary) 0 else SUMMARY_ITEMS), LazyListState(0), yaml) }
         val compact = size == ScreenshotSize.COMPACT
         DetailScreen(
             state,

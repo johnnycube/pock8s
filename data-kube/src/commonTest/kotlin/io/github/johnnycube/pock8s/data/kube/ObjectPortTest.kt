@@ -92,7 +92,7 @@ class ObjectPortTest {
             assertIs<FieldNode.Masked>(detail.content.at("data", "password"))
             assertIs<FieldNode.Masked>(detail.content.at("stringData", "token"))
             assertEquals(SecretMasking.MASK, detail.annotations[SecretMasking.LAST_APPLIED])
-            assertEquals("payments", detail.annotations["team"])
+            assertEquals(SecretMasking.MASK, detail.annotations["team"], "every annotation value of a Secret is masked")
             assertFalse("c3VwZXJzZWNyZXQ" in detail.toString())
             cancelAndIgnoreRemainingEvents()
         }
@@ -128,7 +128,8 @@ class ObjectPortTest {
         assertFalse("plain-" in yaml, yaml)
         assertFalse("managedFields" in yaml, yaml)
         assertTrue("password: '***'" in yaml || "password: \"***\"" in yaml, yaml)
-        assertTrue("team: payments" in yaml, yaml)
+        assertFalse("payments" in yaml, yaml)
+        assertTrue("team: '***'" in yaml || "team: \"***\"" in yaml, yaml)
         assertTrue("kind: Secret" in yaml, yaml)
     }
 

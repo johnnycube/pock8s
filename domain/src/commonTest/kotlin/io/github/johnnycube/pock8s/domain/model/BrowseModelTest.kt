@@ -150,6 +150,22 @@ class BrowseModelTest {
         assertEquals(Fixtures.text("Opaque"), masked.content["type"])
     }
 
+    /** Any tool may keep a copy of the object in an annotation of its own, so no list of known ones decides. */
+    @Test
+    fun everyAnnotationValueOfASecretIsMaskedAndOfNoOtherKind() {
+        val annotations = mapOf("kapp.k14s.io/original" to "{\"data\":{}}", "tool.example.com/note" to "größ")
+        val written = FieldNode.Fields(annotations.map { (key, value) -> Field(key, Fixtures.text(value)) })
+        val content = Fixtures.fields("metadata" to Fixtures.fields("annotations" to written))
+        val secret = SecretMasking.mask(Fixtures.secretDetail().copy(annotations = annotations, content = content))
+        assertEquals(annotations.mapValues { SecretMasking.MASK }, secret.annotations)
+        assertEquals(FieldNode.Masked(11), secret.content.at("metadata", "annotations", "kapp.k14s.io/original"))
+        assertEquals(FieldNode.Masked(6), secret.content.at("metadata", "annotations", "tool.example.com/note"))
+        val configMap = ObjectRef(GroupKind.CONFIG_MAP, "shop", "settings")
+        val other = SecretMasking.mask(Fixtures.secretDetail().copy(ref = configMap, annotations = annotations, content = content))
+        assertEquals(annotations, other.annotations)
+        assertEquals(content, other.content)
+    }
+
     @Test
     fun lastAppliedIsMaskedOnEveryKindButDataOnlyOnSecrets() {
         val policy = SecretMasking.policyFor(GroupKind.CONFIG_MAP)

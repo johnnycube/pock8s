@@ -108,7 +108,7 @@ internal const val REVEAL_HIDE_TAG = "reveal-hide"
 private fun pathText(path: ObjectPath): String = path.steps.joinToString(".") { (it as? ObjectPath.Step.Key)?.name ?: "?" }
 
 /**
- * The reveal's line at the top of a Secret's Data section: what the reveal is doing, the countdown and Hide, or why it
+ * The reveal's line above a Secret's values, in its Data section or its annotations: what the reveal is doing, the countdown and Hide, or why it
  * ended. The status is a polite live region, so a screen reader hears "Values of db can be shown for two minutes",
  * "1 value shown" and "Values hidden" — never a value, a key or a length. The countdown is no live region: it would speak
  * every second. [withHide] false leaves Hide all to a place that stays in view ([HideAllButton]), as the apply screen's

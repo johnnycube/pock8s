@@ -124,7 +124,7 @@ class RevealSecretValueTest {
         val grant = grant()
         val notCovered = listOf(
             ObjectPath(listOf(ObjectPath.Step.Key("type"))),
-            ObjectPath(listOf(ObjectPath.Step.Key("metadata"), ObjectPath.Step.Key("annotations"), ObjectPath.Step.Key("owner"))),
+            ObjectPath(listOf(ObjectPath.Step.Key("metadata"), ObjectPath.Step.Key("labels"), ObjectPath.Step.Key("team"))),
             ObjectPath(listOf(ObjectPath.Step.Key("data"))),
             ObjectPath(listOf(ObjectPath.Step.Key("data"), ObjectPath.Step.Index(0))),
             ObjectPath(listOf(ObjectPath.Step.Key("data"), ObjectPath.Step.Key("password"), ObjectPath.Step.Key("x"))),

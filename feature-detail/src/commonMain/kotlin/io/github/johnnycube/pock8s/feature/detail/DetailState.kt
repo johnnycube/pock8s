@@ -131,6 +131,8 @@ data class OverviewModel(
     val labels: List<Pair<String, String>>,
     /** Masked values arrive as `***` from the domain and are shown as hidden. */
     val annotations: List<Pair<String, String>>,
+    /** The annotations of a Secret whose hidden value a reveal shows, by key; empty for every other kind. */
+    val revealableAnnotations: Map<String, TreeLine> = emptyMap(),
     /** Root first, this object's direct owner last. Ancestors are resolved one by one and appear as they arrive. */
     val owners: List<ObjectRef>,
     val conditions: List<ConditionModel>,
@@ -176,7 +178,7 @@ sealed interface TreeValue {
 
     /**
      * Hidden secret value; [length] when known. [reveal] is where it stands in a Secret when it can be shown after a
-     * verification (`data.<key>`, `stringData.<key>`); null for every other masked value.
+     * verification (`data.<key>`, `stringData.<key>`, `metadata.annotations.<key>`); null for every other masked value.
      */
     data class Hidden(val length: Int?, val reveal: ObjectPath? = null) : TreeValue
 

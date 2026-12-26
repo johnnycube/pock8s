@@ -1,5 +1,12 @@
 package io.github.johnnycube.pock8s.feature.detail.reveal
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness
 import io.github.johnnycube.pock8s.feature.detail.DetailState
@@ -11,6 +18,7 @@ import kotlin.test.Test
  * A Secret's values shown inline at every size and theme, at twice the font size on 320 dp, with hostile keys and
  * values, a value larger than the screen draws, and the reveal's ends. Every value is fake test data.
  */
+@OptIn(ExperimentalTestApi::class)
 class RevealScreenshotTest {
     /** Four values shown (text, binary, several lines, `stringData`), one still hidden, the countdown and Hide. */
     @Test
@@ -21,6 +29,22 @@ class RevealScreenshotTest {
     @Test
     fun valuesShownLargeFont() = ScreenshotMatrix.captureLargeFont("detail-secret-revealed", height = 2400) {
         RevealFixtures.Screen(RevealFixtures.revealed(), it.size)
+    }
+
+    /** A Secret's annotations, folded open: one shown, one hidden, kubectl's copy without a Show, the bar above them. */
+    @Test
+    fun annotationShown() = ScreenshotMatrix.capture(
+        "detail-secret-annotations",
+        height = 1240,
+        interact = {
+            onNodeWithText("Annotations (3)").performClick()
+            waitForIdle()
+            onNodeWithTag(revealShowTag(RevealFixtures.KAPP), useUnmergedTree = true).performClick()
+        },
+    ) {
+        val live = remember { RevealFixtures.live(RevealFixtures.annotated) }
+        val state by live.viewModel.state.collectAsState()
+        RevealFixtures.Screen(state, it.size, live.viewModel::onIntent, atSummary = true)
     }
 
     /** Bidi overrides, zero-width and control characters in keys and values are drawn as markers, never obeyed. */

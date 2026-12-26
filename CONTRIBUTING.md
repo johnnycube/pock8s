@@ -365,7 +365,7 @@ The fence around the writes, so that no other code can send one:
 - Every read but one masks the values of a Secret. The one is `ClusterSession.secretValues`, which only `RevealSecretValue` calls, on a
   `RevealGrant` of the graph's one `SecretReveals`, after a fresh authentication for one cluster and one Secret. A grant ends after two
   minutes, at a lock, in the background, at Hide and when its screen leaves, and its values are wiped. The annotation
-  `last-applied-configuration` is not revealed.
+  `last-applied-configuration` is not revealed; every other annotation of a Secret is masked and revealed like a value.
 - An informer keeps what its source hands it, so the sources of a Secret's list and detail (`SecretSources.kt`) take the values off
   first. A new path that lists or watches Secrets does the same and gets a case in `SecretMemoryTest`.
 - Grants, values, the factory, the authority and the use cases of the reveal are final classes with private constructors, never a data

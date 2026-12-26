@@ -239,6 +239,7 @@ internal class KubeResourcePort(
             val policy = MaskingPolicy(
                 maskedFields = masking.maskedFields + kindPolicy.maskedFields,
                 maskedAnnotations = masking.maskedAnnotations + kindPolicy.maskedAnnotations,
+                maskEveryAnnotation = masking.maskEveryAnnotation || kindPolicy.maskEveryAnnotation,
                 dropManagedFields = true,
             )
             val masked: FieldNode.Fields = SecretMasking.mask(Objects.fields(obj.raw), policy)

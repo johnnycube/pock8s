@@ -16,11 +16,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -116,6 +118,36 @@ class RevealInteractionTest {
 
         onNodeWithTag(revealCopyTag(RevealFixtures.PASSWORD), useUnmergedTree = true).performClick()
         assertEquals(listOf(password), copies, "the whole value, as a sensitive copy")
+    }
+
+    /** An annotation of a Secret shows as a value does; the bar stands once, in the section of the last Show. */
+    @Test
+    fun anAnnotationShowsUnderTheSameRevealWithTheBarAboveIt() = uiTest(compactLight) {
+        val live = RevealFixtures.live(RevealFixtures.annotated)
+        setContent {
+            val state by live.viewModel.state.collectAsState()
+            Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, atSummary = true) }
+        }
+        val list = onNodeWithTag(OVERVIEW_TAG)
+        list.performScrollToNode(hasText("Annotations (3)"))
+        onNodeWithText("Annotations (3)").performClick()
+        waitForIdle()
+        list.performScrollToNode(hasAnyDescendant(hasTestTag(revealShowTag(RevealFixtures.OWNER))))
+        assertTrue(everyNode().none { "FAKE-" in it.spoken() }, "every annotation starts hidden")
+
+        onNodeWithTag(revealShowTag(RevealFixtures.OWNER), useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertEquals(1, live.harness.prompted.size)
+        onNodeWithTag(revealValueTag(RevealFixtures.OWNER), useUnmergedTree = true).assertExists()
+        assertTrue(everyNode().any { "FAKE-test-owner" in it.spoken() })
+        assertTrue(everyNode().none { "FAKE-kapp-copy" in it.spoken() || "FAKE-kubectl-copy" in it.spoken() })
+        val bars = everyNode().filter { it.config.getOrNull(SemanticsProperties.TestTag) == REVEAL_BAR_TAG }
+        val value = onNodeWithTag(revealValueTag(RevealFixtures.OWNER), useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue(bars.single().positionInRoot.y < value.positionInRoot.y, "one bar, above the annotations")
+
+        onNodeWithTag(REVEAL_HIDE_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertTrue(everyNode().none { "FAKE-" in it.spoken() }, "Hide all hides it")
     }
 
     @Test
