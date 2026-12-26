@@ -326,7 +326,7 @@ class PaletteUiTest {
             val secrets = viewModel.state.value.rows.first { it is PaletteRow.Kind && it.plural == "secrets" }
             onNodeWithTag(PaletteTags.row(secrets)).assertIsEnabled()
             onNodeWithTag(PaletteTags.row(secrets), useUnmergedTree = true)
-                .assert(hasAnyDescendant(hasText("restricted")) and hasAnyDescendant(hasContentDescription("Restricted")))
+                .assert(hasAnyDescendant(hasText("restricted")))
         }
     }
 

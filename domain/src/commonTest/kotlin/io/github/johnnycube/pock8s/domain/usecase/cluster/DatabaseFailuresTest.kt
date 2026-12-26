@@ -44,6 +44,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -122,7 +123,17 @@ class DatabaseFailuresTest {
     fun theRemovalOfACluster() = runTest {
         val store = ClusterStore(unreadable, FakeIdentityRepository(), consent, FakeCredentialVault())
         val remove =
-            RemoveCluster(unreadable, store, sessions, FakeNavigationStateStore(), FakeOidcLogin(), TestTime(), log, idlePortForwards())
+            RemoveCluster(
+                unreadable,
+                store,
+                sessions,
+                FakeNavigationStateStore(),
+                FakeOidcLogin(),
+                TestTime(),
+                log,
+                idlePortForwards(),
+                TestWriteAuthority().window,
+            )
         assertShown("Removal", remove(oidc.id))
     }
 
@@ -247,7 +258,17 @@ class DatabaseFailuresTest {
             override suspend fun logout(identity: IdentityId): Outcome<Unit> = throw Unforeseen()
         }
         val store = ClusterStore(clusters, FakeIdentityRepository(listOf(identity)), consent, FakeCredentialVault())
-        val remove = RemoveCluster(clusters, store, sessions, FakeNavigationStateStore(), throwing, TestTime(), log, idlePortForwards())
+        val remove = RemoveCluster(
+            clusters,
+            store,
+            sessions,
+            FakeNavigationStateStore(),
+            throwing,
+            TestTime(),
+            log,
+            idlePortForwards(),
+            TestWriteAuthority().window,
+        )
         assertStep(StepSentences.LOGOUT, remove(oidc.id))
         assertNotNull(clusters[oidc.id])
     }

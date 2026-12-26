@@ -2,6 +2,9 @@ package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -10,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -85,10 +89,11 @@ class OpenWriteWindowTest {
     private val verifier = FakeVerifier()
 
     // The verifier is the window's own, fixed when it was built: no caller hands in another.
-    private val authority = TestWriteAuthority(TestTimeSource(), verifier)
+    private val prod = ClusterId("prod")
+    private val clusters = FakeClusterRepository(listOf(Fixtures.cluster(id = prod.value)))
+    private val authority = TestWriteAuthority(TestTimeSource(), verifier, clusters = clusters)
     private val window = authority.window
     private val openWriteWindow = authority.openWriteWindow
-    private val prod = ClusterId("prod")
 
     @Test
     fun opensWithAProofTheBiometricAdapterIssued() = runTest {
@@ -123,7 +128,7 @@ class OpenWriteWindowTest {
             override suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean =
                 verifier.redeem(proof, purpose).also { locked.closeAll() }
         }
-        val authority = TestWriteAuthority(TestTimeSource(), locking)
+        val authority = TestWriteAuthority(TestTimeSource(), locking, clusters = clusters)
         locked = authority.window
         assertEquals(OpenWriteWindow.Result.Interrupted, authority.openWriteWindow(prod, proof))
         assertFalse(locked.isOpen(prod))
@@ -138,6 +143,25 @@ class OpenWriteWindowTest {
         assertEquals(OpenWriteWindow.Result.ProofRejected, openWriteWindow(prod, proof))
         assertFalse(window.isOpen(prod))
         assertIs<OpenWriteWindow.Result.Opened>(openWriteWindow(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod))))
+    }
+
+    @Test
+    fun aClusterThatIsNotStoredGetsNoWindow() = runTest {
+        val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
+        clusters.remove(prod)
+        assertEquals(OpenWriteWindow.Result.Interrupted, openWriteWindow(prod, proof))
+        assertTrue(window.windows.value.isEmpty())
+    }
+
+    /** Whether the cluster is still stored is not known then, so the window does not stay. */
+    @Test
+    fun aRepositoryThatFailsLeavesNoWindow() = runTest {
+        val broken = object : ClusterRepository by clusters {
+            override suspend fun find(id: ClusterId) = error("the database is closed")
+        }
+        val other = TestWriteAuthority(TestTimeSource(), verifier, clusters = broken)
+        assertFailsWith<IllegalStateException> { other.openWriteWindow(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod))) }
+        assertTrue(other.window.windows.value.isEmpty())
     }
 
     @Test

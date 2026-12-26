@@ -7,10 +7,11 @@ import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 
 suspend fun fixture(c: ClusterId, r: ActionRequest) = TestWriteAuthority().ticket(c, r)
-fun direct() = WriteWindow.forTests(FakeReauthProofVerifier())  // expect: OPT_IN_USAGE_ERROR
+fun direct() = WriteWindow.forTests(FakeReauthProofVerifier(), FakeClusterRepository())  // expect: OPT_IN_USAGE_ERROR
 fun reveals() = TestWriteAuthority().let { listOf(it.secretReveals, it.openSecretReveal, it.reveals) }
 fun confirmed() = listOf(Confirmation.Sheet(held = true), Confirmation.Typed("web-1"), Confirmation.DiffAccepted(), Confirmation.Implicit())

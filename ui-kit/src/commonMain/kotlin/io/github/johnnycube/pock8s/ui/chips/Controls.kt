@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -126,13 +127,17 @@ fun CommandButton(description: String, onClick: () -> Unit, modifier: Modifier =
             .size(Dimensions.MinTouchTarget)
             .clip(CommandShape)
             .focusReturnsHere()
-            .clickable(interactionSource = null, indication = shapedIndication(CommandShape), role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
+            .clickable(interactionSource = null, indication = shapedIndication(CommandShape), role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Surface(color = colors.accent, contentColor = colors.onAccent, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(42.dp)) {
             Box(contentAlignment = Alignment.Center) {
-                Text(label, style = Pock8sTheme.type.code.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
+                // Said in place of the colon and not beside it.
+                Text(
+                    label,
+                    Modifier.spokenAs(description),
+                    style = Pock8sTheme.type.code.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                )
             }
         }
     }
@@ -173,8 +178,7 @@ fun TokenKey(text: String, description: String, onClick: () -> Unit, modifier: M
         modifier = modifier
             .sizeIn(minWidth = Dimensions.MinTouchTarget, minHeight = Dimensions.MinTouchTarget)
             .focusReturnsHere()
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -183,7 +187,11 @@ fun TokenKey(text: String, description: String, onClick: () -> Unit, modifier: M
             border = BorderStroke(1.dp, colors.outline),
             contentColor = colors.text,
         ) {
-            Text(text, style = Pock8sTheme.type.monoSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+            Text(
+                text,
+                style = Pock8sTheme.type.monoSmall,
+                modifier = Modifier.spokenAs(description).padding(horizontal = 10.dp, vertical = 6.dp),
+            )
         }
     }
 }

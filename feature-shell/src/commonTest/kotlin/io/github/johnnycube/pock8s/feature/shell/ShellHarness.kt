@@ -67,7 +67,7 @@ class ShellHarness(
     val sessions = FakeClusterSessions()
     val time = TestTimeSource()
     val verifier = FakeReauthProofVerifier()
-    private val authority = TestWriteAuthority(time, verifier)
+    private val authority = TestWriteAuthority(time, verifier, clusters = repository)
     val writeWindow = authority.window
     val prompt = FakeReauthPrompt(verifier)
     val forwards = PortForwards(TimeSource.Monotonic, forwardsContext)

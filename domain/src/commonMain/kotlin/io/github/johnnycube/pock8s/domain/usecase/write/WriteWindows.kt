@@ -61,7 +61,7 @@ class RequestWriteWindow(
         return when (val opened = openWriteWindow(cluster, proof)) {
             is OpenWriteWindow.Result.Opened -> WindowRequest.Opened(opened.window)
             OpenWriteWindow.Result.ProofRejected -> WindowRequest.ProofRejected
-            // The app locked or went to the background meanwhile: nothing to tell, the user is not looking.
+            // The app locked or went to the background meanwhile, or the cluster is gone: nothing to tell.
             OpenWriteWindow.Result.Interrupted -> WindowRequest.Cancelled
         }
     }

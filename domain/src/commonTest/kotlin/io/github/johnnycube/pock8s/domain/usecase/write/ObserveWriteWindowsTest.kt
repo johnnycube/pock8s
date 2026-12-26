@@ -4,7 +4,9 @@ import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -17,11 +19,12 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveWriteWindowsTest {
     private val prod = ClusterId("prod")
+    private val clusters = FakeClusterRepository(listOf(Fixtures.cluster(id = "prod")))
 
     @Test
     fun countsDownOnceASecondAndEndsWithTheWindow() = runTest {
         val verifier = FakeReauthProofVerifier()
-        val authority = TestWriteAuthority(testScheduler.timeSource, verifier)
+        val authority = TestWriteAuthority(testScheduler.timeSource, verifier, clusters = clusters)
         val window = authority.window
         ObserveWriteWindows(window)().test {
             assertEquals(emptyMap(), awaitItem())
@@ -40,7 +43,7 @@ class ObserveWriteWindowsTest {
     @Test
     fun aClosedWindowLeavesTheMapAtOnce() = runTest {
         val verifier = FakeReauthProofVerifier()
-        val authority = TestWriteAuthority(testScheduler.timeSource, verifier)
+        val authority = TestWriteAuthority(testScheduler.timeSource, verifier, clusters = clusters)
         val window = authority.window
         ObserveWriteWindows(window)().test {
             awaitItem()

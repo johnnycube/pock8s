@@ -48,6 +48,9 @@ internal object StepSentences {
     /** The renewal after a login, which changed no setting: the tokens are stored. */
     const val RECONNECT_AFTER_LOGIN = "You are signed in, but the cluster could not connect again. Open the cluster again"
     const val CLOSE = "The cluster's connections could not be closed, so it was not removed"
+
+    /** After the removal, whatever it brought. */
+    const val CLOSE_AGAIN = "The cluster's connections could not be closed. Lock pock8s to close them"
     const val LOGOUT = "The logout at the login provider stopped for a reason pock8s did not expect, so the cluster was not removed"
     const val JOIN = "The logins with the same settings could not be logged out, so they were not joined"
     const val PROBE = "The server could not be asked which certificate authority it presents"

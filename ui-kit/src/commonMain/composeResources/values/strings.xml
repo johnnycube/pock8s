@@ -19,6 +19,7 @@
     <string name="context_command">Command palette</string>
     <string name="context_command_hint">Go to a kind, namespace or object</string>
     <string name="context_command_shortcut">Ctrl K</string>
+    <string name="context_command_field">%1$s, command palette, %2$s</string>
     <string name="context_no_cluster">No cluster</string>
     <string name="context_no_cluster_hint">Add a cluster</string>
     <string name="context_cluster_description">Cluster %1$s, %2$s</string>

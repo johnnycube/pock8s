@@ -81,7 +81,8 @@ object ScreenshotMatrix {
     )
 
     /**
-     * Captures [content] in every cell of [sizes] by [themes]. [height] overrides the window height for components that
+     * Captures [content] in every cell of [sizes] by [themes], and checks that a screen reader hears each control once
+     * ([assertSaidOnce]), as every capture here does. [height] overrides the window height for components that
      * do not need a whole screen. [interact] runs after the first composition, for states reached by input such as an
      * open picker; it receives the cell so it can find size-specific nodes.
      */
@@ -99,6 +100,7 @@ object ScreenshotMatrix {
                 render(variant, height ?: size.height, content = content) {
                     interact(variant)
                     waitForIdle()
+                    assertSaidOnce()
                     onRoot().captureRoboImage("screenshots/$name/${variant.fileName}", roborazziOptions = options)
                 }
             }
@@ -136,6 +138,7 @@ object ScreenshotMatrix {
                 }
                 waitForIdle()
                 val file = "large-font-${theme.name.lowercase().replace('_', '-')}.png"
+                assertSaidOnce()
                 onRoot().captureRoboImage("screenshots/$name/$file", roborazziOptions = options)
             }
         }
@@ -161,6 +164,7 @@ object ScreenshotMatrix {
         for (theme in themes) {
             renderSideways(theme, content) {
                 val file = "sideways-${theme.name.lowercase().replace('_', '-')}.png"
+                assertSaidOnce()
                 onRoot().captureRoboImage("screenshots/$name/$file", roborazziOptions = options)
             }
         }
@@ -204,6 +208,7 @@ object ScreenshotMatrix {
                 interact()
                 waitForIdle()
                 val image = "$file-${theme.name.lowercase().replace('_', '-')}.png"
+                assertSaidOnce()
                 onRoot().captureRoboImage("screenshots/$name/$image", roborazziOptions = options)
             }
         }

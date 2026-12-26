@@ -102,7 +102,6 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_filter
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_selector
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pin
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted
-import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted_description
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_confirm_identity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_credential_missing
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_cut
@@ -577,7 +576,8 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 // Spec, "RBAC-aware UI": the palette still finds a kind the user may not list, and labels it restricted.
                 Icon(
                     if (row.restricted) Pock8sIcons.Lock else Pock8sIcons.Kind,
-                    contentDescription = if (row.restricted) stringResource(Res.string.palette_restricted_description) else null,
+                    // The word beside the name says it.
+                    contentDescription = null,
                     tint = colors.textMuted,
                     modifier = Modifier.size(20.dp),
                 )

@@ -18,6 +18,7 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
@@ -117,5 +118,14 @@ fun BoxScope.PaneTitle(title: String, titles: PaneTitles) {
 
 /** For a screen reader, of the first pane: it goes through the panes in their order and then to the dock or the rail, 0. */
 const val PANE_FIRST: Float = -10f
+
+/**
+ * For what stands above the panes and is no part of one, as a notice of the shell on an expanded window: a screen reader comes to it
+ * before the first pane, as the eye does. A group, as Compose sorts only those and what is a stop itself.
+ */
+fun Modifier.readBeforePanes(): Modifier = semantics {
+    isTraversalGroup = true
+    traversalIndex = PANE_FIRST - 1
+}
 
 private val READER_KNOWS = 300.milliseconds

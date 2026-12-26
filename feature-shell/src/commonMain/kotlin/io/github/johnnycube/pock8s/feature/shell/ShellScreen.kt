@@ -94,6 +94,7 @@ import io.github.johnnycube.pock8s.ui.keys.PaneTitle
 import io.github.johnnycube.pock8s.ui.keys.PaneTitles
 import io.github.johnnycube.pock8s.ui.keys.QuietFocus
 import io.github.johnnycube.pock8s.ui.keys.quietFocus
+import io.github.johnnycube.pock8s.ui.keys.readBeforePanes
 import io.github.johnnycube.pock8s.ui.keys.rememberFocusRule
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -202,8 +203,8 @@ fun ShellScreen(
                             actions,
                             Modifier.onSizeChanged { breadcrumb = it.height }.clearOfEdges(WindowInsetsSides.Top).outOfReachUnderSheets(),
                         )
-                        NoticeBar(state.notice, onIntent)
-                        OpenedByRequestBar(state.openedByRequest, onIntent)
+                        NoticeBar(state.notice, onIntent, Modifier.readBeforePanes())
+                        OpenedByRequestBar(state.openedByRequest, onIntent, Modifier.readBeforePanes())
                         PaneArea(state, layoutClass, titles, { focusInside }, routeContent, Modifier.weight(1f).then(aboveWrites))
                         LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
                         ActivityPanel(state.bar.activityCount, onIntent)
@@ -494,8 +495,9 @@ private val LEFT_WRITES_HEIGHT = 360.dp
 private val LEFT_WRITES_LEAST = 120.dp
 private const val LEFT_WRITES_SHARE = 0.45f
 
+/** On an expanded window it stands above the panes and is read before them, elsewhere below them and after them. */
 @Composable
-private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
+private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit, modifier: Modifier = Modifier) {
     notice ?: return
     val text = when (notice) {
         ShellNotice.NO_PREVIOUS -> Res.string.shell_notice_no_previous
@@ -504,7 +506,7 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
     }
     Surface(
         color = Pock8sTheme.colors.raised,
-        modifier = Modifier.fillMaxWidth().testTag(ShellTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth().testTag(ShellTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
@@ -518,17 +520,18 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
 /**
  * Says that another app's request opened a cluster without a question: it brought a locked pock8s to the front, the
  * user unlocked, and the cluster opened. The code and name are the user's registration, drawn as untrusted text.
- * Dismiss ends it, as a lock or the next request does.
+ * Dismiss ends it, as a lock or the next request does. It stands and is read where the [NoticeBar] is.
  */
 @Composable
-private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -> Unit) {
+private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -> Unit, modifier: Modifier = Modifier) {
     cluster ?: return
     Surface(
         color = Pock8sTheme.colors.raised,
-        modifier = Modifier.fillMaxWidth().testTag(OpenClusterTags.OPENED).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth().testTag(OpenClusterTags.OPENED).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            // A group, so a screen reader hears which cluster it is before Dismiss, which stands beside both lines.
+            Column(Modifier.weight(1f).semantics { isTraversalGroup = true }.padding(vertical = 8.dp)) {
                 Text(stringResource(Res.string.open_cluster_opened), style = MaterialTheme.typography.bodyMedium)
                 // Whole, wrapped: the name is how the user tells which registration opened.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

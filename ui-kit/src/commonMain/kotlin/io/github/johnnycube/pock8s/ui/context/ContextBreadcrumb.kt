@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
@@ -36,7 +37,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_breadcrumb
-import io.github.johnnycube.pock8s.ui.resources.context_command
+import io.github.johnnycube.pock8s.ui.resources.context_command_field
 import io.github.johnnycube.pock8s.ui.resources.context_command_hint
 import io.github.johnnycube.pock8s.ui.resources.context_command_shortcut
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -119,7 +120,9 @@ private fun CrumbSegment(crumb: Crumb, last: Boolean, onClick: () -> Unit) {
 @Composable
 private fun CommandField(onClick: () -> Unit) {
     val colors = Pock8sTheme.colors
-    val description = stringResource(Res.string.context_command)
+    val hint = stringResource(Res.string.context_command_hint)
+    val shortcut = stringResource(Res.string.context_command_shortcut)
+    val description = stringResource(Res.string.context_command_field, hint, shortcut)
     Surface(
         shape = FieldShape,
         color = colors.surface,
@@ -136,13 +139,14 @@ private fun CommandField(onClick: () -> Unit) {
             .testTag(ContextTags.COMMAND),
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp),
+            // The field's description says it all; the drawn texts would only repeat it.
+            Modifier.clearAndSetSemantics {}.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(":", style = Pock8sTheme.type.code, color = colors.text)
             Text(
-                stringResource(Res.string.context_command_hint),
+                hint,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -150,7 +154,7 @@ private fun CommandField(onClick: () -> Unit) {
             )
             Surface(shape = RoundedCornerShape(4.dp), border = BorderStroke(1.dp, colors.line), color = colors.raised) {
                 Text(
-                    stringResource(Res.string.context_command_shortcut),
+                    shortcut,
                     style = Pock8sTheme.type.monoSmall,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )

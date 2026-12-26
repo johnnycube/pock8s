@@ -485,6 +485,19 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   scrolls no longer takes a screen reader away from where it reads; before, it did after a PIN was typed. Not yet tried
   with TalkBack.
 
+- **Removing a cluster closes its write window**, before anything else and once more at the end, also when the removal fails. A
+  prompt you answer while the cluster goes opens no window, and a write you confirmed that was not sent yet is refused.
+- **With a screen reader, notices are read where they stand.** On a tablet a notice such as "Opened because another app
+  asked" stands above the list and the detail, and was read after both. Now it is read before them, and its words before its
+  **Dismiss**. Tried with TalkBack on an emulator with the size of a tablet, not yet on a device.
+- **With a screen reader, each control is said once.** The text on the command button and field, the keys above the palette's
+  keyboard, a filter chip, **Follow** and **Copy** of a log, **Shell** of a container, **Edit YAML** on the YAML tab, and
+  the default namespace and **Review** of a manifest was said a second time after the description, and so were **Use this**
+  in the settings of the Prometheus charts and the word "restricted" of a kind in the palette. Where one of
+  these has a written label, what is said now begins with it, for Voice Access. The command field, **Shell**, **Follow** and
+  **Copy** were heard with TalkBack on an emulator; Voice Access was not tried, and nothing on a device.
+- **Retry on the YAML tab** says that the YAML loads. A screen reader heard nothing about it before.
+
 ## Fixes found by the checks of 0.4.0
 
 These were to be 0.4.1, which was never released.

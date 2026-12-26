@@ -39,6 +39,7 @@ The window closes:
 - when pock8s has been in the background for about a second, even if it comes back right after and even while you log
   in in the browser,
 - when pock8s locks,
+- when you remove the cluster: a write you confirmed that has not been sent yet is then refused,
 - when pock8s is closed or Android ends it. A new start never has a window open.
 
 A window belongs to one cluster. Opening it for one cluster leaves every other one read-only.

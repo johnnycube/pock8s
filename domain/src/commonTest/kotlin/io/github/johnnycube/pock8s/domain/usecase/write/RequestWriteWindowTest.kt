@@ -102,6 +102,20 @@ class RequestWriteWindowTest {
     }
 
     @Test
+    fun aRemovalWhileThePromptShowsKeepsTheWindowClosed() = runTest {
+        val late = RequestWriteWindow(
+            clusters,
+            ReauthPrompt { purpose ->
+                clusters.remove(prod.id)
+                Outcome.Success(verifier.issue(purpose))
+            },
+            authority.openWriteWindow,
+        )
+        assertEquals(WindowRequest.Cancelled, late(prod.id))
+        assertFalse(window.isOpen(prod.id))
+    }
+
+    @Test
     fun anUnknownClusterIsNotAsked() = runTest {
         assertEquals(WindowRequest.Failed(KubeFailure.UnknownCluster(ClusterId("gone"))), request(ClusterId("gone")))
         assertTrue(prompt.asked.isEmpty())

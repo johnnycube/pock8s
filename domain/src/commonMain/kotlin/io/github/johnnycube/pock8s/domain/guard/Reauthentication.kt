@@ -85,10 +85,11 @@ fun interface ReauthPrompt {
 /**
  * Opens a write window. The only way to open one.
  *
- * Call it right after the prompt returned: if the app locks or goes to the background before the window is open, it
- * stays closed ([Result.Interrupted]), even though the proof was good. The proof is checked by the window's own verifier,
- * fixed when the app's graph built it: a caller cannot hand in a verifier that says yes. The constructor is private; the
- * graph injects this use case, and tests get one from `domain-testing`'s `TestWriteAuthority`.
+ * Call it right after the prompt returned: if the app locks or goes to the background before the window is open, or the
+ * cluster is not stored any more, it stays closed ([Result.Interrupted]), even though the proof was good. The proof is
+ * checked by the window's own verifier, fixed when the app's graph built it: a caller cannot hand in a verifier that says
+ * yes. The constructor is private; the graph injects this use case, and tests get one from `domain-testing`'s
+ * `TestWriteAuthority`.
  */
 @Inject
 class OpenWriteWindow private constructor(private val window: WriteWindow) {
@@ -98,14 +99,22 @@ class OpenWriteWindow private constructor(private val window: WriteWindow) {
         /** The proof was forged, used, stale or issued for something else. Prompt again. */
         data object ProofRejected : Result
 
-        /** The app locked or went to the background while the proof was checked. No window opened. */
+        /** The app locked or went to the background while the proof was checked, or the cluster was removed. No window is open. */
         data object Interrupted : Result
     }
 
     suspend operator fun invoke(cluster: ClusterId, proof: ReauthProof): Result {
         val epoch = window.lockEpoch
         if (!window.redeems(proof, ReauthPurpose.OpenWriteWindow(cluster))) return Result.ProofRejected
-        return window.open(cluster, epoch)?.let(Result::Opened) ?: Result.Interrupted
+        val opened = window.open(cluster, epoch) ?: return Result.Interrupted
+        // Asked after the opening: a removal that deletes the row later than this closes the window itself, as its last step.
+        var stored = false
+        try {
+            stored = window.knows(cluster)
+        } finally {
+            if (!stored) window.close(cluster)
+        }
+        return if (stored) Result.Opened(opened) else Result.Interrupted
     }
 
     /**

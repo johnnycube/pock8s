@@ -27,17 +27,22 @@ This is about pock8s {{< version >}}.
   question is open, nothing behind or beside it is read, and a sheet is read from its title. A write that still waits to
   be sent can be cancelled beside a screen's own sheet, such as the actions of a row, by touch and with a screen reader.
   With a keyboard, or under a picker, the palette or a question, close that first.
+- **Each control is said once.** What a screen reader says of a button, a chip or a field you can press is not followed by the
+  text written on it. Where pock8s adds words to a label, they follow the text of the label, so that Voice Access can find
+  the control by it. Some controls are named by what they are first: the chips of the cluster, the namespace and the kind
+  ("Cluster LAB homelab"), the label filter, and **Actions** in the terminal ("Terminal actions").
 - **Values in words.** A screen reader says "17 restarts, last 5 minutes ago", "0 of 1 ready", "age 63 minutes",
   "250 millicores" and "980 mebibytes" where the screen shows `17 (5m31s ago)`, `0/1`, `63m`, `250m` and `980Mi`. The
   same holds for the time left of a write window, how long a cluster takes to answer, and how often an event was seen.
 - **Moving between screens.** A screen that opens gets the focus on its title, with a keyboard and with a screen reader,
   and Back returns it to the row or button you came from. After a sheet closes, the focus and the screen reader are back
-  on the control that opened it. The titles of screens, lists, confirmations and failures are headings.
+  on the control that opened it. A notice of pock8s is read where it stands: above the screens on a wide window and before
+  them, below the screen on a phone. The titles of screens, lists, confirmations and failures are headings.
 - **Forms.** The search and filter fields keep their name while they hold text, a choice of one among several is spoken as
   radio buttons, an error of a field in a cluster's forms or of a forward's port is announced, and a text that is too long is
   brought into view with its message.
 - **Announcements.** The YAML editor and the port forward say by themselves what became of a check, a save or a forward.
-  The YAML tab's search says how many matches there are.
+  The YAML tab's search says how many matches there are, and **Retry** after a YAML that did not load says that it loads.
   Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
   editor's conflict and problem parts are headings.
 - **Terminal.** New output is announced once it stands still, after the word "Output": at most four lines, and how many

@@ -9,9 +9,11 @@ import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -27,7 +29,7 @@ class ResetVaultTest {
     private val steps = mutableListOf<String>()
     private val sessions = FakeClusterSessions()
     private val verifier = FakeReauthProofVerifier()
-    private val authority = TestWriteAuthority(verifier = verifier)
+    private val authority = TestWriteAuthority(verifier = verifier, clusters = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab"))))
     private val vault = FakeCredentialVault()
     private val lab = ClusterId("lab")
     private val token = VaultRef.forCluster(lab, VaultRef.Purpose.TOKEN)

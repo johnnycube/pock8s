@@ -218,7 +218,7 @@ private fun RemovableChip(label: String, onRemove: () -> Unit) {
     InputChip(
         selected = true,
         onClick = onRemove,
-        label = { UntrustedText(label) },
+        label = { UntrustedText(label, spoken = description) },
         trailingIcon = { Icon(Pock8sIcons.Close, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize)) },
         border = InputChipDefaults.inputChipBorder(
             enabled = true,
@@ -226,6 +226,5 @@ private fun RemovableChip(label: String, onRemove: () -> Unit) {
             selectedBorderColor = Pock8sTheme.colors.accent,
             selectedBorderWidth = 2.dp,
         ),
-        modifier = Modifier.semantics { contentDescription = description },
     )
 }

@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +61,8 @@ class OpenWindow private constructor(val session: Long, val expiresAt: Comparabl
 class WriteWindow private constructor(
     /** Checks the proof that opens a window: the platform's re-authentication, the one issuer of proofs. */
     private val verifier: ReauthProofVerifier,
+    /** The stored clusters: only one with a row here keeps a window ([knows]). */
+    private val clusters: ClusterRepository,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     val duration: Duration = DEFAULT_DURATION,
 ) {
@@ -86,6 +89,9 @@ class WriteWindow private constructor(
 
     /** Whether [proof] is a fresh proof of the platform's prompt for [purpose]; true once per proof. */
     internal suspend fun redeems(proof: ReauthProof, purpose: ReauthPurpose): Boolean = verifier.redeem(proof, purpose)
+
+    /** Whether [cluster] is stored: without its row no window stays open on it. */
+    internal suspend fun knows(cluster: ClusterId): Boolean = clusters.find(cluster) != null
 
     /** How long ago [proof]'s prompt passed, for a proof the verifier still holds ([ReauthProofVerifier.ageOf]). */
     internal fun proofAge(proof: ReauthProof): Duration? = verifier.ageOf(proof)
@@ -205,8 +211,9 @@ class WriteWindow private constructor(
         @SecondWriteAuthority
         fun forTests(
             verifier: ReauthProofVerifier,
+            clusters: ClusterRepository,
             timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
             duration: Duration = DEFAULT_DURATION,
-        ): WriteWindow = WriteWindow(verifier, timeSource, duration)
+        ): WriteWindow = WriteWindow(verifier, clusters, timeSource, duration)
     }
 }

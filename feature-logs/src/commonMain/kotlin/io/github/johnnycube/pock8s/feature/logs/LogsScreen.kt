@@ -123,6 +123,7 @@ import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.speech.Announcer
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
@@ -280,8 +281,8 @@ private fun Toolbar(
         ToggleChip(
             selected = state.following,
             onClick = { onIntent(if (state.following) LogsIntent.Pause else LogsIntent.Follow) },
-            label = { Text(stringResource(Res.string.follow)) },
-            modifier = Modifier.semantics { contentDescription = followDescription }.testTag(FOLLOW_CHIP_TAG),
+            label = { Text(stringResource(Res.string.follow), Modifier.spokenAs(followDescription)) },
+            modifier = Modifier.testTag(FOLLOW_CHIP_TAG),
         )
         ToggleChip(
             selected = wrap,
@@ -302,8 +303,7 @@ private fun Toolbar(
         TextAction(
             onClick = { onCopy(LogFormat.copy(state.rows, sources = state.multiSource, timestamps = state.timestamps)) },
             enabled = state.lineRows > 0,
-            modifier = Modifier.semantics { contentDescription = copyDescription },
-        ) { Text(stringResource(Res.string.copy_visible)) }
+        ) { Text(stringResource(Res.string.copy_visible), Modifier.spokenAs(copyDescription)) }
     }
     if (layout == LayoutClass.COMPACT) {
         Column(Modifier.fillMaxWidth().padding(horizontal = horizontal)) {

@@ -31,7 +31,7 @@ fun gate(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: ActionLogS
 fun guard(w: WriteWindow, c: ClusterRepository, s: Sha256) = ActionGuard.MetroFactory.newInstance(w, c, s)
 
 @Suppress("OPT_IN_USAGE_ERROR")
-fun window(v: ReauthProofVerifier) = WriteWindow.forTests(v)
+fun window(v: ReauthProofVerifier, c: ClusterRepository) = WriteWindow.forTests(v, c)
 
 @Suppress("OPT_IN_USAGE_ERROR")
 fun held() = Confirmation.Sheet(held = true)

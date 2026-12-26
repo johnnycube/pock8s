@@ -59,8 +59,13 @@ import io.github.johnnycube.pock8s.feature.palette.PaletteRow
 import io.github.johnnycube.pock8s.feature.palette.PaletteScreen
 import io.github.johnnycube.pock8s.feature.palette.PaletteState
 import io.github.johnnycube.pock8s.feature.palette.PaletteTags
+import io.github.johnnycube.pock8s.feature.shell.ClusterRow
+import io.github.johnnycube.pock8s.feature.shell.OpenClusterTags
 import io.github.johnnycube.pock8s.feature.shell.PaletteRequest
+import io.github.johnnycube.pock8s.feature.shell.ShellNotice
+import io.github.johnnycube.pock8s.feature.shell.ShellRouteContent
 import io.github.johnnycube.pock8s.feature.shell.ShellState
+import io.github.johnnycube.pock8s.feature.shell.ShellTags
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerContent
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerRow
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerSection
@@ -79,8 +84,11 @@ import io.github.johnnycube.pock8s.ui.action.ActionStep
 import io.github.johnnycube.pock8s.ui.action.LEFT_WRITES_TAG
 import io.github.johnnycube.pock8s.ui.action.LeftWrites
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.context.ClusterBadge
+import io.github.johnnycube.pock8s.ui.context.ContextBarState
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.ContextTags
+import io.github.johnnycube.pock8s.ui.context.Crumb
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -99,6 +107,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -181,6 +190,7 @@ class SpokenShellTest {
     /** Built as the app's screens are: what a sheet covers in a region, the sheet beside it. */
     @Composable
     private fun Screen(route: Route) = Box {
+        if (route == Route.Home && state.clusters.isNotEmpty()) return@Box ShellRouteContent(route, state, onIntent = {})
         if (route is Route.Logs) return@Box LogsScreen(logs, ::onLogs)
         if (route is Route.Terminal) return@Box TerminalScreen(shell, printed, onIntent = {})
         SheetRegion {
@@ -251,7 +261,7 @@ class SpokenShellTest {
         settle()
     }
 
-    /** Whatever can be pressed has a name, its own or that of what is in it. */
+    /** Whatever can be pressed has a name, its own or that of what is in it, and says it once. */
     private fun assertNamed() {
         fun named(node: SemanticsNode): Boolean =
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.isNotBlank() } == true ||
@@ -259,6 +269,28 @@ class SpokenShellTest {
                 SemanticsProperties.EditableText in node.config || node.children.any(::named)
         val unnamed = nodes.filter { infoOf(it)?.isClickable == true && !named(it) }
         assertEquals(emptyList(), unnamed.map { "${it.config}" })
+        val twice = nodes.filter { infoOf(it)?.isClickable == true }.map(::said)
+            .filter { said -> said.drop(1).any { said.first().contains(it) } }
+        assertEquals(emptyList(), twice, "said twice")
+    }
+
+    /**
+     * What TalkBack has to say at the stop [node]: its own words, then those of the parts that are no stop of their own. Read from
+     * Android's tree, as Compose hands the description of a control with texts in it on as a child that its own tree does not show.
+     */
+    private fun said(node: SemanticsNode): List<String> {
+        fun inside(id: Int): List<AccessibilityNodeInfo> {
+            val info = composeView.accessibilityNodeProvider.createAccessibilityNodeInfo(id) ?: return emptyList()
+            if (id != node.id && (info.isClickable || info.isScreenReaderFocusable)) return emptyList()
+            return listOf(info) + (0 until info.childCount).flatMap { inside(childId(info, it)) }
+        }
+        return inside(node.id).mapNotNull { (it.contentDescription ?: it.text)?.toString() }.filter { it.isNotBlank() }
+    }
+
+    /** Compose's id of a child, which Android keeps in the upper half of its own. */
+    private fun childId(info: AccessibilityNodeInfo, index: Int): Int {
+        val at = ReflectionHelpers.ClassParameter.from(Int::class.java, index)
+        return (ReflectionHelpers.callInstanceMethod<Long>(info, "getChildId", at) shr Int.SIZE_BITS).toInt()
     }
 
     private fun focusedTitle(): String {
@@ -271,6 +303,37 @@ class SpokenShellTest {
         return title.config.getOrNull(SemanticsProperties.ContentDescription)?.single()
             ?: title.config[SemanticsProperties.Text].single().text
     }
+
+    /** The screens of the features are checked for the same with every screenshot (`assertSaidOnce`); this is what Android makes of it. */
+    private fun everythingIsSaidOnce() {
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
+        val badge = ClusterBadge(lab, "LAB", "homelab", Environment.LAB, readOnly = false)
+        val chrome = ShellState(
+            ready = true,
+            bar = ContextBarState(cluster = badge, crumbs = listOf(Crumb("api-1"))),
+            clusters = listOf(ClusterRow(badge, "https://lab.example", active = true)),
+            notice = ShellNotice.SWITCH_FAILED,
+            openedByRequest = badge,
+        )
+        show(chrome)
+        for (route in listOf(null, list, detail, Route.Logs(lab, LogTarget.Pod(pod)), Route.Terminal(lab, pod, "api"))) {
+            state = chrome.copy(stack = DrillStack(Route.Home, listOfNotNull(route)))
+            settle()
+            assertNamed()
+        }
+        for (sheet in listOf(chrome.copy(picker = picker), chrome.copy(palette = PaletteRequest(1)))) {
+            state = sheet
+            settle()
+            assertNamed()
+        }
+    }
+
+    @Test
+    fun `everything that can be pressed has a name and says it once`() = everythingIsSaidOnce()
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun `everything that can be pressed has a name and says it once on a tablet`() = everythingIsSaidOnce()
 
     private fun closedOffUnderAPicker() {
         show()
@@ -490,6 +553,39 @@ class SpokenShellTest {
     @Config(qualifiers = TABLET)
     fun `the list, the detail and then the rail are read on a tablet`() = screensBeforeTheChrome(list, detail)
 
+    /** What the shell says of itself is read where it stands: here [notices] and the marks of what is around them, in order. */
+    private fun noticesAreRead(vararg inOrder: String) {
+        writes = listOf(waiting)
+        val badge = ClusterBadge(lab, "LAB", "homelab", Environment.LAB, readOnly = false)
+        show(both.copy(notice = ShellNotice.SWITCH_FAILED, openedByRequest = badge))
+        val order = order()
+        val read = order.map { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag) ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+        }
+        assertEquals(inOrder.toList(), read.filter { it in inOrder }, "$read")
+        // The whole sentence, then Dismiss: which cluster it is comes before the button that ends the notice.
+        val sentence = order.dropWhile { infoOf(it)?.text?.toString() != OPENED }.takeWhile { infoOf(it)?.isClickable != true }
+        assertEquals(listOf(OPENED, "LAB", "homelab"), sentence.mapNotNull { infoOf(it)?.text?.toString() })
+        for (tag in listOf(ShellTags.NOTICE, OpenClusterTags.OPENED)) {
+            val info = assertNotNull(infoOf(compose.onNodeWithTag(tag).fetchSemanticsNode()))
+            assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, info.liveRegion)
+        }
+    }
+
+    @Test
+    fun `the notices are read after the screen on a phone where they stand below it`() =
+        noticesAreRead(button(detail), SWITCH_FAILED, OPENED, ContextTags.CLUSTER)
+
+    @Test
+    @Config(qualifiers = MEDIUM)
+    fun `the notices are read after both screens in a medium window`() =
+        noticesAreRead(button(list), button(detail), SWITCH_FAILED, OPENED, ContextTags.CLUSTER)
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun `the notices are read before the screens on a tablet where they stand above them`() =
+        noticesAreRead(SWITCH_FAILED, OPENED, button(list), button(detail), ContextTags.CLUSTER)
+
     /** On a phone the rows grow upward from the field, best one lowest: a step back from the field is the best one. */
     @Test
     fun `the first result is next to the field for a screen reader`() {
@@ -513,6 +609,8 @@ class SpokenShellTest {
 
     private companion object {
         val CHROME = setOf(ContextTags.CLUSTER, ContextTags.NAMESPACE, ContextTags.KIND, ContextTags.COMMAND)
+        const val SWITCH_FAILED = "That value cannot be set. Check the name and try again."
+        const val OPENED = "Opened because another app asked:"
         const val BEFORE = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
 
         fun logOf(keys: LongRange): LogsScreenState {
@@ -550,4 +648,5 @@ class SpokenShellTest {
 }
 
 private const val PHONE = "w411dp-h891dp"
+private const val MEDIUM = "w700dp-h900dp"
 private const val TABLET = "w1280dp-h800dp"

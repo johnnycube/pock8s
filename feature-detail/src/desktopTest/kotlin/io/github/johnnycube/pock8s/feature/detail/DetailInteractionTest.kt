@@ -303,7 +303,7 @@ class DetailInteractionTest {
         }
 
         val edit = onNodeWithTag(YAML_EDIT_TAG)
-        edit.assertIsDisplayed().assertIsEnabled().assert(hasContentDescription("Edit YAML"))
+        edit.assertIsDisplayed().assertIsEnabled().assert(hasText("Edit YAML"))
         edit.performClick()
         assertEquals(listOf<DetailIntent>(DetailIntent.Edit), intents)
 
@@ -491,6 +491,29 @@ class DetailInteractionTest {
         var state by mutableStateOf(loading)
         setContent { ThemedInRealTime(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
         assertLoadingIsSaidOnce(description, from) { state = answer }
+    }
+
+    /**
+     * The failure stays on the screen while its Retry runs, without placeholders that could say so: the bar over it does, once,
+     * whether the YAML comes or another failure. The retry after that is announced as the first one was.
+     */
+    @Test
+    fun aRetryOfTheYamlIsAnnouncedOnce() = uiTest(compactLight) {
+        mainClock.autoAdvance = false
+        val ready = DetailFixtures.deploymentYaml()
+        val failed = ready.copy(yaml = YamlTabState.Failed(KubeFailure.Timeout))
+        var state by mutableStateOf(failed)
+        setContent {
+            ThemedInRealTime(compactLight) {
+                DetailFixtures.Screen(state, ScreenshotSize.COMPACT) { intent ->
+                    if (intent == DetailIntent.ReloadYaml) state = ready.copy(yaml = YamlTabState.Loading)
+                }
+            }
+        }
+        for (answer in listOf(failed.copy(yaml = YamlTabState.Failed(KubeFailure.SessionClosed)), ready)) {
+            onNodeWithText("Retry").performClick()
+            assertLoadingIsSaidOnce("Loading the YAML of deployment/api", ACTIVITY_BAR_TAG) { state = answer }
+        }
     }
 
     @Test

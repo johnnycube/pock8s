@@ -128,6 +128,7 @@ import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -250,8 +251,8 @@ private fun ReviewBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
         Button(
             onClick = { onIntent(ApplyIntent.Review) },
             enabled = state.canReview,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(APPLY_REVIEW_BUTTON_TAG).semantics { contentDescription = label },
-        ) { Text(stringResource(Res.string.apply_review)) }
+            modifier = Modifier.heightIn(min = 48.dp).testTag(APPLY_REVIEW_BUTTON_TAG),
+        ) { Text(stringResource(Res.string.apply_review), Modifier.spokenAs(label)) }
     }
 }
 

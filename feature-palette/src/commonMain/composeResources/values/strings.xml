@@ -46,7 +46,6 @@
     <string name="palette_no_logs">%1$s needs a pod or a workload</string>
     <string name="palette_denied">No permission for %1$s</string>
     <string name="palette_restricted">restricted</string>
-    <string name="palette_restricted_description">Restricted</string>
     <string name="palette_restricted_body">Restricted: no permission to list this kind here. Its list asks the cluster again and names what is missing.</string>
     <string name="palette_no_logs_body">Pods have logs, and so do the deployments, stateful sets, daemon sets, replica sets and jobs that run them.</string>
 
@@ -82,11 +81,11 @@
     <string name="palette_footer_close">close</string>
 
     <!-- Tokens above the input on touch screens. -->
-    <string name="palette_token_context">Insert @ to name a cluster</string>
-    <string name="palette_token_namespace">Insert ns to change namespace</string>
-    <string name="palette_token_all">Insert -A for all namespaces</string>
-    <string name="palette_token_filter">Insert / to filter</string>
-    <string name="palette_token_labels">Insert -l for a label selector</string>
+    <string name="palette_token_context">@, insert to name a cluster</string>
+    <string name="palette_token_namespace">ns, insert to change namespace</string>
+    <string name="palette_token_all">-A, insert for all namespaces</string>
+    <string name="palette_token_filter">/, insert to filter</string>
+    <string name="palette_token_labels">-l, insert for a label selector</string>
     <string name="palette_scope_label">Search in</string>
     <string name="palette_scope_cluster">This cluster</string>
     <string name="palette_scope_all">All clusters</string>

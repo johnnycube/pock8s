@@ -60,10 +60,11 @@ import kotlin.time.TimeSource
 internal annotation class WriteAuthorityFixture
 
 /**
- * A write authority of its own for a test: a [window] with its fixed [verifier], the [guard] on it that reads profiles
- * from [clusters], the [openWriteWindow] of the window, and the gate and the dry run on the guard. Main code cannot build
- * any of them: their constructors are private, and the app's graph builds its one authority. Each instance is a second
- * authority to every other one, so a ticket of one is refused by a port bound to another ([WriteTicket.claim]).
+ * A write authority of its own for a test: a [window] with its fixed [verifier], which opens only for a cluster of
+ * [clusters], the [guard] on it that reads profiles from [clusters], the [openWriteWindow] of the window, and the gate and
+ * the dry run on the guard. Main code cannot build any of them: their constructors are private, and the app's graph builds
+ * its one authority. Each instance is a second authority to every other one, so a ticket of one is refused by a port bound
+ * to another ([WriteTicket.claim]).
  *
  * The gate and the dry run take a repository of their own, as the app's do; a test passes [clusters], or another one to
  * show that a gate's repository changes nothing about what the guard allows.
@@ -80,7 +81,7 @@ class TestWriteAuthority(
     /** Where the reveal authority's watchers run (they wipe values at the lock and the timeout); none by default. */
     revealScope: CoroutineScope? = null,
 ) {
-    val window: WriteWindow = WriteWindow.forTests(verifier, time, windowDuration)
+    val window: WriteWindow = WriteWindow.forTests(verifier, clusters, time, windowDuration)
     val guard: ActionGuard = ActionGuard.forTests(window, clusters, sha256, time, permitLifetime)
     val openWriteWindow: OpenWriteWindow = OpenWriteWindow.forTests(window)
 

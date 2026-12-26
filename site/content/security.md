@@ -66,10 +66,10 @@ fingerprint or screen lock. A name pock8s does not recognise is suggested as Pro
 
 Every cluster starts behind a write window and is treated like a production cluster: it stays read-only, marked with a
 lock, until you open a window for it with your fingerprint or screen lock. The window lasts 10 minutes, lives
-only in memory, and closes when pock8s locks or has been in the background for about a second. Every write, shell and
-port-forward goes through one gate that checks the window and your confirmation again right before it sends, and into
-a local, append-only [action log](/docs/write-safety/#the-action-log) you can export. The command palette runs no
-writes. See [Write window and action log](/docs/write-safety/).
+only in memory, and closes when pock8s locks, has been in the background for about a second or the cluster is removed.
+Every write, shell and port-forward goes through one gate that checks the window and your confirmation again right
+before it sends, and into a local, append-only [action log](/docs/write-safety/#the-action-log) you can export. The
+command palette runs no writes. See [Write window and action log](/docs/write-safety/).
 
 ## On the screen
 

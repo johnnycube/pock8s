@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.guard.readDelete
 import io.github.johnnycube.pock8s.domain.model.ActionLogEntry
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ExecRequests
 import io.github.johnnycube.pock8s.domain.model.ExecTarget
@@ -21,22 +22,33 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
+import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.WritePort
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -140,6 +152,13 @@ class WriteGateTest {
             }
 
         fun sent(cluster: ClusterId = prod.id) = sessions.session(cluster).writes.sent
+
+        fun removal(navigation: NavigationStateStore = FakeNavigationStateStore()): RemoveCluster {
+            val store = ClusterStore(clusters, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeCredentialVault())
+            return RemoveCluster(
+                clusters, store, sessions, navigation, FakeOidcLogin(), clock, FakeSecurityLog(), idlePortForwards(), window,
+            )
+        }
 
         suspend fun openWindow(cluster: ClusterId = prod.id) {
             val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(cluster))
@@ -517,6 +536,57 @@ class WriteGateTest {
         }.last()
         assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), result, "a new window is not the one confirmed in")
         assertTrue(h.sent().isEmpty())
+    }
+
+    /** Confirmed, granted and on its way when the cluster is removed: before the port took the ticket nothing leaves. */
+    @Test
+    fun aClusterRemovedBetweenTheRedeemAndTheSendStopsTheRequestAtThePort() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        val port = h.sessions.session(prod.id).writes
+        val result = h.gate.send(prod.id, scale, Confirmation.Sheet(held = true)) { _, ticket ->
+            h.removal()(prod.id)
+            port.send(ticket)
+        }.last()
+        assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), result)
+        assertTrue(port.sent.isEmpty())
+        assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.REFUSED), h.log.entries.map { it.outcome })
+    }
+
+    /** A removal may take long, with the row still there: the window is what refuses the write then. */
+    @Test
+    fun aRemovalThatIsStillOnItsWayDuringTheDeleteDelayStopsTheDelete() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        val port = h.sessions.session(prod.id).writes
+        val progress = mutableListOf<WriteProgress>()
+        val job = launch { h.gate(prod.id, deletePod, Confirmation.Sheet(held = true)).toList(progress) }
+        advanceTimeBy(3.seconds)
+        val stillRemoving = CompletableDeferred<Unit>()
+        val slow = object : NavigationStateStore by FakeNavigationStateStore() {
+            override suspend fun saveSelection(selection: ClusterSelection) = stillRemoving.await()
+        }
+        launch { h.removal(slow)(prod.id) }
+        job.join()
+        stillRemoving.complete(Unit)
+        assertEquals(WriteProgress.Refused(Redemption.Reason.WINDOW_CLOSED), progress.last())
+        assertTrue(port.sent.isEmpty())
+    }
+
+    @Test
+    fun aClusterRemovedDuringTheDeleteDelayGetsNothing() = runTest {
+        for (cluster in listOf(prod, lab)) {
+            val h = Harness(this)
+            h.openWindow(cluster.id)
+            val port = h.sessions.session(cluster.id).writes
+            val progress = mutableListOf<WriteProgress>()
+            val job = launch { h.gate(cluster.id, deletePod, Confirmation.Sheet(held = true)).toList(progress) }
+            advanceTimeBy(3.seconds)
+            assertEquals(Outcome.Success(Unit), h.removal()(cluster.id))
+            job.join()
+            assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster.id))), progress.last())
+            assertTrue(port.sent.isEmpty())
+        }
     }
 
     @Test

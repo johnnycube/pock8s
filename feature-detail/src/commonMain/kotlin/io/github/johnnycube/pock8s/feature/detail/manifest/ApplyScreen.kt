@@ -81,6 +81,7 @@ import io.github.johnnycube.pock8s.feature.detail.edit.DiscardDraftDialog
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_back
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_cancel
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_change
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_change_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_checking
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_clear_clipboard
@@ -470,10 +471,12 @@ private fun TargetStrip(state: ApplyState, showNamespace: Boolean, onIntent: (Ap
 private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier) {
     val colors = Pock8sTheme.colors
     val shown = state.defaultNamespace ?: stringResource(Res.string.apply_no_default_namespace)
-    val label = stringResource(Res.string.apply_change_namespace, spoken(shown))
+    val label = stringResource(Res.string.apply_change_namespace, stringResource(Res.string.apply_default_namespace), spoken(shown))
+    val change = stringResource(Res.string.apply_change)
     val enabled = state.step.index == null
     val action = if (enabled) {
-        Modifier.clickable(role = Role.Button, onClickLabel = label) { onIntent(ApplyIntent.ChooseNamespace(true)) }
+        Modifier
+            .clickable(role = Role.Button, onClickLabel = change) { onIntent(ApplyIntent.ChooseNamespace(true)) }
             .semantics(mergeDescendants = true) { contentDescription = label }
     } else {
         Modifier.semantics(mergeDescendants = true) {}
@@ -487,8 +490,9 @@ private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, 
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The label above the name, so a long name or large text keeps the name in view.
-        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.End) {
+        // The label above the name, so a long name or large text keeps the name in view. The button's description says both.
+        val said = if (enabled) Modifier.clearAndSetSemantics {} else Modifier
+        Column(Modifier.weight(1f, fill = false).then(said), horizontalAlignment = Alignment.End) {
             // Wraps rather than cuts at a large font.
             Text(
                 stringResource(Res.string.apply_default_namespace),

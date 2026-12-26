@@ -11,10 +11,12 @@ import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.LocalDatabase
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalDatabase
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -29,7 +31,7 @@ class ResetLocalDataTest {
     private val steps = mutableListOf<String>()
     private val sessions = FakeClusterSessions()
     private val verifier = FakeReauthProofVerifier()
-    private val authority = TestWriteAuthority(verifier = verifier)
+    private val authority = TestWriteAuthority(verifier = verifier, clusters = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab"))))
     private val vault = FakeCredentialVault()
     private val database = FakeLocalDatabase(steps = steps)
     private val lab = ClusterId("lab")

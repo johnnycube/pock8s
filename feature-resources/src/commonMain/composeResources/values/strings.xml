@@ -14,7 +14,7 @@
     <string name="filter_label_chip_description">Label filter %1$s, remove</string>
     <string name="filter_route_chip">selector %1$s</string>
     <string name="filter_field_chip">field %1$s</string>
-    <string name="filter_remove">Remove filter %1$s</string>
+    <string name="filter_remove">%1$s, remove filter</string>
     <string name="filter_clear">Clear filters</string>
     <string name="sort_label">Sort: %1$s</string>
     <string name="sort_name">Name</string>

@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.domain.usecase.cluster
 import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.forward.UrlScheme
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
@@ -28,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
@@ -39,13 +42,17 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -53,6 +60,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -84,7 +93,10 @@ class RemoveClusterTest {
     private val log = FakeSecurityLog()
     private val forwards = idlePortForwards()
     private val store = ClusterStore(clusters, identities, consent, vault)
-    private val remove = RemoveCluster(clusters, store, sessions, navigation, oidc, TestTime(), log, forwards)
+    private val reauth = FakeReauthProofVerifier()
+    private val authority = TestWriteAuthority(verifier = reauth, clusters = clusters)
+    private val window = authority.window
+    private val remove = RemoveCluster(clusters, store, sessions, navigation, oidc, TestTime(), log, forwards, authority.window)
 
     /** A forward reaches the pod with the cluster's credentials, which the removal deletes: it stops first. */
     @Test
@@ -112,7 +124,7 @@ class RemoveClusterTest {
         navigation.selection.value = ClusterSelection(lab.id, ClusterId("other"))
 
         assertEquals(Outcome.Success(Unit), remove(lab.id))
-        assertEquals(listOf(lab.id), sessions.disposed)
+        assertEquals(setOf(lab.id), sessions.disposed.toSet())
         assertTrue(ref in vault.deleted)
         assertNull(clusters[lab.id])
         assertEquals(ClusterSelection(ClusterId("other"), null), navigation.selection.value)
@@ -185,7 +197,7 @@ class RemoveClusterTest {
         vault.put(clientSecret, VaultSecret.ClientSecret(SecretValue("s")))
         clusters.save(a)
         consent.allow(login.id, ServerBinding(a.endpoint.origin))
-        launch { RemoveCluster(clusters, store, sessions, navigation, slow, TestTime(), log, forwards)(a.id) }
+        launch { RemoveCluster(clusters, store, sessions, navigation, slow, TestTime(), log, forwards, authority.window)(a.id) }
         runCurrent()
 
         val shared = ClusterStore.Login.Shared(login.id, ServerBinding(b.endpoint.origin))
@@ -221,7 +233,19 @@ class RemoveClusterTest {
         }
         clusters.save(a)
         val store = ClusterStore(broken, identities, consent, vault)
-        assertTrue(RemoveCluster(broken, store, sessions, navigation, oidc, TestTime(), log, forwards)(a.id) is Outcome.Failure)
+        assertTrue(
+            RemoveCluster(
+                broken,
+                store,
+                sessions,
+                navigation,
+                oidc,
+                TestTime(),
+                log,
+                forwards,
+                authority.window,
+            )(a.id) is Outcome.Failure,
+        )
         assertEquals(login, identities[login.id])
         assertTrue(log.events.isEmpty())
     }
@@ -248,7 +272,7 @@ class RemoveClusterTest {
         clusters.save(a)
         navigation.selection.value = ClusterSelection(a.id, null)
         val store = ClusterStore(leaving, identities, consent, vault)
-        caller = launch { RemoveCluster(leaving, store, sessions, navigation, oidc, TestTime(), onDisk, forwards)(a.id) }
+        caller = launch { RemoveCluster(leaving, store, sessions, navigation, oidc, TestTime(), onDisk, forwards, authority.window)(a.id) }
         caller.join()
         assertNull(clusters[a.id])
         assertNull(identities[login.id])
@@ -264,6 +288,88 @@ class RemoveClusterTest {
         assertEquals(Outcome.Success(Unit), remove(a.id))
         assertNull(clusters[a.id])
         assertNull(identities[login.id])
+    }
+
+    private suspend fun openWindow(of: ClusterId): OpenWriteWindow.Result =
+        authority.openWriteWindow(of, reauth.issue(ReauthPurpose.OpenWriteWindow(of)))
+
+    @Test
+    fun theWriteWindowClosesWithItsClusterAndNoOther() = runTest {
+        val lab = Fixtures.cluster()
+        val other = Fixtures.cluster(id = "other", name = "other")
+        for (cluster in listOf(lab, other)) {
+            clusters.save(cluster)
+            assertIs<OpenWriteWindow.Result.Opened>(openWindow(cluster.id))
+        }
+        assertEquals(Outcome.Success(Unit), remove(lab.id))
+        assertEquals(setOf(other.id), window.windows.value.keys)
+        clusters.save(lab)
+        assertFalse(window.isOpen(lab.id), "the same id again")
+    }
+
+    /** From the first step on nothing more is sent, not only once the row is gone: the logout before that may take long. */
+    @Test
+    fun theWriteWindowClosesBeforeAnythingElse() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        clusters.save(a)
+        openWindow(a.id)
+        val steps = mutableListOf<Pair<String, Boolean>>()
+        val seen = object : ClusterSessions by sessions {
+            override suspend fun dispose(id: ClusterId) {
+                steps += "dispose" to window.isOpen(id)
+                sessions.dispose(id)
+            }
+        }
+        val asked = object : OidcLogin by oidc {
+            override suspend fun logout(identity: IdentityId): Outcome<Unit> {
+                steps += "logout" to window.isOpen(a.id)
+                return oidc.logout(identity)
+            }
+        }
+        RemoveCluster(clusters, store, seen, navigation, asked, TestTime(), log, forwards, window)(a.id)
+        assertEquals(listOf("dispose" to false, "logout" to false, "dispose" to false), steps)
+    }
+
+    /**
+     * A prompt answered in the middle of the removal opens a window, and a screen that still polls opens a session: the row is
+     * there until the last step. Both close again, also when the removal fails.
+     */
+    @Test
+    fun whatOpensDuringARemovalThatFailsIsClosedAgain() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        clusters.save(a)
+        val broken = object : ClusterRepository by clusters {
+            override suspend fun remove(id: ClusterId) {
+                assertIs<OpenWriteWindow.Result.Opened>(openWindow(id))
+                sessions.open(id)
+                error("disk full")
+            }
+        }
+        val store = ClusterStore(broken, identities, consent, vault)
+        val removed = RemoveCluster(broken, store, sessions, navigation, oidc, TestTime(), log, forwards, window)(a.id)
+        assertTrue(removed is Outcome.Failure)
+        assertFalse(window.isOpen(a.id))
+        assertTrue(sessions.live.value.isEmpty())
+    }
+
+    @Test
+    fun whatOpensDuringARemovalThatIsCancelledIsClosedAgain() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        clusters.save(a)
+        val waiting = object : OidcLogin by oidc {
+            override suspend fun logout(identity: IdentityId): Outcome<Unit> {
+                assertIs<OpenWriteWindow.Result.Opened>(openWindow(a.id))
+                sessions.open(a.id)
+                awaitCancellation()
+            }
+        }
+        val removal = launch { RemoveCluster(clusters, store, sessions, navigation, waiting, TestTime(), log, forwards, window)(a.id) }
+        runCurrent()
+        assertTrue(window.isOpen(a.id))
+        removal.cancelAndJoin()
+        assertFalse(window.isOpen(a.id))
+        assertTrue(sessions.live.value.isEmpty())
+        assertNotNull(clusters[a.id])
     }
 
     @Test

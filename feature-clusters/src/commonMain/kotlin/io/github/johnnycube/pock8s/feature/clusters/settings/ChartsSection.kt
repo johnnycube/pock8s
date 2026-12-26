@@ -27,7 +27,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -86,6 +85,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusWarningText
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -250,9 +250,8 @@ private fun ColumnScope.Status(charts: ChartsState, busy: Boolean, onIntent: (Cl
                             enabled = !busy,
                             modifier = Modifier
                                 .heightIn(min = Dimensions.MinTouchTarget)
-                                .testTag(SettingsTags.useCandidate(candidate.endpoint))
-                                .semantics { contentDescription = use },
-                        ) { Text(stringResource(Res.string.settings_charts_use)) }
+                                .testTag(SettingsTags.useCandidate(candidate.endpoint)),
+                        ) { Text(stringResource(Res.string.settings_charts_use), Modifier.spokenAs(use)) }
                     }
                 }
             }

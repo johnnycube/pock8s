@@ -94,7 +94,7 @@ class ApplyAccessibilityTest {
             }
         }
         check(hasTestTag(APPLY_CURRENT_TAG))
-        check(hasContentDescription("Change the default namespace", substring = true))
+        check(hasContentDescription("Default namespace: ", substring = true))
         check(hasContentDescription("Back"))
         onNodeWithTag(APPLY_CURRENT_TAG).performClick()
         onNodeWithTag(APPLY_SHEET_TAG).assertExists()
@@ -151,8 +151,9 @@ class ApplyAccessibilityTest {
         val rows = descriptions(onAllNodesWithTag(APPLY_OBJECT_TAG).fetchSemanticsNodes())
         assertEquals("Deployment, web‹U+202E›txt, sh‹U+202E›op (default), not previewed", rows.first())
         assertTrue(rows.none { '\u202E' in it }, rows.toString())
-        val button = descriptions(onAllNodes(hasContentDescription("Change the default namespace", substring = true)).fetchSemanticsNodes())
-        assertEquals(listOf("Change the default namespace, now sh‹U+202E›op"), button)
+        val button = descriptions(onAllNodes(hasContentDescription("Default namespace: ", substring = true)).fetchSemanticsNodes())
+        // "change" is the word of the tap, which a screen reader says itself: not in the description too.
+        assertEquals(listOf("Default namespace: sh‹U+202E›op"), button)
     }
 
     /** "Apply that one first": a problem that names another object takes the tap there, even when it has a line. */

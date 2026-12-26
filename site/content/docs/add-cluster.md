@@ -160,5 +160,6 @@ address. **Confirming a write** says whether a write that asks you to hold its b
 [typed name](../write-safety/#hold-or-type) instead. **Prometheus charts** says where the [Prometheus charts](../prometheus/) of the cluster come from, and turns them
 off. To keep a read-only and an admin identity for one cluster, add it twice: see [Read-only and admin registrations](../registrations/).
 
-Removing a cluster deletes its settings and its credentials from this device. The lines about it in the [action
+Removing a cluster closes its [write window](../write-safety/) and deletes its settings and its credentials from this
+device. A write that has not been sent yet is refused. The lines about it in the [action
 log](../write-safety/#the-action-log) and the security log stay. Nothing changes on the cluster itself.

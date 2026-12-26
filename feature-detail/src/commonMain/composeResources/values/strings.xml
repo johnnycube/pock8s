@@ -113,7 +113,7 @@
     <string name="container_ready">ready</string>
     <string name="container_not_ready">not ready</string>
     <string name="container_logs">Open the logs of %1$s</string>
-    <string name="container_shell">Open a shell in %1$s</string>
+    <string name="container_shell">Shell in %1$s</string>
     <string name="no_containers">No containers reported yet.</string>
     <string name="events_loading">Loading the events of %1$s</string>
     <string name="events_empty">No events for this object. The server keeps events for about an hour.</string>
@@ -318,7 +318,8 @@
     <string name="apply_start_empty">Start empty</string>
     <string name="apply_default_namespace">Default namespace</string>
     <string name="apply_no_default_namespace">none</string>
-    <string name="apply_change_namespace">Change the default namespace, now %1$s</string>
+    <string name="apply_change_namespace">%1$s: %2$s</string>
+    <string name="apply_change">change</string>
     <string name="apply_namespace_title">Default namespace</string>
     <string name="apply_namespace_body">For objects that name no namespace. Changing it reads the manifest again.</string>
     <string name="apply_namespace_none">No default</string>

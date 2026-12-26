@@ -194,6 +194,7 @@ import io.github.johnnycube.pock8s.ui.action.PackStep
 import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.activity.RetryHold
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
@@ -377,9 +378,13 @@ private fun DetailContent(
         onIntent(DetailIntent.Retry)
     }
     val resolve: () -> Unit = { onIntent(DetailIntent.Resolve) }
+    // The YAML's failure stays in the same way. Held here, as the bar above the tab has to know that no skeleton says the loading.
+    val yamlLoading = state.yaml == YamlTabState.NotLoaded || state.yaml == YamlTabState.Loading
+    val yamlHold = rememberRetryHold<YamlTabState.Failed>(yamlLoading)
     val skeletonShown = shown && when (activity) {
         DetailActivity.LOADING -> state.overview == null && held == null
-        DetailActivity.LOADING_EVENTS, DetailActivity.LOADING_YAML -> state.overview != null
+        DetailActivity.LOADING_EVENTS -> state.overview != null
+        DetailActivity.LOADING_YAML -> state.overview != null && yamlHold.heldWhile(yamlLoading) == null
         else -> false
     }
     Column(Modifier.fillMaxSize()) {
@@ -418,6 +423,7 @@ private fun DetailContent(
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
                 state.tab == DetailTab.YAML -> YamlTab(
                     state.yaml,
+                    yamlHold,
                     onIntent,
                     onCopySensitive,
                     view.yaml,
@@ -1416,10 +1422,9 @@ private fun ContainersTab(
                                 onClick = { onIntent(DetailIntent.OpenShell(container.name)) },
                                 enabled = shell.enabled,
                                 modifier = Modifier.focusReturnsHere(shellTag).testTag(shellTag).semantics {
-                                    contentDescription = label
                                     denied?.let { stateDescription = it }
                                 },
-                            ) { Text(stringResource(Res.string.action_shell)) }
+                            ) { Text(stringResource(Res.string.action_shell), Modifier.spokenAs(label)) }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1520,6 +1525,8 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
 @Composable
 private fun YamlTab(
     state: YamlTabState,
+    /** Keeps a failure on the screen while its Retry runs. */
+    retryHold: RetryHold<YamlTabState.Failed>,
     onIntent: (DetailIntent) -> Unit,
     /** YAML is copied as sensitive: Secret data is masked, but a ConfigMap or a pod's environment may hold a password. */
     onCopy: (String) -> Unit,
@@ -1529,7 +1536,6 @@ private fun YamlTab(
     edit: WriteActionModel?,
 ) {
     val loading = state == YamlTabState.NotLoaded || state == YamlTabState.Loading
-    val retryHold = rememberRetryHold<YamlTabState.Failed>(loading)
     val failed = retryHold.heldWhile(loading) ?: state as? YamlTabState.Failed
     when {
         failed != null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1565,11 +1571,7 @@ private fun YamlTab(
  */
 @Composable
 private fun YamlEditRow(edit: WriteActionModel, onIntent: (DetailIntent) -> Unit) {
-    val label = stringResource(Res.string.action_edit)
-    val button = @Composable {
-        val place = Modifier.focusReturnsHere(YAML_EDIT_TAG).testTag(YAML_EDIT_TAG)
-        WriteButton(edit, onIntent, place.semantics { contentDescription = label })
-    }
+    val button = @Composable { WriteButton(edit, onIntent, Modifier.focusReturnsHere(YAML_EDIT_TAG).testTag(YAML_EDIT_TAG)) }
     // The namespace is the cluster's text. Never cut: this line is what the user sends to an admin.
     val reason = edit.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp).testTag(YAML_EDIT_ROW_TAG)) {

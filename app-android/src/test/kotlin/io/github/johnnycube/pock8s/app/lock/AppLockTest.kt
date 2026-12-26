@@ -8,11 +8,13 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeTokenRefreshes
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
@@ -43,7 +45,7 @@ class AppLockTest {
     private val vault = FakeCredentialVault(unlocked = false)
     private val sessions = FakeClusterSessions()
     private val verifier = FakeReauthProofVerifier()
-    private val authority = TestWriteAuthority(time, verifier)
+    private val authority = TestWriteAuthority(time, verifier, clusters = FakeClusterRepository(listOf(Fixtures.cluster(id = "prod"))))
     private val writeWindow = authority.window
     private val pendingLogins = MutableStateFlow(0)
     private var onLockCalls = 0

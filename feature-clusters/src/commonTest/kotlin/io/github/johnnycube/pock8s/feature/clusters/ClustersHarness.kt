@@ -40,6 +40,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeTimeToAct
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
@@ -111,6 +112,7 @@ class ClustersHarness(
     val prompt = FakeReauthPrompt(verifier)
     val audit = FakeSecurityAuditLog()
     val navigator = TestNavigator(root)
+    val authority = TestWriteAuthority(verifier = verifier, clusters = clusters)
 
     /** While true, every new read of the clusters fails, as of a database that does not open. */
     var clustersUnreadable = false
@@ -166,7 +168,7 @@ class ClustersHarness(
         renameCluster = RenameCluster(storedClusters),
         changeClusterSafety = ChangeClusterSafety(clusters, authorize, FakeSha256, sessions),
         reauthenticate = Reauthenticate(prompt),
-        removeCluster = RemoveCluster(clusters, store, sessions, navigation, oidc, time, log, idlePortForwards()),
+        removeCluster = RemoveCluster(clusters, store, sessions, navigation, oidc, time, log, idlePortForwards(), authority.window),
         observeVaultState = ObserveVaultState(vault),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters, identities),
         changeLoginRedirect = ChangeLoginRedirect(clusters, log, time),

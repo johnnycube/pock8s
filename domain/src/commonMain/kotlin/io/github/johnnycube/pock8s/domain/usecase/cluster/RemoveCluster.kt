@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -21,13 +22,17 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 /**
- * Removes a cluster with everything that belongs to it: its port-forwards, its live session, its vault entries,
+ * Removes a cluster with everything that belongs to it: its write window, its port-forwards, its live session, its vault entries,
  * its consent binding, the active-cluster selection, and its database rows. When it was the last cluster of an OIDC
  * identity, the identity is logged out (refresh token revoked where supported) and deleted with its vault entries.
  * Idempotent: removing an unknown cluster succeeds.
  *
  * The provider may take long to answer the logout, so that runs before [ClusterStore.remove] and without its lock. An import
  * that shares the login meanwhile keeps it, logged out; a cluster whose removal fails stays and asks for a login.
+ *
+ * The window closes first, so a write that is confirmed and not yet sent is refused from the first step on. While the row is still
+ * there, a prompt answered in that moment may open a window, and a screen that polls a session, which would keep the credentials in
+ * memory. So both close again at the end, also when the removal fails or is cancelled: without the row neither opens any more.
  */
 @Inject
 class RemoveCluster(
@@ -39,11 +44,22 @@ class RemoveCluster(
     private val clock: Clock,
     private val log: SecurityLog,
     private val forwards: PortForwards,
+    private val window: WriteWindow,
 ) {
     /** Whether the removal goes through [store]; for the app's graph test. */
     fun removesThrough(store: ClusterStore): Boolean = this.store === store
 
     suspend operator fun invoke(id: ClusterId): Outcome<Unit> = caught(saving = true) {
+        window.close(id)
+        try {
+            remove(id)
+        } finally {
+            window.close(id)
+            withContext(NonCancellable) { beyondStorage(StepSentences.CLOSE_AGAIN) { sessions.dispose(id) } }
+        }
+    }
+
+    private suspend fun remove(id: ClusterId): Outcome<Unit> {
         beyondStorage(StepSentences.CLOSE) {
             forwards.stopCluster(id, PortForwardStopReason.CLUSTER_REMOVED)
             sessions.dispose(id)

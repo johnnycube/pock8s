@@ -105,20 +105,20 @@ fun letCompanion() = WriteTicket.Companion.let { it }  // expect: EXPOSED_FUNCTI
 typealias Factory = WriteTicket.Companion  // expect: EXPOSED_TYPEALIAS_EXPANDED_TYPE, INVISIBLE_REFERENCE
 
 // A second authority: window, guard, window opener, gate and dry run, by constructor or alias.
-fun secondWindow(v: ReauthProofVerifier) = Window(v)  // expect: INVISIBLE_REFERENCE
-fun secondWindowDirect(v: ReauthProofVerifier) = WriteWindow(v, TimeSource.Monotonic)  // expect: INVISIBLE_REFERENCE
+fun secondWindow(v: ReauthProofVerifier, c: ClusterRepository) = Window(v, c)  // expect: INVISIBLE_REFERENCE
+fun secondWindowDirect(v: ReauthProofVerifier, c: ClusterRepository) = WriteWindow(v, c, TimeSource.Monotonic)  // expect: INVISIBLE_REFERENCE
 fun secondGuard(w: WriteWindow, c: ClusterRepository, s: Sha256) = Guard(w, c, s)  // expect: INVISIBLE_REFERENCE
 fun secondOpener(w: WriteWindow) = OpenWriteWindow(w)  // expect: INVISIBLE_REFERENCE
 fun secondGate(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: ActionLogStore, k: Clock, i: IdGenerator) = Gate(c, s, g, l, k, i)  // expect: INVISIBLE_REFERENCE
 fun secondPreview(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: ActionLogStore, k: Clock, i: IdGenerator) = PreviewWrite(c, s, g, l, k, i)  // expect: INVISIBLE_REFERENCE
 
 // Their test entries, behind the internal marker: no opt-in outside `domain`.
-fun testWindow(v: ReauthProofVerifier) = WriteWindow.forTests(v)  // expect: OPT_IN_USAGE_ERROR
+fun testWindow(v: ReauthProofVerifier, c: ClusterRepository) = WriteWindow.forTests(v, c)  // expect: OPT_IN_USAGE_ERROR
 fun testGuard(w: WriteWindow, c: ClusterRepository, s: Sha256) = ActionGuard.forTests(w, c, s)  // expect: OPT_IN_USAGE_ERROR
 suspend fun testTicket(g: ActionGuard, c: ClusterId, r: ActionRequest) = g.ticketForTests(c, r)  // expect: OPT_IN_USAGE_ERROR
 fun testClaim(t: WriteTicket) = t.claimForTests()  // expect: OPT_IN_USAGE_ERROR
 @OptIn(io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority::class)  // expect: INVISIBLE_REFERENCE
-fun optedIn(v: ReauthProofVerifier) = WriteWindow.forTests(v)
+fun optedIn(v: ReauthProofVerifier, c: ClusterRepository) = WriteWindow.forTests(v, c)
 
 // The guard's internals: a permit, a redemption, a window opened by hand.
 suspend fun confirm(g: ActionGuard, r: ActionRequest, c: ClusterId, k: Confirmation) = g.confirm(r, c, k)  // expect: INVISIBLE_REFERENCE
