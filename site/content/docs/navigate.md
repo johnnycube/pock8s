@@ -195,7 +195,8 @@ While a sheet, a picker or a question is open, only these work, and the screen b
 To cancel a write that is still waiting to be sent, press Esc first. By touch and with a screen reader you can cancel it
 beside a screen's own sheet, such as the actions of a row, but not under a picker, the command palette or a question.
 
-After Esc or Back from a screen, the focus is on the row or button you opened it from.
+After Esc or Back from a screen, the focus is on the row or button you opened it from. When a screen goes on to its next
+step, such as the review of a change, the focus is on the title of that step.
 
 In the palette:
 

@@ -8,24 +8,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,6 +41,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
@@ -43,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.TextRoom
@@ -151,6 +158,7 @@ class WriteConfirmationTest {
         assertEquals(1 to 1, checked to dismissed)
     }
 
+    /** The start names the object. The stop says the seconds left each time it is read, and speaks by itself only at the end. */
     @Test
     fun theDeleteCountdownIsAnnouncedAtTheStartAndFromThreeOn() = runDesktopComposeUiTest(width = 400, height = 300) {
         var remaining by mutableStateOf(5.seconds)
@@ -159,17 +167,86 @@ class WriteConfirmationTest {
                 DelayedWriteSnackbar("Delete pod web-1", Environment.PRODUCTION, "PRD", remaining, 5.seconds, onCancel = {})
             }
         }
+        waitForIdle()
+        onNodeWithTag(ANNOUNCEMENT_TAG).assertContentDescriptionEquals("Delete pod web-1. Goes out in 5 s.")
         val announced = mutableListOf<String>()
+        val live = mutableListOf<Boolean>()
         for (left in listOf(5.seconds, 4.2.seconds, 3.5.seconds, 2.5.seconds, 1.5.seconds, 500.milliseconds)) {
             remaining = left
             waitForIdle()
-            val node = onNode(hasContentDescription("Goes out in", substring = true)).fetchSemanticsNode()
+            val stop = hasContentDescription("Goes out in", substring = true) and !hasTestTag(ANNOUNCEMENT_TAG)
+            val node = onNode(stop).fetchSemanticsNode()
             announced += node.config[SemanticsProperties.ContentDescription].single()
+            live += SemanticsProperties.LiveRegion in node.config
         }
         assertEquals(
-            listOf("Goes out in 5 s", "Goes out in 5 s", "Goes out in 5 s", "Goes out in 3 s", "Goes out in 2 s", "Goes out in 1 s"),
+            listOf("Goes out in 5 s", "Goes out in 5 s", "Goes out in 4 s", "Goes out in 3 s", "Goes out in 2 s", "Goes out in 1 s"),
             announced,
         )
+        assertEquals(listOf(false, false, false, true, true, true), live)
+    }
+
+    /**
+     * The name of what a write acts on is drawn whole in the box of the target and told there, where it fits beside its kind
+     * and where it wraps below it: an earlier layout left it out where it did, which no other test saw as the sheet shows the
+     * name again where it is typed. That one did so on Android only: `TargetNameTest` in `app-android` has
+     * the same names there.
+     */
+    @Test
+    fun theNameInTheTargetBoxIsWholeAtEveryWidth() {
+        val missing = mutableListOf<String>()
+        val sheets = mapOf<String, @Composable (WriteTarget) -> Unit>(
+            "hold" to { WriteConfirmation(it, "The pod is deleted.", "Delete pod", Friction.ConfirmSheet(true), {}, {}) },
+            "typed" to {
+                val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, it.names.single(), true)
+                WriteConfirmation(it, "The pod is deleted.", "Delete pod", typed, {}, {})
+            },
+            "read-only" to { ReadOnlyNotice(it, 10, {}, {}) },
+            "unknown" to { UnknownOutcomeSnackbar(it, onCheck = {}, onDismiss = {}) },
+        )
+        for (width in listOf(320, 360, 411)) {
+            for (scale in listOf(1f, 1.3f, 2f)) {
+                var target by mutableStateOf(TARGET)
+                var sheet by mutableStateOf("hold")
+                runDesktopComposeUiTest(width = width, height = 2_000, testTimeout = 5.minutes) {
+                    setContent {
+                        CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                            Pock8sTheme(ThemeVariant.DARK) { sheets.getValue(sheet)(target) }
+                        }
+                    }
+                    for ((shown, kind) in sheets.keys.flatMap { listOf(it to "Pod", it to "Deployment") }) {
+                        for (name in LONG_NAMES) {
+                            sheet = shown
+                            target = WriteTarget("PRD", "prod-eu-1", Environment.PRODUCTION, "w3-shop", kind, listOf(name))
+                            waitForIdle()
+                            val box = onNode(hasText("PRD") and hasText(kind)).fetchSemanticsNode()
+                            val at = "$shown, $kind, $name, $width dp, font $scale"
+                            if (box.config[SemanticsProperties.Text].none { it.text == name }) missing += "not told: $at"
+                            val drawn = onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes()
+                                .filter { it.positionInRoot.y >= box.positionInRoot.y && it.positionInRoot.y < box.boundsInRoot.bottom }
+                            val whole = drawn.any {
+                                it.size.width > 0 && it.size.height > 0 && it.boundsInRoot.height >= it.size.height &&
+                                    it.boundsInRoot.width >= it.size.width &&
+                                    it.boundsInRoot.bottom <= box.boundsInRoot.bottom
+                            }
+                            if (!whole) missing += "not drawn whole: $at"
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList(), missing)
+    }
+
+    /** One stop for a screen reader: nothing that is drawn in the hold button is told beside it. */
+    @Test
+    fun theHoldButtonIsOneStop() = test(Friction.ConfirmSheet(holdToConfirm = true)) {
+        val button = onNodeWithContentDescription("Delete pod").fetchSemanticsNode()
+        assertTrue(button.config.isMergingSemanticsOfDescendants)
+        assertEquals(listOf("Delete pod"), button.config[SemanticsProperties.ContentDescription])
+        // The merged tree, as in the other one a test sees what is cleared.
+        assertEquals(null, button.config.getOrNull(SemanticsProperties.Text))
+        assertEquals(emptyList(), button.children.map { it.config })
     }
 
     @Test
@@ -238,8 +315,8 @@ class WriteConfirmationTest {
     fun theHoldButtonShowsAndSpeaksHiddenCharactersAsCodePoints() = test(Friction.ConfirmSheet(holdToConfirm = true), action = TRICKY) {
         val button = onNodeWithContentDescription(TRICKY_SHOWN)
         assertEquals(TRICKY_SHOWN, button.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
-        // The sheet's title and the button's label, which is drawn once more on the fill but not told again.
-        onAllNodes(hasText(TRICKY_SHOWN)).assertCountEquals(2)
+        // The sheet's title; the button's own words are its description.
+        onAllNodes(hasText(TRICKY_SHOWN)).assertCountEquals(1)
         onAllNodes(hasText("\u202E", substring = true), useUnmergedTree = true).assertCountEquals(0)
         onAllNodes(hasContentDescription("\u202E", substring = true), useUnmergedTree = true).assertCountEquals(0)
         button.performSemanticsAction(SemanticsActions.OnLongClick)
@@ -303,6 +380,13 @@ class WriteConfirmationTest {
 
     private companion object {
         val TARGET = WriteTarget("PRD", "prod-eu-1", Environment.PRODUCTION, "shop", "Pod", listOf("web-1"))
+
+        /** From one that stands beside its kind to one that wraps within itself. */
+        val LONG_NAMES = listOf(
+            "checkout-payment-reconciliation-worker-7d94db84f4-gr6xr",
+            // Without a place to break it, as Android takes a name with hyphens too when it asks for its shortest width.
+            "checkoutpaymentreconciliationworkerofthenorthernregion",
+        ).flatMap { name -> (12..name.length step 2).map { name.take(it) } }
 
         /** Reads "Delete pod exe.txt" when the override is applied; the pod is named `txt.exe` plus a zero width space. */
         const val TRICKY = "Delete pod \u202Etxt.exe\u200B"

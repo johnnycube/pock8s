@@ -128,6 +128,7 @@ import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -198,6 +199,7 @@ internal fun Work(
                     stringResource(Res.string.apply_unknown_title),
                     stringResource(Res.string.apply_unknown_body),
                     announced = true,
+                    textModifier = Modifier.stepTitle(),
                     action = {
                         Button(onClick = { onIntent(ApplyIntent.DismissUnknown) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(Res.string.apply_back_to_manifest))
@@ -419,7 +421,7 @@ private fun ConflictView(step: ApplyStep.Conflict, onIntent: (ApplyIntent) -> Un
             Text(
                 stringResource(Res.string.apply_conflict_title),
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.stepTitle(),
             )
             Text(stringResource(Res.string.apply_conflict_body), style = MaterialTheme.typography.bodyMedium)
             step.owned.take(MAX_ROWS).forEach { OwnedField(it) }
@@ -524,7 +526,7 @@ private fun OutcomeWords(outcome: ObjectOutcome) {
     val body = MaterialTheme.typography.bodyMedium
     // The first sentence is pock8s's own and is announced to TalkBack; the server's words after it are not, so no
     // refusal's text, a Secret's included, is read out unasked.
-    val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.stepTitle(heading = false)
     when (outcome.kind) {
         ObjectOutcome.Kind.APPLIED -> Text(stringResource(Res.string.apply_applied), style = body, modifier = announced)
         ObjectOutcome.Kind.APPLIED_APPEARED -> Text(stringResource(Res.string.apply_applied_appeared), style = body, modifier = announced)

@@ -97,6 +97,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_interrupt
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_timed_out
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_unavailable
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_unreadable
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_found
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_from_default
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_go_to_line
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_go_to_object
@@ -245,6 +246,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
+import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
@@ -352,6 +354,7 @@ fun ApplyScreen(
             if (state.sealDropped) SealDropped()
             if (state.readingFile) ReadingFile()
             if (state.offerClearClipboard) ClearClipboardOffer(state.clipboardRefused, onClearClipboard, onIntent)
+            FocusOnStep(state.step.shown(), said = foundObjects(state))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.step) {
                     ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
@@ -384,6 +387,27 @@ fun ApplyScreen(
             },
         )
     }
+}
+
+/** The step for [FocusOnStep]; null while an object is checked or applied. */
+private fun ApplyStep.shown(): Any? = when (this) {
+    is ApplyStep.Checking, is ApplyStep.Applying -> null
+    ApplyStep.Start -> "start"
+    ApplyStep.NotStored -> "not stored"
+    ApplyStep.Objects -> "objects"
+    is ApplyStep.NeedsWindow -> "needs window" to index
+    is ApplyStep.Review -> "review" to index
+    is ApplyStep.Conflict -> "conflict" to index
+    is ApplyStep.Unknown -> "unknown" to index
+}
+
+/** How many objects the text holds, said when the text opens; null until it was read. */
+@Composable
+private fun foundObjects(state: ApplyState): String? = when {
+    state.step != ApplyStep.Objects || state.outcome != null -> ""
+    state.objects.isNotEmpty() -> pluralStringResource(Res.plurals.apply_found, state.objects.size, state.objects.size)
+    state.reading == Reading.CURRENT -> ""
+    else -> null
 }
 
 private enum class Layout { COMPACT, MEDIUM, EXPANDED }

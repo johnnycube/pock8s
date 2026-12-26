@@ -103,7 +103,8 @@ import kotlin.time.Duration.Companion.seconds
  * leave touch mode. A new press of the key that holds means its release was lost, and it ends the hold. A key held on
  * after its hold ended begins nothing with its repeats: the press that a hold here already met has to start over too.
  *
- * Each step is said in a polite live region. A screen reader cannot hold. Its long press (TalkBack: double tap and hold)
+ * Each step of a hold is said in a polite live region; at rest the button is none, or it would be read before the title of the
+ * question it belongs to as soon as it is there. A screen reader cannot hold. Its long press (TalkBack: double tap and hold)
  * is the same deliberate gesture and confirms once through the semantics action; it ends a hold by touch that came with
  * it, so one gesture confirms once. A plain double tap does not confirm. A keyboard holds Enter, Space or the D-pad centre,
  * judged by its key times ([KeyStamps]). [label] names the outcome, for example "Scale deployment". It may carry a name of
@@ -152,11 +153,12 @@ private fun HoldButton(label: String, onConfirmed: () -> Unit, modifier: Modifie
             .background(colors.holdGround(fill))
             // Above the fill, so the focus stays visible while the button is held.
             .indication(interactions, shapedIndication(shape))
-            .semantics {
+            // One stop: the words drawn in it are the description and the state.
+            .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = spoken
                 stateDescription = words
-                liveRegion = LiveRegionMode.Polite
+                if (hold.phase != HoldPhase.IDLE) liveRegion = LiveRegionMode.Polite
                 onLongClick(spoken) {
                     hold.end()
                     surroundings.value.confirm()
@@ -174,7 +176,7 @@ private fun HoldButton(label: String, onConfirmed: () -> Unit, modifier: Modifie
         contentAlignment = Alignment.CenterStart,
     ) {
         val steps = listOf(hint, running, ready)
-        HoldWords(label, steps, words)
+        Box(Modifier.clearAndSetSemantics {}) { HoldWords(label, steps, words) }
         // The fill's edge runs through the middle of the words, and no ink is readable on both sides of it. So the same
         // words stand on the fill once more in its own ink, and both are cut off where the fill ends.
         Box(
@@ -202,7 +204,7 @@ private fun HoldWords(label: String, steps: List<String>, words: String) {
             steps.forEach { step ->
                 Text(
                     step,
-                    if (step == words) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+                    if (step == words) Modifier else Modifier.alpha(0f),
                     style = MaterialTheme.typography.labelSmall,
                     color = ink,
                     textAlign = TextAlign.Center,

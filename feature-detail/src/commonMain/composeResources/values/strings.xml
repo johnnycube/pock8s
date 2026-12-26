@@ -330,6 +330,10 @@
     <string name="apply_namespace_unlisted">The namespaces could not be listed. Type a name.</string>
     <string name="apply_cancel">Cancel</string>
     <string name="apply_objects">Objects (%1$d)</string>
+    <plurals name="apply_found">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
     <string name="apply_show_objects">Show the objects</string>
     <string name="apply_hide_objects">Hide the objects</string>
     <string name="apply_position">%1$d of %2$d</string>

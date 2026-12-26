@@ -111,7 +111,8 @@ You can also filter from the [palette](../navigate/#command-palette): `po /crash
 
 A list always says what it is doing. "Syncing", "empty", "nothing matches the filters", "forbidden" and "unreachable"
 each look different. When the cluster cannot be reached, the list keeps the last known rows and says for how long the
-cluster has been unreachable. The rows are grey then. pock8s connects again by itself; if it has given up, the bar offers
+cluster has been unreachable. The rows are grey then. A screen reader says once that the connection was lost and once that
+it is back. pock8s connects again by itself; if it has given up, a screen reader says that too, and the bar offers
 **Retry**. A list without rows offers **Retry**, which asks at once. If the cluster cannot be reached and nothing was
 loaded before, an object's detail says **Nothing was loaded yet**.
 An answer that is too large for pock8s is never shown in part: the list keeps the rows it had, or says why there are

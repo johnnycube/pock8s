@@ -43,6 +43,15 @@ class WriteConfirmationScreenshotTest {
     @Test
     fun typedLongNameLargeFont() = ScreenshotMatrix.captureLargeFont("write-confirmation-typed-long", height = 3000) { Typed(LONG_NAME) }
 
+    /** A pod's name takes a line of its own below its kind, and wraps where it is longer than that. */
+    @Test
+    fun longName() = ScreenshotMatrix.capture("write-confirmation-long-name", sizes = listOf(ScreenshotSize.COMPACT), height = 420) {
+        Held()
+    }
+
+    @Test
+    fun longNameLargeFont() = ScreenshotMatrix.captureLargeFont("write-confirmation-long-name", height = 900) { Held() }
+
     /** A restart on production where the cluster's settings ask for the text in place of the hold: the name is typed. */
     @Test
     fun typedHold() = ScreenshotMatrix.capture("write-confirmation-typed-hold", height = 480) { TypedHold() }
@@ -142,6 +151,17 @@ class WriteConfirmationScreenshotTest {
             onDryRun = {},
         )
     }
+
+    @Composable
+    private fun Held() = WriteConfirmation(
+        target = DELETE.copy(kind = "Pod", names = listOf("checkout-payment-reconciliation-worker-7d94db84f4-gr6xr")),
+        consequence = "The pod is deleted. Its ReplicaSet starts another one.",
+        action = "Delete pod",
+        friction = Friction.ConfirmSheet(holdToConfirm = true),
+        onConfirm = {},
+        onCancel = {},
+        destructive = true,
+    )
 
     @Composable
     private fun TypedHold() = Column(Modifier.widthIn(max = 560.dp)) {

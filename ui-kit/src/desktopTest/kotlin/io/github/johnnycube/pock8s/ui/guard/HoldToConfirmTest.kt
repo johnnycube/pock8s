@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -659,18 +660,22 @@ class HoldToConfirmTest {
         assertConfirmedOnce()
     }
 
+    /** Only then: at rest a live region would be read as soon as the question is there, before its title. */
     @Test
     fun theHoldIsAnnouncedWhileItRuns() = test {
+        fun live() = button().fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
         assertEquals("Hold for 1 second", state())
+        assertEquals(null, live())
         button().performTouchInput { down(center) }
         mainClock.advanceTimeBy(100)
         assertEquals("Keep holding", state())
         mainClock.advanceTimeBy(1_000)
         assertEquals("Let go to confirm", state())
-        assertEquals(LiveRegionMode.Polite, button().fetchSemanticsNode().config[SemanticsProperties.LiveRegion])
+        assertEquals(LiveRegionMode.Polite, live())
         button().performTouchInput { up() }
         mainClock.advanceTimeBy(300)
         assertEquals("Hold for 1 second", state())
+        assertEquals(null, live())
     }
 
     /** The button must not shrink from under the finger: every step's words have their room from the start. */

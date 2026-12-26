@@ -72,6 +72,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -275,7 +276,9 @@ private fun RelationRow(target: RelationTarget, modifier: Modifier, onIntent: (D
         }
         // Under the words, not beside them: a narrow column or large text keeps the name and the permission whole.
         (state as? RelationState.Forbidden)?.missing?.kubectl()?.let { command ->
-            RowAction(onClick = { onCopy(command) }, modifier = Modifier.padding(start = 24.dp)) { CopyCheckLabel(short = true) }
+            RowAction(onClick = { onCopy(command) }, modifier = Modifier.padding(start = 24.dp)) {
+                CopyCheckLabel(short = true, of = ref?.let { UntrustedString.of("${it.kind.kind}/${it.name}").visibleText })
+            }
         }
     }
 }

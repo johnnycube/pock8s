@@ -497,6 +497,24 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   these has a written label, what is said now begins with it, for Voice Access. The command field, **Shell**, **Follow** and
   **Copy** were heard with TalkBack on an emulator; Voice Access was not tried, and nothing on a device.
 - **Retry on the YAML tab** says that the YAML loads. A screen reader heard nothing about it before.
+- **A confirmation always shows the whole name of its object.** On a phone, a name that needed a second line in the box of the
+  target was neither drawn nor read, so a delete, a restart, a scale, an edit, an apply or a shell could be confirmed without
+  its name. Now the name has its room at every width and font size, for a hold and for a typed name. Seen on an emulator, at
+  normal and at double font size.
+- **With a screen reader, a confirmation begins at its title.** After the PIN, and on a sheet of a single step, the reader began at
+  the button that deletes. Now it begins at the title, then come the cluster and the object. The button you hold is one stop.
+  Every sheet and picker begins at its title too, not at **Close**.
+- **With a screen reader or a keyboard, a new step is said.** The review of a kubeconfig, "1 cluster added", the server trust after
+  **Grant access**, a cluster that is read-only in Edit YAML, and the review and the result of Edit YAML and Apply put the focus
+  on their title. A screen opened from the command palette or the rail begins at its title, and on a tablet so does a detail
+  opened from a row.
+- **With a screen reader, a delete that waits names its object** at once, and **Cancel** says that the delete was stopped. It said
+  only the seconds before, and nothing after **Cancel**.
+- **With a screen reader, a lost cluster is said**, once when the connection is lost and once when it is back.
+- **With a screen reader, an action you may not use says its name before the reason**, without a double full stop, and each **Copy
+  check** says what it is for. **Refresh** on My access says once that it loads.
+- These points were heard with TalkBack on an emulator, but not the server trust, the read-only step and the result of Edit
+  YAML, and a typed name, which only tests check. Nothing was tried on a device.
 
 ## Fixes found by the checks of 0.4.0
 

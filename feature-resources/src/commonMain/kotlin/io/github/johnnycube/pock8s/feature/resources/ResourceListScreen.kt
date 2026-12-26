@@ -133,6 +133,7 @@ import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
 import io.github.johnnycube.pock8s.ui.overlay.outOfReachUnderSheets
+import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -405,6 +406,7 @@ private fun ListPane(
             // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
             val describedBelow = syncingEmpty && held == null && (stale != null || shown)
             ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
+            ConnectionAnnouncer(state.cluster, state.connection)
             HorizontalDivider(color = Pock8sTheme.colors.line)
             val scope = scopeLabel(state.scope)
             // One branch for a failure and for the same failure while its Retry runs, so the button stays in place and keeps

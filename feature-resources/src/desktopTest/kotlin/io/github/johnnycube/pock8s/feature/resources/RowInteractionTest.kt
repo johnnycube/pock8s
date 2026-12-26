@@ -218,7 +218,7 @@ class RowInteractionTest {
         val key = ListFixtures.withSheet().sheet!!.row.key
         setContent { Themed(compactLight) { ResourceListScreen(ListFixtures.withSheet(), onIntent = { intents += it }) } }
 
-        onNode(hasText("Delete") and stateContains("needs delete on deployments.apps in namespace shop"))
+        onNode(hasText("Delete") and saysAfterName("needs delete on deployments.apps in namespace shop"))
             .assertIsNotEnabled()
         onNodeWithText("Restart").assertIsEnabled().performTouchInput { click() }
         assertEquals(ListIntent.Act(key, StandardAction.RESTART), intents.last())
@@ -241,8 +241,10 @@ class RowInteractionTest {
         assertEquals(ListIntent.Read(sheet.row.key, ReadAction.DETAILS), intents.last())
     }
 
-    private fun stateContains(text: String) = SemanticsMatcher("state description contains '$text'") { node ->
-        node.config.getOrNull(SemanticsProperties.StateDescription)?.contains(text) == true
+    /** Read after the action's name; a state would be said before it, and here once more. */
+    private fun saysAfterName(text: String) = SemanticsMatcher("says '$text' after its name") { node ->
+        val said = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        said.drop(1).any { text in it } && SemanticsProperties.StateDescription !in node.config
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithTagCount(tag: String): Int =
@@ -268,7 +270,7 @@ class RowInteractionTest {
             waitForIdle()
             onNodeWithText("Copy name").assertExists()
             // Nothing is hidden silently: the item stays where it is, disabled, and says why.
-            onNodeWithText("Copy kubectl command").assertIsNotEnabled()
+            onNodeWithText("Copy kubectl command").assertIsNotEnabled().assert(saysAfterName(NOT_SAFE))
             onNodeWithText(NOT_SAFE).assertExists()
         }
         val sheet = base.sheet!!

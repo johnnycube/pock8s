@@ -91,6 +91,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.source_qr
 import io.github.johnnycube.pock8s.feature.clusters.resources.source_qr_body
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -160,6 +161,8 @@ fun AddClusterScreen(state: AddClusterState, onIntent: (AddClusterIntent) -> Uni
         modifier = modifier.testTag(AddTags.ROOT),
         activity = activity,
         notice = state.notice?.let { notice -> { Notice(notice, onIntent) } },
+        step = state.step,
+        said = state.review?.takeIf { state.step == AddStep.REVIEW }?.let { reviewSummary(it) },
     ) {
         when (state.step) {
             AddStep.CHOOSE -> ChooseSource(state.busy, onIntent)
@@ -249,6 +252,7 @@ private fun DoneStep(result: List<ResultRow>, dropped: Int, onIntent: (AddCluste
     val rejected = result.filterIsInstance<ResultRow.Rejected>()
     Text(
         if (imported.size == 1) stringResource(Res.string.done_summary_one) else stringResource(Res.string.done_summary, imported.size),
+        Modifier.stepTitle(),
         style = MaterialTheme.typography.titleMedium,
     )
     if (dropped > 0) {

@@ -55,16 +55,38 @@ fun rememberFocusRule(): FocusRule {
  */
 @Stable
 class PaneTitles {
-    internal var added: AskedFocus? = null
-    internal val own = mutableStateListOf<AskedFocus>()
+    internal var added: TitleFocus? = null
+    internal val own = mutableStateListOf<TitleFocus>()
 
-    private val title: AskedFocus? get() = own.lastOrNull() ?: added
+    /** What the steps of a screen that shows one after the other begin with, beside its title. */
+    internal val steps = mutableStateListOf<TitleFocus>()
 
-    /** The title has the focus. */
-    val active: Boolean get() = title?.active == true
+    /** The screen went on from the step it opened with: what the user comes to is the step and no longer the screen. */
+    internal var stepped = false
 
-    /** Gives the title the focus. False where it cannot have it, as under a sheet. */
-    fun request(): Boolean = title?.request() == true
+    private val title: TitleFocus? get() = steps.lastOrNull().takeIf { stepped } ?: own.lastOrNull() ?: added
+
+    /** One of the titles has the focus. */
+    val active: Boolean get() = (own + steps + listOfNotNull(added)).any { it.focus.active }
+
+    /**
+     * Gives the title the focus, and brings the [reader] to it. False where it cannot have it, as under a sheet. The reader is
+     * brought there by itself: TalkBack follows a focus, but drops one that comes within a second of a window or a pane that
+     * went, as the keyboard and the palette do, and then stays where it was or takes the first button.
+     */
+    fun request(reader: ReaderPlace? = null): Boolean {
+        val title = title ?: return false
+        return title.focus.request().also { if (it) reader?.bring?.invoke(title.mark) }
+    }
+}
+
+/** A title that takes the focus only when the app gives it, and by whose [mark] a screen reader is brought to it. */
+internal class TitleFocus {
+    val focus = AskedFocus(only = true)
+    val mark = ReaderMark()
+
+    /** Before `focusable()`. */
+    val modifier: Modifier = Modifier.readerMark(mark).then(focus.modifier())
 }
 
 /** The pane a screen is in. Null outside the shell, where a title is only a heading. */
@@ -75,15 +97,18 @@ val LocalPaneTitles = staticCompositionLocalOf<PaneTitles?> { null }
  * ring. Only where the title says what the shell would say of the screen.
  */
 @Composable
-fun Modifier.screenTitle(): Modifier {
-    val heading = semantics { heading() }
-    val titles = LocalPaneTitles.current ?: return heading
-    val focus = remember(titles) { AskedFocus(only = true) }
-    DisposableEffect(titles, focus) {
-        titles.own += focus
-        onDispose { titles.own -= focus }
+fun Modifier.screenTitle(): Modifier = semantics { heading() }.titleIn(LocalPaneTitles.current?.own)
+
+/** On what is shown as one of the [titles] of a pane or a sheet; nothing without them. */
+@Composable
+internal fun Modifier.titleIn(titles: MutableList<TitleFocus>?): Modifier {
+    if (titles == null) return this
+    val title = remember(titles) { TitleFocus() }
+    DisposableEffect(titles, title) {
+        titles += title
+        onDispose { titles -= title }
     }
-    return heading.then(remember(focus) { focus.modifier() }).focusable()
+    return then(title.modifier).focusable()
 }
 
 /**
@@ -94,7 +119,7 @@ fun Modifier.screenTitle(): Modifier {
 @Composable
 fun BoxScope.PaneTitle(title: String, titles: PaneTitles) {
     if (titles.own.isNotEmpty()) return
-    val focus = remember(titles) { AskedFocus(only = true) }
+    val focus = remember(titles) { TitleFocus() }
     DisposableEffect(titles, focus) {
         titles.added = focus
         onDispose { if (titles.added === focus) titles.added = null }
@@ -111,7 +136,7 @@ fun BoxScope.PaneTitle(title: String, titles: PaneTitles) {
                 heading()
                 traversalIndex = -1f
             }
-            .then(remember(focus) { focus.modifier() })
+            .then(focus.modifier)
             .focusable(),
     )
 }

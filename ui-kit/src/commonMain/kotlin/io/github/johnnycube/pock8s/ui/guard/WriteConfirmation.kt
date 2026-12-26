@@ -67,6 +67,7 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.onKeyboardOpenings
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_cancel
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run
@@ -168,7 +169,7 @@ fun WriteConfirmation(
     keyboard: WindowInsets = WindowInsets.ime,
 ) {
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WholeUntrustedText(action, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        WholeUntrustedText(action, Modifier.stepTitle(), style = MaterialTheme.typography.titleLarge)
         WriteTargetHeader(target)
         WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
         if (call != null) CallBlock(call)
@@ -260,7 +261,7 @@ fun DiffConfirmation(
     val body: @Composable ColumnScope.() -> Unit = {
         lead()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WholeUntrustedText(action, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            WholeUntrustedText(action, Modifier.stepTitle(), style = MaterialTheme.typography.titleLarge)
             WriteTargetHeader(target)
             if (consequence != null) WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
             diff()

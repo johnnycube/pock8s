@@ -42,7 +42,8 @@ object EmptyStateTags {
  * 6.9:1 on the dark one, 8.3:1 on true black). The icon says nothing a screen reader needs; the title and the sentence
  * are one stop and a heading, so TalkBack reads both together and a heading swipe finds the empty state. The action is
  * a stop of its own. [announced] makes that stop a polite live region, for a state that comes as the answer to what the
- * user did (an apply's unknown outcome); only for the app's own words, never a cluster's.
+ * user did (an apply's unknown outcome); only for the app's own words, never a cluster's. [textModifier] is that stop's, for
+ * one that is a step of its screen (`stepTitle`).
  */
 @Composable
 fun EmptyState(
@@ -51,6 +52,7 @@ fun EmptyState(
     body: String,
     modifier: Modifier = Modifier,
     announced: Boolean = false,
+    textModifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
     val colors = Pock8sTheme.colors
@@ -60,7 +62,7 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(
-            Modifier.semantics(mergeDescendants = true) {
+            textModifier.semantics(mergeDescendants = true) {
                 heading()
                 if (announced) liveRegion = LiveRegionMode.Polite
             }.testTag(EmptyStateTags.TEXT),

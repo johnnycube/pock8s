@@ -70,15 +70,17 @@ import kotlin.time.Duration
 
 @OptIn(ExperimentalTestApi::class)
 class DetailInteractionTest {
-    private fun stateContains(text: String) = SemanticsMatcher("stateDescription contains '$text'") {
-        it.config.getOrNull(SemanticsProperties.StateDescription)?.contains(text) == true
+    /** Said after the control's name; a state would be said before it. */
+    private fun saysAfterName(text: String) = SemanticsMatcher("says '$text' after its name") {
+        val said = it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
+        said.indexOf(text) > 0 && !said.endsWith('.') && SemanticsProperties.StateDescription !in it.config
     }
 
     /**
      * A locked action whose tap opens its hint: a screen reader hears "Not available", and its double tap still
      * clicks. Android offers no click on a node marked disabled, so it is not marked so.
      */
-    private fun SemanticsNodeInteraction.assertUnavailable(): SemanticsNodeInteraction = assert(stateContains("Not available"))
+    private fun SemanticsNodeInteraction.assertUnavailable(): SemanticsNodeInteraction = assert(saysAfterName("Not available"))
         .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Disabled))
         .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
 
@@ -107,7 +109,7 @@ class DetailInteractionTest {
 
         val delete = onNode(hasText("Delete") and writes)
         delete.assertIsDisplayed().assertUnavailable()
-        delete.assert(stateContains("needs delete on deployments.apps in namespace shop"))
+        delete.assert(saysAfterName("needs delete on deployments.apps in namespace shop"))
         delete.performClick()
         assertEquals(DetailIntent.Explain(HintedAction.Write(StandardAction.DELETE)), intents.last(), "a tap asks why, never deletes")
         onNode(hasText("Edit YAML") and writes).assertIsEnabled().performClick()
@@ -166,9 +168,9 @@ class DetailInteractionTest {
         }
 
         onNodeWithTag(packActionTag("suspend")).performScrollTo().assertUnavailable()
-            .assert(stateContains("needs patch on widgets.example.com in namespace shop"))
+            .assert(saysAfterName("needs patch on widgets.example.com in namespace shop"))
             .performClick()
-        onNodeWithTag(packActionTag("reconcile")).assertUnavailable().assert(stateContains("Permission not checked")).performClick()
+        onNodeWithTag(packActionTag("reconcile")).assertUnavailable().assert(saysAfterName("Permission not checked")).performClick()
         onNodeWithTag(packActionTag("resume")).assertIsEnabled().performClick()
         assertEquals(
             listOf<DetailIntent>(
@@ -216,10 +218,10 @@ class DetailInteractionTest {
         setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
 
         onNodeWithTag(SHELL_ACTION_TAG).assertIsDisplayed().assertUnavailable()
-        onNodeWithTag(SHELL_ACTION_TAG).assert(stateContains("pods/exec"))
+        onNodeWithTag(SHELL_ACTION_TAG).assert(saysAfterName("pods/exec"))
         state = DetailFixtures.shellDenied(DetailTab.CONTAINERS)
         waitForIdle()
-        onNodeWithTag(containerShellTag("api")).assertIsNotEnabled().assert(stateContains("pods/exec"))
+        onNodeWithTag(containerShellTag("api")).assertIsNotEnabled().assert(saysAfterName("pods/exec"))
     }
 
     @Test
@@ -228,7 +230,7 @@ class DetailInteractionTest {
         setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
 
         onNodeWithTag(LOGS_ACTION_TAG).assertIsDisplayed().assertUnavailable()
-            .assert(stateContains("needs get on pods/log in namespace shop"))
+            .assert(saysAfterName("needs get on pods/log in namespace shop"))
         state = DetailFixtures.logsDenied(DetailTab.CONTAINERS)
         waitForIdle()
         onNodeWithTag(containerTag("api")).assertIsNotEnabled()
@@ -247,11 +249,11 @@ class DetailInteractionTest {
             }
         }
 
-        onNodeWithTag(LOGS_ACTION_TAG).assertUnavailable().assert(stateContains("needs get on pods/log in namespace shop"))
+        onNodeWithTag(LOGS_ACTION_TAG).assertUnavailable().assert(saysAfterName("needs get on pods/log in namespace shop"))
         val writes = hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))
-        onNode(hasText("Scale") and writes).assertIsEnabled().assert(!stateContains("needs"))
-        onNode(hasText("Restart") and writes).assert(stateContains("needs patch on deployments.apps in namespace shop"))
-        onNode(hasText("Delete") and writes).assert(stateContains("needs delete on deployments.apps in namespace shop"))
+        onNode(hasText("Scale") and writes).assertIsEnabled().assert(!saysAfterName("needs"))
+        onNode(hasText("Restart") and writes).assert(saysAfterName("needs patch on deployments.apps in namespace shop"))
+        onNode(hasText("Delete") and writes).assert(saysAfterName("needs delete on deployments.apps in namespace shop"))
 
         val lines = onAllNodesWithTag(MISSING_PERMISSION_TAG)
         lines.assertCountEquals(4)
@@ -265,8 +267,14 @@ class DetailInteractionTest {
         lines[3].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
 
         // The command is the admin's check: it names the object and asks for the subject that was denied. Beside a
-        // permission the button is short; screen readers hear whom the check is for.
-        onAllNodes(hasContentDescription("Copy check for admin")).assertCountEquals(4)
+        // permission the button is short; screen readers hear whom the check is for, and of which action.
+        val copies = onAllNodes(hasContentDescription("Copy check for admin", substring = true)).fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.ContentDescription].single() }
+        assertEquals(
+            listOf("Logs", "Restart, Pause rollout, Undo rollout, Edit labels, Edit annotations", "Edit YAML", "Delete")
+                .map { "Copy check for admin, $it" },
+            copies,
+        )
         onAllNodes(hasText("Copy check") and hasAnyAncestor(hasTestTag(MISSING_PERMISSION_TAG)))[3].performClick()
         assertEquals(listOf("kubectl auth can-i delete deployments.apps/api -n shop --as=system:serviceaccount:shop:scaler"), copied)
     }
@@ -320,7 +328,7 @@ class DetailInteractionTest {
         }
 
         onNodeWithTag(YAML_EDIT_TAG).assertIsDisplayed().assertUnavailable()
-            .assert(stateContains("needs update on deployments.apps in namespace shop"))
+            .assert(saysAfterName("needs update on deployments.apps in namespace shop"))
         val row = hasAnyAncestor(hasTestTag(YAML_EDIT_ROW_TAG))
         onNode(hasText("No permission: needs update on deployments.apps in namespace shop") and row).assertIsDisplayed()
     }

@@ -205,7 +205,7 @@ private fun Header(
                 enabled = enabled,
                 colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(refreshing),
                 border = outlineKeptWhileBusy(enabled = enabled || refreshing, busy = refreshing),
-            ) { ButtonProgress(refreshing) { Text(stringResource(Res.string.refresh)) } }
+            ) { ButtonProgress(refreshing, said = false) { Text(stringResource(Res.string.refresh)) } }
             state.command?.let { command ->
                 OutlinedButton(onClick = { onCopy(command) }) { CopyCheckLabel() }
             }

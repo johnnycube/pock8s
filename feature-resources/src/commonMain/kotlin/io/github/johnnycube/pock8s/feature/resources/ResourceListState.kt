@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import io.github.johnnycube.pock8s.ui.speech.Connection
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -88,6 +89,14 @@ data class ResourceListState(
         get() = when (val phase = phase) {
             ListPhase.Syncing -> ListActivity.LOADING
             is ListPhase.Unreachable -> if (phase.reconnecting) ListActivity.RECONNECTING else null
+            else -> null
+        }
+
+    /** For a screen reader, with rows on the screen: what the cluster last sent, or what it sends now. */
+    val connection: Connection?
+        get() = when (phase) {
+            ListPhase.Ready -> Connection.LIVE
+            is ListPhase.Unreachable -> Connection.LOST.takeIf { totalRows > 0 }
             else -> null
         }
 

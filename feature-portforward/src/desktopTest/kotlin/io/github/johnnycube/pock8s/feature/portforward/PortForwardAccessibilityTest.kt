@@ -29,6 +29,8 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.TestReader
+import io.github.johnnycube.pock8s.ui.testing.readerSettles
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -168,6 +170,25 @@ class PortForwardAccessibilityTest {
                 waitForIdle()
             }
             assertEquals("18080", onNodeWithTag(LOCAL_PORT_TAG).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        }
+    }
+
+    /** The form gives way to the address, and Start to nothing: a screen reader is on what became of it. */
+    @Test
+    fun aStartedForwardIsReadWhereTheFormWas() {
+        var state by mutableStateOf(ready)
+        val reader = TestReader()
+        val variant = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)
+        ScreenshotMatrix.render(variant, content = { reader.ProvideScreen { PortForwardScreen(state, onIntent = {}) } }) {
+            reader.attach(this)
+            readerSettles()
+            assertEquals(emptyList(), reader.brought)
+            state = ready.copy(step = StartStep.Connecting)
+            readerSettles()
+            assertEquals(emptyList(), reader.brought, "while it starts")
+            state = started(PortForwardState.Active(41873, PortForwardTraffic(0, 0)), "http://127.0.0.1:41873")
+            readerSettles()
+            assertTrue("127.0.0.1:41873" in reader.on.orEmpty(), "${reader.on}")
         }
     }
 }

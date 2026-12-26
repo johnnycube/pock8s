@@ -22,7 +22,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
@@ -53,6 +52,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.speech.sentences
+import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -187,7 +187,7 @@ private fun UnsafeCommandItem() {
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(enabled = false, role = Role.Button) {}
-            .semantics(mergeDescendants = true) { stateDescription = reason }
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Text(
@@ -204,54 +204,14 @@ private fun UnsafeCommandItem() {
 private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () -> Unit) {
     val permission = logs.missing ?: return SheetItem(Res.string.action_logs, onClick)
     val missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(permission))
+    val label = stringResource(Res.string.action_logs)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(enabled = false, role = Role.Button) {}
-            .semantics(mergeDescendants = true) { stateDescription = missing }
-            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(Res.string.action_logs),
-                style = MaterialTheme.typography.bodyLarge,
-                color = Pock8sTheme.colors.textMuted,
-            )
-            // Never cut: this line is what the user sends to an admin.
-            WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
-            if (largeFont()) CopyCheck(permission, copy)
-        }
-        if (!largeFont()) CopyCheck(permission, copy)
-    }
-}
-
-/** Beside the line it copies the check of, and in large text under it: beside it, the line would break within its words. */
-@Composable
-private fun CopyCheck(missing: MissingPermission?, copy: (String) -> Unit) {
-    missing?.kubectl()?.let { command -> RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true) } }
-}
-
-/**
- * A write: a standard action or the YAML edit the cluster allows, or, visible in muted ink with the reason as text and as
- * the spoken state, one it denies. Delete is in the colour of failure.
- */
-@Composable
-private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (StandardAction?) -> Unit) {
-    val standard = action.action
-    val label = if (standard == null) stringResource(Res.string.action_edit) else standardActionTitle(standard)
-    val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
-    val checking = if (!action.checked) stringResource(Res.string.action_checking) else null
-    val reason = sentences(listOfNotNull(checking, missing))
-    val enabled = action.enabled
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button) { onAct(standard) }
-            .semantics(mergeDescendants = true) { if (!enabled) stateDescription = reason }
+            // The reason is drawn under the name and read after it.
+            .semantics(mergeDescendants = true) {}
             .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -259,6 +219,49 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
         Column(Modifier.weight(1f)) {
             Text(
                 label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Pock8sTheme.colors.textMuted,
+            )
+            // Never cut: this line is what the user sends to an admin.
+            WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+            if (largeFont()) CopyCheck(permission, label, copy)
+        }
+        if (!largeFont()) CopyCheck(permission, label, copy)
+    }
+}
+
+/** Beside the line it copies the check of, and in large text under it: beside it, the line would break within its words. */
+@Composable
+private fun CopyCheck(missing: MissingPermission?, of: String, copy: (String) -> Unit) {
+    missing?.kubectl()?.let { command -> RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true, of = of) } }
+}
+
+/**
+ * A write: a standard action or the YAML edit the cluster allows, or, visible in muted ink with the reason as text below,
+ * one it denies. Delete is in the colour of failure.
+ */
+@Composable
+private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (StandardAction?) -> Unit) {
+    val standard = action.action
+    val label = if (standard == null) stringResource(Res.string.action_edit) else standardActionTitle(standard)
+    val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
+    val checking = if (!action.checked) stringResource(Res.string.action_checking) else null
+    val enabled = action.enabled
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button) { onAct(standard) }
+            .semantics(mergeDescendants = true) {}
+            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                // Its name first, then what holds it back; a denied one has the reason drawn under it.
+                Modifier.spokenAs(checking?.let { sentences(listOf(label, it)).removeSuffix(".") }),
                 style = MaterialTheme.typography.bodyLarge,
                 // Muted, not faint: its name is what the reason under it is about.
                 color = when {
@@ -270,8 +273,8 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
             missing?.let {
                 WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             }
-            if (largeFont()) CopyCheck(action.missing, copy)
+            if (largeFont()) CopyCheck(action.missing, label, copy)
         }
-        if (!largeFont()) CopyCheck(action.missing, copy)
+        if (!largeFont()) CopyCheck(action.missing, label, copy)
     }
 }

@@ -67,8 +67,24 @@ class FocusAfterOverlay(
         bringReader(before.flatMap { it.marks }.toList())
     }
 
-    private fun bringReader(marks: List<Any>) {
-        if (scope == null || reader == null || marks.isEmpty()) return
+    /**
+     * Where the focus and the reader are now, or are on their way back to, for something that is no sheet and takes them for a
+     * while, as a countdown its Cancel. They stay there until [backTo].
+     */
+    internal fun place(): OpenSheet {
+        val marks = way?.takeIf { it.second.isActive }?.first ?: listOfNotNull(reader?.mark?.invoke())
+        screenChanged()
+        return OpenSheet(opener = focused, marks = marks, below = null)
+    }
+
+    /** Back to a [place], or without one, or where that is gone, to the screen. */
+    internal fun backTo(place: OpenSheet?) {
+        if (place?.opener?.takeFocus(inTouch = false) != true) toShell()
+        bringReader(place?.marks.orEmpty(), orTitle = true)
+    }
+
+    private fun bringReader(marks: List<Any>, orTitle: Boolean = false) {
+        if (scope == null || reader == null || (marks.isEmpty() && !orTitle)) return
         val job = scope.launch {
             // What the sheet covered is in its reach a frame or two after the sheet went.
             repeat(FRAMES_TO_COMPOSE) {

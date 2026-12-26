@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
 import io.github.johnnycube.pock8s.ui.action.PackActionState
 import io.github.johnnycube.pock8s.ui.action.PackEvent
+import io.github.johnnycube.pock8s.ui.speech.Connection
 import kotlin.time.Instant
 
 /**
@@ -80,6 +81,14 @@ data class DetailState(
             tab == DetailTab.EVENTS && events == EventsTabState.Loading -> DetailActivity.LOADING_EVENTS
             tab == DetailTab.EVENTS && events is EventsTabState.Unreachable && events.reconnecting -> DetailActivity.RECONNECTING
             tab == DetailTab.YAML && (yaml == YamlTabState.Loading || yaml == YamlTabState.NotLoaded) -> DetailActivity.LOADING_YAML
+            else -> null
+        }
+
+    /** For a screen reader, with the object on the screen: what the cluster last sent, or what it sends now. */
+    val connection: Connection?
+        get() = when (phase) {
+            DetailPhase.Ready -> Connection.LIVE
+            is DetailPhase.Unreachable -> Connection.LOST.takeIf { overview != null }
             else -> null
         }
 }

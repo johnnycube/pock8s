@@ -10,8 +10,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -67,6 +65,7 @@ import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.failure.localNetworkText
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.largeFont
@@ -106,6 +105,12 @@ fun ServerTrustScreen(state: ServerTrustState, onIntent: (ServerTrustIntent) -> 
                 NoticeCard(noticeText(notice), tone, onDismiss = { onIntent(ServerTrustIntent.DismissNotice) })
             }
         },
+        // The answer of the server, each time it was asked. The first comes to who opened the screen and is at its title.
+        step = when (val phase = state.phase) {
+            TrustPhase.Checking -> null
+            is TrustPhase.Failed -> phase.failure
+            is TrustPhase.Checked -> phase.check.verdict
+        },
     ) {
         val cluster = state.cluster
         if (cluster == null) {
@@ -127,6 +132,7 @@ fun ServerTrustScreen(state: ServerTrustState, onIntent: (ServerTrustIntent) -> 
                                 val unanswered = failure is KubeFailure.Unreachable || failure == KubeFailure.Timeout
                                 Text(
                                     if (unanswered) failureAdvice(failure) else failureText(failure),
+                                    Modifier.stepTitle(heading = false),
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                             }
@@ -157,6 +163,7 @@ private fun LocalNetworkFailure(failure: KubeFailure.LocalNetworkDenied, onInten
     IconLine(Pock8sIcons.Blocked, Pock8sTheme.colors.status(state)) {
         UntrustedText(
             localNetworkText(failure),
+            Modifier.stepTitle(heading = false),
             style = MaterialTheme.typography.bodyLarge,
             allowLineBreaks = true,
             maxLines = Int.MAX_VALUE,
@@ -200,7 +207,7 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
             TrustVerdict.FIRST_USE -> {
                 Text(
                     stringResource(Res.string.trust_first_title),
-                    Modifier.semantics { heading() },
+                    Modifier.stepTitle(),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 check.presented?.let { FingerprintBlock(fingerprint, it) }
@@ -216,7 +223,11 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
             }
             TrustVerdict.MATCHES_PIN -> {
                 IconLine(Pock8sIcons.Lock, colors.status(HealthState.HEALTHY)) {
-                    Text(stringResource(Res.string.trust_matches), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(Res.string.trust_matches),
+                        Modifier.stepTitle(heading = false),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
                 check.pinned?.let { FingerprintBlock(fingerprint, it, tag = ClusterTags.FINGERPRINT_PINNED) }
             }
@@ -224,7 +235,7 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
                 IconLine(Pock8sIcons.Blocked, colors.status(HealthState.FAILED)) {
                     Text(
                         stringResource(Res.string.trust_changed_title),
-                        Modifier.semantics { heading() },
+                        Modifier.stepTitle(),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -242,7 +253,11 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
                 Text(stringResource(Res.string.trust_accept_body), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
             }
             TrustVerdict.NOT_PINNABLE -> IconLine(Pock8sIcons.Insecure, colors.status(HealthState.WARNING)) {
-                Text(stringResource(Res.string.trust_not_pinnable), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(Res.string.trust_not_pinnable),
+                    Modifier.stepTitle(heading = false),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }

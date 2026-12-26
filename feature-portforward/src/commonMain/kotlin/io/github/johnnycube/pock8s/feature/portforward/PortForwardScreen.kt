@@ -89,6 +89,8 @@ import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -140,6 +142,15 @@ fun PortForwardScreen(
         }
         val loading = state.choices == ChoicesState.Loading
         ActivityBar(loading, if (loading) stringResource(Res.string.start_resolving) else null)
+        FocusOnStep(
+            when (state.step) {
+                StartStep.Planning, StartStep.Connecting -> null
+                StartStep.Editing, is StartStep.Failed -> "form"
+                is StartStep.Confirm -> "confirm"
+                is StartStep.NeedsWindow -> "needs window"
+                is StartStep.Started -> "started"
+            },
+        )
         HorizontalDivider(color = Pock8sTheme.colors.line)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = horizontal, vertical = 12.dp),
@@ -377,7 +388,7 @@ private fun Started(
             val serversWords = (step.state as? PortForwardState.Failed)?.failure?.saysTheServersWords() == true
             // One stop for a screen reader from the start of the forward to its end, so each change of it is said.
             Column(
-                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                Modifier.stepTitle(heading = false).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

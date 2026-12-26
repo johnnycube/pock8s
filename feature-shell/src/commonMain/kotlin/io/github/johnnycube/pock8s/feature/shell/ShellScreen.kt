@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.johnnycube.pock8s.feature.shell.home.HomeScreen
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerOverlay
@@ -109,6 +110,8 @@ import io.github.johnnycube.pock8s.ui.overlay.LocalSheetCover
 import io.github.johnnycube.pock8s.ui.overlay.SheetCover
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.outOfReachUnderSheets
+import io.github.johnnycube.pock8s.ui.speech.ConnectionSpeech
+import io.github.johnnycube.pock8s.ui.speech.LocalConnectionSpeech
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.flow.first
@@ -160,7 +163,8 @@ fun ShellScreen(
     val reader = LocalReaderPlace.current
     val scope = rememberCoroutineScope()
     val titles = remember { PaneTitles() }
-    val focusAfter = remember(scope, reader) { FocusAfterOverlay(scope, reader, toTitle = { titles.request() }, toShell = focus::take) }
+    val focusAfter =
+        remember(scope, reader) { FocusAfterOverlay(scope, reader, toTitle = { titles.request(reader) }, toShell = focus::take) }
     val cover = LocalSheetCover.current ?: remember { SheetCover() }
     var focusInside by remember { mutableStateOf(false) }
     val actions = remember(onIntent) { actionsOf(onIntent) }
@@ -175,7 +179,12 @@ fun ShellScreen(
         currentOnIntent(ShellIntent.ShellOnScreen(true))
         onStopOrDispose { currentOnIntent(ShellIntent.ShellOnScreen(false)) }
     }
-    CompositionLocalProvider(LocalFocusAfterOverlay provides focusAfter, LocalSheetCover provides cover) {
+    val connections = remember { ConnectionSpeech() }
+    CompositionLocalProvider(
+        LocalFocusAfterOverlay provides focusAfter,
+        LocalSheetCover provides cover,
+        LocalConnectionSpeech provides connections,
+    ) {
         Box(
             modifier
                 .fillMaxSize()
@@ -223,7 +232,8 @@ fun ShellScreen(
                         routeContent,
                         Modifier.weight(1f).then(beside).clearOfEdges(WindowInsetsSides.Top).then(aboveWrites),
                     )
-                    Column(beside) {
+                    // Empty, it lies over the dock's edge: a screen reader hears nothing from what something else covers.
+                    Column(if (writes.isEmpty()) beside.zIndex(1f) else beside) {
                         LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
                         NoticeBar(state.notice, onIntent)
                         OpenedByRequestBar(state.openedByRequest, onIntent)
@@ -443,16 +453,21 @@ private fun FocusOnArrival(
         rule.waitUntilKnown()
         settled()
         arrived = panes
-        // Beside a list that stays, the focus and the reader stay where they are, unless their control went with its pane.
-        val stays = if (rule.reader) reader.mark() != null else focusInShell()
+        // A detail that opens beside its list is what the reader came for: it goes there, and Back brings it to the row again. The
+        // keyboard's focus stays on the row, so that the arrows go on through the list. A list that is left alone keeps both,
+        // unless their control went with the detail.
+        val shows = rule.reader && panes.secondary != null && before.secondary != panes.secondary
+        val stays = !shows && if (rule.reader) reader.mark() != null else focusInShell()
         if (!opened && stays) return@LaunchedEffect
+        // The way back of a sheet that closed after the screen under it had changed.
+        focusAfter?.screenChanged()
         // A field that asks for the focus as it appears keeps it.
         if (opened && focusInPane() && !start.active && !titles.active) return@LaunchedEffect
-        val title = if (!opened && panes.secondary != null) secondaryTitles else titles
+        val title = if (panes.secondary != null && (!opened || (shows && panes.secondary == top))) secondaryTitles else titles
         if (rule.moves) {
             val control = wayBack.take(top)
             if (control != null && focusAfter?.returnTo(control, rule) == true) return@LaunchedEffect
-            if (title.request()) return@LaunchedEffect
+            if (title.request(reader)) return@LaunchedEffect
         }
         start.request()
     }
@@ -469,9 +484,13 @@ private val ShownKeysSaver: Saver<MutableSet<String>, ArrayList<String>> = Saver
  */
 @Composable
 private fun LeftWritesBar(writes: List<LeftWrites>, holdsInput: Boolean, keyboard: WindowInsets, onIntent: (ShellIntent) -> Unit) {
-    if (writes.isEmpty()) return
+    // Without writes it is there and takes no room: it still says that the last countdown was stopped, over the edge of what
+    // stands below it, as a screen reader hears nothing from what something else covers.
     Box(
-        Modifier.fillMaxWidth().aboveKeyboard(keyboard).layout { measurable, constraints ->
+        Modifier.fillMaxWidth().then(if (writes.isEmpty()) Modifier.zIndex(1f) else Modifier.aboveKeyboard(keyboard)).layout {
+                measurable,
+                constraints,
+            ->
             val share = (constraints.maxHeight * LEFT_WRITES_SHARE).toInt().coerceAtLeast(LEFT_WRITES_LEAST.roundToPx())
             val most = minOf(LEFT_WRITES_HEIGHT.roundToPx(), share, constraints.maxHeight)
             val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = most))

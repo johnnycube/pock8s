@@ -33,7 +33,9 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.TestReader
 import io.github.johnnycube.pock8s.ui.testing.assertOnlyTheSheetIsInReach
+import io.github.johnnycube.pock8s.ui.testing.readerSettles
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -343,6 +345,28 @@ class TerminalAccessibilityTest {
             }
         }
     }
+
+    /** A shell asks for the write window and then to be confirmed, in one screen; once it runs, the text field has the focus. */
+    @Test
+    fun whatAShellAsksForIsReadFromItsTitle() = ScreenshotMatrix.render(
+        ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+        content = { asked.ProvideScreen { TerminalScreen(state, frame, onIntent = {}) } },
+    ) {
+        asked.attach(this)
+        state = TerminalFixtures.connecting().copy(phase = TerminalPhase.Planning)
+        readerSettles()
+        assertEquals(emptyList(), asked.brought, "the shell brings the reader to a screen that opens")
+        state = TerminalFixtures.needsWindow()
+        readerSettles()
+        assertEquals("PRD is read-only", asked.on)
+        state = TerminalFixtures.connecting()
+        readerSettles()
+        state = TerminalFixtures.confirm()
+        readerSettles()
+        assertEquals("Open shell in ledger-0", asked.on)
+    }
+
+    private val asked = TestReader()
 
     private companion object {
         const val COLUMNS = 44

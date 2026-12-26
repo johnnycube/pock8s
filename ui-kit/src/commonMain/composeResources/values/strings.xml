@@ -86,6 +86,7 @@
     <string name="permission_in_namespace">%1$s on %2$s in namespace %3$s</string>
     <string name="copy_check">Copy check</string>
     <string name="copy_check_for_admin">Copy check for admin</string>
+    <string name="copy_check_for_admin_of">%1$s, %2$s</string>
     <string name="permission_needs">needs %1$s</string>
     <string name="failure_not_found">The object does not exist (any more).</string>
     <string name="failure_unreachable">The cluster cannot be reached.</string>
@@ -180,6 +181,11 @@
     <string name="guard_dry_run_server_changed">The dry run was not sent: it would have gone to another server than the one stored for this cluster. Open the cluster and start again.</string>
     <string name="guard_dry_run_stopped">pock8s stopped the dry run before it went out. Nothing was changed.</string>
     <string name="guard_sends_in">Goes out in %1$d s</string>
+    <string name="connection_lost">Connection to %1$s lost. Showing the last known data.</string>
+    <string name="connection_back">Connected to %1$s again.</string>
+    <string name="guard_countdown_starts">%1$s. %2$s.</string>
+    <string name="guard_stopped_delete">Delete of %1$s stopped. Nothing was deleted.</string>
+    <string name="guard_stopped">%1$s stopped. Nothing was changed.</string>
     <string name="guard_sending">Waiting for the cluster’s answer…</string>
     <string name="guard_connecting">Connecting to the cluster…</string>
     <string name="guard_snackbar_cancel">Cancel</string>

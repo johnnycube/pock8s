@@ -5,6 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.semantics
 
 /** A screen reader that moves by touch is on (TalkBack). The root of the app provides it. */
 val LocalScreenReader = staticCompositionLocalOf { false }
@@ -39,9 +43,21 @@ class ReaderPlace {
      */
     var mark: () -> Any? = { null }
 
-    /** Puts the reader back on the control of a [mark]. False where that control is gone or out of the reader's reach. */
+    /**
+     * Puts the reader on the control of a [mark], one [mark] gave or the [ReaderMark] of a title. False where that control is
+     * gone or out of the reader's reach.
+     */
     var bring: (mark: Any) -> Boolean = { false }
 }
+
+/** Names one place on the screen, a title, for [ReaderPlace.bring]. The node carries it as [ReaderMarked]. */
+class ReaderMark internal constructor()
+
+val ReaderMarked = SemanticsPropertyKey<ReaderMark>("ReaderMarked")
+
+private var SemanticsPropertyReceiver.marked: ReaderMark by ReaderMarked
+
+internal fun Modifier.readerMark(mark: ReaderMark): Modifier = semantics { marked = mark }
 
 /** The root of the app provides it; without an app, as in a test, one where the reader is nowhere. */
 val LocalReaderPlace = staticCompositionLocalOf { ReaderPlace() }

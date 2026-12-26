@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
@@ -107,7 +108,10 @@ class ShellFocusTest {
             }
         }) {
             place = reads
-            reads.bring = { mark -> there(mark as String).also { if (it) readerIsOn(mark) } }
+            reads.bring = { mark ->
+                val to = if (mark is String) mark.takeIf { there(it) } else marked(mark)
+                (to != null).also { if (it) readerIsOn(to) }
+            }
             block()
         }
     }
@@ -145,6 +149,15 @@ class ShellFocusTest {
     private fun ComposeUiTest.readerIsOn(tag: String?) {
         readerOn = tag
         place?.at(tag)
+    }
+
+    /** What the title that carries the [mark] says. */
+    private fun ComposeUiTest.marked(mark: Any): String? {
+        val carries = SemanticsMatcher("carries the mark") { node -> node.config.any { it.value === mark } }
+        return onAllNodes(carries).fetchSemanticsNodes().singleOrNull()?.config
+            ?.let {
+                it.getOrNull(SemanticsProperties.ContentDescription)?.single() ?: it.getOrNull(SemanticsProperties.Text)?.single()?.text
+            }
     }
 
     private fun ComposeUiTest.there(tag: String) = onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
@@ -269,6 +282,33 @@ class ShellFocusTest {
         }
     }
 
+    /** TalkBack stays on the control that opened the screen, as an entry of the rail, when it is only given the focus. */
+    @Test
+    fun `a screen reader is brought to the title and not only the focus`() = ScreenshotSize.entries.forEach { size ->
+        shell(size, DrillStack(Route.Home), touch = true, reader = true) {
+            readerIsOn(ContextTags.COMMAND)
+            stack = DrillStack(Route.Home, listOf(pods))
+            settle()
+            assertEquals("pod in shop", readerOn, "$size")
+        }
+    }
+
+    /** The keyboard's focus stays on the row, so that the arrows go on through the list; a reader goes to what it opened. */
+    @Test
+    fun `a screen reader goes to the detail that opens beside its list and back to the row`() =
+        listOf(ScreenshotSize.MEDIUM, ScreenshotSize.EXPANDED).forEach { size ->
+            shell(size, DrillStack(Route.Home, listOf(pods)), touch = true, reader = true) {
+                readerIsOn(button(pods, 1))
+                stack = DrillStack(Route.Home, listOf(pods, detail))
+                settle()
+                assertEquals("pod/api-1", readerOn, "$size")
+                readerIsOn(null)
+                stack = DrillStack(Route.Home, listOf(pods))
+                settle()
+                onNodeWithTag(button(pods, 1)).assertIsFocused()
+            }
+        }
+
     /** No ring and nothing to read, but the shell's keys work. */
     @Test
     fun `by touch alone no title and no control has the focus`() = shell(ScreenshotSize.COMPACT, DrillStack(Route.Home), touch = true) {
@@ -390,7 +430,7 @@ class ShellFocusTest {
                 palette = false
                 settle()
                 onNode(titleOf(ShellTags.PRIMARY_PANE)).assertIsFocused()
-                if (reader) assertEquals("field", readerOn, "$size: not brought back to the button")
+                if (reader) assertEquals("Settings", readerOn, "$size: not brought back to the button")
             }
         }
     }

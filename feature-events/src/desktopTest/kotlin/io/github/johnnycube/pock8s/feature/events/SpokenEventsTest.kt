@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.assertSaysLossAndReturn
 import kotlin.test.Test
 
 /** What a screen reader hears of the events: ages and counts in words, titles as headings, a state said once. */
@@ -32,6 +33,13 @@ class SpokenEventsTest {
     fun theTimeWithoutAnAnswerIsSpokenInWords() = uiTest(compactLight) {
         setContent { Themed(compactLight) { EventsScreen(EventsFixtures.unreachable(), onIntent = {}) } }
         onNode(hasContentDescription("Unreachable for 4 minutes.", substring = true)).assertExists()
+    }
+
+    @Test
+    fun theLossOfTheClusterAndItsReturnAreSaid() {
+        val live = EventsFixtures.ready()
+        val lost = EventsFixtures.unreachable().copy(cluster = live.cluster)
+        assertSaysLossAndReturn(live.cluster) { EventsScreen(if (it) lost else live, onIntent = {}) }
     }
 
     @Test

@@ -164,6 +164,8 @@ import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -211,6 +213,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
         TopBar(state, typing, onIntent)
         HorizontalDivider(color = Pock8sTheme.colors.line)
         state.message?.let { Message(it) }
+        FocusOnStep(state.step.shown())
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val step = state.step) {
                 EditStep.Opening -> Progress(stringResource(Res.string.edit_opening, "${state.ref.kind.kind}/${state.ref.name}"))
@@ -232,6 +235,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                         },
                         // A failure's sentence may carry the server's words, which are never announced.
                         announced = step.failure?.saysTheServersWords() != true,
+                        textModifier = Modifier.stepTitle(),
                     )
                 }
                 EditStep.DraftGone -> Centered {
@@ -243,6 +247,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                             Button(onClick = { onIntent(EditIntent.OpenCurrent) }) { Text(stringResource(Res.string.edit_open_current)) }
                         },
                         announced = true,
+                        textModifier = Modifier.stepTitle(),
                     )
                 }
                 is EditStep.Editing -> Editing(state, step, editor, typing, onIntent)
@@ -287,6 +292,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                             }
                         },
                         announced = true,
+                        textModifier = Modifier.stepTitle(),
                     )
                 }
                 is EditStep.Conflict -> ConflictView(step, onIntent)
@@ -297,6 +303,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                         stringResource(Res.string.edit_unknown_body),
                         action = { Button(onClick = { onIntent(EditIntent.CheckObject) }) { Text(stringResource(Res.string.edit_check)) } },
                         announced = true,
+                        textModifier = Modifier.stepTitle(),
                     )
                 }
             }
@@ -342,7 +349,11 @@ internal fun EditNoticeRow(notice: EditNotice) {
 @Composable
 private fun Message(message: EditMessage) {
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
-        Text(editMessageText(message), Modifier.padding(16.dp, 8.dp).announced(), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            editMessageText(message),
+            Modifier.padding(16.dp, 8.dp).announced().stepTitle(heading = false),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -458,10 +469,23 @@ private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -
     }
 }
 
+/** The step for [FocusOnStep]; null while the object, its check or its save is on the way. */
+private fun EditStep.shown(): String? = when (this) {
+    EditStep.Opening, EditStep.Checking, EditStep.Saving -> null
+    is EditStep.OpenFailed -> "open failed"
+    EditStep.DraftGone -> "draft gone"
+    is EditStep.Editing -> "editing"
+    EditStep.NeedsWindow -> "needs window"
+    is EditStep.Review -> "review"
+    is EditStep.Saved -> "saved"
+    is EditStep.Conflict -> "conflict"
+    EditStep.Unknown -> "unknown"
+}
+
 /** Says that the check or the save was refused, in the app's words: announced, the server's words below never. */
 @Composable
 private fun ProblemsTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.announced().semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+    Text(text, modifier.announced().stepTitle(), style = MaterialTheme.typography.titleSmall)
 
 /** A polite live region: what answers the user's tap elsewhere on the screen, in pock8s's own words only. */
 private fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
@@ -610,7 +634,7 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
     ) {
         Text(
             stringResource(Res.string.edit_conflict_title),
-            Modifier.announced().semantics { heading() },
+            Modifier.announced().stepTitle(),
             style = MaterialTheme.typography.titleLarge,
         )
         if (conflict.statusOnly) Text(stringResource(Res.string.edit_conflict_status_only), style = MaterialTheme.typography.bodyMedium)

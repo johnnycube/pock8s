@@ -43,10 +43,12 @@ import io.github.johnnycube.pock8s.ui.guard.WritePlace
 import io.github.johnnycube.pock8s.ui.guard.WriteResultSnackbar
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_cancel
+import io.github.johnnycube.pock8s.ui.resources.guard_stopped
 import io.github.johnnycube.pock8s.ui.resources.pack_action_connecting
 import io.github.johnnycube.pock8s.ui.resources.pack_action_consequence
 import io.github.johnnycube.pock8s.ui.resources.pack_action_counting
@@ -112,12 +114,16 @@ fun PackActionHost(
                 heightFraction = 0.9f,
                 keyboard = keyboard,
             ) {
+                FocusOnStep(step.shown())
                 Column(Modifier.verticalScroll(rememberScrollState())) { PackStepContent(step, onEvent) }
             }
         }
         // Under an open sheet they stay where they are: the sheet's fields are what stands above the keyboard.
         val lifted = if (state.step == null || state.step is PackStep.Counting) Modifier.aboveKeyboard(keyboard) else Modifier
-        PackOutcomes(state, onEvent, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
+        val stopped = rememberStoppedCountdown { state.trace }
+        PackOutcomes(state, onEvent, onStop = {
+            stopped.pressed(it, state.trace)
+        }, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
     }
 }
 
@@ -126,6 +132,7 @@ fun PackActionHost(
 internal fun PackOutcomes(
     state: PackActionState,
     onEvent: (PackEvent) -> Unit,
+    onStop: (sentence: String) -> Unit,
     modifier: Modifier = Modifier,
     onCheck: (() -> Unit)? = null,
     takesFocus: Boolean = true,
@@ -145,13 +152,18 @@ internal fun PackOutcomes(
         val step = state.step
         val bottom = Modifier.testTag(PACK_NOTICE_TAG)
         if (step is PackStep.Counting) {
+            val message = stringResource(Res.string.pack_action_counting, step.label, step.ref.name)
+            val stop = stringResource(Res.string.guard_stopped, message)
             DelayedWriteSnackbar(
-                message = stringResource(Res.string.pack_action_counting, step.label, step.ref.name),
+                message = message,
                 environment = step.target.environment,
                 clusterCode = step.target.clusterCode,
                 remaining = step.remaining,
                 total = step.total,
-                onCancel = { onEvent(PackEvent.Cancel) },
+                onCancel = {
+                    onStop(stop)
+                    onEvent(PackEvent.Cancel)
+                },
                 modifier = bottom,
                 takesFocus = takesFocus,
             )
@@ -163,6 +175,9 @@ internal fun PackOutcomes(
         }
     }
 }
+
+internal val PackActionState.trace: StoppedCountdown.Trace
+    get() = StoppedCountdown.Trace(step is PackStep.Counting, notice to sending.size)
 
 /** One step's content, the confirmation above all; public for the goldens and the UI tests. */
 @Composable
@@ -338,3 +353,12 @@ private fun PackNoticeContent(
 
 /** `RequestWriteWindow` opens ten minutes (spec, "Production guard rails"). */
 private const val WINDOW_MINUTES = 10
+
+/** The step for [FocusOnStep]. Working is none, nor is a confirmation whose cluster is still being read. */
+private fun PackStep.shown(): String? = when (this) {
+    is PackStep.Working -> null
+    is PackStep.StillOut -> "still out"
+    is PackStep.Confirm -> if (target == null) null else "confirm"
+    is PackStep.ReadOnly -> "read-only"
+    is PackStep.Counting -> "counting"
+}

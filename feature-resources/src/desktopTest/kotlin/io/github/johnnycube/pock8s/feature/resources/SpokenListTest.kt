@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.assertSaysLossAndReturn
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -83,5 +84,12 @@ class SpokenListTest {
         onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText))
             .assert(hasContentDescription("Filter: text", substring = true))
             .assert(hasText("api"))
+    }
+
+    @Test
+    fun theLossOfTheClusterAndItsReturnAreSaid() {
+        val live = ListFixtures.ready()
+        val lost = ListFixtures.unreachable().copy(cluster = live.cluster)
+        assertSaysLossAndReturn(live.cluster) { ResourceListScreen(if (it) lost else live, onIntent = {}) }
     }
 }

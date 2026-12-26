@@ -18,8 +18,11 @@ import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
 import io.github.johnnycube.pock8s.ui.keys.LocalScreenReader
+import io.github.johnnycube.pock8s.ui.keys.ReaderMark
+import io.github.johnnycube.pock8s.ui.keys.ReaderMarked
 import io.github.johnnycube.pock8s.ui.keys.ReaderPlace
 
 /**
@@ -81,9 +84,14 @@ private fun readControl(compose: View): Int? {
 
 private fun bringReader(compose: View, mark: Any): Boolean {
     val nodes = compose.accessibilityNodeProvider ?: return false
-    val control = (mark as? Int)?.let(nodes::createAccessibilityNodeInfo) ?: return false
+    val id = when (mark) {
+        is ReaderMark -> (compose as? RootForTest)?.semanticsOwner?.getAllSemanticsNodes(mergingEnabled = false).orEmpty()
+            .lastOrNull { it.config.getOrNull(ReaderMarked) === mark }?.id
+        else -> mark as? Int
+    } ?: return false
+    val control = nodes.createAccessibilityNodeInfo(id) ?: return false
     // Asked for a control that has the reader already, Android answers false.
-    return control.isAccessibilityFocused || nodes.performAction(mark, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    return control.isAccessibilityFocused || nodes.performAction(id, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
 }
 
 private class ReaderFocus(private val compose: View, private val place: ReaderPlace) : View.AccessibilityDelegate() {

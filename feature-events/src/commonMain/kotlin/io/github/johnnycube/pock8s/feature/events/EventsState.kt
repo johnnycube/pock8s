@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.ui.speech.Connection
 import kotlin.time.Instant
 
 /** What the event stream of one cluster and namespace draws. */
@@ -29,6 +30,14 @@ data class EventsScreenState(
         get() = when (val phase = phase) {
             EventsPhase.Syncing -> EventsActivity.LOADING
             is EventsPhase.Unreachable -> if (phase.reconnecting) EventsActivity.RECONNECTING else null
+            else -> null
+        }
+
+    /** For a screen reader, with events on the screen: what the cluster last sent, or what it sends now. */
+    val connection: Connection?
+        get() = when (phase) {
+            EventsPhase.Ready -> Connection.LIVE
+            is EventsPhase.Unreachable -> Connection.LOST.takeIf { total > 0 }
             else -> null
         }
 

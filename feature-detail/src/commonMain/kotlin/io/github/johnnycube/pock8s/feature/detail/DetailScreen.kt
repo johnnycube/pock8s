@@ -221,6 +221,7 @@ import io.github.johnnycube.pock8s.ui.metrics.UsageSection
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
 import io.github.johnnycube.pock8s.ui.speech.sentences
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
@@ -410,6 +411,7 @@ private fun DetailContent(
         // On the edge under the tabs; it takes no height, so nothing below moves when it comes or goes. A skeleton
         // that is shown carries the description itself.
         ActivityBar(activity != null, if (skeletonShown) null else description, shown = shown)
+        ConnectionAnnouncer(state.cluster, state.connection)
         PhaseBanner(state, held ?: state.phase, retry, retrying = held != null)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val overview = state.overview
@@ -1230,7 +1232,7 @@ private fun WriteButton(
 /**
  * An action button of the detail. A [blocked] one has a lock before its name, as a restricted kind has in the picker. It is
  * not faint as a disabled one, since a tap still reaches it and opens the hint ([onExplain]), which says that it needs
- * permissions, instead of running it. A screen reader hears "Not available" and the reason as its state, and a double tap
+ * permissions, instead of running it. A screen reader hears its name, "Not available" and the reason, and a double tap
  * opens the hint too: it is not marked disabled, since Android offers no click on a disabled node. One still [checking] is
  * disabled and does nothing.
  */
@@ -1245,27 +1247,28 @@ private fun ActionButton(
     destructive: Boolean = false,
 ) {
     val locked = blocked != null && !checking
-    val reason = listOfNotNull(
+    // After the name, which says what it is about: the state of a button would be said before it. Without a full stop at the
+    // end, as the reader makes a pause of its own before the role.
+    val words = listOfNotNull(
+        label,
         if (checking) stringResource(Res.string.action_checking) else null,
         if (locked) stringResource(Res.string.action_unavailable) else null,
         blocked?.let { blockText(it) },
-    ).let(::sentences)
+    ).let(::sentences).removeSuffix(".")
     val failure = Pock8sTheme.colors.status(HealthState.FAILED)
     val red = destructive && blocked == null && !checking
     OutlinedButton(
         onClick = { if (blocked != null) onExplain() else onClick() },
         // Disabled only while checking; a blocked one stays tappable, also for a screen reader, for its hint.
         enabled = !checking,
-        modifier = modifier.focusReturnsHere().semantics {
-            if (locked || checking) stateDescription = reason
-        },
+        modifier = modifier.focusReturnsHere(),
         colors = if (red) ButtonDefaults.outlinedButtonColors(contentColor = failure) else ButtonDefaults.outlinedButtonColors(),
         border = if (red) BorderStroke(1.dp, failure) else ButtonDefaults.outlinedButtonBorder(!checking),
     ) {
         if (locked) {
             Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(16.dp.scaledLikeText()))
         }
-        Text(label)
+        Text(label, Modifier.spokenAs(words.takeIf { locked || checking }))
     }
 }
 
@@ -1307,7 +1310,7 @@ private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Un
             WholeUntrustedText(blockText(hint.block), style = MaterialTheme.typography.bodySmall)
             if (!hint.block.checked) Muted(stringResource(Res.string.hint_not_checked_body))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) }
+                if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true, of = action) }
                 RowAction(onClick = { onIntent(DetailIntent.DismissHint) }, modifier = Modifier.testTag(ACTION_HINT_CLOSE_TAG)) {
                     Text(stringResource(Res.string.close))
                 }
@@ -1330,7 +1333,7 @@ private fun MissingPermission(actions: String, missing: String, command: String?
             WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall)
         }
     }
-    val copy = @Composable { if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) } }
+    val copy = @Composable { if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true, of = actions) } }
     if (LocalDensity.current.fontScale > MISSING_PERMISSION_BESIDE_MAX_FONT_SCALE) {
         Column(Modifier.fillMaxWidth().testTag(MISSING_PERMISSION_TAG)) {
             text(Modifier.fillMaxWidth())
@@ -1421,10 +1424,11 @@ private fun ContainersTab(
                             OutlinedButton(
                                 onClick = { onIntent(DetailIntent.OpenShell(container.name)) },
                                 enabled = shell.enabled,
-                                modifier = Modifier.focusReturnsHere(shellTag).testTag(shellTag).semantics {
-                                    denied?.let { stateDescription = it }
-                                },
-                            ) { Text(stringResource(Res.string.action_shell), Modifier.spokenAs(label)) }
+                                modifier = Modifier.focusReturnsHere(shellTag).testTag(shellTag),
+                            ) {
+                                val words = sentences(listOfNotNull(label, denied)).removeSuffix(".")
+                                Text(stringResource(Res.string.action_shell), Modifier.spokenAs(words))
+                            }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

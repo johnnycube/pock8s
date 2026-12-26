@@ -83,6 +83,7 @@ import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenTimes
@@ -163,6 +164,7 @@ fun EventsScreen(
         // On the header's hairline, taking no height. A skeleton or stale rows below carry the description instead.
         val describedBelow = syncing && held == null && (stale != null || shown)
         ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
+        ConnectionAnnouncer(state.cluster, state.connection)
         HorizontalDivider(color = Pock8sTheme.colors.line)
         when {
             held != null -> Failure(held, retry, resolve, retrying = true, horizontal)

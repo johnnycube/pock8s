@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -137,6 +138,7 @@ import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -161,6 +163,9 @@ fun wideLayout(): Boolean = LocalLayoutClass.current == LayoutClass.EXPANDED
  *
  * [notice] stands under the heading and does not scroll away with the content: the button it answers is often at the
  * page's end. It takes at most half of the height, and scrolls by itself where large text needs more.
+ *
+ * A page with steps names the one it shows in [step], null while it waits for the next: the focus and a screen reader go to
+ * the title of each new one, and the reader says [said] after it ([FocusOnStep]).
  */
 @Composable
 fun ClusterPage(
@@ -169,16 +174,19 @@ fun ClusterPage(
     modifier: Modifier = Modifier,
     activity: String? = null,
     notice: (@Composable () -> Unit)? = null,
+    step: Any? = null,
+    said: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val maxWidth = if (wideLayout()) PageMaxWidth else Dimensions.ProseMaxWidth
     // The last fields of a page stay reachable while the keyboard is open.
     Column(modifier.fillMaxSize().aboveKeyboard()) {
+        FocusOnStep(step, said)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(Dimensions.MinTouchTarget).testTag(ClusterTags.BACK)) {
                 Icon(Pock8sIcons.Back, contentDescription = stringResource(Res.string.back))
             }
-            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.screenTitle())
+            key(step) { Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.screenTitle()) }
         }
         ActivityBar(activity != null, activity)
         if (notice != null) {

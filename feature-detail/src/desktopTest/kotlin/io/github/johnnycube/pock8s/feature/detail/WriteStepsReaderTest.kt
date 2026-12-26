@@ -1,0 +1,113 @@
+package io.github.johnnycube.pock8s.feature.detail
+
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.onNodeWithTag
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.testing.EditRig
+import io.github.johnnycube.pock8s.feature.detail.edit.EditCluster
+import io.github.johnnycube.pock8s.feature.detail.edit.EditFixtures
+import io.github.johnnycube.pock8s.feature.detail.edit.EditIntent
+import io.github.johnnycube.pock8s.feature.detail.edit.EditScreen
+import io.github.johnnycube.pock8s.feature.detail.edit.EditStep
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyCluster
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyFixtures
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyIntent
+import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
+import io.github.johnnycube.pock8s.ui.testing.TestReader
+import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.readerSettles
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Edit YAML and Apply show their steps in one screen: a screen reader is on the title of each new one. */
+@OptIn(ExperimentalTestApi::class)
+class WriteStepsReaderTest {
+    private val reader = TestReader()
+
+    private fun DesktopComposeUiTest.edit(live: EditFixtures.Live) {
+        reader.attach(this)
+        setContent { Themed(compactLight) { reader.ProvideScreen { live.Screen() } } }
+        readerSettles()
+        assertEquals(emptyList(), reader.brought, "the shell brings the reader to a screen that opens")
+    }
+
+    @Test
+    fun theReviewOfAnEditIsReadFromItsTitle() = uiTest(compactLight) {
+        val live = EditFixtures.Live()
+        edit(live)
+        live.type("replicas: 2", "replicas: 3")
+        // A change of the text ends a review.
+        waitForIdle()
+        live.review()
+        readerSettles()
+        assertTrue(reader.on.orEmpty().startsWith("Save"), "${reader.on}")
+        reader.goTo(null)
+        live.viewModel.onIntent(EditIntent.BackToEditor)
+        readerSettles()
+        assertTrue(reader.on.orEmpty().startsWith("Edit "), "${reader.on}")
+    }
+
+    @Test
+    fun aReadOnlyClusterIsSaidWhereTheReviewWasAskedFor() = uiTest(compactLight) {
+        val rig = EditRig()
+        val live = EditFixtures.Live(EditCluster(rig, rig.prod.profile.id))
+        edit(live)
+        live.type("replicas: 2", "replicas: 3")
+        // A change of the text ends a review.
+        waitForIdle()
+        live.viewModel.onIntent(EditIntent.Review)
+        readerSettles()
+        assertTrue(reader.on.orEmpty().endsWith("is read-only"), "${reader.on}")
+    }
+
+    /** The editor is there again after the check, with what the server said above it. */
+    @Test
+    fun aRefusedReviewIsReadFromItsTitle() = uiTest(compactLight) {
+        val live = EditFixtures.Live()
+        var checking by mutableStateOf(false)
+        reader.attach(this)
+        setContent {
+            Themed(compactLight) {
+                reader.ProvideScreen {
+                    val state by live.viewModel.state.collectAsState()
+                    EditScreen(if (checking) state.copy(step = EditStep.Checking) else state, live.viewModel.editor, onIntent = {})
+                }
+            }
+        }
+        live.server.dryRunFailure = KubeFailure.Forbidden(AccessQuery("update", "apps", "deployments"), "shop", null)
+        live.type("replicas: 2", "replicas: 3")
+        waitForIdle()
+        checking = true
+        live.viewModel.onIntent(EditIntent.Review)
+        readerSettles()
+        assertEquals(emptyList(), reader.brought, "while the server is asked")
+        checking = false
+        readerSettles()
+        assertEquals("The server refused the dry run.", reader.on)
+    }
+
+    @Test
+    fun applyIsReadFromEachStepsTitle() = uiTest(compactLight) {
+        val live = ApplyFixtures.start()
+        reader.attach(this)
+        setContent { Themed(compactLight) { reader.ProvideScreen { live.Screen() } } }
+        readerSettles()
+        assertEquals(emptyList(), reader.brought)
+        live.paste(ApplyCluster.TWO)
+        readerSettles()
+        assertEquals("Apply a manifest", reader.on)
+        onNodeWithTag(ANNOUNCEMENT_TAG).assertContentDescriptionEquals("2 objects")
+        reader.goTo(null)
+        live.viewModel.onIntent(ApplyIntent.Review)
+        readerSettles()
+        assertTrue(reader.on.orEmpty().startsWith("Apply deployment"), "${reader.on}")
+    }
+}

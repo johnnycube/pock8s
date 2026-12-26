@@ -86,12 +86,14 @@ class HoldContrastTest {
         val button = onNodeWithTag(TAG)
         val pixels = button.captureToImage().toPixelMap()
         val at = button.fetchSemanticsNode().boundsInRoot
-        // The merged tree, as a screen reader has it: the words on the fill are drawn a second time and told once.
-        val lines = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
-        assertTrue(lines.size == 2, "the label and one hint, each once for a screen reader")
+        // A screen reader is told the button's name alone; a test finds the words that are drawn, the hints one over the other.
+        val lines = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+            .fetchSemanticsNodes().groupBy { it.boundsInRoot.top }.values
+        assertTrue(lines.size == 2, "the label and the hint, not ${lines.size} lines")
         return buildMap {
-            lines.forEach { line ->
-                val bounds = line.boundsInRoot.translate(-at.left, -at.top)
+            lines.forEach { hints ->
+                val line = hints.maxBy { it.boundsInRoot.width }
+                val bounds = pixels.inked(line.boundsInRoot.translate(-at.left, -at.top))
                 // Above the words the fill and the tint are bare: there each column says which side it is on.
                 val (filled, empty) = (bounds.left.toInt() until bounds.right.toInt()).partition { pixels[it, BARE_ROW] == fill }
                 val text = line.config[SemanticsProperties.Text].joinToString { it.text }
@@ -100,6 +102,15 @@ class HoldContrastTest {
                 if (empty.size > MARGIN) put("'$text' on the tint", pixels.part(bounds, empty.drop(MARGIN)))
             }
         }
+    }
+
+    /** [room] without the empty columns at its sides: a shorter hint takes only its middle. */
+    private fun PixelMap.inked(room: Rect): Rect {
+        val rows = room.top.toInt() until room.bottom.toInt()
+        val columns = (room.left.toInt() until room.right.toInt()).filter { x ->
+            rows.any { y -> contrastOf(this[x, y], this[x, BARE_ROW]) > INK }
+        }
+        return Rect(columns.first().toFloat(), room.top, columns.last() + 1f, room.bottom)
     }
 
     private fun PixelMap.part(bounds: Rect, columns: List<Int>): Double {
@@ -113,5 +124,8 @@ class HoldContrastTest {
         const val LABEL = "Delete pod"
         const val BARE_ROW = 12
         const val MARGIN = 6
+
+        /** A stroke, and no edge of the fill. */
+        const val INK = 2.0
     }
 }

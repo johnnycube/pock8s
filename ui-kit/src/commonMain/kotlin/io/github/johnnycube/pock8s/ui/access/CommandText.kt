@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.rbac.KubectlCommand
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.copy_check
 import io.github.johnnycube.pock8s.ui.resources.copy_check_for_admin
+import io.github.johnnycube.pock8s.ui.resources.copy_check_for_admin_of
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -39,11 +40,13 @@ fun CommandText(command: String, modifier: Modifier = Modifier, color: Color = C
  * "Copy kubectl command".
  *
  * [short] is for a button beside a permission in a row, where the full label would cost the permission a line on a
- * phone: it shows "Copy check", and screen readers still hear the full label.
+ * phone: it shows "Copy check", and screen readers still hear the full label. [of] is what the check is for, said after it
+ * where several stand below each other.
  */
 @Composable
-fun CopyCheckLabel(short: Boolean = false) {
-    val full = stringResource(Res.string.copy_check_for_admin)
+fun CopyCheckLabel(short: Boolean = false, of: String? = null) {
+    val label = stringResource(Res.string.copy_check_for_admin)
+    val full = if (of == null) label else stringResource(Res.string.copy_check_for_admin_of, label, of)
     if (short) {
         Text(stringResource(Res.string.copy_check), Modifier.semantics { contentDescription = full })
     } else {

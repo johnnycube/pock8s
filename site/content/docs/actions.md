@@ -39,8 +39,8 @@ While pock8s asks the cluster what you may do, the actions are listed but disabl
 check for your admin ([Access and permissions](../browse/#access-and-permissions)). Scale asks for `patch` on the
 `scale` subresource, Run now for `create` on jobs, Delete for `delete`, and every other action for `patch` on the
 object. These checks only spare you a refusal: the cluster decides. In an object's detail, a tap on an action with a lock
-opens the same reason below the actions, with **Copy check** and **Close**. A screen reader says **Not available** and
-the reason for such an action, and a double tap opens the hint. The hint closes by itself once the cluster allows the
+opens the same reason below the actions, with **Copy check** and **Close**. A screen reader says the action's name,
+then **Not available** and the reason, and a double tap opens the hint. The hint closes by itself once the cluster allows the
 action.
 
 ## Before anything is sent
@@ -69,7 +69,8 @@ what will happen, and its button says what it does, for example **Scale to 5** o
 
 To confirm a hold, keep the button pressed until it says **Let go to confirm**, then let go: letting go confirms, not
 the second. Letting go earlier, sliding off the button, scrolling, a second finger on it, another key, or pock8s going to
-the background confirms nothing, and you start again. A screen reader confirms a hold with its long press. A keyboard
+the background confirms nothing, and you start again. A screen reader starts at the title, reads the cluster and the whole
+name of the object before the button, and confirms a hold with its long press. A keyboard
 holds Enter or Space the same way and confirms when you let go; a key held down since before the button had the focus
 confirms nothing, and neither does a key you keep down after its hold ended: let it go and press it again.
 
@@ -78,7 +79,8 @@ If holding a button is hard for you, choose **Type the name** under **Confirming
 type the object's name instead, or the number of objects when there are several.
 
 A delete then waits five seconds in a snackbar, **Deleting web**, in which **Cancel** stops it, longer if your phone's
-accessibility settings ask for more time. Nothing has been sent until that time is over. Leaving the screen does not
+accessibility settings ask for more time. A screen reader says which object is deleted and when it goes out, and after
+**Cancel** that the delete was stopped. Nothing has been sent until that time is over. Leaving the screen does not
 cancel it: the countdown and its **Cancel** move to the bottom of whatever screen you open next, and later it says there
 how the delete ended. Locking the phone or switching to another app does stop it, and pock8s says so. Starting another
 action on the same screen during the countdown also stops the delete, with a message that it was not sent.

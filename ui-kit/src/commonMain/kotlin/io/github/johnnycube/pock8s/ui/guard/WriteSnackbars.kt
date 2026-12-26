@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.ui.guard
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -23,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,8 +44,16 @@ import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
+import io.github.johnnycube.pock8s.ui.keys.ReaderMark
+import io.github.johnnycube.pock8s.ui.keys.readerMark
+import io.github.johnnycube.pock8s.ui.keys.rememberFocusRule
+import io.github.johnnycube.pock8s.ui.overlay.FocusAfterOverlay
+import io.github.johnnycube.pock8s.ui.overlay.LocalFocusAfterOverlay
+import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_connecting
+import io.github.johnnycube.pock8s.ui.resources.guard_countdown_starts
 import io.github.johnnycube.pock8s.ui.resources.guard_open_window
 import io.github.johnnycube.pock8s.ui.resources.guard_read_only_body
 import io.github.johnnycube.pock8s.ui.resources.guard_read_only_title
@@ -54,6 +66,10 @@ import io.github.johnnycube.pock8s.ui.resources.guard_unknown_dismiss
 import io.github.johnnycube.pock8s.ui.resources.guard_unknown_outcome
 import io.github.johnnycube.pock8s.ui.resources.guard_unknown_outcome_of
 import io.github.johnnycube.pock8s.ui.resources.std_dismiss
+import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
+import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
+import io.github.johnnycube.pock8s.ui.text.WHOLE_MAX_LENGTH
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -149,45 +165,76 @@ fun DelayedWriteSnackbar(
 ) {
     val seconds = ceil(remaining.inWholeMilliseconds / 1000.0).toInt().coerceAtLeast(0)
     // A screen reader hears the start and the last three seconds, not every tick: five announcements in five seconds
-    // talk over the Cancel button the user is looking for.
-    val spoken = if (seconds > ANNOUNCED_FROM) ceil(total.inWholeMilliseconds / 1000.0).toInt() else seconds
-    val spokenText = stringResource(Res.string.guard_sends_in, spoken)
-    val cancel = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (takesFocus) cancel.requestFocus() }
-    SnackbarFrame(
-        modifier.semantics {
-            isTraversalGroup = true
-            traversalIndex = -1f
-        },
-    ) {
-        // Code and message above, countdown and Cancel below: at twice the font size a row of all four leaves the
-        // message a column of syllables.
-        Row(
-            // One sentence to a screen reader: the environment, the cluster's code and what is about to happen.
-            Modifier.semantics(mergeDescendants = true) {},
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    // talk over the Cancel button the user is looking for. The start names what goes; the stop says the seconds left.
+    val sendsIn = stringResource(Res.string.guard_sends_in, seconds)
+    val start = stringResource(Res.string.guard_countdown_starts, UntrustedString.of(message, WHOLE_MAX_LENGTH).visibleText, sendsIn)
+    val announcer = rememberAnnouncer()
+    val cancel = remember { CountdownCancel() }
+    val rule = rememberFocusRule()
+    val reader = LocalReaderPlace.current
+    val focusAfter = LocalFocusAfterOverlay.current
+    LaunchedEffect(Unit) {
+        if (takesFocus) {
+            cancel.place = focusAfter?.place()
+            cancel.requester.requestFocus()
+            // The focus of a finger is none a screen reader could follow.
+            rule.waitUntilKnown()
+            if (rule.reader) reader.bring(cancel.mark)
+        }
+        announcer.say(start)
+    }
+    // Cancel goes with the countdown: who was on it goes back to where the write was asked for.
+    DisposableEffect(focusAfter, reader) {
+        onDispose { if (cancel.pressed || cancel.focused || reader.tag == COUNTDOWN_CANCEL_TAG) focusAfter?.backTo(cancel.place) }
+    }
+    // Beside the snackbar and not above it, where it would take the gap of a list of them.
+    Box {
+        SnackbarFrame(
+            modifier.semantics {
+                isTraversalGroup = true
+                traversalIndex = -1f
+            },
         ) {
-            EnvironmentSwatch(environment)
-            Text(clusterCode, style = Pock8sTheme.type.code)
-            WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(Res.string.guard_sends_in, seconds),
-                style = MaterialTheme.typography.labelMedium,
-                color = Pock8sTheme.colors.textMuted,
-                modifier = Modifier.weight(1f).clearAndSetSemantics {
-                    contentDescription = spokenText
-                    liveRegion = LiveRegionMode.Polite
-                },
-            )
-            TextAction(onClick = onCancel, modifier = Modifier.focusRequester(cancel)) {
-                Text(stringResource(Res.string.guard_snackbar_cancel))
+            // Code and message above, countdown and Cancel below: at twice the font size a row of all four leaves the
+            // message a column of syllables.
+            Row(
+                // One sentence to a screen reader: the environment, the cluster's code and what is about to happen.
+                Modifier.semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EnvironmentSwatch(environment)
+                Text(clusterCode, style = Pock8sTheme.type.code)
+                WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    sendsIn,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Pock8sTheme.colors.textMuted,
+                    modifier = Modifier.weight(1f).clearAndSetSemantics {
+                        contentDescription = sendsIn
+                        if (seconds <= ANNOUNCED_FROM) liveRegion = LiveRegionMode.Polite
+                    },
+                )
+                TextAction(
+                    onClick = {
+                        cancel.pressed = true
+                        onCancel()
+                    },
+                    modifier = Modifier
+                        .testTag(COUNTDOWN_CANCEL_TAG)
+                        .readerMark(cancel.mark)
+                        .onFocusChanged { cancel.focused = it.isFocused }
+                        .focusRequester(cancel.requester),
+                ) {
+                    Text(stringResource(Res.string.guard_snackbar_cancel))
+                }
+            }
+            val fraction = if (total <= Duration.ZERO) 0f else (remaining / total).toFloat().coerceIn(0f, 1f)
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         }
-        val fraction = if (total <= Duration.ZERO) 0f else (remaining / total).toFloat().coerceIn(0f, 1f)
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        AnnouncerHost(announcer)
     }
 }
 
@@ -275,7 +322,7 @@ fun ReadOnlyNotice(target: WriteTarget, minutes: Int, onOpenWindow: () -> Unit, 
             )
             Text(
                 stringResource(Res.string.guard_read_only_title, target.clusterCode),
-                Modifier.semantics { heading() },
+                Modifier.stepTitle(),
                 style = MaterialTheme.typography.titleLarge,
             )
         }
@@ -293,6 +340,17 @@ fun ReadOnlyNotice(target: WriteTarget, minutes: Int, onOpenWindow: () -> Unit, 
         }
     }
 }
+
+/** The Cancel of a countdown, and where the focus and the reader were before it. */
+private class CountdownCancel {
+    val requester = FocusRequester()
+    val mark = ReaderMark()
+    var place: FocusAfterOverlay.OpenSheet? = null
+    var focused = false
+    var pressed = false
+}
+
+const val COUNTDOWN_CANCEL_TAG = "countdown-cancel"
 
 /** The countdown is announced at its start and from this many seconds on. */
 private const val ANNOUNCED_FROM = 3

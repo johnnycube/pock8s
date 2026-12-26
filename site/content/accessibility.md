@@ -24,7 +24,7 @@ This is about pock8s {{< version >}}.
   list is sorted by and in which direction, and a CPU or memory header without values says why it does not sort. Loading
   indicators have a description. The environment of a cluster is named wherever the screen shows only its coloured
   square: Home, the terminal, Activity and a delete that still waits. While a sheet, a picker, the command palette or a
-  question is open, nothing behind or beside it is read, and a sheet is read from its title. A write that still waits to
+  question is open, nothing behind or beside it is read, and a sheet is read from its title each time it opens. A write that still waits to
   be sent can be cancelled beside a screen's own sheet, such as the actions of a row, by touch and with a screen reader.
   With a keyboard, or under a picker, the palette or a question, close that first.
 - **Each control is said once.** What a screen reader says of a button, a chip or a field you can press is not followed by the
@@ -35,13 +35,21 @@ This is about pock8s {{< version >}}.
   "250 millicores" and "980 mebibytes" where the screen shows `17 (5m31s ago)`, `0/1`, `63m`, `250m` and `980Mi`. The
   same holds for the time left of a write window, how long a cluster takes to answer, and how often an event was seen.
 - **Moving between screens.** A screen that opens gets the focus on its title, with a keyboard and with a screen reader,
-  and Back returns it to the row or button you came from. After a sheet closes, the focus and the screen reader are back
+  and Back returns it to the row or button you came from. That holds for a screen opened from the command palette or the
+  rail too, and beside a list on a tablet a screen reader goes to the title of the detail you open. When a step replaces
+  what is on a screen, such as the review of a kubeconfig, "1 cluster added" or the review of a change, the focus goes to
+  the title of the new step. After a sheet closes, the focus and the screen reader are back
   on the control that opened it. A notice of pock8s is read where it stands: above the screens on a wide window and before
   them, below the screen on a phone. The titles of screens, lists, confirmations and failures are headings.
 - **Forms.** The search and filter fields keep their name while they hold text, a choice of one among several is spoken as
   radio buttons, an error of a field in a cluster's forms or of a forward's port is announced, and a text that is too long is
   brought into view with its message.
-- **Announcements.** The YAML editor and the port forward say by themselves what became of a check, a save or a forward.
+- **Writes.** A confirmation is read from its title, then the box with the cluster, the namespace and the whole name of the
+  object, and only then the button that confirms, which is one stop. A delete that waits says which object it deletes and
+  when it goes out, and **Cancel** answers with "Delete of web stopped. Nothing was deleted." An action you may not use says
+  its name first and then why.
+- **Announcements.** When a cluster is lost while you look at a list, the events or an object, a screen reader hears it once,
+  and once more when the cluster is back; on a list also when pock8s has given up and waits for **Retry**. The YAML editor and the port forward say by themselves what became of a check, a save or a forward.
   The YAML tab's search says how many matches there are, and **Retry** after a YAML that did not load says that it loads.
   Where a failure carries the server's words, only that it failed is announced; they are read when you reach them. The
   editor's conflict and problem parts are headings.
@@ -113,8 +121,8 @@ These are known from reading the code. Repairs are planned. No version is set fo
 ### Not checked yet
 
 - pock8s has not been used with TalkBack on a real phone or tablet. What a screen reader is told was read out of the app
-  on an emulator and is checked by tests; how it sounds was not. That holds for the announcements of the terminal and the
-  log above all.
+  on an emulator and is checked by tests. Confirmations, sheets, adding a cluster, Apply and a lost cluster were heard with
+  TalkBack on an emulator; the announcements of the terminal and the log above all were not.
 - Large font sizes, split screen and rotation have not been checked through all core flows.
 
 Both are part of the accessibility, large font and tablet pass that is planned for 1.0; see the

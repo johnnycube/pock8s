@@ -77,7 +77,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun ReviewStep(review: ReviewState, typed: Int, scanned: Boolean, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     // After a scan, the one thing to do next comes first: the code on the other screen is the credential.
     if (scanned) ScannedLine()
-    Text(stringResource(Res.string.review_summary, review.importCount, review.rows.size), style = MaterialTheme.typography.titleMedium)
+    Text(reviewSummary(review), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(Res.string.review_kept), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
     Text(stringResource(Res.string.review_dropped), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
     if (review.fileNotes.isNotEmpty()) {
@@ -97,6 +97,11 @@ internal fun ReviewStep(review: ReviewState, typed: Int, scanned: Boolean, busy:
         modifier = Modifier.testTag(AddTags.IMPORT),
     )
 }
+
+/** How many of the file's contexts are to be added; also said when the review opens. */
+@Composable
+internal fun reviewSummary(review: ReviewState): String =
+    stringResource(Res.string.review_summary, review.importCount, review.rows.size)
 
 @Composable
 private fun ReviewCard(row: ReviewRow, typed: Int, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {

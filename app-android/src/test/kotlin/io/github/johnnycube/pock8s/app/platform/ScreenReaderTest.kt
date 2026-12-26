@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,9 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.johnnycube.pock8s.ui.keys.LocalPaneTitles
 import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
 import io.github.johnnycube.pock8s.ui.keys.LocalScreenReader
+import io.github.johnnycube.pock8s.ui.keys.PaneTitles
 import io.github.johnnycube.pock8s.ui.keys.ReaderPlace
+import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -246,5 +250,27 @@ class ScreenReaderTest {
         assertTrue(AccessibilityEvent.TYPE_VIEW_SCROLLED in sent, "$sent")
         assertFalse(AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED in sent, "$sent")
         assertEquals("first", place.tag)
+    }
+
+    /** A title is no control with a tag: the app names it by a mark, and Android's own tree is asked to put the reader there. */
+    @Test
+    fun theReaderIsBroughtToATitle() {
+        val titles = PaneTitles()
+        compose.setContent {
+            ProvideScreenReader {
+                place = LocalReaderPlace.current
+                CompositionLocalProvider(LocalPaneTitles provides titles) {
+                    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                        Button(onClick = {}, Modifier.testTag("first")) { Text("First") }
+                        Text("Settings", Modifier.testTag("title").screenTitle())
+                    }
+                }
+            }
+        }
+        settle()
+        readAt("first")
+        assertTrue(compose.runOnUiThread { titles.request(place) })
+        settle()
+        assertEquals("title", readerIsOn)
     }
 }

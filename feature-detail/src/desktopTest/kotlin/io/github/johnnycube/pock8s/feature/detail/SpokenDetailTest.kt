@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_SEARCH_TAG
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.assertSaysLossAndReturn
 import kotlin.test.Test
 
 /** What a screen reader hears of a detail: ages and counts in words, titles as headings, the matches as they change. */
@@ -60,5 +61,12 @@ class SpokenDetailTest {
         onNodeWithTag(YAML_SEARCH_TAG).assert(hasContentDescription("Search"))
         onNode(hasText("1 of ", substring = true))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun theLossOfTheClusterAndItsReturnAreSaid() {
+        val live = DetailFixtures.deploymentOverview()
+        val lost = DetailFixtures.unreachable().copy(cluster = live.cluster)
+        assertSaysLossAndReturn(live.cluster) { DetailFixtures.Screen(if (it) lost else live, ScreenshotSize.COMPACT) }
     }
 }

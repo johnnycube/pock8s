@@ -2,13 +2,12 @@ package io.github.johnnycube.pock8s.ui.guard
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,15 +67,16 @@ data class WriteTarget(
 fun WriteTargetHeader(target: WriteTarget, modifier: Modifier = Modifier) {
     val colors = Pock8sTheme.colors
     val shape = RoundedCornerShape(8.dp)
-    Row(
+    // The band takes the height of the text and never sets it. A height asked of the text beforehand (IntrinsicSize) took a
+    // name for as wide as one line of it, and the FlowRow left it out where it stood on a line of its own.
+    Box(
         modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .border(2.dp, colors.environment(target.environment), shape)
             .semantics(mergeDescendants = true) {},
     ) {
-        EnvironmentBand(target.environment, Modifier.width(10.dp).fillMaxHeight())
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.matchParentSize()) { EnvironmentBand(target.environment, Modifier.width(BAND).fillMaxHeight()) }
+        Column(Modifier.padding(start = BAND).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 EnvironmentSwatch(target.environment, named = false)
                 Text(target.clusterCode, style = Pock8sTheme.type.code)
@@ -116,3 +116,4 @@ fun WriteTargetHeader(target: WriteTarget, modifier: Modifier = Modifier) {
 }
 
 private const val SHOWN_NAMES = 5
+private val BAND = 10.dp

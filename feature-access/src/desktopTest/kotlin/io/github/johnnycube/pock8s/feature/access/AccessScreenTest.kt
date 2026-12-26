@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -150,6 +151,9 @@ class AccessScreenTest {
         var state by mutableStateOf(AccessFixtures.refreshing())
         setContent { ThemedInRealTime(compactLight) { AccessScreen(state, onIntent = {}) } }
         val answer = AccessFixtures.of(AccessRoles.namespaceViewer)
+        // The button has the focus: a state of its own would be said beside the sentence.
+        val button = onNodeWithTag(ACCESS_REFRESH_TAG).fetchSemanticsNode().config
+        assertEquals(null, button.getOrNull(SemanticsProperties.StateDescription))
         assertLoadingIsSaidOnce("Loading your access in shop", from = STALE_CONTENT_TAG) { state = answer }
     }
 

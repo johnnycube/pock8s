@@ -29,7 +29,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.app.navigation.rememberRouteViewModels
@@ -416,6 +418,27 @@ class SpokenShellTest {
     @Test
     @Config(qualifiers = TABLET)
     fun `a waiting write can be cancelled beside a sheet of a screen but not under a picker on a tablet`() = aWaitingWriteUnderSheets()
+
+    /** The last write went, and with it the bar that has room of its own: what lies beside it must not cover the sentence. */
+    private fun aStopBelowAnotherScreen() {
+        writes = listOf(waiting)
+        show()
+        compose.onNodeWithText("Cancel").performClick()
+        writes = emptyList()
+        settle()
+        assertEquals(listOf("Delete of api-2 stopped. Nothing was deleted."), told())
+    }
+
+    @Test
+    fun `a stop below another screen is told`() = aStopBelowAnotherScreen()
+
+    @Test
+    @Config(qualifiers = MEDIUM)
+    fun `a stop below another screen is told on a small tablet`() = aStopBelowAnotherScreen()
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun `a stop below another screen is told on a tablet`() = aStopBelowAnotherScreen()
 
     @Test
     fun `a screen that opens has the focus on its title`() {

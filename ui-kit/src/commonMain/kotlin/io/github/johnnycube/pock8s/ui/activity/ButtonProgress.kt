@@ -36,6 +36,8 @@ const val BUTTON_PROGRESS_TAG: String = "button-progress"
  * label's colour. The label stays measured underneath, invisible, so the button keeps its exact size, and screen
  * readers still hear its name, now with "in progress".
  *
+ * It is not [said] where the screen says what it waits for: a button with a screen reader on it would talk over that.
+ *
  * Pair it with [keptWhileBusy] on the button's colours, so a fast request does not flash the disabled look.
  */
 @Composable
@@ -43,12 +45,13 @@ fun ButtonProgress(
     busy: Boolean,
     modifier: Modifier = Modifier,
     shown: Boolean = rememberActivityShown(busy),
+    said: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // Said from the first moment of the request, not after the spinner's delay: the button stays enabled while it
     // runs, so a screen reader has no other sign that a tap would do nothing.
     val busyText = stringResource(Res.string.button_busy)
-    Box(modifier.semantics { if (busy) stateDescription = busyText }, contentAlignment = Alignment.Center) {
+    Box(modifier.semantics { if (busy && said) stateDescription = busyText }, contentAlignment = Alignment.Center) {
         Box(Modifier.alpha(if (shown) 0f else 1f)) { content() }
         if (shown) {
             ActivitySpinner(

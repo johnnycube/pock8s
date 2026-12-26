@@ -64,6 +64,7 @@ import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.resources.Res
@@ -72,6 +73,8 @@ import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_failed
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_lapsed
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_server_changed
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_stopped
+import io.github.johnnycube.pock8s.ui.resources.guard_stopped
+import io.github.johnnycube.pock8s.ui.resources.guard_stopped_delete
 import io.github.johnnycube.pock8s.ui.resources.std_button_annotations
 import io.github.johnnycube.pock8s.ui.resources.std_button_cordon
 import io.github.johnnycube.pock8s.ui.resources.std_button_delete
@@ -255,24 +258,30 @@ fun ActionFlowHost(
                 heightFraction = 0.9f,
                 keyboard = keyboard,
             ) {
+                FocusOnStep(step.shown())
                 Column(Modifier.verticalScroll(rememberScrollState())) { StepContent(step, state.typed, onEvent) }
             }
         }
         // Under an open sheet they stay where they are: the sheet's fields are what stands above the keyboard.
         val lifted = if (state.step == null || state.step is ActionStep.Counting) Modifier.aboveKeyboard(keyboard) else Modifier
-        ActionOutcomes(state, onEvent, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
+        val stopped = rememberStoppedCountdown { state.trace }
+        ActionOutcomes(state, onEvent, onStop = {
+            stopped.pressed(it, state.trace)
+        }, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
     }
 }
 
 /**
  * What the actions of one screen say below it: those on their way, and the countdown or how the last one ended. The shell
  * shows the same for the writes of screens that are not on the display ([LeftWritesHost]), where a countdown does not take
- * the keyboard's focus ([takesFocus]) and an object may not be opened ([canCheck]).
+ * the keyboard's focus ([takesFocus]) and an object may not be opened ([canCheck]). [onStop] gets what to say once a countdown
+ * was stopped ([StoppedCountdown]).
  */
 @Composable
 internal fun ActionOutcomes(
     state: ActionFlowState,
     onEvent: (ActionEvent) -> Unit,
+    onStop: (sentence: String) -> Unit,
     modifier: Modifier = Modifier,
     takesFocus: Boolean = true,
     canCheck: Boolean = true,
@@ -291,17 +300,27 @@ internal fun ActionOutcomes(
         val step = state.step
         val bottom = Modifier.testTag(ACTION_NOTICE_TAG)
         if (step is ActionStep.Counting) {
+            val deletes = step.action == StandardAction.DELETE
+            val message = if (deletes) {
+                stringResource(Res.string.std_counting_delete, step.ref.name)
+            } else {
+                stringResource(Res.string.std_counting, standardActionTitle(step.action), step.ref.name)
+            }
+            val stop = if (deletes) {
+                stringResource(Res.string.guard_stopped_delete, step.ref.name)
+            } else {
+                stringResource(Res.string.guard_stopped, message)
+            }
             DelayedWriteSnackbar(
-                message = if (step.action == StandardAction.DELETE) {
-                    stringResource(Res.string.std_counting_delete, step.ref.name)
-                } else {
-                    stringResource(Res.string.std_counting, standardActionTitle(step.action), step.ref.name)
-                },
+                message = message,
                 environment = step.target.environment,
                 clusterCode = step.target.clusterCode,
                 remaining = step.remaining,
                 total = step.total,
-                onCancel = { onEvent(ActionEvent.Cancel) },
+                onCancel = {
+                    onStop(stop)
+                    onEvent(ActionEvent.Cancel)
+                },
                 modifier = bottom,
                 takesFocus = takesFocus,
             )
@@ -313,6 +332,9 @@ internal fun ActionOutcomes(
         }
     }
 }
+
+internal val ActionFlowState.trace: StoppedCountdown.Trace
+    get() = StoppedCountdown.Trace(step is ActionStep.Counting, notice to sending.size)
 
 /**
  * How long the user asked to have for an action, when the system's accessibility settings say more than the guard's five
@@ -710,3 +732,16 @@ private val PROPAGATIONS: List<Triple<Propagation, StringResource, StringResourc
 private const val WINDOW_MINUTES = 10
 private const val SHOWN_ENTRIES = 20
 private const val SHOWN_VALUE = 80
+
+/** The step for [FocusOnStep]. Working is none: what it works for comes next, or the sheet goes. */
+private fun ActionStep.shown(): String? = when (this) {
+    is ActionStep.Working -> null
+    is ActionStep.StillOut -> "still out"
+    is ActionStep.ScaleInput -> "scale"
+    is ActionStep.MetadataInput -> "metadata"
+    is ActionStep.UndoInput -> "undo"
+    is ActionStep.DeleteInput -> "delete"
+    is ActionStep.Confirm -> "confirm"
+    is ActionStep.ReadOnly -> "read-only"
+    is ActionStep.Counting -> "counting"
+}

@@ -129,7 +129,6 @@ fun Overlay(
     val colors = Pock8sTheme.colors
     val focusAfter = LocalFocusAfterOverlay.current
     val focus = rememberOverlayFocus()
-    val titleFocus = remember(focus) { focus.title.modifier() }
     val cover = LocalSheetCover.current
     val region = LocalSheetRegion.current ?: cover?.root
     val covered = remember(cover, region) { region?.let(SheetCover::OpenPanel) }
@@ -223,7 +222,7 @@ fun Overlay(
                         Text(
                             title,
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f).semantics { heading() }.then(titleFocus).focusable(),
+                            modifier = Modifier.weight(1f).semantics { heading() }.then(focus.title.modifier).focusable(),
                         )
                         IconAction(Pock8sIcons.Close, stringResource(Res.string.overlay_close), onDismiss, tint = colors.textMuted)
                     }

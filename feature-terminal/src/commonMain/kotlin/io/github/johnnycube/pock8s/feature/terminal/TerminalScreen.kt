@@ -103,6 +103,7 @@ import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.rememberSteppedBack
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
@@ -199,6 +200,15 @@ fun TerminalScreen(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag(BOTTOM_TAG),
                 ) { Text(stringResource(Res.string.jump_to_bottom)) }
             }
+            // What the shell asks for first; the text field takes the focus once it runs.
+            FocusOnStep(
+                when (state.phase) {
+                    TerminalPhase.Planning -> "planning"
+                    is TerminalPhase.Confirm -> "confirm"
+                    is TerminalPhase.NeedsWindow -> "needs window"
+                    else -> null
+                },
+            )
             Overlay(state, beside, Modifier.align(Alignment.BottomCenter))
         }
         // Also while the shell opens, so the surface has its final size when the shell starts and no resize follows.

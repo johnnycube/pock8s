@@ -28,6 +28,8 @@ fun LeftWritesHost(
     onOpen: ((ClusterId, ObjectRef) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    // Beside the writes: the last one goes with its countdown, and what is said of that must not.
+    val stopped = rememberStoppedCountdown { id -> writes.firstOrNull { it.id == id }?.trace }
     if (writes.isEmpty()) return
     Column(
         modifier.testTag(LEFT_WRITES_TAG).verticalScroll(rememberScrollState()),
@@ -44,12 +46,14 @@ fun LeftWritesHost(
                             onEvent(LeftWriteEvent.Standard(left.id, event))
                             checked?.let { onOpen?.invoke(left.cluster, it) }
                         },
+                        onStop = { stopped.pressed(it, left.trace, left.id) },
                         takesFocus = false,
                         canCheck = onOpen != null,
                     )
                     is LeftWrites.Pack -> PackOutcomes(
                         left.state,
                         onEvent = { onEvent(LeftWriteEvent.Pack(left.id, it)) },
+                        onStop = { stopped.pressed(it, left.trace, left.id) },
                         onCheck = left.state.notice?.let { notice -> { onOpen?.invoke(left.cluster, notice.ref) } },
                         takesFocus = false,
                         canCheck = onOpen != null,
@@ -59,3 +63,9 @@ fun LeftWritesHost(
         }
     }
 }
+
+private val LeftWrites.trace: StoppedCountdown.Trace
+    get() = when (this) {
+        is LeftWrites.Standard -> state.trace
+        is LeftWrites.Pack -> state.trace
+    }

@@ -43,6 +43,8 @@ import androidx.compose.ui.test.withKeyDown
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.keys.LocalScreenReader
 import io.github.johnnycube.pock8s.ui.keys.ReaderPlace
+import io.github.johnnycube.pock8s.ui.testing.TestReader
+import io.github.johnnycube.pock8s.ui.testing.readerSettles
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
@@ -241,6 +243,22 @@ class OverlayKeysTest {
                 press(Key.Tab)
                 onNode(hasText(title) and isHeading()).assertIsNotFocused()
             }
+        }
+    }
+
+    /** TalkBack drops a focus that comes while the control it is on goes; so it is brought to the title by itself, each time. */
+    @Test
+    fun theReaderComesToTheTitleEachTimeASheetOpens() = runDesktopComposeUiTest {
+        val reader = TestReader().also { it.attach(this) }
+        var open by mutableStateOf(false)
+        setContent { reader.Provide { Screen(open) } }
+        repeat(3) {
+            reader.goTo("behind-1")
+            open = true
+            readerSettles()
+            assertEquals("Delete", reader.on, "time ${it + 1}")
+            open = false
+            readerSettles()
         }
     }
 
