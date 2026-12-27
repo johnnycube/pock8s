@@ -143,7 +143,7 @@ The pages of a released version are copies of these, see above.
 | Path | Source |
 | --- | --- |
 | `content/_index.md` | The home page, as front matter only: the sentence, the facts, the rows of what works and what not yet, the screenshots, the security lines and the install steps. `layouts/home.html` renders it and documents the fields. The fingerprint is read from `docs/install.md` of the same version, so it stands in one place |
-| `content/accessibility.md` | What the app and the site are built for, what is known not to work, what is not checked yet, where to report a problem. Only what the code and the site's checks show; it names targets, not colours |
+| `content/accessibility.md` | What the app and the site are built for, what is known not to work, what was checked on a phone and what was not, where to report a problem. Only what the code, the maintainer's checks on devices and the site's checks show; it names targets, not colours |
 | `content/licences.md` | The licence of the app and the licences of what the site ships, with a link to each text. The same list as `THIRD-PARTY.md` |
 | `content/docs/` | The guide. Written from `docs/spec.md`, checked against the code: only what is built is described |
 | `content/security.md` | Security model, and the reporting policy from `SECURITY.md` |

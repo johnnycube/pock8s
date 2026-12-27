@@ -39,7 +39,9 @@ pock8s is an unofficial app. It is not affiliated with or endorsed by the Kubern
 
 0.4.0 is the ninth release and the latest. It changes a cluster only inside a write window: standard actions, YAML
 editing and applying a manifest, each with a dry run and a diff, a shell in a container and port-forward. What changed
-is in `docs/releases/`. 0.4.0 was checked on an Android emulator, not yet on a phone; its notes name the known problems.
+is in `docs/releases/`. 0.4.0 was checked on an Android emulator before its release; its notes name the known problems.
+The maintainer has since walked through the app on a phone, with TalkBack, Voice Access, large font sizes, split screen
+and rotation, and found nothing to fix; which build was on the phone is not recorded.
 A 0.4.1 was prepared but never released; its fixes come with the next release (`docs/releases/unreleased.md`).
 
 What it does:

@@ -121,7 +121,7 @@ rows:
     name: Apply a manifest
     text: >-
       Paste or open a manifest, see its objects and their problems, and apply one object at a time through the server's
-      dry run, its diff and your confirmation. Checked on an emulator, not yet on a phone.
+      dry run, its diff and your confirmation. Checked against a real cluster and on an emulator.
     link: docs/apply/
     linkText: Apply a manifest
   - state: works

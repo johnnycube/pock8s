@@ -19,7 +19,7 @@ planned before 1.0. The versions are an order, not dates, and nothing on this pa
 | 0.5 | **Better views for common CRDs.** Every CRD already gets a generic view. Descriptors, small files that describe a kind, add tailored columns, health, relations and actions for Flux, Argo CD, CloudNativePG, cert-manager and Cilium. You can load your own descriptors from a file; those only change what is shown and run no actions |
 | 0.6 | **More clusters, more signal.** Search across clusters, CPU and memory from metrics-server, Prometheus charts, Helm releases to read |
 | 0.7 | **Keep your setup.** Encrypted export and import of your clusters and settings |
-| 1.0 | **Release.** A full accessibility and tablet pass, a performance budget, a reproducible build, and a guide that covers every feature |
+| 1.0 | **Release.** An accessibility pass on a phone and a check on a tablet, both done by the maintainer, a performance budget, a reproducible build, and a guide that covers every feature |
 
 1.0 is released only after independent security, usability and architecture reviews.
 

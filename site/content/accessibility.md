@@ -3,8 +3,8 @@ title: Accessibility
 description: What pock8s and this website are built for, what is known not to work yet, and how to report a problem.
 ---
 
-This page says what the app and this website are built for, what is known not to work, what has not been checked,
-and where to report a problem. It claims no conformance level: the full accessibility pass of the app is still open.
+This page says what the app and this website are built for, what is known not to work, what was checked on a
+phone and what was not, and where to report a problem. It claims no conformance level: no formal audit was done.
 
 ## The app
 
@@ -115,8 +115,7 @@ This is about pock8s {{< version >}}.
 
 ### Known not to work yet
 
-These are known from reading the code. Repairs are planned. No version is set for them; the
-[Roadmap](/docs/roadmap/) lists the full accessibility pass for 1.0.
+These are known from reading the code. Repairs are planned. No version is set for them.
 
 - **The environment of a cluster is not written out on Home** on a phone held upright: it is a small patterned square
   without a word there. A screen reader is told the name.
@@ -128,16 +127,26 @@ These are known from reading the code. Repairs are planned. No version is set fo
 - **Holding a button to reset the vault.** The reset after a lost key asks you to hold its button for a second. With a
   screen reader, its long press confirms. Without one there is no other way.
 
-### Not checked yet
+### Checked on a phone
 
-- pock8s has not been used with TalkBack on a real phone or tablet. What a screen reader is told was read out of the app
-  on an emulator and is checked by tests. Confirmations, sheets, adding a cluster, lists, the YAML tab, Edit YAML, Apply,
-  the terminal and a lost cluster were heard with TalkBack on an emulator; the announcements of the log above all were
-  not.
-- Large font sizes, split screen and rotation have not been checked through all core flows.
+The maintainer walked through the app on a phone and found nothing to fix. The walk covered:
 
-Both are part of the accessibility, large font and tablet pass that is planned for 1.0; see the
-[Roadmap](/docs/roadmap/).
+- **TalkBack** through the core flows: Home, lists, the detail of an object, logs, **Edit YAML** or **Apply**, a write
+  window and the terminal.
+- **Large font sizes.**
+- **Split screen and rotation.**
+- **Voice Access.**
+
+The maintainer also checked the app on a tablet.
+
+### What these checks do not show
+
+- The walk is one person's use of the app, not a formal audit, so no conformance level follows from it.
+- It went through the core flows. Which of the single points under "Built for" came up in it is not recorded. What a
+  screen reader is told is also checked by tests, and confirmations, sheets, adding a cluster, lists, the YAML tab, Edit
+  YAML, Apply, the terminal and a lost cluster were heard with TalkBack on an emulator.
+- No check is recorded with TalkBack on a tablet, with a hardware keyboard on a device or in freeform windows.
+- Which build of the app was on the phone is not recorded. No check of the release build on a device is recorded.
 
 ## This website
 

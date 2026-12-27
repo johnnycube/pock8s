@@ -9,8 +9,9 @@ The review and the apply have been checked against a real cluster (k3s 1.37 in a
 apply, field-manager conflicts, stale and new objects, namespaces and CRDs in order, production's write window, and
 the refusals of webhooks, admission policies, Pod Security, quotas, limit ranges and RBAC. The screen has been walked
 on an Android emulator with a debug build: a manifest typed, pasted and opened from a file, two documents applied one
-after the other, a conflict, production's window and a Secret with its sealed values. It has not been tried on a phone
-yet.
+after the other, a conflict, production's window and a Secret with its sealed values. The maintainer's walk
+through the app on a phone covered editing or applying YAML and found nothing to fix; which of these points it met is
+not recorded.
 {{< /callout >}}
 
 **Apply a manifest** takes the YAML you would hand to `kubectl apply -f`: one object or several, separated by `---`.

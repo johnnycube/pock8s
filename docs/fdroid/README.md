@@ -27,7 +27,8 @@ All of this must be true first:
       zlib, let the draft install the Temurin of `mise.toml`, with its checksum, in place of Debian's JDK. Leaving out `Binaries`
       is no way out: F-Droid would then sign with its own key, and the login through the pock8s link would not work.
 - [ ] The listing says what the app of the tag can do. It names no TalkBack, large fonts, keyboard or mouse, because the accessibility
-      pass was still open when it was written. After the pass, add a line for what the pass confirmed.
+      pass was still open when it was written. The maintainer has since walked through the app on a phone: add a line for what that
+      covered, TalkBack, large fonts and Voice Access. No check of a hardware keyboard or a mouse on a device is recorded.
 - [ ] `fdroid lint` and `fdroid rewritemeta` accept the file. Neither has been run on it.
 
 kube-kmp needs nothing here: the build takes it from Maven Central, one of the repositories F-Droid allows, so the draft has no `srclibs`

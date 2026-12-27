@@ -87,7 +87,8 @@ with how many there were. Output that keeps coming is said to be still coming, o
 as `vi`, is not read out; read its screen line by line. The line you are on keeps its text while new output arrives. What
 the shell prints while a picker, the command palette, a question or **Actions** is open is not read out. When that has
 closed, you hear once "New output in the terminal."; read its lines one by one. When the shell ends, for example with the
-write window, the screen reader is on the reason. This has not been heard with TalkBack on a phone yet.
+write window, the screen reader is on the reason. The maintainer used the terminal with TalkBack on a phone and
+found nothing to fix; which of these cases came up is not recorded.
 
 ## Copy and paste
 

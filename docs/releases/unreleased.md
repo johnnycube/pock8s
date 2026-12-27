@@ -139,7 +139,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **The terminal with a screen reader or a keyboard.** New output is announced once it stands still, each line can be read by
   itself, and a double tap or **Show keyboard** under **Actions** opens the keyboard. Output that came while a picker, the
   command palette or a question was open is not read out; one sentence says so when that has closed. Ctrl+Shift+Tab and
-  Ctrl+Tab leave the terminal; Tab still goes to the shell. Not yet heard with TalkBack on a device.
+  Ctrl+Tab leave the terminal; Tab still goes to the shell. The maintainer used the terminal with
+  TalkBack on a phone and found nothing to fix.
 - **Follow** is a chip in the toolbar of a log that pauses and follows. A line the keyboard or a screen reader is on pauses the
   log and stays in place. The log is one stop for Tab, and the arrows, Page up, Page down, Home and End move in it. A source
   that stopped is announced.
@@ -187,11 +188,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **An open sheet has the screen to itself.** While a sheet, a picker, the command palette or a question is open, a
   screen reader and the keyboard no longer reach what is behind or beside it, Tab goes round in it, and of the app's keys
   only Esc acts. A write that still waits to be sent can be cancelled beside a screen's own sheet by touch and with a
-  screen reader; with a keyboard, or under a picker, the palette or a question, close that first. Not yet tried with
-  TalkBack on a device.
+  screen reader; with a keyboard, or under a picker, the palette or a question, close that first.
 - **A screen that opens is read from its title**, and the keyboard's focus is there too. Back returns to the row or the
-  button you came from, and after a sheet or the command palette a screen reader is back where it was. Not yet tried with
-  TalkBack on a device.
+  button you came from, and after a sheet or the command palette a screen reader is back where it was.
 - **A table stays a table beside an open object.** On a tablet of 1280 dp a list of pods with their usage takes the room
   its main columns need, and the detail keeps at least 360 dp. On a narrower one or with large text the list still changes
   to the phone's rows, and the row you opened stays in view.
@@ -490,20 +489,22 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - **Table headers and the button that removes a scope** are 48 dp high.
 - **Screen readers.** The sort menu says the current key and its direction, a CPU or memory header without values says why
   it does not sort, and the head of a row's action sheet is a button that says what it opens. A list or a log that
-  scrolls no longer takes a screen reader away from where it reads; before, it did after a PIN was typed. Not yet tried
-  with TalkBack.
+  scrolls no longer takes a screen reader away from where it reads; before, it did after a PIN was typed. Not heard with
+  TalkBack on an emulator; whether the walk on a phone met these points is not recorded.
 
 - **Removing a cluster closes its write window**, before anything else and once more at the end, also when the removal fails. A
   prompt you answer while the cluster goes opens no window, and a write you confirmed that was not sent yet is refused.
 - **With a screen reader, notices are read where they stand.** On a tablet a notice such as "Opened because another app
   asked" stands above the list and the detail, and was read after both. Now it is read before them, and its words before its
-  **Dismiss**. Tried with TalkBack on an emulator with the size of a tablet, not yet on a device.
+  **Dismiss**. Tried with TalkBack on an emulator with the size of a tablet; the walk on a device, see "Known problems",
+  was on a phone.
 - **With a screen reader, each control is said once.** The text on the command button and field, the keys above the palette's
   keyboard, a filter chip, **Follow** and **Copy** of a log, **Shell** of a container, **Edit YAML** on the YAML tab, and
   the default namespace and **Review** of a manifest was said a second time after the description, and so were **Use this**
   in the settings of the Prometheus charts and the word "restricted" of a kind in the palette. Where one of
   these has a written label, what is said now begins with it, for Voice Access. The command field, **Shell**, **Follow** and
-  **Copy** were heard with TalkBack on an emulator; Voice Access was not tried, and nothing on a device.
+  **Copy** were heard with TalkBack on an emulator. The maintainer used Voice Access on a phone and found nothing
+  to fix.
 - **Retry on the YAML tab** says that the YAML loads. A screen reader heard nothing about it before.
 - **A confirmation always shows the whole name of its object.** On a phone, a name that needed a second line in the box of the
   target was neither drawn nor read, so a delete, a restart, a scale, an edit, an apply or a shell could be confirmed without
@@ -554,7 +555,8 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - Most of these points were heard with TalkBack on an emulator. Only tests check these: a typed name; in Edit YAML a cluster that
   is read-only, a conflict, an unknown outcome and a check that is refused at once, the last also in Apply; "Could not list"; a
   terminal that ended with the server's own words; most of the double full stops; the count of what was cut from a long value;
-  a pod's status that a tablet's row says once; and typing while a text is checked. Nothing was tried on a device.
+  a pod's status that a tablet's row says once; and typing while a text is checked. The maintainer walked through the core
+  flows with TalkBack on a phone; which of these points came up is not recorded.
 - **More of a phone held sideways.** With the keyboard open the terminal showed no line of output, and its
   confirmations went behind the keyboard. Now lines stay in view, and a confirmation takes the height there is and
   shows its target again when the keyboard goes. The pickers show the result that Enter takes above the keyboard. The
@@ -725,9 +727,13 @@ These were to be 0.4.1, which was never released.
   It may have come from the word typed twice above, which left the keyboard and the old hidden field out of step. If a pasted
   command does not run, press Enter again or retype it, and look at what the shell echoes before you run it on a
   production cluster.
-- **Not yet tried.** Everything above that says "checked on an emulator" was checked on an emulator with API level 37
+- **What was tried, and what not.** The maintainer walked through the app on a phone and found nothing to fix: TalkBack
+  through the core flows (Home, lists, the detail, logs, **Edit YAML** or **Apply**, a write window, the terminal), large font
+  sizes, split screen and rotation, and Voice Access. The maintainer also checked the app on a tablet. Which of the single
+  points above came up is not recorded, so a point that says "not yet tried on an emulator or a device" has had no check
+  of its own. Everything above that says "checked on an emulator" was checked on an emulator with API level 37
   and a debug build of the code before the last fixes of this release. The emulator check of the 0.4.1 build
   then confirmed the scanner's camera (released 1.3 to 1.4 seconds after the power key, 3 of 3) and the kept place on
   the YAML tab within one layout. The fixes made after it, the four-digit line numbers and the keyboard and terminal
-  above, were not on an emulator yet. Not yet tried at all: a phone, the release build, a hardware keyboard, a tablet,
-  freeform windows and the return from an OIDC sign-in.
+  above, were not on an emulator yet. No check on a device is recorded for the release build, a hardware keyboard, freeform
+  windows and the return from an OIDC sign-in.
