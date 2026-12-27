@@ -56,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -318,6 +319,45 @@ object DetailFixtures {
                     lastSeen = Fixtures.Now - 9.minutes,
                     message = "Scaled up replica set api-7d9c to 3",
                 ),
+            ),
+        )
+    }
+
+    /**
+     * The life of a pod whose container keeps failing its liveness probe, from the full cluster to the back-off after the
+     * seventh restart: a full screen of events, which is the third picture of the store listing (docs/fdroid/README.md).
+     */
+    fun podEvents(): DetailState = state(pod, DetailTab.EVENTS) {
+        fun normal(reason: String, ago: Duration, message: String, count: Int = 1) =
+            Fixtures.event(reason, pod, EventType.NORMAL, count, Fixtures.Now - ago, message)
+
+        fun warning(reason: String, ago: Duration, message: String, count: Int = 1) =
+            Fixtures.event(reason, pod, EventType.WARNING, count, Fixtures.Now - ago, message)
+
+        obj(pod).value = ObjectState.Ready(podDetail)
+        session.events.stream(NamespaceScope.Named("shop"), pod).value = EventsState.Ready(
+            listOf(
+                warning("BackOff", 20.seconds, "Back-off restarting failed container api in pod ${pod.name}_shop", count = 38),
+                normal("Killing", 240.seconds, "Container api failed liveness probe, will be restarted", count = 7),
+                warning("Unhealthy", 241.seconds, "Liveness probe failed: HTTP probe failed with statuscode: 500", count = 21),
+                normal("Started", 300.seconds, "Started container api", count = 10),
+                normal("Created", 301.seconds, "Created container: api", count = 10),
+                normal(
+                    "Pulled",
+                    302.seconds,
+                    "Container image \"registry.example.com/api:1.4.2\" already present on machine",
+                    count = 10,
+                ),
+                normal("Pulling", 23.minutes, "Pulling image \"envoy:1.30\"", count = 3),
+                warning(
+                    "FailedMount",
+                    24.minutes,
+                    "MountVolume.SetUp failed for volume \"config\" : configmap \"api-config\" not found",
+                    count = 3,
+                ),
+                normal("Scheduled", 25.minutes, "Successfully assigned shop/${pod.name} to worker-4"),
+                normal("TriggeredScaleUp", 26.minutes, "pod triggered scale-up: [{workers 3->4 (max: 6)}]"),
+                warning("FailedScheduling", 27.minutes, "0/3 nodes are available: 3 Insufficient cpu.", count = 2),
             ),
         )
     }

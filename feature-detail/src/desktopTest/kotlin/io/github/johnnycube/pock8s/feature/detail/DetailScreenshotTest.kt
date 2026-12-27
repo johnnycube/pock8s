@@ -140,6 +140,12 @@ class DetailScreenshotTest {
     @Test
     fun events() = ScreenshotMatrix.capture("detail-events") { DetailFixtures.Screen(DetailFixtures.deploymentEvents(), it.size) }
 
+    /** A screen full of events, normal ones and warnings: the third picture of the store listing. */
+    @Test
+    fun podEvents() = ScreenshotMatrix.capture("detail-events-pod", sizes = listOf(ScreenshotSize.COMPACT)) {
+        DetailFixtures.Screen(DetailFixtures.podEvents(), it.size)
+    }
+
     /** The app's setting for large rows: a detail and its YAML, at every width, and with large text. */
     @Test
     fun largeRows() {
