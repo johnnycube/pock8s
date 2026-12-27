@@ -14,7 +14,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
@@ -34,7 +38,9 @@ import io.github.johnnycube.pock8s.app.ownsViewModels
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.ShellState
+import io.github.johnnycube.pock8s.feature.shell.ShellTags
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
@@ -79,6 +85,10 @@ class RouteWiringTest {
     private val probes = HashMap<Route, Probe>()
     private var routes: RouteViewModels? = null
     private var sheet by mutableStateOf(false)
+    private val intents = ArrayList<ShellIntent>()
+
+    /** What the screen on top does with Back; null for a screen without a rule of its own. */
+    private var ownBack by mutableStateOf<(() -> Unit)?>(null)
 
     /** The shell host the app composes, with a probe ViewModel in every route that is on screen. */
     @Composable
@@ -89,12 +99,13 @@ class RouteWiringTest {
             AdaptiveLayout {
                 ShellHost(
                     state = ShellState(ready = true, stack = stack),
-                    onIntent = {},
+                    onIntent = { intents += it },
                     routes = holder,
                     palette = {},
                     routeContent = { route ->
                         val probe = viewModel(key = "probe:$route") { Probe(createSavedStateHandle()) }
                         SideEffect { probes[route] = probe }
+                        ownBack?.takeIf { route == stack.top }?.let { BackHandler(onBack = it) }
                         if (sheet && route == stack.top) {
                             Overlay("Delete", OverlayPlacement.BOTTOM_SHEET, onDismiss = { sheet = false }) { Text("Sure?") }
                         }
@@ -145,6 +156,42 @@ class RouteWiringTest {
         assertEquals(0, left)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertEquals(1, left)
+    }
+
+    private fun pressEscape() {
+        compose.onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }
+        compose.waitForIdle()
+    }
+
+    /** Regression: Esc left a screen past its own Back, so Edit YAML dropped a changed draft without its question. */
+    @Test
+    fun `Escape goes to the screen's own Back before the shell's`() {
+        var left = 0
+        var asked = 0
+        compose.setContent {
+            BackHandler { left++ }
+            Host()
+        }
+        ownBack = { asked++ }
+        show(DrillStack(Route.Home, listOf(first)))
+        pressEscape()
+        assertEquals(1, asked, "the screen is asked")
+        assertEquals(0, left, "the shell does not leave it")
+        ownBack = null
+        compose.waitForIdle()
+        pressEscape()
+        assertEquals(1, asked)
+        assertEquals(1, left, "without a rule of the screen, Esc is the shell's Back")
+        assertFalse(ShellIntent.Back in intents, "no way back beside the system's")
+    }
+
+    /** On Home Back closes the app. Esc never did. */
+    @Test
+    fun `Escape with nothing to go back to leaves the app open`() {
+        compose.setContent { Host() }
+        show(DrillStack(Route.Home))
+        pressEscape()
+        assertFalse(compose.activity.isFinishing)
     }
 
     @Test

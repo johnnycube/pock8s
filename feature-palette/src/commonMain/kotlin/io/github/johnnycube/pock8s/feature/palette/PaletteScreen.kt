@@ -625,10 +625,19 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                         group()
                     }
                 } else {
-                    name()
-                    tags()
-                    Box(Modifier.weight(1f))
-                    group()
+                    // What a line does not hold beside a long name stands under it: in what is left there, a word broke
+                    // into its letters.
+                    FlowRow(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        name()
+                        tags()
+                        // The group stands at the end of a line it shares, and at the start of its own.
+                        Box(Modifier.weight(1f))
+                        group()
+                    }
                 }
             }
             is PaletteRow.Choice -> {

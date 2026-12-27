@@ -5,19 +5,28 @@ import android.app.Application
 import android.os.Build
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.app.ApplyBranch
+import io.github.johnnycube.pock8s.app.ShellHost
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.AnswerManager
 import io.github.johnnycube.pock8s.domain.model.Field
@@ -55,9 +64,14 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditorFactory
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlMatch
+import io.github.johnnycube.pock8s.feature.shell.ShellIntent
+import io.github.johnnycube.pock8s.feature.shell.ShellState
+import io.github.johnnycube.pock8s.feature.shell.ShellTags
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ContextTags
+import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,6 +176,30 @@ class ApplyRouteTest {
         }
     }
 
+    /** The apply screen in the shell the app composes, with the shell's rule for Back below it. */
+    @Composable
+    private fun InShell() {
+        val stack by navigator.stack.collectAsState()
+        BackHandler { navigator.back() }
+        AdaptiveLayout {
+            ShellHost(
+                state = ShellState(ready = true, stack = stack),
+                onIntent = { if (it == ShellIntent.Back) navigator.back() },
+                routes = rememberRouteViewModels(),
+                palette = {},
+                routeContent = { route ->
+                    if (route is Route.Apply) {
+                        val vm = viewModel(key = "apply:$route") {
+                            applyViewModel(ApplyArgs(route.cluster, route.namespace), createSavedStateHandle())
+                        }
+                        ApplyBranch(vm, overlay = false)
+                        SideEffect { shown = vm }
+                    }
+                },
+            )
+        }
+    }
+
     /**
      * Waits until [done] holds for the apply on screen, moving the main looper's clock, and names the state it got. The
      * screen has composed that state when this returns: Back goes to the handler the state enables.
@@ -205,6 +243,21 @@ class ApplyRouteTest {
         assertTrue(vm.state.value.confirmingLeave, "a manifest in the editor is asked about")
         assertEquals(apply, navigator.stack.value.top)
         assertTrue(session.writes.sent.isEmpty(), "nothing applied")
+    }
+
+    /** The screen takes Esc itself while it has the focus. From the dock the key reaches the shell only. */
+    @Test
+    fun `Escape with the focus on the dock asks before the manifest is dropped`() {
+        compose.setContent { Pock8sTheme { InShell() } }
+        val vm = pasted()
+        compose.onNodeWithTag(ContextTags.COMMAND).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitForIdle()
+        compose.onNodeWithTag(ContextTags.COMMAND).assertIsFocused()
+        compose.onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }
+        compose.waitForIdle()
+        assertEquals(apply, navigator.stack.value.top)
+        assertTrue(vm.state.value.confirmingLeave, "a manifest in the editor is asked about")
+        assertEquals(TEXT, vm.editor?.text)
     }
 
     @Test

@@ -615,6 +615,11 @@ The rest of these notes says what is new since 0.4.0, the release before. "Known
 - **Show all** tells a screen reader what it belongs to and whether it is open.
 - **The keyboard's focus** is back on a button that was disabled while its request ran, such as **Unlock**, **Add cluster** or
   **Save**. The rail keeps the focus on its cluster when the clusters change their order.
+- **Esc on a keyboard** goes back the way Back does. It left **Edit YAML** without asking whether to discard a changed draft,
+  **Add a cluster** as a whole instead of going back a step, and **Apply a manifest** without asking while the focus was
+  outside the screen.
+- **Restricted beside a long name** in the command palette stands on one line, under the name where the row is too narrow. It had
+  one letter on each line, and its row pushed the others out of view.
 - **The sign of an empty list** grows with the font size.
 - **The action log's CSV** is written only while pock8s is unlocked, and has every value in quotes. A `'` stands
   before every part that starts like a formula, also behind a NUL or another character that does not show. Checked with

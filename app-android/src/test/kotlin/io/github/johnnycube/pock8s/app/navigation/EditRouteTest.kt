@@ -5,17 +5,24 @@ import android.app.Application
 import android.os.Build
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.core.app.ApplicationProvider
+import io.github.johnnycube.pock8s.app.EditBranch
+import io.github.johnnycube.pock8s.app.ShellHost
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.EditPreparation
 import io.github.johnnycube.pock8s.domain.model.Field
@@ -35,9 +42,14 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditorFactory
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlMatch
+import io.github.johnnycube.pock8s.feature.shell.ShellIntent
+import io.github.johnnycube.pock8s.feature.shell.ShellState
+import io.github.johnnycube.pock8s.feature.shell.ShellTags
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -104,6 +116,18 @@ class EditRouteTest {
     }
 
     @Composable
+    private fun editViewModel(route: Route.Edit): EditViewModel = viewModel(key = "edit:$route") {
+        // Computes on the calling thread: awaitStep moves the main looper's clock, which waits for no other thread.
+        useCases.viewModel(
+            EditArgs(route.cluster, route.ref),
+            navigator,
+            createSavedStateHandle(),
+            editors,
+            computation = Dispatchers.Unconfined,
+        )
+    }
+
+    @Composable
     private fun Host() {
         val routes = rememberRouteViewModels()
         val stack by navigator.stack.collectAsState()
@@ -111,17 +135,32 @@ class EditRouteTest {
         val top = stack.top
         if (top is Route.Edit) {
             RouteScope(routes, top.toString()) {
-                val vm = viewModel(key = "edit:$top") {
-                    // Computes on the calling thread: awaitStep moves the main looper's clock, which waits for no other thread.
-                    useCases.viewModel(
-                        EditArgs(top.cluster, top.ref),
-                        navigator,
-                        createSavedStateHandle(),
-                        editors,
-                        computation = Dispatchers.Unconfined,
-                    )
-                }
+                val vm = editViewModel(top)
                 SideEffect { shown = vm }
+            }
+        }
+    }
+
+    /** The edit in the shell the app composes, with the app's own [EditBranch] and the shell's rule for Back below it. */
+    @Composable
+    private fun InShell() {
+        val stack by navigator.stack.collectAsState()
+        BackHandler { navigator.back() }
+        Pock8sTheme {
+            AdaptiveLayout {
+                ShellHost(
+                    state = ShellState(ready = true, stack = stack),
+                    onIntent = { if (it == ShellIntent.Back) navigator.back() },
+                    routes = rememberRouteViewModels(),
+                    palette = {},
+                    routeContent = { route ->
+                        if (route is Route.Edit) {
+                            val vm = editViewModel(route)
+                            EditBranch(vm, overlay = false)
+                            SideEffect { shown = vm }
+                        }
+                    },
+                )
             }
         }
     }
@@ -168,6 +207,30 @@ class EditRouteTest {
         assertEquals(TEXT, again.draft.text, "the object as the server holds it")
         assertFalse(again.draft.canUndo, "no undo into the discarded draft")
         assertFalse(again.state.value.dirty)
+    }
+
+    /** Regression, seen on an emulator with a hardware keyboard: Esc dropped the changed draft without the question. */
+    @Test
+    fun `Escape asks before it drops a changed draft, as Back does`() {
+        compose.setContent { InShell() }
+        val vm = opened()
+        val draft = TEXT.replace("mode: alpha", "mode: beta")
+        vm.draft.type(draft)
+        compose.waitForIdle()
+        compose.onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }
+        compose.waitForIdle()
+        assertEquals(edit, navigator.stack.value.top, "the editor stays")
+        assertTrue(vm.state.value.confirmingDiscard, "the question stands")
+        assertEquals(draft, vm.draft.text)
+    }
+
+    @Test
+    fun `Escape leaves an unchanged draft at once`() {
+        compose.setContent { InShell() }
+        opened()
+        compose.onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }
+        compose.waitForIdle()
+        assertEquals(detail, navigator.stack.value.top)
     }
 
     @Test

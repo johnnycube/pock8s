@@ -331,6 +331,54 @@ class PaletteScreenshotTest {
         PaletteScreen(state("s", role = AccessRoles.namespaceViewer), onIntent = {})
     }
 
+    /** Names as long as the built-in kinds have them, for an account that may list none of them. */
+    private val webhooks = state(
+        "webhook",
+        catalog = KindCatalog(
+            Fixtures.catalog.types + listOf("MutatingWebhookConfiguration", "ValidatingWebhookConfiguration").map { kind ->
+                Fixtures.widgets.copy(
+                    gvk = Fixtures.gvk("admissionregistration.k8s.io", "v1", kind),
+                    plural = "${kind.lowercase()}s",
+                    namespaced = false,
+                    singular = kind.lowercase(),
+                    shortNames = emptyList(),
+                )
+            },
+        ),
+        role = AccessRoles.namespaceViewer,
+    )
+
+    @Test
+    fun `restricted kinds with long names`() {
+        palette("kinds-long-names", webhooks)
+        ScreenshotMatrix.captureWindow("palette-kinds-long-names", "narrow", 320, 640) { PaletteScreen(webhooks, onIntent = {}) }
+        ScreenshotMatrix.captureLargeFont("palette-kinds-long-names", height = 1100) { PaletteScreen(webhooks, onIntent = {}) }
+    }
+
+    /** Regression: beside a long name the word had one letter on each line, and its row pushed the others out of view. */
+    @Test
+    fun `restricted stands on one line beside or under a long name`() {
+        val kinds = webhooks.rows.filterIsInstance<PaletteRow.Kind>()
+        assertEquals(2, kinds.count { it.restricted }, "$kinds")
+        for (width in listOf(320, 360, 400)) {
+            for (scale in listOf(1f, 1.29f, 2f)) {
+                ScreenshotMatrix.renderWindow(width, 1500, fontScale = scale, content = { PaletteScreen(webhooks, onIntent = {}) }) {
+                    val words = onAllNodes(hasText("restricted"), useUnmergedTree = true).fetchSemanticsNodes()
+                    assertEquals(kinds.size, words.size)
+                    words.forEach { assertTrue(it.standsOnOneLine(), "restricted at $width dp and $scale") }
+                    // The name, the word and the group, each on a line of its own at most.
+                    if (scale < 1.3f) {
+                        kinds.forEach { kind ->
+                            val row = onNodeWithTag(PaletteTags.row(kind)).getUnclippedBoundsInRoot()
+                            val height = row.bottom - row.top
+                            assertTrue(height <= 84.dp, "${kind.plural} is $height high at $width dp and $scale")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private val everyEnvironment = clusters + Fixtures.cluster(
         id = "dev",
         name = "dev-sandbox",

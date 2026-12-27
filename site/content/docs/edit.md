@@ -159,8 +159,8 @@ your change again: opening the current version drops your draft.
 ## Your draft is not stored
 
 The draft lives in the app's memory only, never on disk, because it may hold a Secret's keys. Turning the phone or
-resizing the window keeps it, with the diff and your choices; Back from the editor asks first. The command palette,
-the rail and the dock leave without asking, and the draft is gone. A draft you discard, or
+resizing the window keeps it, with the diff and your choices; Back from the editor asks first, and so does Esc on a
+keyboard. The command palette, the rail and the dock leave without asking, and the draft is gone. A draft you discard, or
 leave after saving, is gone: Edit YAML on the same object starts again from the object as the cluster holds it, with
 nothing to undo. If Android closes pock8s while you edit, the draft is gone, and the editor says so and opens the
 current version.

@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.app
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -52,8 +54,6 @@ import io.github.johnnycube.pock8s.feature.detail.DetailIntent
 import io.github.johnnycube.pock8s.feature.detail.DetailRoute
 import io.github.johnnycube.pock8s.feature.detail.DetailViewModel
 import io.github.johnnycube.pock8s.feature.detail.edit.EditArgs
-import io.github.johnnycube.pock8s.feature.detail.edit.EditIntent
-import io.github.johnnycube.pock8s.feature.detail.edit.EditRoute
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyArgs
 import io.github.johnnycube.pock8s.feature.helm.HelmListArgs
 import io.github.johnnycube.pock8s.feature.helm.HelmListRoute
@@ -183,6 +183,9 @@ private fun Unlocked(graph: AppGraph, routes: RouteViewModels) {
  * The shell with the route ViewModels wired in: the stack's kept routes decide which ViewModels live ([KeepRoutes]), and
  * every route in [ownsViewModels] draws in a store of its own ([RouteStore]). Separate from [Unlocked] so a test can
  * compose it without the app graph.
+ *
+ * Esc is the system's Back here: it goes through the same handlers, so a screen that asks before it drops something asks
+ * for both. Where no handler waits, as on Home, Esc does nothing, while Back leaves the app.
  */
 @Composable
 internal fun ShellHost(
@@ -194,11 +197,20 @@ internal fun ShellHost(
     routeContent: @Composable (Route) -> Unit,
 ) {
     KeepRoutes(routes, state.stack.kept.mapTo(HashSet()) { it.toString() })
+    val systemBack = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val onShellIntent = remember(onIntent, systemBack) {
+        { intent: ShellIntent ->
+            when {
+                intent != ShellIntent.Back || systemBack == null -> onIntent(intent)
+                systemBack.hasEnabledCallbacks() -> systemBack.onBackPressed()
+            }
+        }
+    }
     // An open sheet closes on Back before the screen below it moves: composed after the handlers of both, it wins.
     CompositionLocalProvider(LocalSystemBack provides { onBack -> BackHandler(onBack = onBack) }) {
         ShellScreen(
             state = state,
-            onIntent = onIntent,
+            onIntent = onShellIntent,
             writes = writes,
             palette = palette,
             routeContent = { route -> RouteStore(route, routes) { routeContent(route) } },
@@ -301,11 +313,7 @@ internal fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, s
             val edit = viewModel(key = "edit:$route") {
                 graph.editUseCases.viewModel(EditArgs(route.cluster, route.ref), shell.navigator, createSavedStateHandle())
             }
-            val editState by edit.state.collectAsStateWithLifecycle()
-            // A changed draft is asked about before Back drops it; an open palette, picker or request closes first.
-            val overlay = state.hasOverlay
-            BackHandler(enabled = editState.dirty && !overlay) { edit.onIntent(EditIntent.Leave) }
-            EditRoute(edit)
+            EditBranch(edit, overlay = state.hasOverlay)
         }
         is Route.Apply -> {
             val apply = viewModel(key = "apply:$route") {
@@ -401,8 +409,8 @@ private fun PaneDetail(
 
 /**
  * System back closes an open field description before it leaves the detail. Composed after the shell's handler, so it
- * wins while enabled; an open palette or picker closes first, as in the add flow. Esc is the detail's own
- * (`DetailScreen`), because keys reach it before the shell.
+ * wins while enabled; an open palette or picker closes first, as in the add flow. Esc with the focus in the
+ * detail is the detail's own (`DetailScreen`); from elsewhere it comes here through the shell.
  */
 @Composable
 private fun FieldDescriptionBack(detail: DetailViewModel, overlay: Boolean) {

@@ -33,7 +33,7 @@ data class KeyPress(
 /**
  * The k9s keys of the shell (spec, "Adaptive layout"): `:` palette, `/` filter, Esc back, `0` all namespaces, `l` logs,
  * Ctrl or Cmd with K for the palette and with 1 to 9 for a cluster. They only see keys no text field consumed, so typing
- * a colon into the palette never reopens it.
+ * a colon into the palette never reopens it. The app gives Esc to the system's Back, whose handlers include a screen's own.
  *
  * The typed character decides where there is one, because `:` sits on a different key on every layout; the key code is
  * the fallback for keyboards that report no character with a modifier held.
