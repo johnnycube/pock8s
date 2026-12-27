@@ -280,6 +280,8 @@ The rest of these notes says what is new since 0.4.0, the release before. "Known
 
 ## Building and releasing
 
+- The encrypted database runs on SQLCipher 4.22.0 with SQLite 3.55.0, which fixes nine known faults in SQLite. Nothing
+  pock8s does with its database reaches them. The database file and its key stay the same.
 - The Kubernetes client library, [kube-kmp](https://github.com/johnnycube/kube-kmp), is public too. It comes from Maven Central,
   in version 1.0.0, checked against checksums in this repository. The app builds from this repository alone. Releases up to 0.4.0
   built the library from a checkout beside it.

@@ -39,7 +39,7 @@ androidx-browser = "1.10.0"
 androidx-camera = "1.7.0"
 zxing = "3.5.4"
 # SQLCipher for Android (docs/decisions/0003). Its androidx.sqlite meets the one of SQLDelight's android-driver.
-sqlcipher-android = "4.21.0"
+sqlcipher-android = "4.22.0"
 androidx-sqlite = "2.7.1"
 junit4 = "4.13.2"
 robolectric = "4.18.1"

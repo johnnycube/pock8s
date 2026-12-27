@@ -222,7 +222,8 @@ imports are still open; this check covers module edges only.
 
 Artifacts checked on Maven Central on 5 December 2026:
 
-- `net.zetetic:sqlcipher-android:4.21.0` (latest stable). Depends on `androidx.sqlite:sqlite:2.7.0` at runtime.
+- `net.zetetic:sqlcipher-android:4.22.0` (latest stable on 27 December 2026, with SQLite 3.55.0). Depends on
+  `androidx.sqlite:sqlite:2.7.0` at runtime.
 - `app.cash.sqldelight:android-driver:2.4.1` (in the catalog). Depends on `androidx.sqlite:sqlite` and
   `sqlite-framework` 2.7.1, so both meet on `androidx.sqlite` 2.7.1, the latest stable.
 - Do not use `net.zetetic:android-database-sqlcipher`; it is the deprecated predecessor.
