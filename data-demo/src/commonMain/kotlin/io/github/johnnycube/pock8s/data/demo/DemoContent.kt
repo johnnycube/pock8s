@@ -103,7 +103,7 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
         val meta = item.meta
         val owner = meta.owner?.let {
             fields(
-                "apiVersion" to text("${it.kind.group}/v1"),
+                "apiVersion" to text(checkNotNull(DemoCatalog.kinds.find(it.kind)).gvk.apiVersion),
                 "blockOwnerDeletion" to FieldNode.Bool(true),
                 "controller" to FieldNode.Bool(true),
                 "kind" to text(it.kind.kind),
@@ -146,24 +146,20 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
     private fun deploymentSpec(deployment: DemoDeployment) = present(
         "paused" to FieldNode.Bool(true).takeIf { deployment.paused },
         "replicas" to number(deployment.replicas),
-        // Old ReplicaSets are not kept, so there is no earlier revision to go back to.
-        "revisionHistoryLimit" to number(0),
+        "revisionHistoryLimit" to number(DemoChanges.KEPT_REVISIONS),
         "selector" to fields("matchLabels" to fields("app" to text(deployment.app))),
         "strategy" to fields("type" to text("RollingUpdate")),
-        "template" to template(mapOf("app" to deployment.app), deployment.containers),
+        "template" to template(mapOf("app" to deployment.app), deployment.containers, deployment.restartedAt),
     )
 
-    private fun replicaSetSpec(replicaSet: DemoReplicaSet): FieldNode.Fields {
-        val labels = mapOf("app" to replicaSet.app, "pod-template-hash" to replicaSet.hash)
-        return fields(
-            "replicas" to number(replicaSet.replicas),
-            "selector" to fields("matchLabels" to texts(labels)),
-            "template" to template(labels, replicaSet.containers),
-        )
-    }
+    private fun replicaSetSpec(replicaSet: DemoReplicaSet) = fields(
+        "replicas" to number(replicaSet.replicas),
+        "selector" to fields("matchLabels" to texts(replicaSet.podLabels)),
+        "template" to template(replicaSet.podLabels, replicaSet.containers, replicaSet.restartedAt),
+    )
 
-    private fun template(labels: Map<String, String>, containers: List<DemoContainer>) = fields(
-        "metadata" to fields("labels" to texts(labels)),
+    private fun template(labels: Map<String, String>, containers: List<DemoContainer>, restartedAt: String?) = fields(
+        "metadata" to present("annotations" to restartedAt?.let { texts(mapOf(RESTARTED_AT to it)) }, "labels" to texts(labels)),
         "spec" to fields("containers" to containerItems(containers), "restartPolicy" to text("Always")),
     )
 
@@ -284,7 +280,7 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
 
     private fun deployment(deployment: DemoDeployment): List<Condition> {
         val available = readyPods >= deployment.replicas
-        val rolledOut = updatedPods == deployment.replicas && pods.none { it.run is DemoRun.Starting }
+        val rolledOut = updatedPods == deployment.replicas && pods.size == updatedPods && pods.none { it.run is DemoRun.Starting }
         return listOf(
             Condition(
                 "Available",
@@ -338,6 +334,7 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
 
     companion object {
         const val REVISION = "deployment.kubernetes.io/revision"
+        const val RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"
         const val CRASH_LOOP = "CrashLoopBackOff"
         const val CREATING = "ContainerCreating"
         const val BACK_OFF = "back-off 5m0s restarting failed container"

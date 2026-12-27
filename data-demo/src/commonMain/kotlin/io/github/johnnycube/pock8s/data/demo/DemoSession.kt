@@ -1,11 +1,9 @@
 package io.github.johnnycube.pock8s.data.demo
 
-import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
-import io.github.johnnycube.pock8s.domain.model.ExecFailure
-import io.github.johnnycube.pock8s.domain.model.ExecOpening
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -23,15 +21,11 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.PortForwardFailure
-import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RolloutRevision
 import io.github.johnnycube.pock8s.domain.model.SchemaUnavailable
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.Selectors
-import io.github.johnnycube.pock8s.domain.model.TerminalSize
-import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.EventPort
 import io.github.johnnycube.pock8s.domain.port.ExecPort
@@ -45,7 +39,6 @@ import io.github.johnnycube.pock8s.domain.port.SummaryPort
 import io.github.johnnycube.pock8s.domain.port.WritePort
 import io.github.johnnycube.pock8s.domain.rbac.AccessCache
 import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -57,14 +50,15 @@ import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 /**
- * A session of the demo cluster: every read is answered at once from [world], and nothing leaves the app. A closed session answers
- * [KubeFailure.SessionClosed] like a real one.
+ * A session of the demo cluster: every read is answered at once from [world], every change is made there ([DemoWrites]), and
+ * nothing leaves the app. A closed session answers [KubeFailure.SessionClosed] like a real one.
  *
  * Edits, manifests, Secret values, Helm, metrics and Prometheus keep the interface's own "not available" answers.
  */
 internal class DemoSession(
     override val clusterId: ClusterId,
     private val world: DemoWorld,
+    guard: ActionGuard,
     clock: Clock,
     timeSource: TimeSource.WithComparableMarks,
 ) : ManagedClusterSession {
@@ -74,20 +68,22 @@ internal class DemoSession(
     override val access: AccessReviewPort = DemoAccess { closed.value }
     override val accessCache: AccessCache = AccessCache(access, timeSource)
     override val logs: LogPort = DemoLogs(world, clock, closed)
-    override val writes: WritePort = NoWrites
-    override val exec: ExecPort = NoWrites
-    override val portForward: PortForwardPort = NoWrites
+
+    private val channels = DemoWrites(clusterId, world, guard, closed)
+    override val writes: WritePort = channels.writes
+    override val exec: ExecPort = channels.exec
+    override val portForward: PortForwardPort = channels.portForward
 
     override fun close() {
         closed.value = true
     }
 
     private fun <T> answer(of: DemoState.() -> Outcome<T>): Outcome<T> =
-        if (closed.value) Outcome.Failure(KubeFailure.SessionClosed) else world.state.value.of()
+        if (closed.value) Outcome.Failure(KubeFailure.SessionClosed) else world.now().of()
 
     /** What [of] says of the world, again after every change; [ended] once the session is closed. */
     private fun <T> watch(ended: T, of: (DemoState) -> T): Flow<T> =
-        combine(world.state, closed) { state, isClosed -> state.takeUnless { isClosed } }
+        combine(world.states(), closed) { state, isClosed -> state.takeUnless { isClosed } }
             .distinctUntilChanged()
             .map { state -> if (state == null) ended else of(state) }
 
@@ -146,14 +142,17 @@ internal class DemoSession(
             }
         }
 
-        override suspend fun lookup(targets: List<ObjectRef>): Map<ObjectRef, LookupAnswer> = targets.associateWith { target ->
-            val type = DemoCatalog.kinds.find(target.kind)
-            val ref = if (type?.namespaced == false) target.copy(namespace = null) else target
-            when {
-                closed.value -> LookupAnswer.Failed(KubeFailure.SessionClosed)
-                type?.namespaced == true && target.namespace == null -> LookupAnswer.Unreadable
-                world.state.value.find(ref) != null -> LookupAnswer.Found
-                else -> LookupAnswer.NotFound
+        override suspend fun lookup(targets: List<ObjectRef>): Map<ObjectRef, LookupAnswer> {
+            val state = world.now()
+            return targets.associateWith { target ->
+                val type = DemoCatalog.kinds.find(target.kind)
+                val ref = if (type?.namespaced == false) target.copy(namespace = null) else target
+                when {
+                    closed.value -> LookupAnswer.Failed(KubeFailure.SessionClosed)
+                    type?.namespaced == true && target.namespace == null -> LookupAnswer.Unreadable
+                    state.find(ref) != null -> LookupAnswer.Found
+                    else -> LookupAnswer.NotFound
+                }
             }
         }
     }
@@ -203,7 +202,7 @@ internal class DemoSession(
 
     override val names: NameIndexPort = object : NameIndexPort {
         override fun cached(kinds: Set<GroupKind>): List<ObjectRef> =
-            if (closed.value) emptyList() else kinds.flatMap { kind -> world.state.value.list(kind, null).map { it.ref } }
+            if (closed.value) emptyList() else world.now().let { state -> kinds.flatMap { kind -> state.list(kind, null).map { it.ref } } }
 
         override suspend fun names(kind: GroupKind, namespace: String?, limit: Int): Outcome<NamePage> = answer {
             val type = DemoCatalog.kinds.find(kind) ?: return@answer Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
@@ -212,15 +211,4 @@ internal class DemoSession(
             Outcome.Success(NamePage(all.take(limit), more = left > 0, remaining = left.toLong()))
         }
     }
-}
-
-/** The demo changes nothing, whatever it is asked: no ticket is used up, and no shell or forward opens. */
-private object NoWrites : WritePort, ExecPort, PortForwardPort {
-    override suspend fun send(ticket: WriteTicket): WriteResult = WriteResult.Unsupported(ticket.verb)
-
-    override suspend fun open(ticket: WriteTicket, size: TerminalSize, scope: CoroutineScope): ExecOpening =
-        ExecOpening.Failed(ExecFailure.Kube(KubeFailure.NotAllowed("create", "pods/exec")))
-
-    override suspend fun open(ticket: WriteTicket, scope: CoroutineScope): PortForwardOpening =
-        PortForwardOpening.Failed(PortForwardFailure.Kube(KubeFailure.NotAllowed("create", "pods/portforward")))
 }

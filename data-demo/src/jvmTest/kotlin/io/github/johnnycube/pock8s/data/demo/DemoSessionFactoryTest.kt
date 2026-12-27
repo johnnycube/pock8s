@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
@@ -115,5 +116,7 @@ class DemoSessionFactoryTest {
         val kit = DemoKit(this)
         assertTrue(kit.factory.standsBefore(kit.gateway))
         assertFalse(kit.factory.standsBefore(FakeClusterSessionFactory()))
+        assertTrue(kit.factory.takesOnlyTicketsOf(kit.authority.guard))
+        assertFalse(kit.factory.takesOnlyTicketsOf(TestWriteAuthority().guard))
     }
 }

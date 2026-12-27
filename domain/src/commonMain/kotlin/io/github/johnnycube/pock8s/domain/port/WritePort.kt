@@ -20,8 +20,9 @@ interface WritePort {
 }
 
 /**
- * The local action log: append-only, never uploaded, exportable by the user. One row per confirmed action, whatever
- * its outcome. The oldest rows are trimmed beyond a retention limit.
+ * The local action log: append-only, never uploaded, exportable by the user. One row per confirmed action on a real
+ * cluster, whatever its outcome; what is done on the demo cluster changes nothing outside the app and is not logged. The
+ * oldest rows are trimmed beyond a retention limit.
  */
 interface ActionLogStore {
     suspend fun append(entry: ActionLogEntry)

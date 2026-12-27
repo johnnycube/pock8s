@@ -476,6 +476,54 @@ class WriteGateArchitectureTest {
     }
 
     /**
+     * Only the ports that carry a ticket out ask or take one, in the whole repository: the write channel's adapters and its check,
+     * and the demo cluster's ports, which stand where the channel stands. `WritesArchitectureTest` holds the channel to the same
+     * within its own two modules.
+     */
+    @Test
+    fun onlyTheWritePortsUseATicket() {
+        val repository = module.canonicalFile.parentFile
+        val main = mainSources(repository, except = setOf("domain", "domain-testing"))
+            .associate { it.relativeTo(repository).invariantSeparatorsPath to it.readText() }
+        assertTrue(main.keys.count { it.startsWith("data-demo/") } > 10, "scanned ${main.keys}")
+        assertEquals(TICKET_USERS, ticketUsers(main))
+
+        // The control: a use planted in any other file is found, whatever its shape.
+        val planted = listOf("DemoLogs.kt", "DemoWorld.kt").map { "data-demo/src/commonMain/kotlin/$it" } + "feature-terminal/src/A.kt"
+        val uses = listOf("ticket.takeSend()", "if (ticket.issuedBy(guard)) 1", "ticket.stillAllowed()", "with(t) { takeSend() }")
+            .plus(listOf("val f = WriteTicket::issuedBy", "t.sessionHolds()", "t.claimForTests()", "t.server.admits(s, n)"))
+        for (path in planted) {
+            for (use in uses) assertEquals(TICKET_USERS + path, ticketUsers(main + (path to "fun f() { $use }")), "$use in $path")
+        }
+        assertEquals(TICKET_USERS, ticketUsers(main + ("feature-terminal/src/A.kt" to "// ticket.takeSend()\nval s = \"takeSend\"")))
+    }
+
+    private fun ticketUsers(files: Map<String, String>): Set<String> = files.filterValues { TICKET_USE.containsMatchIn(code(it)) }.keys
+
+    /**
+     * The demo cluster is no weaker way to write: no step between the button and the port knows that it is the demo. Read are the
+     * domain's guard, the write, exec and port-forward use cases and their ports, the action flow and the confirmation sheet, the
+     * screens of a shell and a port-forward, the module with the vault and the prompt, which makes the proof for a write window, and
+     * the real write channel. What a screen says of the demo, it says elsewhere; what happens to a write there, `DemoWrites` decides,
+     * behind the ticket.
+     */
+    @Test
+    fun noStepOfAWriteKnowsTheDemo() {
+        val inDomain = sources.filterKeys { path -> WRITE_STEPS.any(path::startsWith) }
+        for (step in WRITE_STEPS) assertTrue(inDomain.keys.any { it.startsWith(step) }, "$step: ${inDomain.keys}")
+        val repository = module.canonicalFile.parentFile
+        val outside = mainSources(repository, except = setOf("domain", "domain-testing"))
+            .associateBy { it.relativeTo(repository).invariantSeparatorsPath }
+            .filterKeys { path -> WRITE_STEPS_OUTSIDE.any(path::startsWith) }
+            .mapValues { (_, file) -> code(file.readText()) }
+        for (step in WRITE_STEPS_OUTSIDE) assertTrue(outside.keys.any { it.startsWith(step) }, "$step: ${outside.keys}")
+        assertTrue(CONFIRMATION_SHEET in outside.keys && outside.values.any { "ReauthProofVerifier" in it }, "scanned ${outside.keys}")
+        assertEquals(emptySet(), (inDomain + outside).filterValues(DEMO::containsMatchIn).keys)
+        listOf("if (cluster.isDemo) return", "ClusterId.DEMO", "demo", "isDemoCluster(id)")
+            .forEach { assertTrue(DEMO.containsMatchIn(code(it)), it) }
+    }
+
+    /**
      * A login that waits holds off the app lock, for as long as `PendingLogins` gives it. The graph hands the holder out
      * for the lock and for its own test, so this keeps the one use that starts such a wait: the login itself.
      */
@@ -1867,6 +1915,47 @@ class WriteGateArchitectureTest {
 
         /** The gate by its type's name, or through the domain's package, which could reach it without. */
         val GATE_NAMED = Regex("""\bWriteGate\b|\busecase\s*\.\s*write\s*\.\s*\*""")
+
+        /** Who asks or takes a ticket ([onlyTheWritePortsUseATicket]). */
+        val TICKET_USERS = setOf(
+            "data-demo/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/demo/DemoWrites.kt",
+            "data-kube-writes/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/writes/Exec.kt",
+            "data-kube-writes/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/writes/TicketCheck.kt",
+            "data-kube-writes/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/writes/Writes.kt",
+            "data-kube-writes/src/jvmMain/kotlin/io/github/johnnycube/pock8s/data/kube/writes/PortForward.kt",
+        )
+
+        /** A ticket asked or taken: as a call, a bare call in a scope function, or a reference; as `WritesArchitectureTest` has it. */
+        val TICKET_USE = Regex(
+            """(\.|::)\s*($TICKET_CALLS)\b|(?<![\w.:])($TICKET_CALLS)\s*\(|\bserver\s*(\.|::)\s*admits\b|(?<![\w.:])admits\s*\(""",
+        )
+        const val TICKET_CALLS = "takeSend|claim|claimForTests|issuedBy|stillAllowed|sessionHolds"
+
+        /** The steps of a write inside the domain and outside it ([noStepOfAWriteKnowsTheDemo]). */
+        val WRITE_STEPS = listOf(
+            "guard/",
+            "usecase/write/",
+            "usecase/exec/",
+            "usecase/portforward/",
+            "port/WritePort.kt",
+            "port/ExecPort.kt",
+            "port/PortForwardPort.kt",
+            "action/",
+            "forward/",
+            "usecase/edit/",
+            "usecase/manifest/",
+        )
+        val WRITE_STEPS_OUTSIDE = listOf(
+            "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/guard/",
+            "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/action/",
+            "feature-terminal/",
+            "feature-portforward/",
+            "data-vault/",
+            "data-kube-writes/",
+        )
+
+        /** The demo cluster by any name. */
+        val DEMO = Regex("(?i)demo")
 
         /** `PendingLogins.during` declared, called or referenced, in any form. */
         val LOGIN_WAIT = Regex("""\bduring\b""")

@@ -18,7 +18,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -30,7 +29,7 @@ import kotlin.time.Instant
  */
 internal class DemoLogs(private val world: DemoWorld, private val clock: Clock, private val closed: StateFlow<Boolean>) : LogPort {
     override fun stream(source: LogSource, request: LogRequest): Flow<LogEvent> = flow {
-        val pod = world.state.value.find(source.podRef) as? DemoPod
+        val pod = world.now().find(source.podRef) as? DemoPod
         val container = pod?.containers?.firstOrNull { it.name == source.container }
         when {
             closed.value -> emit(LOST)
@@ -47,7 +46,7 @@ internal class DemoLogs(private val world: DemoWorld, private val clock: Clock, 
         if (!request.previous && request.since is LogSince.At) {
             return emit(LogEvent.Failed(LogFailure.WaitingToStart("${DemoContent.CRASH_LOOP}: ${DemoContent.BACK_OFF}")))
         }
-        val start = if (request.previous) run.lastStart - BETWEEN_RUNS else run.lastStart
+        val start = if (request.previous) run.lastStart - DemoRun.CRASHES_EVERY else run.lastStart
         emit(LogEvent.Opened)
         val lines = CRASH.map { (after, text) -> LogLine(source, start + after, text) }
         lines.filter { it.isWanted(request) }.takeLast(request.tailLines ?: lines.size).forEach { emit(LogEvent.Line(it)) }
@@ -83,7 +82,7 @@ internal class DemoLogs(private val world: DemoWorld, private val clock: Clock, 
     /** What ends the follow of a running container of [source]: the session, or the pod that goes or no longer runs it. */
     private fun ending(source: LogSource): Flow<Ending> {
         val ref = source.podRef
-        return combine(closed, world.state) { isClosed, state ->
+        return combine(closed, world.states()) { isClosed, state ->
             val pod = state.find(ref) as? DemoPod
             when {
                 isClosed -> Ending.SESSION_CLOSED
@@ -108,7 +107,6 @@ internal class DemoLogs(private val world: DemoWorld, private val clock: Clock, 
 
         /** Between two lines at least, also after a clock was set forward and many are due. */
         val SHORTEST_PAUSE = 100.milliseconds
-        val BETWEEN_RUNS = 5.minutes + 12.seconds
         val LOST = LogEvent.Failed(LogFailure.ConnectionLost(KubeFailure.SessionClosed))
 
         val CRASH = listOf(

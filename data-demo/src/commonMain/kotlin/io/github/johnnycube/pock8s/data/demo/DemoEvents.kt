@@ -5,38 +5,50 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** The events of the demo: of what began within the last hour, as a server keeps no older ones, and of what still crashes. */
 internal object DemoEvents {
-    private val KEPT = 1.hours
+    val KEPT = 1.hours
 
-    /** The events the workloads of [state] have caused up to [now]. */
+    /** Between two times the kubelet says that it waits with a restart. */
+    private val BACK_OFF_EVERY = 13_650.milliseconds
+
+    /** The events the workloads of [state] have caused up to [now]; those of a crashing pod are [crashing]. */
     fun of(state: DemoState, now: Instant): List<DemoEvent> = state.objects.flatMap { item ->
         when {
-            item is DemoPod && item.run is DemoRun.Crashing -> crashing(item, item.run, now)
             now - item.meta.createdAt > KEPT -> emptyList()
             item is DemoPod -> started(item)
             item is DemoReplicaSet -> state.podsOf(item.ref).map { created(item, it) }
-            item is DemoDeployment -> listOfNotNull(state.currentReplicaSet(item.ref)?.let { scaled(item, it) })
+            item is DemoDeployment -> state.replicaSetsOf(item.ref).map { scaled(it, 0, it.replicas, it.meta.createdAt) }
             else -> emptyList()
         }
     }
 
-    private fun scaled(deployment: DemoDeployment, to: DemoReplicaSet) = event(
-        deployment.ref,
+    /** What the Deployment of [replicaSet] says when it changes how many pods that one has. */
+    fun scaled(replicaSet: DemoReplicaSet, from: Int, to: Int, at: Instant) = event(
+        checkNotNull(replicaSet.meta.owner),
         "ScalingReplicaSet",
-        "Scaled up replica set ${to.meta.name} from 0 to ${to.replicas}",
+        "Scaled ${if (to > from) "up" else "down"} replica set ${replicaSet.meta.name} from $from to $to",
         "deployment-controller",
-        to.meta.createdAt,
+        at,
     )
 
-    private fun created(replicaSet: DemoReplicaSet, pod: DemoPod) =
+    fun created(replicaSet: DemoReplicaSet, pod: DemoPod) =
         event(replicaSet.ref, "SuccessfulCreate", "Created pod: ${pod.meta.name}", "replicaset-controller", pod.meta.createdAt)
 
-    private fun started(pod: DemoPod): List<DemoEvent> {
+    /** The pod of a ReplicaSet that is to have fewer goes [at] that moment. */
+    fun deleted(replicaSet: ObjectRef, pod: DemoPod, at: Instant) =
+        event(replicaSet, "SuccessfulDelete", "Deleted pod: ${pod.meta.name}", "replicaset-controller", at)
+
+    /** The containers of [pod] are stopped, whoever wants the pod gone. */
+    fun stopped(pod: DemoPod, at: Instant): List<DemoEvent> =
+        pod.containers.filter(pod::runs).map { event(pod.ref, "Killing", "Stopping container ${it.name}", KUBELET, at) }
+
+    /** From the node to the running containers; the last ones are due when the pod runs. */
+    fun started(pod: DemoPod): List<DemoEvent> {
         val at = pod.meta.createdAt
         val name = pod.meta.name
         return listOf(
@@ -45,20 +57,23 @@ internal object DemoEvents {
             listOf(
                 event(pod.ref, "Pulled", "Container image \"${container.image}\" already present on machine", KUBELET, at + 2.seconds),
                 event(pod.ref, "Created", "Created container: ${container.name}", KUBELET, at + 3.seconds),
-                event(pod.ref, "Started", "Started container ${container.name}", KUBELET, at + 4.seconds),
+                event(pod.ref, "Started", "Started container ${container.name}", KUBELET, at + DemoRun.STARTS_IN),
             )
         }
     }
 
-    private fun crashing(pod: DemoPod, run: DemoRun.Crashing, now: Instant): List<DemoEvent> {
+    /** What is said of [pod] again and again while it crashes, as often as it was by [now]; nothing of a pod that does not. */
+    fun crashing(pod: DemoPod, now: Instant): List<DemoEvent> {
+        val run = pod.run as? DemoRun.Crashing ?: return emptyList()
         val container = pod.containers.first()
-        val began = now - 71.minutes
+        val times = ((now - run.began) / BACK_OFF_EVERY).toInt().coerceAtLeast(1)
+        val last = (run.began + BACK_OFF_EVERY * times).wholeSeconds()
         val inPod = "${pod.meta.name}_${pod.meta.namespace}(${pod.meta.uid})"
         val backOff = "Back-off restarting failed container ${container.name} in pod $inPod"
         val pulled = "Container image \"${container.image}\" already present on machine"
         return listOf(
-            event(pod.ref, "BackOff", backOff, KUBELET, began, run.since + 5.seconds, EventType.WARNING, count = 312),
-            event(pod.ref, "Pulled", pulled, KUBELET, began, run.lastStart, count = run.restarts + 1),
+            event(pod.ref, "BackOff", backOff, KUBELET, run.began, last, EventType.WARNING, count = times),
+            event(pod.ref, "Pulled", pulled, KUBELET, run.began, run.lastStart, count = run.restarts + 1),
         )
     }
 
@@ -73,7 +88,7 @@ internal object DemoEvents {
         count: Int = 1,
     ): DemoEvent {
         val suffix = "$reason $message".hashCode().toUInt().toString(radix = 16).padStart(8, '0')
-        val meta = DemoMeta(GroupKind.EVENT, involved.namespace, "${involved.name}.$suffix", first, version = 200)
+        val meta = DemoMeta(GroupKind.EVENT, involved.namespace, "${involved.name}.$suffix", first, version = 199L + count)
         return DemoEvent(meta, involved, type, reason, message, count, first, last, source)
     }
 

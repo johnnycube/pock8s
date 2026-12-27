@@ -2,13 +2,16 @@ package io.github.johnnycube.pock8s.data.demo
 
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -20,16 +23,47 @@ import kotlin.time.Instant
  *
  * The world: three nodes, and in `shop` a web front, an api of which one pod crashes because its database is away, and a
  * worker. So one pod is in CrashLoopBackOff and one Deployment is short of a replica; everything else is well.
+ *
+ * What takes time (a pod that starts, a container that crashes again) needs no one to carry it out: the state holds when things
+ * began, and whoever looks sees what has become of them by then.
  */
-internal class DemoWorld(clock: Clock) {
-    private val mutableState = MutableStateFlow(DemoStart(clock.now().wholeSeconds()).state())
-    val state: StateFlow<DemoState> = mutableState.asStateFlow()
+internal class DemoWorld(private val clock: Clock) {
+    private val stored = MutableStateFlow(DemoStart(clock.now().wholeSeconds()).state())
+
+    fun now(): DemoState = stored.value.at(clock.now())
+
+    /** The world now, and again whenever somebody or time has changed it. */
+    fun states(): Flow<DemoState> = flow {
+        while (true) {
+            val state = stored.value
+            val now = clock.now()
+            emit(state.at(now))
+            // A clock that was set back makes the next change far away, one that stands still makes it due at once, again and again.
+            val wait = state.nextChange(now)?.let { (it - clock.now()).coerceIn(SHORTEST_WAIT, DemoRun.CRASHES_EVERY) }
+            if (wait == null) stored.first { it !== state } else withTimeoutOrNull(wait) { stored.first { it !== state } }
+        }
+    }
+
+    /** Puts what [change] makes of the world in its place; null leaves it as it is. [change] may be asked again when another was faster. */
+    fun change(change: (DemoChanges) -> DemoState?) {
+        while (true) {
+            val before = stored.value
+            val now = clock.now().wholeSeconds()
+            val after = change(DemoChanges(before.settled(now), now)) ?: return
+            if (stored.compareAndSet(before, after)) return
+        }
+    }
 
     companion object {
         /** The namespace the demo opens in. */
         const val SHOP = "shop"
         const val SYSTEM = "kube-system"
         const val VERSION = "v1.36.1"
+
+        /** How long the api's database has been away: since then one of its pods crashes, and too few are ready. */
+        val DATABASE_AWAY_FOR = 71.minutes
+
+        private val SHORTEST_WAIT = 100.milliseconds
     }
 }
 
@@ -63,10 +97,10 @@ private class DemoStart(private val now: Instant) {
         val api = DemoContainer("api", image("api", "1.4.2"), port = 9000, cpu = "250m", memory = "128Mi")
         val proxy = DemoContainer("proxy", image("proxy", "3.1.0"), port = 8080, cpu = "50m", memory = "32Mi")
         val worker = DemoContainer("worker", image("worker", "1.4.2"), cpu = "250m", memory = "256Mi")
-        val crash = DemoRun.Crashing(restarts = 14, lastStart = ago(1.minutes + 21.seconds), since = ago(1.minutes + 12.seconds))
+        val crash = DemoRun.Crashing(began = ago(DemoWorld.DATABASE_AWAY_FOR), restarts = 14, lastStart = ago(1.minutes + 21.seconds))
         return workload(DemoWorld.SHOP, "web", "6c9d8b7f54", listOf(web), 14.days, readinessSince = 14.days - 20.seconds) {
             listOf(pod("4kq7x", 1, 21, 14.days), pod("j8d2p", 2, 22, 14.days), pod("zw5hn", 1, 23, 2.days))
-        } + workload(DemoWorld.SHOP, "api", "7f6d5c9b84", listOf(api, proxy), 2.days, readinessSince = 71.minutes) {
+        } + workload(DemoWorld.SHOP, "api", "7f6d5c9b84", listOf(api, proxy), 2.days, DemoWorld.DATABASE_AWAY_FOR) {
             listOf(pod("x2k4q", 2, 31, 2.days), pod("9mz7t", 1, 32, 2.days, crash))
         } + workload(DemoWorld.SHOP, "worker", "55c6d79f8b", listOf(worker), 25.minutes, readinessSince = 25.minutes - 15.seconds) {
             listOf(pod("ql8vp", 2, 41, 25.minutes))
@@ -90,40 +124,16 @@ private class DemoStart(private val now: Instant) {
         readinessSince: Duration,
         pods: Pods.() -> List<DemoPod>,
     ): List<DemoObject> {
-        val deployment = ObjectRef(GroupKind.DEPLOYMENT, namespace, app)
-        val replicaSet = ObjectRef(GroupKind.REPLICA_SET, namespace, "$app-$hash")
-        val made = Pods(namespace, app, hash, replicaSet, containers).pods()
-        val labels = mapOf("app" to app)
-        val deploymentMeta = DemoMeta(GroupKind.DEPLOYMENT, namespace, app, ago(age), labels, version = 120, generation = 1)
-        val replicaSetMeta = DemoMeta(
-            GroupKind.REPLICA_SET,
-            namespace,
-            replicaSet.name,
-            ago(age),
-            labels + (POD_HASH to hash),
-            owner = deployment,
-            version = 118,
-            generation = 1,
-        )
-        return listOf(
-            DemoDeployment(deploymentMeta, app, made.size, containers, readinessSince = ago(readinessSince)),
-            DemoReplicaSet(replicaSetMeta, app, hash, made.size, revision = 1, containers),
-        ) + made
+        val meta = DemoMeta(GroupKind.DEPLOYMENT, namespace, app, ago(age), mapOf("app" to app), version = 120, generation = 1)
+        val deployment = DemoDeployment(meta, app, replicas = 0, containers, readinessSince = ago(readinessSince))
+        val replicaSet = DemoReplicaSet.of(deployment, hash, revision = 1, ago(age), version = 118)
+        val made = Pods(replicaSet).pods()
+        return listOf(deployment.copy(replicas = made.size), replicaSet.copy(replicas = made.size)) + made
     }
 
-    private inner class Pods(
-        private val namespace: String,
-        private val app: String,
-        private val hash: String,
-        private val replicaSet: ObjectRef,
-        private val containers: List<DemoContainer>,
-    ) {
-        fun pod(suffix: String, node: Int, address: Int, age: Duration, run: DemoRun = DemoRun.Running(ago(age - 4.seconds))): DemoPod {
-            val labels = mapOf("app" to app, POD_HASH to hash)
-            val name = "${replicaSet.name}-$suffix"
-            val meta = DemoMeta(GroupKind.POD, namespace, name, ago(age), labels, owner = replicaSet, version = 100L + address)
-            return DemoPod(meta, containers, nodes[node], "198.51.100.$address", run)
-        }
+    private inner class Pods(private val of: DemoReplicaSet) {
+        fun pod(suffix: String, node: Int, address: Int, age: Duration, run: DemoRun = DemoRun.Running(ago(age - DemoRun.STARTS_IN))) =
+            DemoPod.of(of, suffix, ago(age), nodes[node], address, run, version = 100L + address)
     }
 
     private fun services() = listOf(
@@ -154,7 +164,6 @@ private class DemoStart(private val now: Instant) {
     private fun ago(age: Duration): Instant = now - age
 
     private companion object {
-        const val POD_HASH = "pod-template-hash"
         const val API_CONFIG = "database:\n  host: db.shop.svc\n  port: 5432\n  connectTimeout: 3s\nlog:\n  format: json\n  level: info\n"
         val CLUSTER_AGE = 92.days + 5.hours
 

@@ -2,13 +2,10 @@ package io.github.johnnycube.pock8s.data.demo
 
 import io.github.johnnycube.pock8s.domain.action.OfferedActions
 import io.github.johnnycube.pock8s.domain.action.StandardAction
-import io.github.johnnycube.pock8s.domain.guard.ActionRequest
-import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
-import io.github.johnnycube.pock8s.domain.model.ExecOpening
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.FieldPath
@@ -23,12 +20,9 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
-import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.Selectors
-import io.github.johnnycube.pock8s.domain.model.TerminalSize
-import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
@@ -37,7 +31,6 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSummaryStore
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
-import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -52,7 +45,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DemoSessionTest {
@@ -184,7 +179,7 @@ class DemoSessionTest {
         assertEquals(30.minutes, worker.since.getValue(table.columnIndex("Age")).elapsedNow())
         val pods = session.table(GroupKind.POD, SHOP)
         val crashing = pods.rows.single { it.ref == CRASHING_POD }
-        assertEquals(CellValue.Text("14 (6m12s ago)"), pods.cell(crashing, "Restarts"))
+        assertEquals(CellValue.Text("15 (60s ago)"), pods.cell(crashing, "Restarts"))
         assertTrue(pods.columnIndex("Restarts") in crashing.since)
     }
 
@@ -203,7 +198,7 @@ class DemoSessionTest {
         assertEquals(shop.size, session.table(GroupKind.EVENT).rows.size)
     }
 
-    /** One revision, so there is nothing to go back to and Undo offers nothing. */
+    /** One revision at the start, so there is nothing to go back to and Undo says so. */
     @Test
     fun aDeploymentHasOneRevision() = runTest {
         val revision = DemoKit(this).session().resources.rolloutHistory(API).value().single()
@@ -258,19 +253,51 @@ class DemoSessionTest {
         assertTrue(!allowed(AccessQuery("create", "", "pods", "eviction")) && !allowed(AccessQuery("get", "", "secrets")))
     }
 
-    /** Every port that could change something refuses, and the ticket is not used up. */
+    /** The whole of the account's rules, so that a right more or less is a decision and never a side effect. */
     @Test
-    fun nothingIsWrittenYet() = runTest {
+    fun theAccountHasExactlyTheseRights() = runTest {
+        val rules = DemoKit(this).session().access.rules("shop")
+        val read = setOf("get", "list", "watch")
+        assertEquals(
+            listOf(
+                Triple(setOf("create"), setOf("authorization.k8s.io"), setOf("selfsubjectaccessreviews", "selfsubjectrulesreviews")),
+                Triple(setOf("create"), setOf("authentication.k8s.io"), setOf("selfsubjectreviews")),
+                Triple(read, setOf(""), setOf("configmaps", "events", "namespaces", "nodes", "pods", "services")),
+                Triple(read, setOf("apps"), setOf("deployments", "replicasets")),
+                Triple(setOf("get"), setOf(""), setOf("pods/log")),
+                Triple(setOf("get", "create"), setOf(""), setOf("pods/exec")),
+                Triple(setOf("delete"), setOf(""), setOf("pods")),
+                Triple(setOf("patch"), setOf("apps"), setOf("deployments")),
+                Triple(setOf("get", "patch"), setOf("apps"), setOf("deployments/scale")),
+            ),
+            rules.rules.map { Triple(it.verbs, it.apiGroups, it.resources) },
+        )
+        assertTrue(rules.rules.all { it.resourceNames.isEmpty() } && !rules.incomplete)
+    }
+
+    /** The times of the pod that crashes follow the clock: it is always between two runs, however long the app has been open. */
+    @Test
+    fun theCrashingPodGoesOnCrashing() = runTest {
         val kit = DemoKit(this)
         val session = kit.session()
-        val before = session.table(GroupKind.POD).rows.map { it.ref }
-        val authority = TestWriteAuthority(kit.time, clusters = kit.clusters)
-        val scale = ActionRequest(ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("api"), replicas = 5)
-        val ticket = authority.ticket(ClusterId.DEMO, scale)
-        assertEquals(WriteResult.Unsupported(ActionVerb.SCALE), session.writes.send(ticket))
-        assertIs<ExecOpening.Failed>(session.exec.open(ticket, TerminalSize(80, 24), this))
-        assertIs<PortForwardOpening.Failed>(session.portForward.open(ticket, this))
-        assertEquals(before, session.table(GroupKind.POD).rows.map { it.ref })
+        val restarts = mutableListOf<String>()
+        val watching = backgroundScope.launch {
+            session.resources.watchTable(typeOf(GroupKind.POD), SHOP).collect { state ->
+                val table = assertIs<ListState.Ready>(state).table
+                restarts += table.cell(table.rows.single { it.ref == CRASHING_POD }, "Restarts").display
+            }
+        }
+        testScheduler.advanceTimeBy(16.minutes)
+        assertEquals(listOf("14 (72s ago)", "15 (0s ago)", "16 (0s ago)", "17 (0s ago)"), restarts)
+        watching.cancel()
+        testScheduler.advanceTimeBy(6.hours)
+        val events = assertIs<EventsState.Ready>(session.events.watch(SHOP, CRASHING_POD).first()).events
+        assertEquals(listOf("BackOff", "Pulled"), events.map { it.reason })
+        assertTrue(checkNotNull(events.first().lastSeen) > kit.clock.now() - 15.seconds, "a back-off is told about all the time")
+        assertTrue(checkNotNull(events.last().lastSeen) > kit.clock.now() - 11.minutes)
+        assertEquals(DemoWorld.DATABASE_AWAY_FOR + 6.hours + 16.minutes, kit.clock.now() - checkNotNull(events.first().firstSeen))
+        val all = assertIs<EventsState.Ready>(session.events.watch(SHOP).first()).events
+        assertEquals(events.toSet(), all.toSet(), "the others are too old")
     }
 
     @Test

@@ -1,5 +1,12 @@
 package io.github.johnnycube.pock8s.data.demo
 
+import io.github.johnnycube.pock8s.domain.action.ActionInput
+import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.Friction
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
@@ -9,17 +16,30 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
+import io.github.johnnycube.pock8s.domain.usecase.write.ActionPreparation
+import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
+import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,7 +48,13 @@ import kotlin.time.Instant
 /** The wall clock of a test, moved by its scheduler, as the durations are. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SchedulerClock(private val scope: TestScope, private val start: Instant = Instant.parse("2026-12-05T10:00:00Z")) : Clock {
-    override fun now(): Instant = start + scope.testScheduler.currentTime.milliseconds
+    /** Runs once at the next reading of the clock: what happens while a port is at work. */
+    var atNextReading: (() -> Unit)? = null
+
+    override fun now(): Instant {
+        atNextReading?.also { atNextReading = null }?.invoke()
+        return start + scope.testScheduler.currentTime.milliseconds
+    }
 }
 
 /** The demo behind the app's real session gate, over the test's time. */
@@ -41,11 +67,60 @@ internal class DemoKit(scope: TestScope) {
     val vault = FakeCredentialVault()
     val network = FakeLocalNetworkAccess()
     val gateway = FakeClusterSessionFactory()
-    val factory = DemoSessionFactory(gateway, clock, time)
+    val verifier = FakeReauthProofVerifier()
+    val authority = TestWriteAuthority(time, verifier, clusters = clusters)
+    val factory = DemoSessionFactory(gateway, authority.guard, clock, time)
     val sessions = DefaultClusterSessions(factory, clusters, FakeIdentityConsentStore(), vault, time, CheckLocalNetwork(network))
 
+    /** What the app does a write with, on the demo's sessions. */
+    val log = FakeActionLogStore()
+    private val ids = SequentialIds()
+    private val prepare = PrepareAction(sessions, clock, ids)
+    private val planned = PlanWrite(clusters, authority.guard, FakeClusterSettingsStore())
+    private val tried = authority.previewWrite(clusters, sessions, DemoActionLog(log), clock, ids)
+    val gate = authority.writeGate(clusters, sessions, DemoActionLog(log), clock, ids)
+
     suspend fun session(): ClusterSession = sessions.open(ClusterId.DEMO).value()
+
+    suspend fun openWindow() {
+        val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(ClusterId.DEMO))
+        assertIs<OpenWriteWindow.Result.Opened>(authority.openWriteWindow(ClusterId.DEMO, proof))
+    }
+
+    suspend fun prepared(ref: ObjectRef, action: StandardAction, input: ActionInput = ActionInput.None): ActionPreparation =
+        prepare(ClusterId.DEMO, ref, action, input)
+
+    suspend fun request(ref: ObjectRef, action: StandardAction, input: ActionInput = ActionInput.None): ActionRequest =
+        assertIs<ActionPreparation.Ready>(prepared(ref, action, input), "$action of $ref").request
+
+    suspend fun dryRun(request: ActionRequest): WriteProgress = tried(ClusterId.DEMO, request)
+
+    /** The confirmation its plan asks for, and all that the gate says. */
+    suspend fun send(request: ActionRequest): List<WriteProgress> {
+        val confirmation = when (val friction = assertIs<WritePlan.Ready>(planned(ClusterId.DEMO, request)).friction) {
+            is Friction.ConfirmSheet -> Confirmation.Sheet(held = true)
+            is Friction.TypedConfirmation -> Confirmation.Typed(friction.text)
+            else -> Confirmation.Implicit()
+        }
+        return gate(ClusterId.DEMO, request, confirmation).toList()
+    }
+
+    /** One action as the app carries it out: read, planned, tried without effect, confirmed and sent. */
+    suspend fun act(ref: ObjectRef, action: StandardAction, input: ActionInput = ActionInput.None) {
+        val request = request(ref, action, input)
+        val before = session().everything()
+        assertEquals(ACCEPTED, dryRun(request), "the dry run of $action")
+        assertEquals(before, session().everything(), "the dry run of $action changes nothing")
+        assertEquals(ACCEPTED, send(request).last(), "$action")
+    }
 }
+
+internal val ACCEPTED = WriteProgress.Finished(WriteResult.Accepted())
+
+/** Every object's version, and who is there at all; the events a server counts up as time goes by are left out. */
+internal suspend fun ClusterSession.everything(): Map<ObjectRef, String?> =
+    KINDS.flatMap { table(it.groupKind).rows }.filterNot { it.ref.name.startsWith(CRASHING_POD.name + ".") }
+        .associate { it.ref to it.resourceVersion }
 
 internal fun <T> Outcome<T>.value(): T = assertIs<Outcome.Success<T>>(this).value
 

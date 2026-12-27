@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.demo
 
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlin.test.Test
@@ -10,7 +11,7 @@ import kotlin.test.assertEquals
 /** An object's status follows from the state alone, so whatever changes in it shows everywhere. */
 class DemoContentTest {
     private val time = TestTime()
-    private val start = DemoWorld(time).state.value
+    private val start = DemoWorld(time).now()
 
     private fun DemoState.with(change: (DemoObject) -> DemoObject) = DemoState(objects.map(change))
 
@@ -53,5 +54,18 @@ class DemoContentTest {
     fun everyObjectHasAUidAndANameOfItsOwn() {
         assertEquals(start.objects.size, start.objects.map { it.meta.uid }.toSet().size)
         assertEquals(start.objects.size, start.objects.map { it.ref }.toSet().size)
+    }
+
+    /** Written as the owner's kind is served, which is no given for a kind of the core group. */
+    @Test
+    fun anOwnerIsWrittenWithTheApiVersionOfItsKind() {
+        val pod = checkNotNull(start.find(HEALTHY_API_POD)) as DemoPod
+        fun ownerOf(owner: ObjectRef): FieldNode? {
+            val owned = pod.copy(meta = pod.meta.copy(owner = owner))
+            val owners = DemoContent(start, owned).whole().at("metadata", "ownerReferences")
+            return ((owners as FieldNode.Items).values.single() as FieldNode.Fields).at("apiVersion")
+        }
+        assertEquals(FieldNode.Text("apps/v1"), ownerOf(checkNotNull(pod.meta.owner)))
+        assertEquals(FieldNode.Text("v1"), ownerOf(ObjectRef(GroupKind.NODE, null, "demo-node-1")))
     }
 }

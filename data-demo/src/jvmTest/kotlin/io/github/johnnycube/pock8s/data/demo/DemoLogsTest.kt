@@ -34,7 +34,7 @@ class DemoLogsTest {
     fun everyContainerThatRunsHasALog() = runTest {
         val kit = DemoKit(this)
         val session = kit.factory.create(kit.row)
-        for (item in DemoWorld(kit.clock).state.value.objects.filterIsInstance<DemoPod>()) {
+        for (item in DemoWorld(kit.clock).now().objects.filterIsInstance<DemoPod>()) {
             for (container in item.containers) {
                 val source = LogSource(checkNotNull(item.meta.namespace), item.meta.name, container.name)
                 val events = session.log(source, LogRequest(follow = false, tailLines = 5))
