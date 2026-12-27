@@ -21,7 +21,7 @@ planned before 1.0. The versions are an order, not dates, and nothing on this pa
 | 0.7 | **Keep your setup.** Encrypted export and import of your clusters and settings |
 | 1.0 | **Release.** An accessibility pass on a phone and a check on a tablet, both done by the maintainer, a performance budget, a reproducible build, and a guide that covers every feature |
 
-1.0 is released only after independent security, usability and architecture reviews.
+1.0 is released only after a security review, a usability review and an architecture review of what is built, with every finding fixed or accepted with a reason.
 
 Which Kubernetes versions pock8s can talk to follows its client library,
 [kube-kmp](https://github.com/johnnycube/kube-kmp). The library aims at the four newest Kubernetes minors, 1.34 to 1.37

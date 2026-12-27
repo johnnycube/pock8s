@@ -83,7 +83,7 @@ codes, TLS trust and pinning decisions, the OIDC login, the handling of untruste
 signing and the build's supply chain (Gradle wrapper, dependency verification, CI and release workflows).
 
 Out of scope: vulnerabilities in Android, Kubernetes, OIDC providers or third-party dependencies themselves.
-Report those upstream, but do tell us if pock8s uses a dependency in a way that makes it exploitable. Attacks
+Report those upstream, but do tell the project if pock8s uses a dependency in a way that makes it exploitable. Attacks
 that need root access to the device or a debuggable build are out of scope too.
 
 ## Warranty
