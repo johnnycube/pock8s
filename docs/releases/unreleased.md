@@ -277,7 +277,7 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   an HTTP 404 points at the path prefix.
 - **Large text in lists.** The rows of a list, the dock and the chips grow instead of cutting their text off, and the dock
   keeps the namespace. On Home a phone no longer cuts the age of old news or a long cluster name.
-  The events list and **My access** give the reason, the namespace and their switches lines of their own.
+  **My access** gives the namespace and its switches lines of their own.
 - **Large text around the lists.** The rail and the breadcrumb of a wide window grow with the text, and so do the icons in
   buttons. Home writes "Read-only" and "TLS not verified" in words, and the sheets of a log cut no names.
 - **Scrolled back in the terminal,** new output no longer moves the lines you read.

@@ -93,13 +93,10 @@ class ObserveEventsTest {
     private val warning = Fixtures.event("BackOff", type = EventType.WARNING)
 
     @Test
-    fun newestFirstAndWarningsOnlyOnRequest() = runTest {
+    fun newestFirst() = runTest {
         events.stream(shop).value = EventsState.Ready(listOf(old, warning))
         observe(cluster, EventsQuery(shop)).test {
             assertEquals(EventsState.Ready(listOf(warning, old)), awaitItem())
-        }
-        observe(cluster, EventsQuery(shop, warningsOnly = true)).test {
-            assertEquals(EventsState.Ready(listOf(warning)), awaitItem())
         }
     }
 

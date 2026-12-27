@@ -56,7 +56,6 @@ include(
     ":feature-clusters",
     ":feature-resources",
     ":feature-detail",
-    ":feature-events",
     ":feature-access",
     ":feature-logs",
     ":feature-terminal",

@@ -55,7 +55,7 @@ The phone pictures are copies of the screenshot tests' `compact-light.png`; copy
 | --- | --- |
 | 1 | `feature-logs/screenshots/logs-workload` |
 | 2 | `feature-detail/screenshots/detail-yaml` |
-| 3 | `feature-events/screenshots/events-stream` |
+| 3 | `feature-detail/screenshots/detail-events` |
 | 4 | `feature-helm/screenshots/helm-history` |
 | 5 | `feature-terminal/screenshots/terminal-confirm` |
 | 6 | `feature-clusters/screenshots/trust-first-use` |

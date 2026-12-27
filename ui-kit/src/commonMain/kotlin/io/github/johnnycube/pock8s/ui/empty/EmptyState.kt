@@ -38,7 +38,7 @@ object EmptyStateTags {
 
 /**
  * What stands where a list or a pane has nothing to show: an icon, a short title and one sentence that says why it is
- * empty and what to do, and at most one [action] that helps, such as **Clear filters** or **Show all events**. Never
+ * empty and what to do, and at most one [action] that helps, such as **Clear filters** or **Clear the filter**. Never
  * dummy content, and never in place of a failure or a forbidden list, which keep their own blocks.
  *
  * The shape is poctos's `EmptyState`, kept the same in both apps: centred, at most 400 dp wide, the icon 40 dp at the

@@ -106,7 +106,7 @@ fun HelmListRoute(viewModel: HelmListViewModel, modifier: Modifier = Modifier) {
  * by glyph and word, its newest revision and when it changed. Its chart only after Show charts, read when the row is
  * drawn; before that tap the list reads no storage Secret. A release whose revisions may go on past a cut list says so,
  * and Secrets that make no revision are counted below, never hidden. Names are the cluster's text. Expanded windows
- * show the row's facts in columns. A denied list says which permission is missing, as the events do, with the
+ * show the row's facts in columns. A denied list says which permission is missing, as every denied list does, with the
  * `kubectl auth can-i` command to copy. Stateless: [state] in, [onIntent] out, [onCopy] copies the command.
  */
 @Composable

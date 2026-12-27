@@ -45,7 +45,6 @@ class RouteTest {
         Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All, labelFilter = LabelSelector.of("env notin (dev,test),!canary,tier")),
         Route.Detail(lab, ObjectRef(widget, "shop", "w1"), DetailTab.YAML),
         Route.Detail(lab, ObjectRef(GroupKind.NODE, null, "n1")),
-        Route.Events(lab, NamespaceScope.Named("shop")),
         Route.Logs(lab, LogTarget.Container(ObjectRef(GroupKind.POD, "shop", "api-1"), "api")),
         Route.Logs(lab, LogTarget.Pod(ObjectRef(GroupKind.POD, "shop", "api-1"), includeInit = true), LogOptions(previous = true)),
         Route.Logs(
@@ -164,7 +163,7 @@ class RouteTest {
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(28, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(27, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test
@@ -179,7 +178,6 @@ class RouteTest {
             NavTarget.ResourceList(lab, GroupKind.POD, NamespaceScope.All, ListFilter.Label("a=b"), "spec.nodeName=n1", "uid") to
                 Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All, ListFilter.Label("a=b"), "spec.nodeName=n1", "uid"),
             NavTarget.Detail(lab, ref, DetailTab.CONTAINERS) to Route.Detail(lab, ref, DetailTab.CONTAINERS),
-            NavTarget.Events(lab, NamespaceScope.Named("shop")) to Route.Events(lab, NamespaceScope.Named("shop")),
             NavTarget.Logs(lab, LogTarget.Workload(ref), LogOptions(previous = true)) to
                 Route.Logs(lab, LogTarget.Workload(ref), LogOptions(previous = true)),
             NavTarget.Apply(lab, "shop") to Route.Apply(lab, "shop"),

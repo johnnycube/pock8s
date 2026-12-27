@@ -20,7 +20,6 @@ import io.github.johnnycube.pock8s.app.RouteScreen
 import io.github.johnnycube.pock8s.app.ShellHost
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
-import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -64,7 +63,6 @@ import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.domain.usecase.write.ReadRolloutHistory
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
-import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.feature.shell.ShellViewModel
@@ -114,7 +112,6 @@ class RestoredClusterLabelTest {
         session.discovery.ready(Fixtures.catalog)
         session.resources.table(GroupKind.POD, shop).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
         session.resources.obj(pod).value = ObjectState.Ready(Fixtures.deploymentDetail().copy(ref = pod))
-        session.events.stream(shop).value = EventsState.Ready(listOf(Fixtures.event("BackOff", pod)))
     }
     private val verifier = FakeReauthProofVerifier()
     private val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
@@ -134,7 +131,7 @@ class RestoredClusterLabelTest {
         ConfirmedWrites(CoroutineScope(Job())),
     )
 
-    /** The app's graph, with the use cases of the three screens on the fake cluster. */
+    /** The app's graph, with the use cases of the two screens on the fake cluster. */
     private val graph: AppGraph = object : AppGraph by createGraphFactory<AppGraph.Factory>().create(
         ApplicationProvider.getApplicationContext(),
     ) {
@@ -164,8 +161,6 @@ class RestoredClusterLabelTest {
             describeField = DescribeField(sessions),
             standardActions = actions,
         )
-        override val eventsUseCases =
-            EventsUseCases(ObserveEvents(sessions, time), localNetwork, this@RestoredClusterLabelTest.observeClusters)
     }
 
     /** Only its navigator is used: the state is the test's, with no cluster in it, as the shell's is before the list is there. */
@@ -207,12 +202,6 @@ class RestoredClusterLabelTest {
     fun `a detail`() {
         show(Route.Detail(id, pod))
         namesTheClusterOnceTheListIsThere("shop", "shop · UPC")
-    }
-
-    @Test
-    fun `the events`() {
-        show(Route.Events(id, shop))
-        namesTheClusterOnceTheListIsThere("  shop", "  shop · UPC")
     }
 
     @Test

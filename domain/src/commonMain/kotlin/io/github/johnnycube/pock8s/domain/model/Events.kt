@@ -38,16 +38,13 @@ data class EventGroup(
 data class EventsQuery(
     val scope: NamespaceScope,
     val involved: ObjectRef? = null,
-    val warningsOnly: Boolean = false,
 )
 
 sealed interface EventsState {
     data object Syncing : EventsState
 
     /** Newest first. */
-    data class Ready(val events: List<KubeEvent>) : EventsState {
-        fun groups(): List<EventGroup> = EventGrouping.group(events)
-    }
+    data class Ready(val events: List<KubeEvent>) : EventsState
 
     data class Forbidden(val failure: KubeFailure.Forbidden) : EventsState
 

@@ -102,6 +102,11 @@ class ShellNavigatorTest {
             "\"name\":\"api\"}},{\"type\":\"list\",\"cluster\":\"lab\",\"kind\":{\"group\":\"\",\"kind\":\"Pod\"}," +
             "\"scope\":{\"type\":\"named\",\"name\":\"shop\"},\"filter\":{\"type\":\"label\",\"selector\":\"app=api\"}," +
             "\"ownerUid\":\"rs-1\"}]}"
+
+        /** A stack with the events screen that versions up to 0.4.0 had, over a list. */
+        const val SAVED_WITH_EVENTS: String = "{\"root\":{\"type\":\"list\",\"cluster\":\"lab\",\"kind\":{\"group\":\"\"," +
+            "\"kind\":\"Pod\"},\"scope\":{\"type\":\"all\"}},\"above\":[{\"type\":\"events\",\"cluster\":\"lab\"," +
+            "\"scope\":{\"type\":\"named\",\"name\":\"shop\"}}]}"
     }
 
     private val cluster = ClusterId("lab")
@@ -140,12 +145,22 @@ class ShellNavigatorTest {
         assertEquals(DrillStack(Route.Home), ShellNavigator(saved).stack.value)
     }
 
+    /** The route of a screen that no longer exists must not end the app at its start: the stack is dropped, and the next one is saved. */
+    @Test
+    fun `a stack saved with the former events screen starts over at Home`() {
+        val saved = SavedStateHandle(mapOf("shell.stack" to SAVED_WITH_EVENTS))
+        val navigator = ShellNavigator(saved)
+        assertEquals(DrillStack(Route.Home), navigator.stack.value)
+        navigator.navigate(list)
+        assertEquals(DrillStack(list), ShellNavigator(saved).stack.value)
+    }
+
     @Test
     fun `navigate replaces the stack and back pops and reports the root and popTo serves the breadcrumb`() {
         val navigator = ShellNavigator(SavedStateHandle())
         navigator.navigate(list)
         navigator.drill(detail)
-        navigator.drill(Route.Events(cluster, NamespaceScope.Named("shop")))
+        navigator.drill(Route.HelmReleases(cluster, NamespaceScope.Named("shop")))
         navigator.popTo(1)
         assertEquals(detail, navigator.stack.value.top)
         assertTrue(navigator.back())

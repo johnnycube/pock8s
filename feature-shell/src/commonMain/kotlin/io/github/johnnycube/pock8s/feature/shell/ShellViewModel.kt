@@ -523,7 +523,6 @@ class ShellViewModel(
         when (route) {
             is Route.Detail -> Crumb("${ShellBadges.kind(route.ref.kind, null).shortName}/${route.ref.name}")
             is Route.ResourceList -> Crumb(ShellBadges.kind(route.kind, null).plural)
-            is Route.Events -> Crumb("events")
             is Route.Logs -> Crumb("logs")
             is Route.Terminal -> Crumb("shell")
             is Route.PortForward -> Crumb("port-forward")

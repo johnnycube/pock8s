@@ -106,10 +106,6 @@ sealed interface Route {
     @SerialName("detail")
     data class Detail(override val cluster: ClusterId, val ref: ObjectRef, val tab: DetailTab = DetailTab.OVERVIEW) : ClusterRoute
 
-    @Serializable
-    @SerialName("events")
-    data class Events(override val cluster: ClusterId, val scope: NamespaceScope) : ClusterRoute
-
     /**
      * The log of a container, a pod or a workload's pods. Holds the target and the options only: the lines live in the
      * screen's memory and never in saved state, because logs may contain secrets.
@@ -230,7 +226,6 @@ sealed interface Route {
             is NavTarget.ResourceList ->
                 ResourceList(target.cluster, target.kind, target.scope, target.filter, target.fieldSelector, target.ownerUid)
             is NavTarget.Detail -> Detail(target.cluster, target.ref, target.tab)
-            is NavTarget.Events -> Events(target.cluster, target.scope)
             is NavTarget.Logs -> Logs(target.cluster, target.target, target.options)
             is NavTarget.Access -> Access(target.cluster, target.namespace)
             is NavTarget.Apply -> Apply(target.cluster, target.namespace)

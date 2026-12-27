@@ -179,7 +179,6 @@
     <string name="picker_restricted_hide">Hide them</string>
     <string name="pending_list">%1$s in %2$s</string>
     <string name="pending_list_cluster_scoped">%1$s</string>
-    <string name="pending_events">Events</string>
     <string name="pending_import">Import a kubeconfig</string>
     <string name="pending_clusters">Clusters</string>
     <string name="pending_activity">Activity</string>

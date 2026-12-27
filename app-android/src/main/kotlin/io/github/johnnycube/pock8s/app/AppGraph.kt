@@ -255,7 +255,6 @@ import io.github.johnnycube.pock8s.feature.clusters.PrometheusSettingUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.detail.edit.EditUseCases
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyUseCases
-import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.helm.HelmUseCases
 import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
@@ -341,7 +340,6 @@ interface AppGraph {
     val detailUseCases: DetailUseCases
     val editUseCases: EditUseCases
     val applyUseCases: ApplyUseCases
-    val eventsUseCases: EventsUseCases
     val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
     val terminalUseCases: TerminalUseCases
@@ -813,13 +811,6 @@ interface AppGraph {
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
         observeClusters: ObserveClusters,
     ): AccessUseCases = AccessUseCases(observeAccess, invalidateAccess, requestLocalNetworkAccess, observeClusters)
-
-    @Provides
-    fun provideEventsUseCases(
-        observeEvents: ObserveEvents,
-        requestLocalNetworkAccess: RequestLocalNetworkAccess,
-        observeClusters: ObserveClusters,
-    ): EventsUseCases = EventsUseCases(observeEvents, requestLocalNetworkAccess, observeClusters)
 
     @Provides
     fun provideLogsUseCases(

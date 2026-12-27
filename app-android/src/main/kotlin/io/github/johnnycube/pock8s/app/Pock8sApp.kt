@@ -55,8 +55,6 @@ import io.github.johnnycube.pock8s.feature.detail.edit.EditArgs
 import io.github.johnnycube.pock8s.feature.detail.edit.EditIntent
 import io.github.johnnycube.pock8s.feature.detail.edit.EditRoute
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyArgs
-import io.github.johnnycube.pock8s.feature.events.EventsArgs
-import io.github.johnnycube.pock8s.feature.events.EventsRoute
 import io.github.johnnycube.pock8s.feature.helm.HelmListArgs
 import io.github.johnnycube.pock8s.feature.helm.HelmListRoute
 import io.github.johnnycube.pock8s.feature.helm.HelmReleaseArgs
@@ -267,13 +265,6 @@ internal fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, s
                 onBack = if (besideList) null else ({ shell.back() }),
                 onClose = if (besideList) ({ shell.back() }) else null,
             )
-        }
-        is Route.Events -> {
-            val events = viewModel(key = "events:$route") {
-                val args = EventsArgs(route.cluster, route.scope, label)
-                graph.eventsUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
-            }
-            EventsRoute(events)
         }
         is Route.Access -> AccessRoute(
             viewModel(key = "access:$route") {

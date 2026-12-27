@@ -69,7 +69,7 @@ enum class ModuleKind {
 
         /**
          * Classifies by name so a new module is covered the moment it is included: `data-vault` is an adapter,
-         * `feature-events` a feature, `app-ios` a shell. A name that fits nothing returns null and fails the check,
+         * `feature-logs` a feature, `app-ios` a shell. A name that fits nothing returns null and fails the check,
          * because guessing a layer would let a new module escape the rule.
          */
         fun of(moduleName: String): ModuleKind? =

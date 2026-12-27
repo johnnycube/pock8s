@@ -108,7 +108,6 @@ val coverage = mapOf(
     "feature-clusters" to 76,
     "feature-resources" to 93,
     "feature-detail" to 89,
-    "feature-events" to 90,
     "feature-access" to 94,
     "feature-logs" to 92,
     "feature-terminal" to 88,

@@ -51,7 +51,7 @@ internal val Route.holdsInput: Boolean
         is Route.ServerTrust, is Route.ClusterCredential, Route.ImportCluster,
         -> true
         Route.Home, Route.Clusters, Route.Settings, Route.Licences, is Route.LicenceText, Route.Descriptors, Route.Lock, Route.Activity,
-        is Route.ResourceList, is Route.Detail, is Route.Events, is Route.Logs, is Route.HelmReleases, is Route.HelmRelease,
+        is Route.ResourceList, is Route.Detail, is Route.Logs, is Route.HelmReleases, is Route.HelmRelease,
         is Route.ConfirmIdentity, is Route.Access,
         -> false
     }

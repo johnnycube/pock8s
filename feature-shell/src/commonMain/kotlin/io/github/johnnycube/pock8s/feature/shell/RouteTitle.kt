@@ -23,7 +23,6 @@ import io.github.johnnycube.pock8s.feature.shell.resources.pending_access
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_activity
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_apply
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_clusters
-import io.github.johnnycube.pock8s.feature.shell.resources.pending_events
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_helm
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_import
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_list
@@ -76,7 +75,6 @@ internal fun routeTitle(route: Route, bar: ContextBarState): String = when (rout
     is Route.Terminal -> "${route.pod.name}/${route.container}"
     is Route.PortForward -> route.ref.label
     is Route.Edit -> route.ref.label
-    is Route.Events -> stringResource(Res.string.pending_events)
     is Route.Access -> stringResource(Res.string.pending_access)
     is Route.HelmReleases -> stringResource(Res.string.pending_helm)
     is Route.HelmRelease -> "helm/${route.release}"

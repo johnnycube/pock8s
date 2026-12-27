@@ -55,7 +55,7 @@ This is about pock8s {{< version >}}.
   masked.
 - **Announcements.** A filter says how many rows it leaves, once you stop typing. A list that may not or could not be read
   says so once, and **Refresh** on Home says that it starts and what it found. When a cluster is lost while you look at a
-  list, the events or an object, a screen reader hears it once, and once more when the cluster is back; on a list also
+  list or an object, a screen reader hears it once, and once more when the cluster is back; on a list also
   when pock8s has given up and waits for **Retry**. The YAML editor and the port forward say by themselves what became of
   a check, a save or a forward. The YAML tab's search says how many matches there are, and **Retry** after a YAML that did
   not load says that it loads. Where a failure carries the server's words, only that it failed is announced; they are read
@@ -91,7 +91,7 @@ This is about pock8s {{< version >}}.
   list, are in the grey of small text, at least 4.5:1, and words say how old they are. An action the
   cluster does not let you make has the permission it needs under it in a row's actions; in a detail a lock before its name
   marks it, at least 3:1, and its name is as readable as that of the others.
-- **Rows that are about to be replaced are faint on purpose.** While another namespace loads, a list and the events keep the
+- **Rows that are about to be replaced are faint on purpose.** While another namespace loads, a list keeps the
   rows of the one you just left, and **My access** keeps its rules while you refresh them. Their words have between 1.7:1 and
   3.2:1, less than all other text, so that they do not pass for the current data. You cannot tap or focus them. A bar runs
   over them until the new rows come, at least 3:1 against what is around it, and a screen reader is told what is loading

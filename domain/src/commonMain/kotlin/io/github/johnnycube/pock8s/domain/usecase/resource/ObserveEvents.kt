@@ -2,7 +2,6 @@ package io.github.johnnycube.pock8s.domain.usecase.resource
 
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.model.ClusterId
-import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsQuery
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
@@ -15,8 +14,8 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * Live events of a namespace, all namespaces or one object, newest first, optionally warnings only. Grouping by reason
- * is `EventsState.Ready.groups()`. Like lists, connectivity failures keep the last events with their age.
+ * Live events of one object, or of a namespace or all namespaces, newest first. `EventGrouping` groups them by reason. Like
+ * lists, connectivity failures keep the last events with their age.
  */
 @Inject
 class ObserveEvents(
@@ -32,7 +31,7 @@ class ObserveEvents(
         }.collect { raw ->
             val next = when (raw) {
                 is EventsState.Ready -> {
-                    val shown = shape(raw.events, query)
+                    val shown = newestFirst(raw.events)
                     lastGood = shown
                     unreachableSince = null
                     EventsState.Ready(shown)
@@ -40,7 +39,7 @@ class ObserveEvents(
                 is EventsState.Unreachable -> {
                     val since = unreachableSince ?: raw.since
                     unreachableSince = since
-                    raw.copy(stale = shape(raw.stale, query).ifEmpty { lastGood }, since = since)
+                    raw.copy(stale = newestFirst(raw.stale).ifEmpty { lastGood }, since = since)
                 }
                 is EventsState.Failed -> if (raw.failure.isConnectivity) {
                     val since = unreachableSince ?: clock.now()
@@ -55,7 +54,6 @@ class ObserveEvents(
         }
     }
 
-    private fun shape(events: List<KubeEvent>, query: EventsQuery): List<KubeEvent> = events
-        .filter { !query.warningsOnly || it.type == EventType.WARNING }
+    private fun newestFirst(events: List<KubeEvent>): List<KubeEvent> = events
         .sortedWith(compareBy(nullsLast(reverseOrder())) { it.lastSeen ?: it.firstSeen })
 }

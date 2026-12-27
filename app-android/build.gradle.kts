@@ -454,7 +454,6 @@ dependencies {
     implementation(project(":feature-clusters"))
     implementation(project(":feature-resources"))
     implementation(project(":feature-detail"))
-    implementation(project(":feature-events"))
     implementation(project(":feature-access"))
     implementation(project(":feature-helm"))
     implementation(project(":feature-settings"))

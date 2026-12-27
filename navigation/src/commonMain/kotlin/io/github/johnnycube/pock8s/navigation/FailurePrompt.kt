@@ -35,7 +35,7 @@ class FailurePrompt(private val navigator: Navigator) {
     companion object {
         /** Whether [route] is a screen of [cluster] that opens the screen resolving its failure, the ones that drill. */
         fun showsCluster(route: Route, cluster: ClusterId): Boolean {
-            val drills = route is Route.ResourceList || route is Route.Detail || route is Route.Events || route is Route.Logs ||
+            val drills = route is Route.ResourceList || route is Route.Detail || route is Route.Logs ||
                 route is Route.Access || route is Route.Terminal || route is Route.PortForward || route is Route.Edit ||
                 route is Route.Apply || route is Route.HelmReleases || route is Route.HelmRelease
             return drills && (route as ClusterRoute).cluster == cluster

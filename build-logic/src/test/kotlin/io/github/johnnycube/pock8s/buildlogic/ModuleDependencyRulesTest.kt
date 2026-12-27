@@ -16,7 +16,7 @@ class ModuleDependencyRulesTest {
         assertEquals(ModuleKind.DOMAIN_TESTING, ModuleKind.of("domain-testing"))
         assertEquals(ModuleKind.DATA_KUBE, ModuleKind.of("data-kube"))
         assertEquals(ModuleKind.DATA, ModuleKind.of("data-vault"))
-        assertEquals(ModuleKind.FEATURE, ModuleKind.of("feature-events"))
+        assertEquals(ModuleKind.FEATURE, ModuleKind.of("feature-logs"))
         assertEquals(ModuleKind.APP, ModuleKind.of("app-ios"))
         assertEquals(null, ModuleKind.of("utils"))
     }
