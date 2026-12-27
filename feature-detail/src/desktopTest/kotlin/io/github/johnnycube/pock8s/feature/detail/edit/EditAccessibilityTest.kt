@@ -151,7 +151,7 @@ class EditAccessibilityTest {
 
     /**
      * Ctrl+Enter or Cmd+Enter in the editor runs Review, as the button does, and types nothing; Enter alone stays a new
-     * line. While the draft is checked the editor shows without the button, and the key neither sends nor types.
+     * line. While the draft is checked the button is disabled, and the key neither sends nor types.
      */
     @Test
     fun ctrlEnterFromTheEditorOpensReview() = uiTest(expandedDark) {
@@ -321,6 +321,23 @@ class EditAccessibilityTest {
             assertEquals(1, onAllNodes(announced).fetchSemanticsNodes().size, "$step")
         }
     }
+
+    /** Regression: it promised the same changes, and after a lock the next answer was that the dry run is no longer valid. */
+    @Test
+    fun aClosedWindowSaysWhenTheChangesAreReviewedAgain() = shows(state(EditStep.Editing(), EditMessage.WINDOW_CLOSED)) {
+        val said = onNodeWithText("The write window closed.", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text]
+        assertTrue("confirm the same changes" !in said.single().text, "$said")
+        assertTrue("review the changes again" in said.single().text, "$said")
+    }
+
+    /** A screen reader ends a control's words with a full stop of its own. */
+    @Test
+    fun aProblemThatOpensItsLineEndsWithoutAFullStop() =
+        shows(state(EditStep.Editing(problems = listOf(EditProblem(EditProblem.Kind.SYNTAX, line = 2))))) {
+            val row = onNode(hasText("one object.", substring = true) and hasClickAction()).fetchSemanticsNode()
+            val said = row.config[SemanticsProperties.ContentDescription].single()
+            assertTrue(said.endsWith("one object"), said)
+        }
 
     @Test
     fun aRefusalIsAHeadingAndNoLiveRegion() {

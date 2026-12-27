@@ -72,8 +72,44 @@ enum class QuickFilter {
     /** Rows in state FAILED. */
     FAILING,
 
-    /** Rows in state WARNING or FAILED. */
+    /** Rows in state WARNING or FAILED; of a list of events, those of type Warning. */
     WARNINGS,
+}
+
+/**
+ * What the quick filters mean in a list of [kind]: which of them it offers, and which rows each one keeps. An event has no
+ * health, so nothing of it fails; the server says in the column Type whether it is a warning. A server whose events come
+ * without that column gets no filter that could only say 0. [table] is null before the first rows.
+ */
+class QuickFilters(kind: GroupKind, private val table: ResourceTable?) {
+    private val events = kind.kind == GroupKind.EVENT.kind && kind.group in EVENT_GROUPS
+
+    val offered: Set<QuickFilter> = when {
+        !events -> QuickFilter.entries.toSet()
+        table == null || table.columnIndex(EVENT_TYPE) >= 0 -> setOf(QuickFilter.WARNINGS)
+        else -> emptySet()
+    }
+
+    fun keeps(filter: QuickFilter, row: ResourceRow): Boolean {
+        val state = row.health.state
+        return when (filter) {
+            QuickFilter.FAILING -> state == HealthState.FAILED
+            QuickFilter.WARNINGS -> if (events) {
+                table?.cell(row, EVENT_TYPE)?.display == EVENT_WARNING
+            } else {
+                state == HealthState.WARNING || state == HealthState.FAILED
+            }
+        }
+    }
+
+    fun count(filter: QuickFilter): Int = if (filter in offered) table?.rows.orEmpty().count { keeps(filter, it) } else 0
+
+    private companion object {
+        /** The same objects are served by both. */
+        val EVENT_GROUPS = setOf(GroupKind.EVENT.group, "events.k8s.io")
+        const val EVENT_TYPE = "Type"
+        const val EVENT_WARNING = "Warning"
+    }
 }
 
 sealed interface SortKey {
@@ -127,23 +163,20 @@ object RowView {
         prefs: ListPrefs,
         namespaces: Boolean = false,
         usage: Map<UsageKey, Usage>? = null,
-    ): List<ResourceRow> = sort(table, filter(table.rows, prefs.text, prefs.quickFilters, namespaces), prefs.sort, usage)
+    ): List<ResourceRow> = sort(table, filter(table, prefs.text, prefs.quickFilters, namespaces), prefs.sort, usage)
 
     fun filter(
-        rows: List<ResourceRow>,
+        table: ResourceTable,
         text: ListFilter.Text?,
         quick: Set<QuickFilter>,
         namespaces: Boolean = false,
     ): List<ResourceRow> {
         val matcher = text?.let { matcher(it, namespaces) }
-        return rows.filter { row ->
-            val state = row.health.state
-            val quickOk = when {
-                QuickFilter.FAILING in quick && state != HealthState.FAILED -> false
-                QuickFilter.WARNINGS in quick && state != HealthState.WARNING && state != HealthState.FAILED -> false
-                else -> true
-            }
-            quickOk && (matcher == null || matcher(row) != text.inverse)
+        // A saved filter the list does not offer has no chip to turn it off with, so it hides nothing.
+        val filters = QuickFilters(table.type.groupKind, table)
+        val on = quick.filter { it in filters.offered }
+        return table.rows.filter { row ->
+            on.all { filters.keeps(it, row) } && (matcher == null || matcher(row) != text.inverse)
         }
     }
 

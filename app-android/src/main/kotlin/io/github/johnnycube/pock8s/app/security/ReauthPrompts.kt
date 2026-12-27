@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.R
 import io.github.johnnycube.pock8s.data.vault.AuthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.SecretReveals
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import kotlinx.coroutines.CancellationException
@@ -13,7 +14,8 @@ import kotlinx.coroutines.CancellationException
  * The text of the system's re-authentication prompt for each purpose. The prompt names what the user confirms: a reveal
  * of a Secret's values names the Secret, its namespace and the cluster (its name with its code when both fit, else the
  * code), so a prompt asked for one Secret cannot pass for another; a manifest's Secret on the apply screen says it is
- * the manifest's, so it cannot pass for the cluster's Secret of that name.
+ * the manifest's, so it cannot pass for the cluster's Secret of that name; a write window names the cluster and how long
+ * it stays open.
  *
  * The system draws the prompt, not the app's `UntrustedText`, so text from the cluster and the user's own names go
  * through [plain]: no control, format (bidi, zero-width), separator, private-use, unassigned or combining character (a
@@ -25,7 +27,15 @@ import kotlinx.coroutines.CancellationException
  */
 internal class ReauthPrompts(private val context: Context, private val clusters: ClusterRepository) {
     suspend fun promptFor(purpose: ReauthPurpose): AuthPrompt = when (purpose) {
-        is ReauthPurpose.OpenWriteWindow -> AuthPrompt(context.getString(R.string.prompt_write_window_title))
+        is ReauthPurpose.OpenWriteWindow -> AuthPrompt(
+            context.getString(R.string.prompt_write_window_title),
+            subtitle = WriteWindow.DEFAULT_DURATION.inWholeMinutes.toInt().let { minutes ->
+                val resources = context.resources
+                clusterNamed(purpose.cluster)?.let {
+                    resources.getQuantityString(R.plurals.prompt_write_window_subtitle, minutes, it, minutes)
+                } ?: resources.getQuantityString(R.plurals.prompt_write_window_subtitle_unnamed, minutes, minutes)
+            },
+        )
         is ReauthPurpose.ChangeSecuritySettings -> AuthPrompt(context.getString(R.string.prompt_security_settings_title))
         is ReauthPurpose.LengthenLockTimeout -> AuthPrompt(context.getString(R.string.prompt_lock_timeout_title))
         is ReauthPurpose.UseClientKey -> AuthPrompt(

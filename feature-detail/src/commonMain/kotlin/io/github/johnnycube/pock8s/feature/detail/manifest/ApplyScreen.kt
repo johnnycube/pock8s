@@ -249,6 +249,9 @@ import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
+import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
+import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
+import io.github.johnnycube.pock8s.ui.speech.sentences
 import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
@@ -373,6 +376,7 @@ fun ApplyScreen(
                 said = foundObjects(state),
                 fromField = state.fromField && state.step == ApplyStep.Objects,
             )
+            AnnounceProblems(state)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.step) {
                     ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
@@ -426,6 +430,36 @@ private fun foundObjects(state: ApplyState): String? = when {
     state.objects.isNotEmpty() -> pluralStringResource(Res.plurals.apply_found, state.objects.size, state.objects.size)
     state.reading == Reading.CURRENT -> ""
     else -> null
+}
+
+/**
+ * Says once that the text cannot be reviewed any more, with its first problem, when a change of the text brought that: the
+ * Review button goes or is disabled then, and the problem stands above the text, where nobody is who types. The readings that
+ * follow while the text stays so say nothing. Neither does another object that was chosen, nor the opening of a text whose
+ * objects are counted aloud ([foundObjects]).
+ */
+@Composable
+private fun AnnounceProblems(state: ApplyState) {
+    val announcer = rememberAnnouncer()
+    val current = state.selected?.let { state.objects.getOrNull(it) }
+    val text = state.textProblems.firstOrNull { it.kind.blocking }
+    val problem = text ?: current?.problems?.firstOrNull { it.kind.blocking }
+    val words = problem?.let {
+        val title = stringResource(if (text != null) Res.string.apply_text_problems else Res.string.apply_problems)
+        sentences(listOf(title, listOfNotNull(problemPlace(it), problemText(it)).joinToString(": ")))
+    }
+    var stopped by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var selected by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state.step, state.reading, problem != null, state.selected) {
+        if (state.step != ApplyStep.Objects || state.reading != Reading.CURRENT) return@LaunchedEffect
+        val counted = stopped == null && state.objects.isNotEmpty()
+        // A reading keeps the selection while its object is there, so only the user leaves one that still is.
+        val chosen = selected != state.selected && state.selected != null && selected in state.objects.indices
+        if (words != null && stopped != true && !counted && !chosen) announcer.say(words)
+        stopped = words != null
+        selected = state.selected
+    }
+    AnnouncerHost(announcer)
 }
 
 private enum class Layout { COMPACT, MEDIUM, EXPANDED }
@@ -658,8 +692,8 @@ private fun Compact(
         Column(Modifier.fillMaxSize()) {
             ReadingBar(state, onIntent)
             val current = state.selected?.let { state.objects.getOrNull(it) }
-            // Beside Review in a low window; a check, a review and what follows have no such row.
-            val beside = low && state.step == ApplyStep.Objects
+            // Beside Review in a low window; a review and what follows have no such row.
+            val beside = low && (state.step == ApplyStep.Objects || state.step is ApplyStep.Checking)
             if (current != null && !keyboardOpen && !beside) {
                 CurrentObject(state, current, onIntent, Modifier.fillMaxWidth())
                 HorizontalDivider(color = Pock8sTheme.colors.line)
@@ -1348,6 +1382,11 @@ private fun Problems(
 }
 
 @Composable
+private fun problemPlace(problem: ManifestProblem): String? = problem.line?.let { line ->
+    problem.column?.let { stringResource(Res.string.apply_line_column, line, it) } ?: stringResource(Res.string.apply_line, line)
+}
+
+@Composable
 private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (ApplyIntent) -> Unit) {
     val colors = Pock8sTheme.colors
     val line = problem.line
@@ -1366,11 +1405,7 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
         line != null -> stringResource(Res.string.apply_go_to_line, line)
         else -> null
     }
-    val place = when {
-        line != null && problem.column != null -> stringResource(Res.string.apply_line_column, line, problem.column!!)
-        line != null -> stringResource(Res.string.apply_line, line)
-        else -> null
-    }
+    val place = problemPlace(problem)
     Column(
         Modifier
             .fillMaxWidth()

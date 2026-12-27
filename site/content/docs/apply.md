@@ -42,7 +42,7 @@ The screen starts with three buttons and no text field:
   says so. Paste the text instead, or close pock8s completely: stop a running port-forward, then swipe pock8s away from
   the recent apps, and open it again. A file the app that holds it refuses to give counts as unreadable. A file picked just before Android ended pock8s in the background is not opened: pick it again.
   While the file arrives the screen says "Reading the file", and a second Open file waits for it.
-- **Start empty** opens an empty document to type into.
+- **Start empty** opens an empty document with the cursor in it. A tap below the text goes to its end.
 
 A text larger than 512 KiB, one that is not UTF-8, or one with control characters other than tab and line breaks is
 not opened; the screen says which, without showing the text. A byte order mark at the start is dropped.

@@ -83,6 +83,19 @@ class ReauthPromptsTest {
     }
 
     @Test
+    fun `a write window's prompt names the cluster by name and code and how long it stays open`(): Unit = runBlocking {
+        val prompt = prompts.promptFor(ReauthPurpose.OpenWriteWindow(prod.id))
+        assertEquals("Open a write window", prompt.title)
+        assertEquals("On prod-eu (PRD), for 10 minutes", prompt.subtitle)
+    }
+
+    @Test
+    fun `a write window on a cluster that cannot be read says so and never names its id`(): Unit = runBlocking {
+        val prompt = prompts.promptFor(ReauthPurpose.OpenWriteWindow(ClusterId("gone")))
+        assertEquals("For 10 minutes. The cluster's name could not be read.", prompt.subtitle)
+    }
+
+    @Test
     fun `the other purposes keep their prompts`(): Unit = runBlocking {
         assertEquals("Open a write window", prompts.promptFor(ReauthPurpose.OpenWriteWindow(prod.id)).title)
         assertEquals("Confirm it is you", prompts.promptFor(ReauthPurpose.UseClientKey(prod.id)).title)

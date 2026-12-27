@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.QuickFilters
 import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
@@ -236,6 +237,8 @@ data class FilterModel(
     /** Why the `-l` part of the submitted draft was refused; nothing was sent. The next edit clears it. */
     val selectorProblem: SelectorProblem? = null,
     val quick: Set<QuickFilter> = emptySet(),
+    /** The quick filters this kind has ([QuickFilters]): a list of events has no Failing. */
+    val offered: Set<QuickFilter> = QuickFilter.entries.toSet(),
     val failing: Int = 0,
     val warnings: Int = 0,
 ) {

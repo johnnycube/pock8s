@@ -86,7 +86,7 @@ data class ApplyState(
     val prompts: Int = 0,
     /**
      * A change of the text ended the last check (typing, undo or redo, or pock8s took a typed Secret value out of it): the focus
-     * stays where it is.
+     * stays where it is. An empty document has the focus from the start, to type into.
      */
     val fromField: Boolean = false,
 ) {

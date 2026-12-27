@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -30,6 +32,13 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -297,7 +306,12 @@ private fun ActionLogSection(state: SettingsState, onIntent: (SettingsIntent) ->
                 ExportNotice.SAVED -> stringResource(Res.string.action_log_saved)
                 ExportNotice.FAILED -> stringResource(Res.string.action_log_failed)
             }
-            Notice(text, onDismiss = { onIntent(SettingsIntent.DismissNotice) }, done = notice == ExportNotice.SAVED)
+            Notice(
+                text,
+                onDismiss = { onIntent(SettingsIntent.DismissNotice) },
+                modifier = Modifier.broughtIntoViewOnce(),
+                done = notice == ExportNotice.SAVED,
+            )
         }
     }
 }
@@ -402,14 +416,34 @@ private fun ThemeSwatch(choice: ThemeChoice) {
     }
 }
 
+/**
+ * Scrolls to what this is on when it appears. An export ends while the system's dialog is in front, and pock8s may lock
+ * meanwhile: the page then opens at its top, far from what the export says. Once, so a page the user comes back to stays
+ * where it was.
+ */
+@Composable
+private fun Modifier.broughtIntoViewOnce(): Modifier {
+    val place = remember { BringIntoViewRequester() }
+    var shown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (shown) return@LaunchedEffect
+        // When the page opens the effect runs before the first layout, and there is no place to scroll to yet.
+        withFrameNanos {}
+        place.bringIntoView()
+        // Last, so that a page recreated while it still scrolled goes there again.
+        shown = true
+    }
+    return bringIntoViewRequester(place)
+}
+
 /** Why a choice was not saved, with a shape that is not colour alone, announced when it appears. */
 @Composable
-private fun Notice(text: String, onDismiss: () -> Unit, done: Boolean = false) {
+private fun Notice(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, done: Boolean = false) {
     val colors = Pock8sTheme.colors
     Surface(
         color = colors.raised,
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().testTag(SettingsTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth().testTag(SettingsTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // A finished export is good news: no warning triangle for it.

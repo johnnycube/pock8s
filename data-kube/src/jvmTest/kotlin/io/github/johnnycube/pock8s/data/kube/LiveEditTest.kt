@@ -472,7 +472,7 @@ class LiveEditTest {
         assertEquals(ChangeOrigin.SERVER, defaulted.origin)
         assertEquals(null, defaulted.before)
         println("evidence: deployment diff ${ready.diff.entries.map { "${it.path.text} ${it.origin} ${it.after}" }}")
-        assertTrue(ready.diff.startsRollout, "the generation rises")
+        assertTrue(ready.diff.startsRollout, "the pod template changes")
         assertIs<WriteResult.Accepted>(rig.saved(lab, ready))
 
         val after = rig.opened(lab, ref)

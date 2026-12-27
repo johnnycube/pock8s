@@ -80,7 +80,10 @@ data class DiffEntry(
  */
 data class ObjectDiff(
     val entries: List<DiffEntry>,
-    /** The server will raise the workload's `generation`: its controller starts a new rollout. */
+    /**
+     * The workload's controller will start a new rollout: its pod template changes. A change beside the template (the
+     * replicas, the strategy) raises the `generation` too, and starts none.
+     */
     val startsRollout: Boolean,
 ) {
     val isEmpty: Boolean get() = entries.isEmpty()
@@ -117,7 +120,7 @@ data class ObjectDiff(
                     ownership.ownersOf(ignored.path),
                 )
             }
-            return ObjectDiff(entries, kind in ROLLOUT_KINDS && generation(result) > generation(base))
+            return ObjectDiff(entries, startsRollout(kind, base, result))
         }
 
         /**
@@ -173,8 +176,7 @@ data class ObjectDiff(
                         ownership.ownersOf(mine.path),
                     )
                 }
-            val rollout = live != null && kind in ROLLOUT_KINDS && generation(result) > generation(base)
-            return ObjectDiff(entries + ignored, rollout)
+            return ObjectDiff(entries + ignored, live != null && startsRollout(kind, live, result))
         }
 
         /** Whether `pock8s` applied the value at [path] before: one of its owners is the app's apply. */
@@ -266,10 +268,23 @@ data class ObjectDiff(
             return (before + after).distinct()
         }
 
-        private fun generation(content: FieldNode.Fields): Long =
-            (content.at("metadata", "generation") as? FieldNode.Numeric)?.literal?.toLongOrNull() ?: 0
+        /**
+         * Whether the controller of [kind] replaces the pods of [base] once it is stored as [result]: the pod template
+         * differs, and nothing in [result] holds the rollout back (a paused Deployment, the `OnDelete` strategy of a
+         * StatefulSet or DaemonSet). A CronJob's template is for the Jobs still to come and a Job's cannot change, so
+         * neither has a rollout.
+         */
+        private fun startsRollout(kind: GroupKind, base: FieldNode.Fields, result: FieldNode.Fields): Boolean {
+            if (kind !in ROLLOUT_KINDS || Trees.same(base.at("spec", "template"), result.at("spec", "template"))) return false
+            return if (kind == GroupKind.DEPLOYMENT) {
+                (result.at("spec", "paused") as? FieldNode.Bool)?.value != true
+            } else {
+                (result.at("spec", "updateStrategy", "type") as? FieldNode.Text)?.value != ON_DELETE
+            }
+        }
 
         private val ROLLOUT_KINDS = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)
+        private const val ON_DELETE = "OnDelete"
 
         /** The field manager of the app's writes. */
         private const val APP_MANAGER = "pock8s"

@@ -46,6 +46,61 @@ class ObjectDiffTest {
         assertTrue(diff.startsRollout)
     }
 
+    private fun rollouts(kind: GroupKind, base: FieldNode.Fields, result: FieldNode.Fields): Set<Boolean> = setOf(
+        ObjectDiff.of(base, result, result, kind).startsRollout,
+        ObjectDiff.ofApply(base, result, result, kind).startsRollout,
+    )
+
+    /** The server raises the generation for every change of the spec; the pods are replaced for a new template only. */
+    @Test
+    fun scalingStartsNoRollout() {
+        val scaled = deployment(replicas = 3, resourceVersion = "101", generation = 5)
+        assertEquals(setOf(false), rollouts(GroupKind.DEPLOYMENT, base, scaled))
+        val image = deployment(
+            replicas = 3,
+            containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2")),
+            resourceVersion = "101",
+            generation = 5,
+        )
+        assertEquals(setOf(true), rollouts(GroupKind.DEPLOYMENT, base, image))
+    }
+
+    @Test
+    fun aRolloutIsSaidForTheKindsThatHaveOneAndOnlyWhenItStarts() {
+        fun workload(image: String, generation: Int, vararg spec: Pair<String, FieldNode>) = obj(
+            "metadata" to obj("name" to text("web"), "generation" to num(generation)),
+            "spec" to obj(*spec, "template" to obj("spec" to obj("containers" to list(container("web", image))))),
+        )
+
+        fun changed(kind: GroupKind, vararg spec: Pair<String, FieldNode>) =
+            rollouts(kind, workload("nginx:1.25", 4, *spec), workload("nginx:1.27", 5, *spec))
+
+        val onDelete = "updateStrategy" to obj("type" to text("OnDelete"))
+        val rolling = "updateStrategy" to obj("type" to text("RollingUpdate"))
+        assertEquals(setOf(true), changed(GroupKind.DEPLOYMENT))
+        assertEquals(setOf(false), changed(GroupKind.DEPLOYMENT, "paused" to FieldNode.Bool(true)), "held until it is resumed")
+        for (kind in listOf(GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) {
+            assertEquals(setOf(true), changed(kind, rolling), "$kind")
+            assertEquals(setOf(false), changed(kind, onDelete), "$kind: the pods stay until someone deletes them")
+            val strategy = rollouts(kind, workload("nginx:1.25", 4, rolling), workload("nginx:1.25", 5, onDelete))
+            assertEquals(setOf(false), strategy, "$kind: a change beside the template")
+        }
+    }
+
+    /** Its template is for the Jobs still to come. */
+    @Test
+    fun aCronJobHasNoRollout() {
+        fun cronJob(image: String, generation: Int) = obj(
+            "metadata" to obj("name" to text("backup"), "generation" to num(generation)),
+            "spec" to obj(
+                "jobTemplate" to obj(
+                    "spec" to obj("template" to obj("spec" to obj("containers" to list(container("web", image))))),
+                ),
+            ),
+        )
+        assertEquals(setOf(false), rollouts(GroupKind.CRON_JOB, cronJob("backup:1", 1), cronJob("backup:2", 2)))
+    }
+
     @Test
     fun eachChangeSaysWhoMadeIt() {
         val edited = deployment(replicas = 3, containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2")))

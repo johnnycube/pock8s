@@ -142,6 +142,7 @@ import io.github.johnnycube.pock8s.ui.speech.AnnounceOn
 import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -759,9 +760,11 @@ internal fun Rows(
                 if (state.unread > 0) {
                     item(key = "unread-counter", contentType = "counter") {
                         // Nothing is hidden silently: rows the descriptor could not read are counted.
+                        val unread = pluralStringResource(Res.plurals.descriptor_unread, state.unread, state.unread)
                         Text(
-                            pluralStringResource(Res.plurals.descriptor_unread, state.unread, state.unread),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(UNREAD_COUNTER_TAG),
+                            unread,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(UNREAD_COUNTER_TAG)
+                                .spokenInRow(unread),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Pock8sTheme.colors.textMuted,
                         )
@@ -802,7 +805,8 @@ internal fun hasUsageNote(usage: UsageState): Boolean =
 private fun UsageNote(note: String) {
     UntrustedText(
         note,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(USAGE_NOTE_TAG),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(USAGE_NOTE_TAG)
+            .spokenInRow(note, UntrustedString.DEFAULT_MAX_LENGTH),
         style = MaterialTheme.typography.bodySmall,
         color = Pock8sTheme.colors.textMuted,
         allowLineBreaks = true,

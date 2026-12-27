@@ -39,4 +39,26 @@ class SettingsRecreationTest {
         onNodeWithTag(SettingsTags.lockTimeout(LockTimeout.MINUTES_5)).assertIsDisplayed()
         onNodeWithTag(SettingsTags.theme(ThemeChoice.SYSTEM)).assertIsNotDisplayed()
     }
+
+    /**
+     * Regression: pock8s locked while Android's save dialog was open, Settings opened at its top, and "The action log is
+     * saved." was out of sight. Shown once, it does not pull a page back that the user scrolled away.
+     */
+    @Test
+    fun whatAnExportSaysIsInViewWhenThePageOpens() = runDesktopComposeUiTest(
+        width = compactLight.size.width,
+        height = 420,
+        testTimeout = ScreenshotMatrix.TEST_TIMEOUT,
+    ) {
+        val restoration = RecreationTester(this)
+        val state = SettingsState(exportNotice = ExportNotice.SAVED)
+        restoration.setContent { Themed(compactLight) { SettingsScreen(state, onIntent = {}) } }
+        waitForIdle()
+        onNodeWithTag(SettingsTags.NOTICE).assertIsDisplayed()
+
+        onNodeWithTag(SettingsTags.theme(ThemeChoice.SYSTEM)).performScrollTo()
+        restoration.recreate()
+        waitForIdle()
+        onNodeWithTag(SettingsTags.theme(ThemeChoice.SYSTEM)).assertIsDisplayed()
+    }
 }

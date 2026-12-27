@@ -9,6 +9,16 @@
     <!-- Under the client key's title in place of the cluster, when its name cannot be read. -->
     <string name="prompt_client_key_subtitle_unnamed">The cluster\'s name could not be read.</string>
     <string name="prompt_write_window_title">Open a write window</string>
+    <!-- The cluster by name and code, and how long the window stays open. -->
+    <plurals name="prompt_write_window_subtitle">
+        <item quantity="one">On %1$s, for %2$d minute</item>
+        <item quantity="other">On %1$s, for %2$d minutes</item>
+    </plurals>
+    <!-- The same when the cluster's name cannot be read. -->
+    <plurals name="prompt_write_window_subtitle_unnamed">
+        <item quantity="one">For %1$d minute. The cluster\'s name could not be read.</item>
+        <item quantity="other">For %1$d minutes. The cluster\'s name could not be read.</item>
+    </plurals>
     <string name="qr_scan_hint">Fill the picture with the QR code of a kubeconfig, then move slowly closer</string>
     <string name="qr_scan_not_read">Not read yet. Make the code larger on the screen, or go back and open the file.</string>
     <string name="qr_scan_close">Close</string>

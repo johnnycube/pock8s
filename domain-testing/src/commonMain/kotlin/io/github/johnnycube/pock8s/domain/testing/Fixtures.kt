@@ -202,6 +202,25 @@ object Fixtures {
 
     fun podTable(vararg rows: ResourceRow): ResourceTable = ResourceTable(pods, podColumns, rows.toList())
 
+    /** The server's table of events, each a name with its Type; no health, as nothing judges an event. */
+    fun eventTable(vararg events: Pair<String, String>, type: ResourceType = this.events): ResourceTable = ResourceTable(
+        type,
+        listOf(TableColumn("Last Seen", "string"), TableColumn("Type", "string"), TableColumn("Reason", "string")),
+        events.map { (name, severity) ->
+            val ref = ObjectRef(type.groupKind, "shop", name)
+            ResourceRow(
+                key = RowKey.of("uid-$name", ref),
+                ref = ref,
+                uid = "uid-$name",
+                cells = listOf(CellValue.Text("2m"), CellValue.Text(severity), CellValue.Text("BackOff")),
+                health = HealthVerdict(HealthState.UNKNOWN, null),
+                labels = emptyMap(),
+                createdAt = Now,
+                owners = emptyList(),
+            )
+        },
+    )
+
     /** A CRD's printer columns as the server sends them: no descriptor in sight. */
     val widgetColumns: List<TableColumn> = listOf(
         TableColumn("Name", "string"),

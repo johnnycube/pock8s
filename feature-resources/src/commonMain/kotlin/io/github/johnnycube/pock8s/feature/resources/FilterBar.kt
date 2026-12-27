@@ -120,16 +120,20 @@ internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modi
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ToggleChip(
-                selected = QuickFilter.FAILING in filter.quick,
-                onClick = { onIntent(ListIntent.ToggleQuickFilter(QuickFilter.FAILING)) },
-                label = { Text(stringResource(Res.string.filter_failing, filter.failing)) },
-            )
-            ToggleChip(
-                selected = QuickFilter.WARNINGS in filter.quick,
-                onClick = { onIntent(ListIntent.ToggleQuickFilter(QuickFilter.WARNINGS)) },
-                label = { Text(stringResource(Res.string.filter_warnings, filter.warnings)) },
-            )
+            if (QuickFilter.FAILING in filter.offered) {
+                ToggleChip(
+                    selected = QuickFilter.FAILING in filter.quick,
+                    onClick = { onIntent(ListIntent.ToggleQuickFilter(QuickFilter.FAILING)) },
+                    label = { Text(stringResource(Res.string.filter_failing, filter.failing)) },
+                )
+            }
+            if (QuickFilter.WARNINGS in filter.offered) {
+                ToggleChip(
+                    selected = QuickFilter.WARNINGS in filter.quick,
+                    onClick = { onIntent(ListIntent.ToggleQuickFilter(QuickFilter.WARNINGS)) },
+                    label = { Text(stringResource(Res.string.filter_warnings, filter.warnings)) },
+                )
+            }
             filter.routeSelector?.let { selector ->
                 ScopeChip(stringResource(Res.string.filter_route_chip, selector))
             }

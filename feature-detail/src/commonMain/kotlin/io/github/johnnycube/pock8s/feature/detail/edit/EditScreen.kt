@@ -444,7 +444,10 @@ internal fun editMessageText(message: EditMessage): String = when (message) {
     EditMessage.REBASE_FAILED -> stringResource(Res.string.edit_rebase_failed)
 }
 
-/** The editor, and in the same place while the draft is checked ([step] null): its field keeps the focus and the cursor. */
+/**
+ * The editor, and in the same place while the draft is checked ([step] null): its field keeps the focus and the cursor, and
+ * the Review button stays, disabled, so a screen reader that pressed it is still on it and not in the text.
+ */
 @Composable
 private fun Editing(
     state: EditState,
@@ -474,10 +477,10 @@ private fun Editing(
         }
         val review = { onIntent(EditIntent.Review) }
         editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review.takeIf { step != null }))
-        if (textOnly || step == null) return@Column
+        if (textOnly) return@Column
         HorizontalDivider(color = Pock8sTheme.colors.line)
         Row(Modifier.fillMaxWidth().padding(12.dp, if (low) 2.dp else 12.dp), horizontalArrangement = Arrangement.End) {
-            Button(onClick = review) { Text(stringResource(Res.string.edit_review)) }
+            Button(onClick = review, enabled = step != null) { Text(stringResource(Res.string.edit_review)) }
         }
     }
 }
@@ -575,16 +578,17 @@ private fun ProblemsTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.spokenInRow(text).stepTitle(), style = MaterialTheme.typography.titleSmall)
 
 /** A polite live region: what answers the user's tap elsewhere on the screen, in pock8s's own words only. */
-private fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
+internal fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
 
 @Composable
 private fun ProblemRow(problem: EditProblem, onLine: (Int) -> Unit) {
     val colors = Pock8sTheme.colors
+    val words = listOfNotNull(problemPlace(problem), problemText(problem.kind)).joinToString(": ")
     Text(
-        listOfNotNull(problemPlace(problem), problemText(problem.kind)).joinToString(": "),
+        words,
         style = MaterialTheme.typography.bodySmall,
         color = if (problem.kind.blocking) colors.status(HealthState.FAILED) else colors.text,
-        modifier = Modifier.atLine(problem.line, onLine),
+        modifier = Modifier.atLine(problem.line, onLine).spokenInRow(words),
     )
 }
 
@@ -593,11 +597,12 @@ private fun CauseRow(located: LocatedCause, onLine: (Int) -> Unit) {
     val place = located.line?.let { stringResource(Res.string.edit_problem_line, it) }
     val field = located.cause.field ?: located.cause.reason.orEmpty()
     val text = stringResource(Res.string.edit_cause, field, located.cause.message.orEmpty())
+    val words = listOfNotNull(place, text).joinToString(" · ")
     // Text from the cluster: untrusted, never logged.
     WholeUntrustedText(
-        listOfNotNull(place, text).joinToString(" · "),
+        words,
         style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.atLine(located.line, onLine),
+        modifier = Modifier.atLine(located.line, onLine).spokenInRow(words),
     )
 }
 

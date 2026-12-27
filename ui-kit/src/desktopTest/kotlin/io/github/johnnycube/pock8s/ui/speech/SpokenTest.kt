@@ -85,6 +85,31 @@ class SpokenTest {
         "Ready 99999999999/1" to { spokenCell("Ready", "99999999999/1") },
     )
 
+    /** A screen reader ends each cell of a row with a full stop of its own. */
+    @Test
+    fun aMessageInACellLeavesItsFullStopOut() = check(
+        "Message Pulled the image in 2 seconds" to { spokenCell("Message", "Pulled the image in 2 seconds.") },
+        "Message Back-off restarting" to { spokenCell("Message", "Back-off restarting") },
+        "Message Back-off..." to { spokenCell("Message", "Back-off...") },
+    )
+
+    /** Three dots are no full stop: none of them is taken away, in a sentence and in a row's words as in a cell. */
+    @Test
+    fun threeDotsAtTheEndStay() = runDesktopComposeUiTest {
+        setContent {
+            Pock8sTheme {
+                Box(Modifier.testTag("sentence").spokenInRow("Waiting..."))
+                Box(Modifier.testTag("stop").spokenInRow("Done."))
+                Box(Modifier.testTag("row").rowWords("Loading...", "Ready."))
+            }
+        }
+        fun said(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
+        assertEquals(null, said("sentence"), "said as it is drawn")
+        assertEquals(listOf("Done"), said("stop"))
+        val row = onNodeWithTag("row").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        assertEquals("Loading..., Ready", row)
+    }
+
     /** kubectl's brackets say that the server knows no value; a screen reader makes "less than none greater than" of them. */
     @Test
     fun aCellWithoutAValueSaysSo() = check(

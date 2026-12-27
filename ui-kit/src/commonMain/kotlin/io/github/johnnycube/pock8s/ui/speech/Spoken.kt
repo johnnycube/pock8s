@@ -91,7 +91,8 @@ fun spokenTimes(count: Int): String = counted(Res.plurals.spoken_times, count.to
 /**
  * What a cell of the server's table says: restarts with the last one's age, `0/1` as ready or as what the column counts,
  * an age in words, and every other value after the name of its column, since the head of the table is far away or not
- * there at all. The value and the name are the cluster's text: each is said as it is drawn ([drawnWords]). Null for an empty cell and for a value without a column's name, which names itself.
+ * there at all. A message leaves its full stop out: the screen reader puts one of its own between the cells of a row. The
+ * value and the name are the cluster's text: each is said as it is drawn ([drawnWords]). Null for an empty cell and for a value without a column's name, which names itself.
  *
  * Only a column that [holdsAges] has ages: `587m` in a column for CPU is a part of a core.
  */
@@ -110,7 +111,7 @@ fun spokenCell(column: String, value: String, holdsAges: Boolean = isAgeColumn(c
         }
     }
     // `<none>` and `<unknown>`, without the brackets that a screen reader would call "less than".
-    val said = (if (holdsAges) spokenAge(value) else null) ?: drawnWords(value.removeSurrounding("<", ">"))
+    val said = (if (holdsAges) spokenAge(value) else null) ?: drawnWords(value.removeSurrounding("<", ">")).withoutFullStop()
     return if (name == "age") stringResource(Res.string.spoken_age, said) else stringResource(Res.string.spoken_named, named, said)
 }
 
@@ -167,8 +168,8 @@ private val RESTARTS = Regex("([0-9]{1,9})(?: \\(([0-9smhdy]+) ago\\))?")
  * row and would say two. Made safe here, as it may be the cluster's, and cut at the [maxLength] of the text it stands on.
  */
 @Composable
-fun Modifier.spokenInRow(sentence: String, maxLength: Int = WHOLE_MAX_LENGTH): Modifier = if (sentence.endsWith(".")) {
-    spokenAs(drawnWords(sentence, maxLength, allowLineBreaks = true).removeSuffix("."))
+fun Modifier.spokenInRow(sentence: String, maxLength: Int = WHOLE_MAX_LENGTH): Modifier = if (sentence.endsWithFullStop()) {
+    spokenAs(drawnWords(sentence, maxLength, allowLineBreaks = true).withoutFullStop())
 } else {
     this
 }
@@ -180,7 +181,7 @@ fun Modifier.spokenInRow(sentence: String, maxLength: Int = WHOLE_MAX_LENGTH): M
  */
 @Composable
 fun Modifier.rowWords(vararg words: String?): Modifier {
-    val said = words.filterNot { it.isNullOrBlank() }.map { drawnWords(it.orEmpty(), WHOLE_MAX_LENGTH).removeSuffix(".") }
+    val said = words.filterNot { it.isNullOrBlank() }.map { drawnWords(it.orEmpty(), WHOLE_MAX_LENGTH).withoutFullStop() }
     return semantics(mergeDescendants = true) { text = AnnotatedString(said.joinToString()) }
 }
 
@@ -195,6 +196,11 @@ fun <T> keptWhileRead(tag: String, words: T, subject: Any? = null): T {
     val kept = remember(here, subject) { words }
     return if (here) kept else words
 }
+
+/** Whether a full stop ends this text; the last of several dots, as in "Back-off...", is none. */
+private fun String.endsWithFullStop(): Boolean = endsWith(".") && !endsWith("..")
+
+private fun String.withoutFullStop(): String = if (endsWithFullStop()) dropLast(1) else this
 
 /** [parts] one after the other, each with one full stop, whether it came with one or not. */
 fun sentences(parts: List<String>): String = parts.filter { it.isNotBlank() }.joinToString(" ") { it.trimEnd('.', ' ') + "." }

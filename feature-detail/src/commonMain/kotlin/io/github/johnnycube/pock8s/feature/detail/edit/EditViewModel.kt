@@ -267,6 +267,8 @@ class EditViewModel(
         if (work?.isActive == true) return
         val text = editor.text
         work = viewModelScope.launch {
+            // The problems of the last check go from the screen, and their marks in the text with them.
+            editor.diagnostics = emptyList()
             mutable.update { it.copy(step = EditStep.Checking, attempt = it.attempt + 1, message = null) }
             when (val preparation = useCases.prepareEdit(cluster, base, text)) {
                 is EditPreparation.Ready -> {

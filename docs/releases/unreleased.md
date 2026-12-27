@@ -577,6 +577,22 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   before every part that starts like a formula, also behind a NUL or another character that does not show. Checked with
   LibreOffice, with comma, semicolon and tab as separator. `cluster` holds the cluster's name now; its id is the last
   column, `cluster_id`, which a sheet that read `cluster` as an id must use.
+- **"The server will start a new rollout"** stands over a review only when the pod template changes. It also stood there
+  for a change of the replicas alone.
+- **The prompt for a write window** names the cluster by its name and code, or by its code alone when the name is long, and
+  says the 10 minutes; or it says that the cluster's name could not be read. It named no cluster.
+- **Warnings in a list of events** counts the events of type Warning. It said 0. **Failing**, which means nothing for an
+  event, is gone from that list.
+- **A write window that closed during a review:** the message says when you must review the changes again. It promised the
+  same changes, also after a lock, which takes the dry run with it.
+- **Review in Edit YAML and Apply** stays in place, disabled, while the server is asked. A screen reader that had pressed
+  it fell into the text.
+- **A manifest that becomes invalid while you type** is announced once, with its first problem.
+- **The red line number in Edit YAML** goes with the problem it belonged to.
+- **Start empty in Apply** puts the cursor into the text, and a tap anywhere below the text goes to its end.
+- **What an export of the action log says** is in view when Settings opens again after a lock.
+- **Fewer double full stops,** in the problems that open their line, the notes in a list and the messages in a list's cells.
+- The last ten points are checked by tests only, not yet on an emulator or a device.
 
 ## Fixes found by the checks of 0.4.0
 

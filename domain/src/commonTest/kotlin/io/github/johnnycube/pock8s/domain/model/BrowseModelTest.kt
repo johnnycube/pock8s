@@ -66,6 +66,25 @@ class BrowseModelTest {
         assertEquals(emptyList(), names(ListPrefs(text = ListFilter.Text("["))))
     }
 
+    /** An event has no health: Warnings is about its Type, and Failing could only say 0. */
+    @Test
+    fun theWarningsOfAListOfEventsAreThoseOfTypeWarning() {
+        val newer = Fixtures.events.copy(gvk = GroupVersionKind(GroupKind("events.k8s.io", "Event"), "v1"))
+        for (type in listOf(Fixtures.events, newer)) {
+            val table = Fixtures.eventTable("pulled" to "Normal", "backoff" to "Warning", type = type)
+            val filters = QuickFilters(type.groupKind, table)
+            assertEquals(setOf(QuickFilter.WARNINGS), filters.offered)
+            assertEquals(1, filters.count(QuickFilter.WARNINGS))
+            assertEquals(0, filters.count(QuickFilter.FAILING))
+            fun names(vararg quick: QuickFilter) = RowView.apply(table, ListPrefs(quickFilters = quick.toSet())).map { it.ref.name }
+            assertEquals(listOf("backoff"), names(QuickFilter.WARNINGS))
+            assertEquals(listOf("backoff", "pulled"), names(QuickFilter.FAILING), "saved by an older version, with no chip to turn it off")
+            val without = table.copy(columns = table.columns.map { if (it.name == "Type") it.copy(name = "Kind") else it })
+            assertEquals(emptySet(), QuickFilters(type.groupKind, without).offered, "a server that does not say the type")
+        }
+        assertEquals(QuickFilter.entries.toSet(), QuickFilters(GroupKind.POD, Fixtures.podTable()).offered)
+    }
+
     @Test
     fun rowViewSortsNumbersAsNumbersAndHealthByAttention() {
         val table = Fixtures.podTable(

@@ -105,6 +105,22 @@ class PreviewManifestTest {
         assertEquals(listOf<EditNotice>(EditNotice.GitOps(GitOpsTool.FLUX, null)), ready.notices)
     }
 
+    /** Without the server's object only the manifest is there, whose template lacks the defaults: that is no new template. */
+    @Test
+    fun aRolloutIsSaidFromTheServersObjectOnly() = runTest {
+        val web = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
+        fun deployment(vararg template: Pair<String, FieldNode>) =
+            tree(web, "apps/v1", more = arrayOf("spec" to obj("template" to obj(*template))))
+        val live = live(web, content = deployment("image" to text("web:1"), "restartPolicy" to text("Always")))
+        val manifest = prepared(document(web, "apps/v1"), live, content = deployment("image" to text("web:1")))
+        h.writes().result = { WriteResult.Accepted(answer = null) }
+        val unanswered = assertIs<ManifestPreview.Ready>(h.preview(h.lab.id, manifest))
+        assertFalse(unanswered.fromServer)
+        assertFalse(unanswered.diff.startsRollout)
+        answers(deployment("image" to text("web:2"), "restartPolicy" to text("Always")))
+        assertTrue(assertIs<ManifestPreview.Ready>(h.preview(h.lab.id, manifest)).diff.startsRollout)
+    }
+
     @Test
     fun aDryRunThatChangesNothingOffersNoApply() = runTest {
         val live = live()

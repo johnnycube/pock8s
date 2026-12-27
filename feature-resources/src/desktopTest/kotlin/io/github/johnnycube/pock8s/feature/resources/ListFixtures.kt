@@ -27,6 +27,8 @@ import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.MetricsUnavailable
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.QuickFilters
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowKey
@@ -103,6 +105,7 @@ object ListFixtures {
         allNamespaces: Boolean = false,
     ): ResourceListState {
         val visible = RowView.apply(table, prefs, allNamespaces)
+        val filters = QuickFilters(table.type.groupKind, table)
         return ResourceListState(
             clusterId = lab,
             kindLabel = table.type.plural,
@@ -117,8 +120,9 @@ object ListFixtures {
                 draft = prefs.text?.pattern.orEmpty(),
                 text = prefs.text?.pattern,
                 quick = prefs.quickFilters,
-                failing = table.rows.count { it.health.state == HealthState.FAILED },
-                warnings = table.rows.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED },
+                offered = filters.offered,
+                failing = filters.count(QuickFilter.FAILING),
+                warnings = filters.count(QuickFilter.WARNINGS),
             ),
             drills = drills,
             now = now,

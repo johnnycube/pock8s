@@ -55,6 +55,7 @@ import io.github.johnnycube.pock8s.feature.detail.edit.LocatedCause
 import io.github.johnnycube.pock8s.feature.detail.edit.SideBySideDiff
 import io.github.johnnycube.pock8s.feature.detail.edit.StepMessage
 import io.github.johnnycube.pock8s.feature.detail.edit.UnifiedDiff
+import io.github.johnnycube.pock8s.feature.detail.edit.announced
 import io.github.johnnycube.pock8s.feature.detail.edit.reviewShortcut
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_applied
@@ -201,7 +202,8 @@ internal fun Work(
                     },
                 )
             }
-            // The editor is in the same place while an object is checked: its field keeps the focus and the cursor.
+            // The editor is in the same place while an object is checked: its field keeps the focus and the cursor. The
+            // Review button stays too, disabled, so a screen reader that pressed it is still on it and not in the text.
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val checking = step is ApplyStep.Checking
                 // At most about half of the height, so the editor stays in view; it scrolls beyond, at any font size.
@@ -211,7 +213,7 @@ internal fun Work(
                         ActivityBar(active = true, description = null)
                         Text(
                             stringResource(Res.string.apply_checking_object),
-                            Modifier.padding(16.dp, 8.dp),
+                            Modifier.padding(16.dp, 8.dp).announced(),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     } else {
@@ -222,7 +224,7 @@ internal fun Work(
                     }
                     val review = { if (state.canReview) onIntent(ApplyIntent.Review) }
                     editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review.takeIf { !checking }))
-                    if (reviewBar && !checking) ReviewBar(state, onIntent, besideReview)
+                    if (reviewBar) ReviewBar(state, onIntent, besideReview)
                 }
             }
         }

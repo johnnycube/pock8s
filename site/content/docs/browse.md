@@ -103,6 +103,8 @@ Two chips under the field narrow the list further:
 - **Failing** shows the failed rows. The chip shows their count.
 - **Warnings** shows rows with a warning or a failure.
 
+A list of events has only **Warnings**: it counts and shows the events of type `Warning`.
+
 Every active filter shows as a chip that you can remove. When filters hide rows, the list says how many.
 
 You can also filter from the [palette](../navigate/#command-palette): `po /crash`, `po -l app=api`.
@@ -357,4 +359,5 @@ masked here also while values are shown on the overview.
 - To see all events of a namespace, open the kind `ev` (events) like any other kind, for example `ev` in the
   palette.
 - A namespace without events says **No events**: the server keeps events for about an hour by default, and new ones
-  appear as they happen. With **Warnings** on and no warning among the events, **No warnings** offers **Show all events**.
+  appear as they happen. With **Warnings** on and no warning among the events, the list says **No events match the
+  filters** and offers **Clear filters**.

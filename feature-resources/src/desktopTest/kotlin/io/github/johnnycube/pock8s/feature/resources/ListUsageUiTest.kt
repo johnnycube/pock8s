@@ -14,12 +14,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The usage on the pod list: said in words, empty for a pod without a value, a note when there is none at all. */
 @OptIn(ExperimentalTestApi::class)
@@ -36,6 +38,22 @@ class ListUsageUiTest {
                 cells.first().config.getOrNull(SemanticsProperties.ContentDescription)?.single(),
             )
             onNodeWithTag(USAGE_NOTE_TAG).assertDoesNotExist()
+        }
+    }
+
+    /** Failing could only say 0 of events; the other lists have both. */
+    @Test
+    fun aListOfEventsOffersTheWarningsOnly() {
+        for ((table, chips) in listOf(
+            Fixtures.eventTable("pulled" to "Normal", "backoff" to "Warning") to listOf("Warnings 1"),
+            ListFixtures.pods to listOf("Failing", "Warnings"),
+        )) {
+            ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT), content = {
+                ListFixtures.Screen(ListFixtures.ready(table), withPane = false)
+            }) {
+                chips.forEach { onNode(hasText(it, substring = true) and hasClickAction()).assertExists(it) }
+                if (chips.size == 1) onNode(hasText("Failing", substring = true) and hasClickAction()).assertDoesNotExist()
+            }
         }
     }
 
@@ -72,7 +90,9 @@ class ListUsageUiTest {
         ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = {
             ListFixtures.Screen(ListFixtures.podsUsageUnavailable(), withPane = false)
         }) {
-            onNodeWithTag(USAGE_NOTE_TAG).assertExists()
+            // In a list a screen reader puts a full stop of its own behind each item.
+            val note = onNodeWithTag(USAGE_NOTE_TAG).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+            assertTrue(note.isNotEmpty() && !note.endsWith("."), note)
             val cells = onAllNodesWithTag(USAGE_CELL_TAG, useUnmergedTree = true).fetchSemanticsNodes()
             assertEquals(16, cells.size, "two empty cells a row in the table")
             onNodeWithText("CPU").assertExists()

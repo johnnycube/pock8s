@@ -216,7 +216,7 @@
     <string name="edit_not_sent_stale">Not sent: the object changed on the cluster after the dry run. Nothing was sent. Review the changes again.</string>
     <string name="edit_not_sent_unsupported">Not sent: this server cannot save an edited object this way. Nothing was sent. Your draft is kept.</string>
     <string name="edit_dry_run_again">The dry run is no longer valid. Review the changes again.</string>
-    <string name="edit_window_closed">The write window closed. Nothing was sent. Open it again to confirm the same changes.</string>
+    <string name="edit_window_closed">The write window closed. Nothing was sent. Open it again to go on. If pock8s was locked or in the background meanwhile, or the review is older than 10 minutes, review the changes again.</string>
     <string name="edit_window_not_opened">The write window did not open. Nothing was sent.</string>
     <string name="edit_rebased">Rebased on the current version. Review the changes again: a new dry run is needed.</string>
     <string name="edit_rebased_mine">Rebased, keeping your values over theirs. Review the changes again: saving now asks for the object's name.</string>

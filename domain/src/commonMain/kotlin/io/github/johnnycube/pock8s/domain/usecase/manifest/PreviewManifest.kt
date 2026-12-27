@@ -227,7 +227,11 @@ private suspend fun dryRun(
                 keys,
                 live?.ownership ?: FieldOwnership.NONE,
                 manifest.statusSubresource || live?.statusSubresource == true,
-            )
+            ).let { diff ->
+                // Without the server's object there is only the manifest, whose template lacks the defaults of the live one:
+                // the difference says nothing about a rollout.
+                if (answer == null) diff.copy(startsRollout = false) else diff
+            }
             if (diff.isEmpty) return ManifestPreview.NoChange
             ManifestPreview.Ready.of(
                 manifest, request, receipt, diff, answer?.warnings.orEmpty(), answer?.warningsTruncated == true, tier, friction,

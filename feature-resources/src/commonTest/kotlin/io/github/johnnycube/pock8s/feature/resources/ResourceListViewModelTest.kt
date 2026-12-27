@@ -539,6 +539,20 @@ class ResourceListViewModelTest {
         assertEquals(3, viewModel.state.value.rows.size)
     }
 
+    /** Regression: the chip said "Warnings 0" above an event of type Warning. */
+    @Test
+    fun theWarningsOfAListOfEventsAreCountedByTheirType() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.EVENT)
+        assertEquals(setOf(QuickFilter.WARNINGS), viewModel.state.value.filter.offered, "before the first rows")
+        harness.table(GroupKind.EVENT).value =
+            ListState.Ready(Fixtures.eventTable("pulled" to "Normal", "backoff" to "Warning", "created" to "Normal"))
+        assertEquals(1, viewModel.state.value.filter.warnings)
+        assertEquals(setOf(QuickFilter.WARNINGS), viewModel.state.value.filter.offered)
+
+        viewModel.onIntent(ListIntent.ToggleQuickFilter(QuickFilter.WARNINGS))
+        assertEquals(listOf("backoff"), viewModel.state.value.rows.map { it.ref.name })
+    }
+
     @Test
     fun sortByColumnTogglesDirectionAndIsSaved() = runTest(dispatcher) {
         val viewModel = listOf()

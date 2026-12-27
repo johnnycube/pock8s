@@ -152,6 +152,31 @@ class EditViewModelTest {
         assertTrue(server.writes.dryRuns.isEmpty(), "no dry run of a text that does not parse")
     }
 
+    /** Regression: the gutter kept the line red after the list of problems was gone. */
+    @Test
+    fun theMarksGoWithTheProblemsTheyBelongTo() = runTest(dispatcher) {
+        val server = EditCluster()
+        val vm = viewModel(server)
+        draft.replace("replicas: 2", "replicas: two")
+        vm.onIntent(EditIntent.Review)
+        assertEquals(1, draft.diagnostics.size)
+        draft.replace("replicas: two", "replicas: 2")
+        vm.onIntent(EditIntent.Review)
+        assertEquals(EditMessage.UNCHANGED, vm.state.value.message)
+        assertEquals(emptyList(), draft.diagnostics)
+
+        draft.replace("replicas: 2", "replicas: two")
+        vm.onIntent(EditIntent.Review)
+        assertEquals(1, draft.diagnostics.size)
+        draft.replace("replicas: two", "replicas: 3")
+        server.writes.onSend = { awaitCancellation() }
+        vm.onIntent(EditIntent.Review)
+        assertEquals(EditStep.Checking, vm.step)
+        draft.replace("replicas: 3", "replicas: 4")
+        assertEquals(EditStep.Editing(fromField = true), vm.step)
+        assertEquals(emptyList(), draft.diagnostics, "a check that typing ended")
+    }
+
     @Test
     fun theSchemasHintsDoNotStopTheDryRun() = runTest(dispatcher) {
         val vm = viewModel(EditCluster())
@@ -326,6 +351,25 @@ class EditViewModelTest {
         assertEquals(1, server.writes.dryRuns.size, "no new dry run")
         vm.onIntent(EditIntent.Confirm(Confirmation.DiffAccepted(again.preview.receipt, held = true)))
         assertIs<EditStep.Saved>(vm.step)
+    }
+
+    /** A lock closes the window too and takes the dry run with it; what the message says then is in EditAccessibilityTest. */
+    @Test
+    fun aWindowThatALockClosedOpensAgainForANewReviewOnly() = runTest(dispatcher) {
+        val rig = EditRig()
+        val server = EditCluster(rig, rig.prod.profile.id)
+        rig.openWindow(rig.prod.profile.id)
+        val vm = viewModel(server)
+        draft.replace("replicas: 2", "replicas: 3")
+        val review = vm.review()
+        // What the app's lock and a trip to the background both do.
+        rig.authority.window.closeAll()
+        vm.onIntent(EditIntent.Confirm(Confirmation.DiffAccepted(review.preview.receipt, held = true)))
+        assertEquals(EditMessage.WINDOW_CLOSED, vm.state.value.message)
+        vm.onIntent(EditIntent.OpenWindow)
+        vm.onIntent(EditIntent.Confirm(Confirmation.DiffAccepted(review.preview.receipt, held = true)))
+        assertEquals(EditMessage.DRY_RUN_AGAIN, vm.state.value.message)
+        assertTrue(server.writes.sent.isEmpty())
     }
 
     @Test

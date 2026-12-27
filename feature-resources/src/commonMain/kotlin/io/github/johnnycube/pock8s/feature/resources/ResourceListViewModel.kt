@@ -23,6 +23,8 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.QuickFilters
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowView
 import io.github.johnnycube.pock8s.domain.model.SelectorProblem
@@ -36,7 +38,6 @@ import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
-import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
@@ -435,7 +436,12 @@ class ResourceListViewModel(
         clusterId = args.cluster,
         kindLabel = args.kind.likelyPlural,
         scope = covered,
-        filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector, labelFilter = args.labelFilter),
+        filter = FilterModel(
+            routeSelector = routeSelector,
+            fieldSelector = args.fieldSelector,
+            labelFilter = args.labelFilter,
+            offered = QuickFilters(args.kind, table = null).offered,
+        ),
         cluster = args.clusterLabel,
     )
 
@@ -487,6 +493,7 @@ class ResourceListViewModel(
         var rows = shown?.let { RowModels.build(it, visible, namespaces) }.orEmpty()
         if (held) rows = RowOrder.hold(heldKeys, rows)
         heldKeys = rows.map { it.key }
+        val filters = QuickFilters(args.kind, shown)
         val type = shown?.type
         if (type != null) covered = NamespaceScope.effective(type, args.scope)
         return ResourceListState(
@@ -508,9 +515,10 @@ class ResourceListViewModel(
                 routeSelector = routeSelector,
                 fieldSelector = args.fieldSelector,
                 labelFilter = args.labelFilter,
-                quick = prefs.quickFilters,
-                failing = shown?.rows?.count { it.health.state == HealthState.FAILED } ?: 0,
-                warnings = shown?.rows?.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED } ?: 0,
+                quick = prefs.quickFilters intersect filters.offered,
+                offered = filters.offered,
+                failing = filters.count(QuickFilter.FAILING),
+                warnings = filters.count(QuickFilter.WARNINGS),
             ),
             drills = type?.let { DrillRules.hasInfoZone(DrillRules.resolve(it.group, it.kind, hasScaleSelector = it.hasScale)) } ?: false,
             health = shown?.rows?.let { all -> all.isEmpty() || all.any { it.health.judged } } ?: true,

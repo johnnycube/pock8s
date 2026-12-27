@@ -113,6 +113,10 @@ cluster is shown as it is, with hidden and direction-changing characters marked.
 
 {{< screenshot src="feature-detail/edit-diff-side/expanded-dark.png" alt="The review on a wide tablet with the YAML before and after side by side" caption="Side by side" >}}
 
+For a new pod template of a Deployment, StatefulSet or DaemonSet the review says that the server will start a new
+rollout. A change of the replicas alone starts none, nor does a template that a paused Deployment or the update strategy
+`OnDelete` holds back.
+
 ## Confirm and save
 
 The confirmation is of the diff on screen and nothing else: change the YAML after the dry run, wait more than ten
@@ -126,7 +130,8 @@ minutes, or let the app lock, and you review again. How you confirm depends on t
 
 After the save pock8s says whether the server stored the object as the dry run showed, or how many values differ, for
 example because a webhook changed since. If the write window closed before you confirmed, open it again: the same diff
-still confirms. If pock8s did not send the change, it says why, for example because the app locked after you confirmed,
+still confirms, unless pock8s was locked or in the background meanwhile or the diff is older than ten minutes; then you
+review again. If pock8s did not send the change, it says why, for example because the app locked after you confirmed,
 and what to do. If the answer was lost, pock8s says the outcome is unknown; your draft stays in memory until you leave
 the screen, and **Check the object** takes you to the object to see what it holds. pock8s never sends the change again
 by itself. A field another manager owns is listed with its manager and never taken over.

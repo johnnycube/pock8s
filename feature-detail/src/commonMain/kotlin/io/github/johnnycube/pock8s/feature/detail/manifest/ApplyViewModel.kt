@@ -438,7 +438,12 @@ class ApplyViewModel(
                 openFile(intent.picker)
             }
             is ApplyIntent.AskReplace -> mutable.update { it.copy(confirmingReplace = intent.source) }
-            ApplyIntent.StartEmpty -> intake(EMPTY)
+            ApplyIntent.StartEmpty -> {
+                intake(EMPTY)
+                // To type into, so the cursor is in it already.
+                mutable.update { it.copy(fromField = true) }
+                editor?.edit(0)
+            }
             is ApplyIntent.Select -> select(intent.index)
             ApplyIntent.Previous -> state.value.selected?.let { select(it - 1) }
             ApplyIntent.Next -> state.value.selected?.let { select(it + 1) }

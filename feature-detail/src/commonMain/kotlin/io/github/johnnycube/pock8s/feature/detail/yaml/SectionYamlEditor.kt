@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.detail.yaml
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -59,7 +60,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -545,7 +548,23 @@ class SectionYamlEditor(
                 revealing = null
             }
 
-            LazyColumn(Modifier.fillMaxSize().testTag(EDITOR_LIST_TAG), state = listState) {
+            val keyboard = LocalSoftwareKeyboardController.current
+            // The field is as high as its text. A tap in the empty space below it, most of the editor in a short document,
+            // goes to the end of the text, as in any other editor.
+            val below = if (open == null || after.isNotEmpty()) {
+                Modifier
+            } else {
+                Modifier.pointerInput(open) {
+                    detectTapGestures { tap ->
+                        val end = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "section" }?.let { it.offset + it.size }
+                        if (end == null || tap.y < end) return@detectTapGestures
+                        open.field.edit { selection = TextRange(length) }
+                        open.focus.requestFocus()
+                        keyboard?.show()
+                    }
+                }
+            }
+            LazyColumn(Modifier.fillMaxSize().then(below).testTag(EDITOR_LIST_TAG), state = listState) {
                 fun row(line: Int, shown: Int) {
                     // Above its line, which may wrap past the window's height; revealing the line shows the notice.
                     if (tooLong == line) {
