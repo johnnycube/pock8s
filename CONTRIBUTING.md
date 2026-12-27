@@ -115,6 +115,8 @@ the code. A module gets screenshots with the plugin `io.github.takahirom.roboraz
 `desktopTest` and `ScreenshotMatrix.capture("name") { Screen(state, onIntent = {}) }`.
 A golden lets 0.2 % of its pixels differ (`ScreenshotMatrix.CHANGE_THRESHOLD`), so a changed word or mark can pass it: assert such
 text as a node in a UI test, as `DescriptorSemanticsTest` does for a status word and a column header's mark.
+A sample holds only characters the bundled fonts have, or that the terminal draws itself (`CellDrawing`): any other is drawn in a
+system font, and the golden fails on another machine.
 
 ### On an emulator
 

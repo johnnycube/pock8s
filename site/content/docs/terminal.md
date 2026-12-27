@@ -71,7 +71,8 @@ is the terminal, and under that the key row.
   reading. **Back to the prompt**, or
   any key you type, brings you back.
 - **Colours**: a program chooses its colours, and pock8s makes text lighter or darker where it would be hard to read
-  on its background (less than 4.5:1), dimmed text included.
+  on its background (less than 4.5:1), dimmed text included. Frames and bars keep the program's colour; pock8s draws them
+  itself, so they look the same on every phone.
 
 {{< screenshot src="feature-terminal/terminal-running/compact-dark.png" alt="A shell in shop/api-7d9c-x1/api: a listing with coloured names, and the key row with ESC, TAB, CTRL, ALT and the arrows" caption="A shell on a phone" >}}
 

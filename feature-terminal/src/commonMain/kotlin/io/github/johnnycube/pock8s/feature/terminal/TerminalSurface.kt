@@ -152,8 +152,8 @@ internal class TerminalColors(val foreground: Color, val background: Color, val 
 
 /**
  * The terminal's cells on a canvas (decision 0004). Everything the program printed reaches the screen through here and
- * only here: drawn as glyphs in cells, clipped to the surface, never as text the app lays out elsewhere, so no output
- * can draw over the app's own controls or pass for them.
+ * only here: drawn as glyphs, or as the lines and blocks of [drawCell], in cells, clipped to the surface, never as text
+ * the app lays out elsewhere, so no output can draw over the app's own controls or pass for them.
  *
  * The size in cells follows the surface and [fontSize]: the cell is one advance of the monospace font wide and one line
  * high. A change goes to [onResize]; the ViewModel waits for the size to hold still before the shell hears of it. A tap
@@ -477,15 +477,24 @@ private fun DrawScope.drawFrame(frame: TerminalFrame, measurer: TextMeasurer, ba
             if (background != defaultBackground) {
                 drawRect(background, Offset(column * cell.width, y), Size(width * cell.width, cell.height))
             }
-            val text = textOf(line, column, end)
-            if (text.isNotBlank() && !style.isInvisible) {
+            val drawnByCell = isDrawnByCell(line.codes[column]) && column !in line.marked
+            // What the terminal draws itself needs text only for a line under or through it, which a no-break space carries.
+            val text = if (drawnByCell) NO_BREAK_SPACE else textOf(line, column, end)
+            if ((drawnByCell || text.isNotBlank()) && !style.isInvisible) {
                 val foreground = when {
                     !isDrawing(line.codes[column]) -> colors.drawn(chosen, background, style.isDim)
                     style.isDim -> dimmed(chosen, background)
                     else -> chosen
                 }
-                val layout = measure(measurer, text, base, style, foreground)
-                drawText(layout, topLeft = Offset(column * cell.width, y))
+                if (drawnByCell) {
+                    // Whole pixels, the same for the end of one cell and the start of the next, so that no seam shows.
+                    val left = (column * cell.width).roundToInt()
+                    val right = ((column + width) * cell.width).roundToInt()
+                    drawCell(line.codes[column], left, y.roundToInt(), right, cell.height.roundToInt(), foreground)
+                }
+                if (!drawnByCell || style.isUnderline || style.isStrikethrough) {
+                    drawText(measure(measurer, text, base, style, foreground), topLeft = Offset(column * cell.width, y))
+                }
             }
             column = end
         }
@@ -585,5 +594,6 @@ private const val SAMPLE = "MMMMMMMMMMMMMMMMMMMM"
 private const val TEXT_CACHE = 512
 internal const val LINE_HEIGHT = 1.25f
 private const val ASCII_END = 0x7F
+private const val NO_BREAK_SPACE = "\u00A0"
 private const val CURSOR_ALPHA = 0.55f
 private const val OPAQUE = 0xFF000000.toInt()

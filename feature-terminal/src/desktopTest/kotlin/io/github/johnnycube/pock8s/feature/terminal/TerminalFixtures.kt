@@ -88,6 +88,27 @@ internal object TerminalFixtures {
         )
     }
 
+    /** The lines and blocks the terminal draws itself: frames of each weight, a mixed table, dashes, bars, shades and quadrants. */
+    fun drawings(columns: Int, rows: Int): TerminalFrame = frameOf(
+        columns,
+        rows,
+        listOf(
+            "┌───┬───┐  ┏━━━┳━━━┓  ╔═══╦═══╗",
+            "│ a │ b │  ┃ a ┃ b ┃  ║ a ║ b ║",
+            "├───┼───┤  ┣━━━╋━━━┫  ╠═══╬═══╣",
+            "│ c │ d │  ┃ c ┃ d ┃  ║ c ║ d ║",
+            "└───┴───┘  ┗━━━┻━━━┛  ╚═══╩═══╝",
+            "╒═══╤═══╕  ╓───╥───╖  ┍━━━┯━━━┑",
+            "│ e │ f │  ║ e ║ f ║  │ e │ f │",
+            "╞═══╪═══╡  ╟───╫───╢  ┝━━━┿━━━┥",
+            "╘═══╧═══╛  ╙───╨───╜  ┕━━━┷━━━┙",
+            "╭───────╮  ┄┄┄ ┈┈┈ ╌╌╌ ┆ ┊ ╎ ╱╲",
+            "╰───────╯  ┅┅┅ ┉┉┉ ╍╍╍ ┇ ┋ ╏ ╲╱ ╳",
+            "▁▂▃▄▅▆▇█ ▉▊▋▌▍▎▏ ▀▐ ▔▕ ░▒▓█",
+            "▖▗▘▙▚▛▜▝▞▟ \u001b[34m████\u001b[44m    \u001b[0m \u001b[2;32m████\u001b[0m \u001b[4m──\u001b[0m \u001b[7m┌┐\u001b[0m",
+        ).joinToString("\r\n") + "\r\n$ ",
+    )
+
     /** Reverse, underline, dim, a colour of the 256 and a 24-bit colour. */
     private const val STYLES = "\u001b[7mreverse\u001b[0m \u001b[4munderline\u001b[0m \u001b[2mdim\u001b[0m " +
         "\u001b[38;5;208m256\u001b[0m \u001b[38;2;120;200;255mrgb\u001b[0m"

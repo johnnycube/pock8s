@@ -98,6 +98,13 @@ class TerminalScreenshotTest {
         TerminalScreen(TerminalFixtures.running(), TerminalFixtures.colours(columns, rows), onIntent = {})
     }
 
+    /** The lines and blocks the terminal draws itself, as its font has none of them. */
+    @Test
+    fun drawings() = ScreenshotMatrix.capture("terminal-drawings", sizes = listOf(ScreenshotSize.COMPACT)) { variant ->
+        val (columns, rows) = TerminalFixtures.size(variant)
+        TerminalScreen(TerminalFixtures.running(), TerminalFixtures.drawings(columns, rows), onIntent = {})
+    }
+
     /** Large text: the strip wraps, the key row keeps its touch size and scrolls, the cells grow with the font scale. */
     @Test
     fun runningLargeFont() = ScreenshotMatrix.captureLargeFont("terminal-running", height = 860) {

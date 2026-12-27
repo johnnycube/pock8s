@@ -213,6 +213,8 @@ The rest of these notes says what is new since 0.4.0, the release before. "Known
   longer said twice.
 - **Text in the terminal** is always readable on its background: a colour a program chose that falls short of 4.5:1 is made
   lighter or darker, dimmed text included.
+- **Frames and bars in the terminal** are drawn by pock8s itself, not by whatever font the phone has for them, so lines meet
+  and bars have no gaps, on every device alike.
 - **Rows and keys that were too low** are a little higher: log lines, the terminal's keys and the command field of a wide
   window.
 - **Keyboard focus** has a ring that is easy to see, also on the button you hold, returns to the control that opened a sheet,
