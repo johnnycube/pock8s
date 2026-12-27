@@ -21,6 +21,8 @@ import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
  *
  * This is the first connection to a cluster that was just added, so a cluster on the local network fails here with
  * [KubeFailure.LocalNetworkDenied] while Android 17 blocks it, before anything connects.
+ *
+ * The demo cluster has no server, so nothing is asked and no name is looked up.
  */
 @Inject
 class ProbeServer(
@@ -29,6 +31,7 @@ class ProbeServer(
     private val checkLocalNetwork: CheckLocalNetwork,
 ) {
     suspend operator fun invoke(id: ClusterId): Outcome<ServerCheck> = caught(saving = false) {
+        if (id.isDemo) return Outcome.Failure(KubeFailure.Unexpected("The demo cluster has no server to check"))
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val endpoint = config.endpoint
         val pinned = endpoint.pin

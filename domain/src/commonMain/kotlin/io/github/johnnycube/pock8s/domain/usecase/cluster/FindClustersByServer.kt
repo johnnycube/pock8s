@@ -9,14 +9,15 @@ import kotlinx.coroutines.flow.first
 /**
  * The registered clusters another app's request names (spec, "Open from another app"). Origins only, both sides read by
  * the same rules: https, the host in lower case without a trailing dot, IPv6 by value, a missing port 443. A cluster
- * whose server has a base path matches by its origin, but never opens without the user's choice.
+ * whose server has a base path matches by its origin, but never opens without the user's choice. The demo cluster has no
+ * server, so no request names it, whatever address its row holds.
  */
 @Inject
 class FindClustersByServer(private val clusters: ClusterRepository) {
     suspend operator fun invoke(request: OpenClusterRequest): ClusterOpenMatch {
         if (request.isEmpty) return ClusterOpenMatch.NothingAsked
         val matches = clusters.observeAll().first().filter { cluster ->
-            request.servers.any { it.matches(cluster.endpoint.server) }
+            !cluster.id.isDemo && request.servers.any { it.matches(cluster.endpoint.server) }
         }
         val only = matches.singleOrNull()
         return when {

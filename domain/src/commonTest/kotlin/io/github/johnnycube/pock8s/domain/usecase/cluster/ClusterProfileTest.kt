@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -56,6 +57,14 @@ class RenameClusterTest {
     @Test
     fun keepingItsOwnNameIsNoDuplicate() = runTest {
         assertEquals(Outcome.Success(Unit), rename(ClusterId("lab"), "HomeLab", "LAB"))
+    }
+
+    @Test
+    fun theDemoKeepsItsNameAndCode() = runTest {
+        val demo = Fixtures.cluster(id = ClusterId.DEMO.value, name = "demo", code = "DEMO")
+        clusters.save(demo)
+        assertIs<KubeFailure.Unexpected>(rename(demo.id, "production", "PRD").failureOrNull())
+        assertEquals(demo, clusters[demo.id])
     }
 }
 

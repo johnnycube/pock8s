@@ -4,7 +4,15 @@ import kotlin.jvm.JvmInline
 import kotlin.time.Instant
 
 @JvmInline
-value class ClusterId(val value: String)
+value class ClusterId(val value: String) {
+    /** The demo cluster, by this id alone: a cluster of the same name or server under another id is a real one. */
+    val isDemo: Boolean get() = this == DEMO
+
+    companion object {
+        /** The fixed id of the demo cluster, whose answers are made up in the app. Every other id is random. */
+        val DEMO: ClusterId = ClusterId("demo-cluster")
+    }
+}
 
 enum class Environment {
     PRODUCTION,

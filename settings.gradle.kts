@@ -49,6 +49,7 @@ include(
     ":data-kube-writes",
     ":data-helm",
     ":data-observability",
+    ":data-demo",
     ":ui-kit",
     ":ui-testing",
     ":feature-shell",

@@ -11,11 +11,13 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Name and dock code of a cluster. Neither touches trust or guard rails, so no re-authentication: the environment, which
- * does, changes through [ChangeClusterSafety]. Names stay unique, ignoring case, as on import.
+ * does, changes through [ChangeClusterSafety]. Names stay unique, ignoring case, as on import. The demo cluster keeps its
+ * name and code: they say what it is wherever only they are shown.
  */
 @Inject
 class RenameCluster(private val clusters: ClusterRepository) {
     suspend operator fun invoke(id: ClusterId, name: String, code: String): Outcome<Unit> = caught(saving = true) {
+        if (id.isDemo) return Outcome.Failure(KubeFailure.Unexpected("The demo cluster keeps its name and code"))
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val newName = name.trim()
         val newCode = code.trim()

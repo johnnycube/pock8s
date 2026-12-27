@@ -198,6 +198,42 @@ class ModuleDependencyRulesTest {
     }
 
     @Test
+    fun `the demo cluster knows the domain and coroutines alone, and only the app uses it`() {
+        assertEquals(ModuleKind.DATA_DEMO, ModuleKind.of("data-demo"))
+        val allowed = listOf(
+            project("commonMainImplementation", ":domain"),
+            external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core"),
+            project("jvmTestImplementation", ":domain-testing"),
+        )
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-demo", allowed))
+        listOf(
+            project("commonMainImplementation", ":data-kube"),
+            project("commonMainImplementation", ":data-kube-writes"),
+            project("commonMainImplementation", ":data-vault"),
+            project("commonMainImplementation", ":domain-testing"),
+            project("commonMainImplementation", ":ui-kit"),
+            external("commonMainImplementation", "io.github.johnnycube:kube-kmp-client"),
+            external("commonMainImplementation", "io.ktor:ktor-client-core"),
+            external("commonMainImplementation", "com.squareup.okhttp3:okhttp"),
+            external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-json"),
+        ).forEach { assertEquals(1, ModuleDependencyRules.violations(":data-demo", listOf(it)).size, it.target) }
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":app-android", listOf(project("implementation", ":data-demo"))))
+        listOf(":feature-shell", ":data-kube", ":data-db", ":domain", ":ui-kit").forEach {
+            assertEquals(1, ModuleDependencyRules.violations(it, listOf(project("commonMainImplementation", ":data-demo"))).size, it)
+        }
+    }
+
+    @Test
+    fun `the demo cluster's tests may use the database, its main code and the tests of others may not`() {
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-demo", listOf(project("jvmTestImplementation", ":data-db"))))
+        listOf("commonMainImplementation", "commonMainApi", "jvmMainImplementation", "jvmMainRuntimeOnly").forEach {
+            assertEquals(1, ModuleDependencyRules.violations(":data-demo", listOf(project(it, ":data-db"))).size, it)
+        }
+        assertEquals(1, ModuleDependencyRules.violations(":data-demo", listOf(project("jvmTestImplementation", ":data-vault"))).size)
+        assertEquals(1, ModuleDependencyRules.violations(":data-helm", listOf(project("commonTestImplementation", ":data-db"))).size)
+    }
+
+    @Test
     fun `tool configurations of the Kotlin and Android plugins are ignored`() {
         assertTrue(ModuleDependencyRules.isDeclarationBucket("commonMainApi"))
         assertTrue(ModuleDependencyRules.isDeclarationBucket("implementation"))

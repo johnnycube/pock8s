@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.domain.usecase.cluster
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
@@ -106,6 +107,16 @@ class ProbeServerTest {
         clusters.save(lab)
         probe.default = Outcome.Success(ProbeResult(null, "v1.32.0"))
         assertEquals(TrustVerdict.NOT_PINNABLE, assertIs<Outcome.Success<ServerCheck>>(check(lab.id)).value.verdict)
+    }
+
+    /** Neither a connection nor a look at the network: the demo has no server. */
+    @Test
+    fun theDemoIsNeverAsked() = runTest {
+        val demo = Fixtures.cluster(id = ClusterId.DEMO.value)
+        clusters.save(demo)
+        assertIs<KubeFailure.Unexpected>(check(demo.id).failureOrNull())
+        assertTrue(probe.probes.isEmpty())
+        assertTrue(localNetwork.lookups.isEmpty())
     }
 }
 
@@ -273,5 +284,15 @@ class PinServerCaTest {
         val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(Instant.parse("2026-12-05T10:00:00Z"))))
         clusters.save(lab)
         assertIs<KubeFailure.Unexpected>(pinCa(lab.id, first).failureOrNull())
+    }
+
+    @Test
+    fun theDemoTakesNoPin() = runTest {
+        val demo = Fixtures.cluster(id = ClusterId.DEMO.value)
+        clusters.save(demo)
+        assertIs<KubeFailure.Unexpected>(pinCa(demo.id, first).failureOrNull())
+        assertEquals(demo, clusters[demo.id])
+        assertTrue(log.events.isEmpty())
+        assertTrue(sessions.renewed.isEmpty())
     }
 }

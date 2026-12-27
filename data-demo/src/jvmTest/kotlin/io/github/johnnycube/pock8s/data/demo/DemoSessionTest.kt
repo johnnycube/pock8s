@@ -1,0 +1,314 @@
+package io.github.johnnycube.pock8s.data.demo
+
+import io.github.johnnycube.pock8s.domain.action.OfferedActions
+import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.model.CellValue
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.DiscoveryState
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.ExecOpening
+import io.github.johnnycube.pock8s.domain.model.FieldLookup
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.FieldPath
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.KubeFailureException
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LogRequest
+import io.github.johnnycube.pock8s.domain.model.LogSource
+import io.github.johnnycube.pock8s.domain.model.LookupAnswer
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
+import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.TerminalSize
+import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
+import io.github.johnnycube.pock8s.domain.status.HealthRules
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSummaryStore
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DemoSessionTest {
+    @Test
+    fun everyListOfEveryKindInEveryScopeAnswersAtOnce() = runTest {
+        val session = DemoKit(this).session()
+        val scopes = listOf(NamespaceScope.All, NamespaceScope.ClusterWide, SHOP, NamespaceScope.Named("no-such-namespace"))
+        for (type in KINDS) {
+            for (scope in scopes) {
+                val state = session.resources.watchTable(type, scope).first()
+                val table = assertIs<ListState.Ready>(state, "${type.kind} $scope").table
+                assertTrue(table.rows.all { it.cells.size == table.columns.size })
+                assertEquals(table.rows.size, table.rows.map { it.key }.toSet().size, "rows of one key")
+                if (scope == NamespaceScope.All) assertTrue(table.rows.isNotEmpty(), type.kind)
+                if (type.namespaced && scope is NamespaceScope.Named) assertTrue(table.rows.all { it.ref.namespace == scope.name })
+            }
+        }
+        assertEquals(0, testScheduler.currentTime, "nothing waited")
+        assertTrue(session.table(GroupKind.POD, NamespaceScope.Named("no-such-namespace")).rows.isEmpty())
+    }
+
+    @Test
+    fun aKindTheDemoDoesNotServeIsSaidToBeUnknown() = runTest {
+        val session = DemoKit(this).session()
+        val secrets = Fixtures.pods.copy(gvk = Fixtures.gvk("", "v1", "Secret"), plural = "secrets")
+        val unknown = KubeFailure.UnknownKind("Secret")
+        assertEquals(ListState.Failed(unknown), session.resources.watchTable(secrets, SHOP).first())
+        val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
+        assertEquals(ObjectState.Failed(unknown), session.resources.observe(secret).first())
+        assertEquals(unknown, session.names.names(GroupKind.SECRET, null, 10).failureOrNull())
+        val catalog = assertIs<DiscoveryState.Ready>(session.discovery.current()).catalog
+        assertNull(catalog.find(GroupKind.SECRET))
+    }
+
+    /** Row, detail and YAML of every object say the same, and each owner is an object of the demo. */
+    @Test
+    fun everyRowOpensToADetailAndAYamlThatAgreeWithIt() = runTest {
+        val session = DemoKit(this).session()
+        for (type in KINDS) {
+            for (row in session.table(type.groupKind).rows) {
+                val detail = assertIs<ObjectState.Ready>(session.resources.observe(row.ref).first(), "${row.ref}").detail
+                assertEquals(row.uid, detail.uid)
+                assertEquals(row.health, detail.health, "${row.ref}")
+                assertEquals(row.labels, detail.labels)
+                assertEquals(row.createdAt, detail.createdAt)
+                assertEquals(FieldNode.Text(row.ref.name), detail.content.at("metadata", "name"))
+                val yaml = session.resources.yaml(row.ref, SecretMasking.policyFor(type.groupKind)).value()
+                assertTrue(yaml.startsWith("apiVersion: ${type.gvk.apiVersion}\nkind: ${type.kind}\nmetadata:\n"), yaml)
+                assertTrue("uid: ${detail.uid}" in yaml || "uid: \"${detail.uid}\"" in yaml)
+                for (owner in detail.owners) {
+                    assertEquals(owner.uid, assertIs<ObjectState.Ready>(session.resources.observe(owner.ref).first()).detail.uid)
+                }
+            }
+        }
+        assertIs<ObjectState.Deleted>(session.resources.observe(API.copy(name = "gone")).first())
+        val gone = API.copy(name = "gone")
+        assertEquals(KubeFailure.NotFound(gone), session.resources.yaml(gone, SecretMasking.policyFor(gone.kind)).failureOrNull())
+    }
+
+    /** What Home reads with the app's own use case: one pod crashes, its Deployment is short of a replica, and no kind is a gap. */
+    @Test
+    fun homeShowsOneCrashingPodAndOneDeploymentShortOfAReplica() = runTest {
+        val kit = DemoKit(this)
+        val refresh =
+            RefreshClusterSummaries(kit.sessions, kit.clusters, FakeNavigationStateStore(), FakeClusterSummaryStore(), kit.clock, kit.time)
+        val summary = refresh(listOf(ClusterId.DEMO)).first().outcome.value()
+        assertEquals(emptyList(), summary.gaps)
+        assertEquals(DemoWorld.VERSION, summary.serverVersion)
+        assertEquals(3, summary.nodes?.ready)
+        assertEquals(listOf(CRASHING_POD, API), summary.attention.map { it.ref })
+        assertEquals(HealthState.FAILED, summary.attention.first().verdict.state)
+        assertEquals("CrashLoopBackOff", summary.attention.first().verdict.reason)
+        val pods = kit.session().summary.sample(GroupKind.POD, null, 500).value().objects
+        val rows = kit.session().table(GroupKind.POD).rows
+        assertEquals(rows.map { it.ref to it.health }, pods.map { it.ref to HealthRules.evaluate(it.input) })
+    }
+
+    @Test
+    fun aSampleKeepsToItsLimitAndSaysWhatItLeftOut() = runTest {
+        val summary = DemoKit(this).session().summary
+        val page = summary.sample(GroupKind.POD, null, 3).value()
+        assertEquals(Triple(3, 5L, true), Triple(page.objects.size, page.remaining, page.more))
+        assertTrue(summary.sample(GroupKind.POD, null, 500, notRunningOnly = true).value().objects.isEmpty())
+        assertIs<KubeFailure.UnknownKind>(summary.sample(GroupKind.JOB, null, 500).failureOrNull())
+    }
+
+    @Test
+    fun selectorsFindWhatAWorkloadAServiceAndANodeHave() = runTest {
+        val session = DemoKit(this).session()
+        val selector = assertNotNull(session.resources.scaleSelector(API).value())
+        val api = session.table(GroupKind.POD, SHOP, Selectors(labels = selector)).rows
+        assertEquals(setOf(HEALTHY_API_POD, CRASHING_POD), api.map { it.ref }.toSet())
+        assertNull(session.resources.scaleSelector(CRASHING_POD).value(), "a pod has no scale")
+        fun labels(text: String) = Selectors(labels = text)
+        assertEquals(api.size, session.table(GroupKind.POD, SHOP, labels("app in (api,none),pod-template-hash,!canary")).rows.size)
+        assertEquals(4, session.table(GroupKind.POD, SHOP, labels("app!=api")).rows.size)
+        assertEquals(0, session.table(GroupKind.POD, SHOP, labels("app>3")).rows.size)
+        val nodes = session.table(GroupKind.NODE).rows.map { it.ref.name }
+        val byNode = nodes.sumOf { session.table(GroupKind.POD, selectors = Selectors(fields = "spec.nodeName=$it")).rows.size }
+        assertEquals(session.table(GroupKind.POD).rows.size, byNode)
+        val elsewhere = Selectors(fields = "metadata.namespace!=shop,status.phase==Running")
+        assertEquals(setOf("kube-system"), session.table(GroupKind.POD, selectors = elsewhere).rows.map { it.ref.namespace }.toSet())
+        for (wrong in listOf(labels("app in"), Selectors(fields = "nonsense"))) {
+            assertIs<ListState.Failed>(session.resources.watchTable(typeOf(GroupKind.POD), SHOP, wrong).first())
+        }
+    }
+
+    /** The log follow of a workload reads the phase from the row. */
+    @Test
+    fun aListKeepsWhatADescriptorAsksFor() = runTest {
+        val phase = ObjectPath(listOf(ObjectPath.Step.Key("status"), ObjectPath.Step.Key("phase")))
+        val session = DemoKit(this).session()
+        val state = session.resources.watchTable(typeOf(GroupKind.POD), SHOP, keep = setOf(phase)).first()
+        val rows = assertIs<ListState.Ready>(state).table.rows
+        assertEquals(setOf<FieldNode?>(FieldNode.Text("Running")), rows.map { it.kept?.at("status", "phase") }.toSet())
+        assertTrue(session.table(GroupKind.POD).rows.all { it.kept == null })
+    }
+
+    @Test
+    fun agesAreWrittenAsTheServerDoesAndRunOn() = runTest {
+        val kit = DemoKit(this)
+        val session = kit.session()
+        fun ages(table: ResourceTable) = table.rows.associate { it.ref.name to table.cell(it, "Age").display }
+        assertEquals("25m", ages(session.table(GroupKind.DEPLOYMENT, SHOP))["worker"])
+        testScheduler.advanceTimeBy(5.minutes)
+        val table = session.table(GroupKind.DEPLOYMENT, SHOP)
+        assertEquals("30m", ages(table)["worker"])
+        val worker = table.rows.single { it.ref.name == "worker" }
+        assertEquals(30.minutes, worker.since.getValue(table.columnIndex("Age")).elapsedNow())
+        val pods = session.table(GroupKind.POD, SHOP)
+        val crashing = pods.rows.single { it.ref == CRASHING_POD }
+        assertEquals(CellValue.Text("14 (6m12s ago)"), pods.cell(crashing, "Restarts"))
+        assertTrue(pods.columnIndex("Restarts") in crashing.since)
+    }
+
+    @Test
+    fun eventsAreOfAnObjectANamespaceOrAll() = runTest {
+        val session = DemoKit(this).session()
+        suspend fun events(scope: NamespaceScope, of: ObjectRef? = null) =
+            assertIs<EventsState.Ready>(session.events.watch(scope, of).first()).events
+        val crash = events(SHOP, CRASHING_POD)
+        assertEquals(listOf("BackOff", "Pulled"), crash.map { it.reason })
+        val shop = events(SHOP)
+        assertTrue(shop.size > crash.size && shop.containsAll(crash))
+        assertEquals(shop.sortedByDescending { it.lastSeen }, shop)
+        assertEquals(shop, events(NamespaceScope.All))
+        assertTrue(events(NamespaceScope.Named("kube-system")).isEmpty(), "older than a server keeps them")
+        assertEquals(shop.size, session.table(GroupKind.EVENT).rows.size)
+    }
+
+    /** One revision, so there is nothing to go back to and Undo offers nothing. */
+    @Test
+    fun aDeploymentHasOneRevision() = runTest {
+        val revision = DemoKit(this).session().resources.rolloutHistory(API).value().single()
+        assertTrue(revision.current)
+        assertEquals("api-7f6d5c9b84", revision.replicaSet)
+        assertEquals(2, revision.images.size)
+    }
+
+    @Test
+    fun lookupsNamesAndSchemas() = runTest {
+        val session = DemoKit(this).session()
+        val node = ObjectRef(GroupKind.NODE, "shop", "demo-node-1")
+        val nowhere = API.copy(namespace = null)
+        val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
+        val answers = session.resources.lookup(listOf(API, node, nowhere, secret))
+        assertEquals(
+            listOf(LookupAnswer.Found, LookupAnswer.Found, LookupAnswer.Unreadable, LookupAnswer.NotFound),
+            listOf(API, node, nowhere, secret).map { answers[it] },
+        )
+        val page = session.names.names(GroupKind.POD, "shop", 2).value()
+        assertEquals(Triple(2, 4L, true), Triple(page.refs.size, page.remaining, page.more))
+        assertEquals(3, session.names.names(GroupKind.NODE, "shop", 10).value().refs.size, "a node is in no namespace")
+        assertEquals(4, session.names.cached(setOf(GroupKind.DEPLOYMENT, GroupKind.SECRET)).size)
+        assertIs<FieldLookup.Unavailable>(session.schema.field(GroupKind.POD, FieldPath("spec")).value())
+    }
+
+    /** Through the app's own permission cache: what the demo will show is offered, everything else is greyed out with its reason. */
+    @Test
+    fun theAccountMayDoWhatTheDemoShowsAndNothingElse() = runTest {
+        val session = DemoKit(this).session()
+        suspend fun allowed(query: AccessQuery) = session.accessCache.answer("shop", query) == AccessAnswer.Allowed
+        val onDeployment = OfferedActions.of(typeOf(GroupKind.DEPLOYMENT), "api").filter { allowed(it.permission) }.map { it.action }
+        assertEquals(DEPLOYMENT_ACTIONS, onDeployment.toSet())
+        val onPod = OfferedActions.of(typeOf(GroupKind.POD), "p").filter { allowed(it.permission) }.map { it.action }
+        assertEquals(listOf(StandardAction.DELETE), onPod)
+        for (type in KINDS.filterNot { it.groupKind in setOf(GroupKind.DEPLOYMENT, GroupKind.POD) }) {
+            assertEquals(emptyList(), OfferedActions.of(type, "x").filter { allowed(it.permission) }, type.kind)
+        }
+        assertTrue(ActionPermissions.shell(HEALTHY_API_POD).all { allowed(it) }, "a shell")
+        assertTrue(ActionPermissions.forwarding(HEALTHY_API_POD).none { allowed(it) }, "a port-forward")
+        assertTrue(allowed(ActionPermissions.logs(HEALTHY_API_POD)) && allowed(ActionPermissions.logs(API)))
+        for (type in KINDS) {
+            for (verb in type.verbs) {
+                val may = verb in setOf("get", "list", "watch") || (type.kind == "Pod" && verb == "delete") ||
+                    (type.kind == "Deployment" && verb == "patch")
+                assertEquals(may, allowed(AccessQuery(verb, type.group, type.plural)), "$verb ${type.plural}")
+                assertEquals(may, session.access.canI(null, AccessQuery(verb, type.group, type.plural)), "$verb ${type.plural}, everywhere")
+            }
+        }
+        val denied = assertIs<AccessAnswer.Denied>(session.accessCache.answer("shop", AccessQuery("update", "apps", "deployments")))
+        assertEquals("demo-user", denied.missing.subject?.username)
+        assertTrue(!allowed(AccessQuery("create", "", "pods", "eviction")) && !allowed(AccessQuery("get", "", "secrets")))
+    }
+
+    /** Every port that could change something refuses, and the ticket is not used up. */
+    @Test
+    fun nothingIsWrittenYet() = runTest {
+        val kit = DemoKit(this)
+        val session = kit.session()
+        val before = session.table(GroupKind.POD).rows.map { it.ref }
+        val authority = TestWriteAuthority(kit.time, clusters = kit.clusters)
+        val scale = ActionRequest(ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("api"), replicas = 5)
+        val ticket = authority.ticket(ClusterId.DEMO, scale)
+        assertEquals(WriteResult.Unsupported(ActionVerb.SCALE), session.writes.send(ticket))
+        assertIs<ExecOpening.Failed>(session.exec.open(ticket, TerminalSize(80, 24), this))
+        assertIs<PortForwardOpening.Failed>(session.portForward.open(ticket, this))
+        assertEquals(before, session.table(GroupKind.POD).rows.map { it.ref })
+    }
+
+    @Test
+    fun aClosedSessionSaysSoToEveryReader() = runTest {
+        val kit = DemoKit(this)
+        val session = kit.factory.create(kit.row)
+        val lists = mutableListOf<ListState>()
+        val details = mutableListOf<ObjectState>()
+        val watching = listOf(
+            launch { session.resources.watchTable(typeOf(GroupKind.POD), SHOP).collect { lists += it } },
+            launch { session.resources.observe(API).collect { details += it } },
+        )
+        runCurrent()
+        session.close()
+        runCurrent()
+        assertEquals(ListState.Failed(KubeFailure.SessionClosed), lists.last())
+        assertEquals(ObjectState.Failed(KubeFailure.SessionClosed), details.last())
+        assertTrue(watching.all { it.isActive }, "a watch never ends by itself")
+        watching.forEach { it.cancel() }
+        assertEquals(EventsState.Failed(KubeFailure.SessionClosed), session.events.watch(SHOP).first())
+        assertEquals(DiscoveryState.Failed(KubeFailure.SessionClosed), session.discovery.current())
+        assertEquals(KubeFailure.SessionClosed, session.summary.sample(GroupKind.POD, null, 1).failureOrNull())
+        assertEquals(mapOf(API to LookupAnswer.Failed(KubeFailure.SessionClosed)), session.resources.lookup(listOf(API)))
+        assertTrue(session.names.cached(setOf(GroupKind.POD)).isEmpty())
+        assertFailsWith<KubeFailureException> { session.access.rules("shop") }
+        assertEquals(1, session.logs.stream(LogSource("shop", HEALTHY_API_POD.name, "api"), FOLLOW).toList().size)
+    }
+
+    private companion object {
+        val FOLLOW = LogRequest(follow = true)
+        val DEPLOYMENT_ACTIONS = setOf(
+            StandardAction.SCALE,
+            StandardAction.RESTART,
+            StandardAction.PAUSE_ROLLOUT,
+            StandardAction.RESUME_ROLLOUT,
+            StandardAction.UNDO_ROLLOUT,
+            StandardAction.EDIT_LABELS,
+            StandardAction.EDIT_ANNOTATIONS,
+        )
+    }
+}

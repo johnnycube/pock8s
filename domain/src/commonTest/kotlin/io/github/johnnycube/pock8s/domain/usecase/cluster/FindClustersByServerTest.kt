@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterOpenMatch
 import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
 import io.github.johnnycube.pock8s.domain.model.TlsMode
@@ -84,5 +85,14 @@ class FindClustersByServerTest {
     fun severalServersFindEveryClusterOnce() = runTest {
         val match = find(viewer, web, admin)(request("https://web.example", "https://k8s.example:6443", "https://web.example:443"))
         assertEquals(listOf(admin, viewer, web), (match as ClusterOpenMatch.Several).clusters)
+    }
+
+    /** The demo has no server: a request that names the one in its row finds what a request for an unknown server finds. */
+    @Test
+    fun theDemoIsNeverFound() = runTest {
+        val demo = Fixtures.cluster(id = ClusterId.DEMO.value, name = "demo", code = "DEMO", endpoint = viewer.endpoint)
+        val asked = request("https://k8s.example:6443")
+        assertEquals(ClusterOpenMatch.None(asked.servers), find(demo)(asked))
+        assertEquals(ClusterOpenMatch.One(viewer), find(demo, viewer)(asked), "a real cluster of the same address is the only one")
     }
 }

@@ -42,6 +42,13 @@ enum class ModuleKind {
      * the domain hands the answers here.
      */
     DATA_OBSERVABILITY,
+
+    /**
+     * The demo cluster: a made-up cluster in memory. It is main code, so it is held as pure as the decoders: the domain
+     * alone, and of the libraries only the standard library and coroutines. Nothing that could reach a network, a file or
+     * a credential is on its classpath.
+     */
+    DATA_DEMO,
     FEATURE,
     APP,
     ;
@@ -59,6 +66,7 @@ enum class ModuleKind {
             "data-kube-writes" to DATA_KUBE_WRITES,
             "data-helm" to DATA_HELM,
             "data-observability" to DATA_OBSERVABILITY,
+            "data-demo" to DATA_DEMO,
         )
 
         private val prefixes = listOf(
@@ -122,6 +130,7 @@ object ModuleDependencyRules {
         ModuleKind.DATA_KUBE_WRITES to setOf(ModuleKind.DOMAIN),
         ModuleKind.DATA_HELM to setOf(ModuleKind.DOMAIN),
         ModuleKind.DATA_OBSERVABILITY to setOf(ModuleKind.DOMAIN),
+        ModuleKind.DATA_DEMO to setOf(ModuleKind.DOMAIN),
         ModuleKind.FEATURE to setOf(ModuleKind.DOMAIN, ModuleKind.UI_KIT, ModuleKind.NAVIGATION, ModuleKind.TERMINAL_CORE),
         // Everything except another shell and the test helpers: test doubles must never ship in the app.
         ModuleKind.APP to ModuleKind.entries.toSet() - ModuleKind.APP - ModuleKind.DOMAIN_TESTING - ModuleKind.UI_TESTING,
@@ -131,10 +140,16 @@ object ModuleDependencyRules {
     private val testOnlyKinds = setOf(ModuleKind.DOMAIN_TESTING, ModuleKind.UI_TESTING)
 
     /**
+     * Modules, by name, that the tests of one kind may use besides [testOnlyKinds]. The demo cluster's tests store its row in
+     * the app's own database, whose checks decide whether the row is valid. Its main code may not use the database.
+     */
+    private val testOnlyModules = mapOf(ModuleKind.DATA_DEMO to setOf("data-db"))
+
+    /**
      * External libraries the pure Kotlin modules may use in production code. The domain uses coroutines and the
      * Metro annotations (docs/decisions/0001), nothing with JSON, IO or a platform. The terminal core uses the standard
      * library alone (docs/decisions/0004). The Helm decoder adds JSON, and inflates with the JDK; the observability
-     * decoders add JSON alone.
+     * decoders add JSON alone; the demo cluster uses coroutines alone.
      */
     private val pureExternalAllowLists: Map<ModuleKind, List<String>> = mapOf(
         ModuleKind.DOMAIN to listOf(
@@ -151,6 +166,10 @@ object ModuleDependencyRules {
         ModuleKind.DATA_OBSERVABILITY to listOf(
             "org.jetbrains.kotlin:kotlin-stdlib",
             "org.jetbrains.kotlinx:kotlinx-serialization-json",
+        ),
+        ModuleKind.DATA_DEMO to listOf(
+            "org.jetbrains.kotlin:kotlin-stdlib",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core",
         ),
     )
 
@@ -218,6 +237,7 @@ object ModuleDependencyRules {
             ?: return "$modulePath: ${dependency.configuration} uses ${dependency.target}, which has no layer."
         val allowed = allowedProjectKinds.getValue(kind).toMutableSet()
         if (isTestConfiguration(dependency.configuration)) {
+            if (targetName in testOnlyModules[kind].orEmpty()) return null
             allowed += testOnlyKinds - kind
         }
         if (kind == ModuleKind.APP && isDebugConfiguration(dependency.configuration)) {

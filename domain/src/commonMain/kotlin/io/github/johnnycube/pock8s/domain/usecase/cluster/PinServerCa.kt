@@ -35,6 +35,8 @@ import kotlin.time.Clock
  * screen offers the first pin again; a failed pin write leaves a consent bound to a CA the cluster does not have yet,
  * which covers no server with another CA. Neither half lets a consent that names no CA stand beside a pin. A pin found
  * saved already beside such a consent (stored by an older version) is finished by a try with the same fingerprint.
+ *
+ * The demo cluster has no server, so there is no CA to pin.
  */
 @Inject
 class PinServerCa(
@@ -45,6 +47,7 @@ class PinServerCa(
     private val sessions: ClusterSessions,
 ) {
     suspend operator fun invoke(id: ClusterId, fingerprint: CaFingerprint): Outcome<Unit> = caught(saving = true) {
+        if (id.isDemo) return Outcome.Failure(KubeFailure.Unexpected("The demo cluster has no server to trust"))
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.endpoint.tls !is TlsMode.Verified) return Outcome.Failure(KubeFailure.Unexpected("Only verified TLS has a pin"))
         val current = config.endpoint.pin
