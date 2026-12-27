@@ -356,13 +356,16 @@ private fun resultsAboveHits(rows: List<PaletteRow>): List<PaletteRow> {
     return blocks.flatMap { block -> if (block.first() is PaletteRow.ClusterResult) block.drop(1) + block.first() else block }
 }
 
-/** Where plain text searches: two chips, the selected one marked, so the scope is never told by colour alone. */
+/**
+ * Where plain text searches: two chips, the selected one marked, so the scope is never told by colour alone. A chip that
+ * does not fit beside the others stands under them: in a single row the last one had no width left with large text.
+ */
 @Composable
 private fun ScopeSwitch(scope: SearchScope, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).selectedRow(highlighted).padding(horizontal = 20.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             stringResource(Res.string.palette_scope_label),

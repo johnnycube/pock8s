@@ -14,10 +14,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -373,6 +375,35 @@ class PaletteScreenshotTest {
                             val height = row.bottom - row.top
                             assertTrue(height <= 84.dp, "${kind.plural} is $height high at $width dp and $scale")
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Regression: beside "This cluster" the other chip had no width left, so it was not seen and its row was 400 dp high. */
+    @Test
+    fun `both chips of the search scope are in view and whole in large text`() {
+        for (height in listOf(640, 1100)) {
+            for (scale in listOf(2f, 1.3f, 1f)) {
+                val at = "320 x $height dp at $scale"
+                val intents = mutableListOf<PaletteIntent>()
+                ScreenshotMatrix.renderWindow(320, height, fontScale = scale, content = {
+                    PaletteScreen(webhooks, onIntent = intents::add)
+                }) {
+                    val list = onNodeWithTag(PaletteTags.LIST).getUnclippedBoundsInRoot()
+                    val chips = listOf(SearchScope.CLUSTER to "This cluster", SearchScope.ALL_CLUSTERS to "All clusters")
+                    for ((scope, label) in chips) {
+                        val bounds = onNodeWithTag(PaletteTags.scope(scope)).getUnclippedBoundsInRoot()
+                        assertTrue(bounds.right - bounds.left >= 48.dp, "$label has no width, $at: $bounds")
+                        assertTrue(bounds.left >= 0.dp && bounds.right <= 320.dp, "$label is cut at the side, $at: $bounds")
+                        assertTrue(bounds.top >= list.top && bounds.bottom <= list.bottom, "$label is out of view, $at: $bounds")
+                    }
+                    for ((scope, label) in chips) {
+                        val text = onNode(hasText(label), useUnmergedTree = true).fetchSemanticsNode()
+                        assertTrue(text.standsOnOneLine(), "$label is broken, $at")
+                        onNodeWithTag(PaletteTags.scope(scope)).assertIsDisplayed().performClick()
+                        assertEquals<PaletteIntent?>(PaletteIntent.SetScope(scope), intents.lastOrNull(), at)
                     }
                 }
             }
