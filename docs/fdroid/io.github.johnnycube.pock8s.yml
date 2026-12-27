@@ -21,7 +21,7 @@ Binaries: https://github.com/johnnycube/pock8s/releases/download/v%v/pock8s-%v.a
 
 Builds:
   - versionName: 1.0.0
-    versionCode: 10
+    versionCode: 11
     commit: FULL-HASH-OF-THE-COMMIT-OF-TAG-v1.0.0
     subdir: app-android
     sudo:
@@ -44,4 +44,4 @@ AllowedAPKSigningKeys: eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d53
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 CurrentVersion: 1.0.0
-CurrentVersionCode: 10
+CurrentVersionCode: 11

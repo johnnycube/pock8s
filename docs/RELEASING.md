@@ -225,7 +225,8 @@ is for: once a release was signed with the key from there, and the backup is che
    ```
 
    Pushing the tag deploys it; without the cut the deployment stops. A patch release needs no cut: the website reads its
-   number and date from the tag. `site/README.md`, "Versions", has the details.
+   number and date from the tag. `site/README.md`, "Versions", has the details. 0.9.0 needs none either: the website is not deployed for a
+   `v0.*` tag, and goes on showing the guide of 0.4 until 1.0.0.
 
    For 1.0.0 the same commit also sets, on the website:
 
@@ -276,7 +277,7 @@ is for: once a release was signed with the key from there, and the backup is che
 
 The workflow in this form has not run on GitHub yet, and neither `scripts/release.sh` nor `tools/sign-release.py` has made a release. As
 the workflow comes from the tag, a fault in it cannot be repaired for that tag either. So let a smaller version go through all steps
-before a tag that matters.
+before a tag that matters: 0.9.0 is that version, for 1.0.0.
 
 ### Sign and publish
 
@@ -521,8 +522,9 @@ adb uninstall io.github.johnnycube.pock8s.minified
 adb shell rm /sdcard/Download/throwaway-kubeconfig.yaml
 ```
 
-Not run yet on an emulator: the build type and `verifyMinifiedIsRelease` exist since the release after 0.4.0, and the
-first walk belongs to that release.
+The build type and `verifyMinifiedIsRelease` exist since 0.9.0. The first walk was on 27 December 2026, with an earlier commit
+of that release, on an emulator with API level 37 and a throwaway k3d cluster: every point passed, without a crash. It found
+two faults in the app, which were fixed after it. So the walk is due again on the commit to be tagged, as "Release steps" says.
 
 ### Reproduce a release
 
@@ -598,9 +600,9 @@ they can be matched was not tried.
 and equals the tag without the `v`. `versionCode` starts at 1 for 0.1.0 and grows by one with every published
 release; a code is never reused, because Android refuses to install a lower one over a higher one.
 
-0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes come with the next
-release). 0.4.0, with `versionCode` 9, is the last release. The build still carries 0.4.1 and 10 from that preparation;
-the next release sets its own version, and code 10 may be used for it, since no APK with it was published.
+0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes came with 0.9.0). 0.4.0 has
+`versionCode` 9 and 0.9.0 has 10. The build carried 10 from the preparation of 0.4.1 already, but no APK with it was
+published before 0.9.0. 1.0.0 gets 11.
 
 ## CI
 

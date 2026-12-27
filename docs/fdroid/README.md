@@ -16,8 +16,8 @@ All of this must be true first:
 
 - [ ] The project has been public for some months. In December 2026 F-Droid found the sibling app poctos too new.
 - [ ] The repository is public: F-Droid clones it and downloads the APK without an account.
-- [ ] The signed tag `v1.0.0` exists, and its commit has `versionName` 1.0.0, `versionCode` 10 and the listing. With another code, the
-      file `changelogs/10.txt` and the draft change with it.
+- [ ] The signed tag `v1.0.0` exists, and its commit has `versionName` 1.0.0, `versionCode` 11 and the listing. With another code, the
+      file `changelogs/11.txt` and the draft change with it.
 - [ ] The GitHub release v1.0.0 has `pock8s-1.0.0.apk`, signed with the release key. Its certificate's SHA-256 fingerprint in
       [SECURITY.md](../../SECURITY.md) and in `assetlinks.json` is the one in `AllowedAPKSigningKeys`, there in lower case and without
       colons.

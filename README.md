@@ -35,14 +35,18 @@ pock8s is an unofficial app. It is not affiliated with or endorsed by the Kubern
   </picture>
 </p>
 
-## Status: 0.4.0
+## Status: 0.9.0
 
-0.4.0 is the ninth release and the latest. It changes a cluster only inside a write window: standard actions, YAML
-editing and applying a manifest, each with a dry run and a diff, a shell in a container and port-forward. What changed
-is in `docs/releases/`. 0.4.0 was checked on an Android emulator before its release; its notes name the known problems.
-The maintainer has since walked through the app on a phone, with TalkBack, Voice Access, large font sizes, split screen
-and rotation, and found nothing to fix; which build was on the phone is not recorded.
-A 0.4.1 was prepared but never released; its fixes come with the next release (`docs/releases/unreleased.md`).
+0.9.0 is the tenth release and the latest, the last one before 1.0.0. It changes a cluster inside a write window: with
+standard actions, which you confirm by holding a button or, for the riskiest, by typing the name after a dry run; with
+YAML editing and applying a manifest, both with a dry run and a diff; and with a shell in a container and port-forward,
+which outside production you can let start without the window. What changed is in `docs/releases/`; the notes of 0.9.0
+name the known problems. A 0.4.1 was prepared but never released; its fixes are in 0.9.0.
+
+The app was checked on an Android emulator. The maintainer has walked through it on a phone, with TalkBack, Voice
+Access, large font sizes, split screen and rotation, and found nothing to fix, and has also checked it on a tablet.
+Which build was on the phone is not recorded, and no check of the release build on a device is recorded. 0.9.0 itself was
+not checked on a real phone.
 
 What it does:
 
@@ -75,8 +79,9 @@ What it does:
   container logs, a filter and a JSON view of single lines.
 - **Write window:** every cluster is read-only until you open a 10-minute write window for it with your fingerprint
   or screen lock. Every write is confirmed, checked once more right before it leaves, and recorded in an action log
-  on the phone, which you can export as CSV. A write whose answer never came back is shown as an unknown outcome,
-  without a retry.
+  on the phone, which you can export as CSV. One exception, off by default: a cluster outside production can be set so
+  that a shell or a port-forward starts without the window and without a confirmation; it is recorded all the same. A
+  write whose answer never came back is shown as an unknown outcome, without a retry.
 - **Standard actions:** scale, restart, pause, resume and undo a rollout, cordon and uncordon a node, suspend,
   resume and run a CronJob now, edit labels and annotations, and delete, each disabled with the missing permission
   when your role may not run it.
@@ -92,18 +97,8 @@ What it does:
   of its API server. Nothing opens before your unlock.
 - **Terminal and port-forward:** a shell in a container with a key row for Esc, Tab, Ctrl, Alt and the arrows, and
   port-forward from a pod or a service to `127.0.0.1` on the phone, kept running behind a notification until you
-  stop it, pock8s locks or 30 minutes pass. Both count as writes.
-- **Settings:** for the app, the theme (follow the system, dark, light or true black), the size of rows and keys, the
-  lock time, the action log, your descriptors and the licences of everything in the app. For each cluster, its name,
-  code and environment, whether exec and port-forward count as writes (in production they always do), whether a write
-  that asks you to hold its button asks for the typed name instead, and where its Prometheus charts come from, or that
-  it has none. The size of rows and keys, your descriptors, the typed name and the charts are new in the next release.
-- **Secure by default:** no account, no analytics, no crash upload, no user-installed CAs, screenshots and screen
-  recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
-  with credentials.
-
-The next release adds, already in this repository:
-
+  stop it, pock8s locks or 30 minutes pass. Both count as writes, unless you turn that off for a cluster outside
+  production.
 - **Packs** for Flux, Argo CD, cert-manager, CloudNativePG and Cilium: columns, health, relations and, except for
   Cilium, actions, each one call that is tried as a dry run first. A descriptor file of your own can add columns,
   health and relations to any kind; its actions never run.
@@ -112,12 +107,21 @@ The next release adds, already in this repository:
 - **CPU and memory** from metrics-server in lists, which sort by them, and details, and an hour of charts from the
   Prometheus in the cluster, found automatically, set by you, or off.
 - **Search across clusters** by name in the command palette.
+- **Settings:** for the app, the theme (follow the system, dark, light or true black), the size of rows and keys, the
+  lock time, the action log, your descriptors and the licences of everything in the app. For each cluster, its name,
+  code and environment, whether exec and port-forward count as writes (in production they always do), whether a write
+  that asks you to hold its button asks for the typed name instead, and where its Prometheus charts come from, or that
+  it has none.
+- **Secure by default:** no account, no analytics, no crash upload, no user-installed CAs, screenshots and screen
+  recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
+  with credentials.
 
 What it does not do yet:
 
 - No new Secret values in Edit YAML, no "apply all" for a manifest of several objects, no drain, and no write verbs
   in the command palette.
 - No attach.
+- No export and import of your clusters and settings. It is planned after 1.0.
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
 - No iOS, desktop or web app yet. They are planned, but there is no date for them, and no promise of one. The shared modules

@@ -7,8 +7,8 @@ description: A Kubernetes admin app for Android with k9s-style navigation, OIDC 
 
 statement: pock8s is a Kubernetes admin app for Android with k9s-style navigation.
 lead: >-
-  Version {version} reads clusters and their logs, and changes them only inside a write window you open: standard
-  actions, YAML editing and applying a manifest, each with a dry run and a diff, a shell in a container and
+  Version {version} reads clusters and their logs, and changes them inside a write window you open: standard
+  actions, YAML editing and applying a manifest, both with a dry run and a diff, a shell in a container and
   port-forward.
 
 hero:
@@ -196,7 +196,8 @@ security:
     text: >-
       A production cluster always verifies TLS. Every cluster is read-only until you open a 10-minute write window
       with your fingerprint or screen lock; it closes when the app goes to the background. Every write is
-      confirmed, checked again right before it leaves, and recorded in an action log on the phone.
+      confirmed, checked again right before it leaves, and recorded in an action log on the phone. Outside production you
+      can let a shell or a port-forward of a cluster start without the window.
   - term: On the screen
     text: >-
       Every window sets `FLAG_SECURE`: screenshots, screen recording and the preview in the recent apps are blocked.
