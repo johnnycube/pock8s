@@ -128,8 +128,9 @@ class RegexDeviceTest {
      {"id": "reconcile", "label": "Reconcile", "call": {"verb": "patch", "type": "merge"},
       "body": {"metadata": {"annotations": {"reconcile.fluxcd.io/requestedAt": "{{ now }}"}}}}]}}"""
 
+        /** With a uid, as every object read from a server has one: the engine plans no patch for an object without it. */
         const val KUSTOMIZATION = """{"apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "Kustomization",
- "metadata": {"name": "apps", "namespace": "flux-system"}}"""
+ "metadata": {"name": "apps", "namespace": "flux-system", "uid": "uid-apps"}}"""
 
         /** Every pattern of the code the app ships, as `AndroidRegexArchitectureTest` finds it; that test keeps it equal. */
         val PATTERNS = listOf(
