@@ -236,6 +236,9 @@ class TerminalScreenTest {
         onNodeWithTag(ACTIONS_TAG).performClick()
         onNodeWithTag(SCROLL_UP_TAG).assertDoesNotExist()
         onNodeWithTag(FONT_SMALLER_TAG).performClick()
+        // Smaller text makes room for more lines, and the terminal takes the new size a moment later, once it holds still.
+        // A page is counted in lines, so the size the shell opened with and the new one must both have reached it.
+        waitUntil(timeoutMillis = TIMEOUT) { session.process.resizes.value.size == 2 }
         type("seq 200")
         press(Key.Enter)
         untilScreen(vm) { it.contains("\n200\n") }
