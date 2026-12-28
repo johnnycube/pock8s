@@ -4,11 +4,13 @@ import com.android.build.api.variant.Variant
 import io.github.johnnycube.pock8s.buildlogic.ApkLicences
 import io.github.johnnycube.pock8s.buildlogic.LicenceAssets
 import io.github.johnnycube.pock8s.buildlogic.Licences
+import io.github.johnnycube.pock8s.buildlogic.PlayBundle
 import io.github.johnnycube.pock8s.buildlogic.ReleasePermissions
 import io.github.johnnycube.pock8s.buildlogic.ReleaseSigning
 import io.github.johnnycube.pock8s.buildlogic.Sbom
 import io.github.johnnycube.pock8s.buildlogic.SerialR8
 import io.github.johnnycube.pock8s.buildlogic.VerifyApkLicences
+import io.github.johnnycube.pock8s.buildlogic.VerifyBundleIsRelease
 import io.github.johnnycube.pock8s.buildlogic.VerifyLicenceIndex
 import io.github.johnnycube.pock8s.buildlogic.VerifyReleaseManifest
 import io.github.johnnycube.pock8s.buildlogic.VerifySameCode
@@ -29,17 +31,27 @@ plugins {
     alias(libs.plugins.metro)
 }
 
-// Release signing, see docs/RELEASING.md. Only a build whose command line names releaseApk signs; every other one
-// (build, assembleRelease, an IDE sync) packages an unsigned release APK and reads neither the keystore nor its password,
-// also where the key exists. For releaseApk the key is read from outside the repository: POCK8S_RELEASE_KEYSTORE names it,
-// as a Gradle property or an environment variable. Without it releaseApk refuses to run.
-val releaseSigning = ReleaseSigning.resolve(
-    requested = ReleaseSigning.requested(gradle.startParameter.taskNames),
+// Signing, see docs/RELEASING.md. Two tasks sign, each with a key of its own: releaseApk the APK with the release key, playBundle
+// the bundle for Google Play with the upload key. Only an invocation that names one of them reads its key, from outside the
+// repository: POCK8S_RELEASE_KEYSTORE or POCK8S_PLAY_UPLOAD_KEYSTORE names it, as a Gradle property or an environment variable.
+// build, check, assembleRelease and bundleRelease build unsigned files and read no key file, with or without a keystore on the
+// machine. Without its key each of the two tasks refuses to run.
+val signing = ReleaseSigning.resolve(
+    taskNames = gradle.startParameter.taskNames,
     setting = { name -> providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull },
+    injected = providers.gradlePropertiesPrefixedBy(ReleaseSigning.INJECTED_SIGNING).get().keys,
     userHome = File(System.getProperty("user.home")),
     baseDir = rootDir,
 )
-val releaseKey = releaseSigning as? ReleaseSigning.Key
+// The upload key is not among AGP's keys: AGP would sign the APK with it too.
+val releaseKey = (signing as? ReleaseSigning.Key)?.takeIf { it.use == ReleaseSigning.Use.RELEASE }
+val uploadKey = (signing as? ReleaseSigning.Key)?.takeIf { it.use == ReleaseSigning.Use.PLAY_UPLOAD }
+
+// What must not be signed stops here, before the first task: the command line can name releaseApk without running it
+// (`help --task releaseApk`), and AGP would sign a bundle with the release key too.
+gradle.taskGraph.whenReady {
+    ReleaseSigning.refusal(signing, allTasks.map { it.path }, project.path)?.let { throw GradleException(it) }
+}
 
 android {
     namespace = "io.github.johnnycube.pock8s"
@@ -114,8 +126,8 @@ android {
         compose = true
     }
 
-    // AGP otherwise adds the dependency list to the APK signing block, encrypted so that only Google Play can read it.
-    // pock8s is not distributed through Play, and F-Droid rejects APKs with blobs nobody else can check.
+    // AGP otherwise adds the dependency list to the APK signing block and to the bundle, encrypted so that only Google Play can
+    // read it. F-Droid rejects APKs with blobs nobody else can check, and the SBOM says the same in the open.
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -219,9 +231,7 @@ androidComponents {
             allowedPermissions.set(ReleasePermissions.allowed.keys)
             report.set(layout.buildDirectory.file("reports/release-manifest/${variant.name}.txt"))
         }
-        // The signing task too: it takes the APK from packageRelease, past check and assembleRelease.
-        val judged = setOf("check", "assemble${variant.name.replaceFirstChar { it.uppercase() }}", ReleaseSigning.SIGNING_TASK)
-        tasks.matching { it.name in judged }
+        tasks.matching { it.name == "check" || it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
             .configureEach { dependsOn(verify) }
     }
 
@@ -311,13 +321,33 @@ androidComponents {
             report.set(layout.buildDirectory.file("reports/sbom.txt"))
         }
         tasks.matching { it.name == "check" }.configureEach { dependsOn(verify, index, verifySbom) }
-        // What it signs has passed the licence checks, also when nothing else of the invocation asks for them.
-        tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index, verifySbom) }
     }
 
-    // When releaseApk was asked for, signing settings that are present but broken fail the release packaging with the
-    // reason instead of producing an unsigned APK. No other build looks at the settings, so none fails here.
-    val signingProblem = (releaseSigning as? ReleaseSigning.Misconfigured)?.problem
+    // The bundle for Google Play. Google builds its APKs from it, so what was tested as the release APK has to be in it.
+    onVariants(selector().withBuildType("release")) { variant ->
+        val unsigned = variant.artifacts.get(SingleArtifact.BUNDLE)
+        tasks.register<VerifyBundleIsRelease>("verifyBundleIsRelease") {
+            group = "verification"
+            description = "Fails unless the release bundle holds the files of the release APK: dex, libraries, assets."
+            releaseApk.set(variant.artifacts.get(SingleArtifact.APK))
+            bundle.set(unsigned)
+            report.set(layout.buildDirectory.file("reports/bundle-is-release.txt"))
+        }
+        tasks.register<PlayBundle>("playBundle") {
+            group = "build"
+            description = "Signs the release bundle for Google Play with the upload key, into build/outputs/play."
+            // The checks of releaseApk, on the unsigned APK of the same code, and that the bundle holds that code.
+            dependsOn("verifyReleaseManifest", "verifyReleaseLicences", "verifyLicenceIndex", "verifySbom", "verifyBundleIsRelease")
+            unsignedBundle.set(unsigned)
+            fileName.set("pock8s-${android.defaultConfig.versionName}.aab")
+            key.set(uploadKey)
+            outputDir.set(layout.buildDirectory.dir("outputs/play"))
+        }
+    }
+
+    // Signing settings that are present but broken fail the release packaging with the reason instead of producing an
+    // unsigned APK; every other task, `./gradlew build` on a machine without settings included, is unaffected.
+    val signingProblem = (signing as? ReleaseSigning.Misconfigured)?.problem
     val checkSigning = tasks.register("checkReleaseSigning") {
         group = "verification"
         description = "Fails if releaseApk was asked for and the signing settings cannot sign (docs/RELEASING.md)."
@@ -325,23 +355,29 @@ androidComponents {
     }
     tasks.matching { it.name == "packageRelease" }.configureEach { dependsOn(checkSigning) }
 
-    // The key and the task go together: a build that runs releaseApk without the key (under an abbreviated name, or
-    // where there is none) or that read the key without running releaseApk stops before its first task
-    // (ReleaseSigning.refusal). The task would not refuse by itself: its Sync leaves the unsigned APK out
-    // and would copy the list of what the app is built from alone.
-    gradle.taskGraph.whenReady {
-        ReleaseSigning.refusal(releaseSigning, allTasks.map { it.path }, "${project.path}:${ReleaseSigning.SIGNING_TASK}")
-            ?.let { throw GradleException(it) }
-    }
-
     onVariants(selector().withBuildType("release")) { variant ->
         val apkName = "pock8s-${android.defaultConfig.versionName}.apk"
+        val unsignedReason = (signing as? ReleaseSigning.Unsigned)?.reason ?: signingProblem
         val outputDir = layout.buildDirectory.dir("outputs/release")
+        // A task of its own, so that it fails before anything is copied: the unsigned APK is excluded below, and the Sync
+        // would leave the list of what the app is built from alone.
+        val requireKey = tasks.register("requireReleaseKey") {
+            group = "verification"
+            description = "Fails unless the release key signs the release APK (docs/RELEASING.md)."
+            doLast {
+                if (unsignedReason != null) {
+                    throw GradleException("releaseApk needs the release key. $unsignedReason See docs/RELEASING.md.")
+                }
+            }
+        }
         // A signed build of one's own, in app-android/build/outputs/release: pock8s-<version>.apk, its SHA-256 in sha256sum format and
         // the list of what it is built from. What is published is signed by tools/sign-release.py (docs/RELEASING.md).
-        tasks.register<Sync>(ReleaseSigning.SIGNING_TASK) {
+        tasks.register<Sync>("releaseApk") {
             group = "build"
             description = "Copies the signed release APK to build/outputs/release/$apkName with its SHA-256 and its SBOM."
+            // What it signs has passed the manifest and licence checks, also when nothing else of the invocation asks for them.
+            dependsOn(requireKey, "verify${variant.name.replaceFirstChar { it.uppercase() }}Manifest")
+            dependsOn("verifyReleaseLicences", "verifyLicenceIndex", "verifySbom")
             from(variant.artifacts.get(SingleArtifact.APK)) {
                 include("*.apk")
                 // An unsigned build of the same variant may have left its APK in the directory.

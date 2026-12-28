@@ -71,7 +71,7 @@ APPLICATION = "io.github.johnnycube.pock8s"
 EXPECTED_SIGNER_SHA256 = "EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7"
 BUILD_TOOLS = "37.0.0"
 # Empty where release.yml builds the bundle for Google Play too; otherwise the sentence that says why it does not.
-NO_PLAY_BUNDLE = "The Play bundle of pock8s comes after 1.0.0."
+NO_PLAY_BUNDLE = ""
 # No workflow needs a secret, so none may be there, whatever its name. One that is needed some day is named here.
 ALLOWED_SECRETS = frozenset()
 # The name under which release.yml hands on what it built; it stays there for some weeks (retention-days).

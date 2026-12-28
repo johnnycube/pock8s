@@ -1,26 +1,31 @@
 # Releasing pock8s
 
 A release is a `v<version>` tag in this repository, signed by the maintainer. Pushing it starts `.github/workflows/release.yml`, which
-checks the tag, tests and builds the APK and leaves it unsigned in a draft release. The maintainer signs that very file on their own
-computer and makes the release public, both with `scripts/release.sh` ("The release script"). So the published APK is the one GitHub built
-plus a signature, and the signing key is not on GitHub ([decision 0008](decisions/0008-releases-signed-locally.md), [decision
-0009](decisions/0009-one-release-script.md)). Obtainium follows the public releases. Nothing is published to a store yet.
+checks the tag, tests and builds the APK and the bundle for Google Play, and leaves both unsigned in a draft release. The maintainer signs
+those very files on their own computer and publishes them, both with `scripts/release.sh` ("The release script"). So the published APK is
+the one GitHub built plus a signature, and no signing key is on GitHub ([decision 0008](decisions/0008-releases-signed-locally.md),
+[decision 0009](decisions/0009-one-release-script.md)). Obtainium follows the public releases. Nothing is published to a store yet.
 
 kube-kmp has its own versions. Releases after 0.4.0 take it from Maven Central, at the version in `gradle/libs.versions.toml`, and
 Gradle checks its files against the sums in `gradle/verification-metadata.xml`. So a kube-kmp release that the app needs is on Maven
 Central first. Releases up to 0.4.0 built it from `../kube-kmp`, at the tag named in `.github/kube-kmp-ref` of their commit: up to
 0.1.4 the tag of the same name, for 0.1.5 `v0.2.0`, for 0.2.0 `v0.3.1`, for 0.3.0 `v0.4.0` and for 0.4.0 `v0.5.0`.
 
-Google Play is planned after 1.0, once there is a demo mode. It gets its own key, Play App Signing with a key that Google generates plus a
-separate upload key; the release key below is never uploaded to Google ("Google Play"). F-Droid is to follow later, without a date, and
-then carries the same signature as the GitHub releases, through reproducible builds (`docs/ROADMAP.md`, "Distribution and signing").
-`docs/fdroid/` holds the draft of the app's file for fdroiddata, `fastlane/metadata/android/en-US` the listing for the stores.
+Google Play is next, with 1.0.0. It gets the bundle, signed with an upload key of its own ("The upload key", "Publish on Google Play").
+Google builds the APKs from it and signs them with a key that Google generates; the release key below is never uploaded to Google. F-Droid
+is to follow later, without a date, and then carries the same signature as the GitHub releases, through reproducible builds
+(`docs/ROADMAP.md`, "Distribution and signing"). `docs/fdroid/` holds the draft of the app's file for fdroiddata,
+`fastlane/metadata/android/en-US` the listing for the stores.
+
+A fork signs with keys of its own and has to change the application id, the certificate in `ReleaseSigning` (`RELEASE_CERTIFICATE` in
+`build-logic`), `tools/sign-release.py`, the application id in `scripts/lib/play.sh`, `verify-release.yml`, `SECURITY.md`, the website and
+this document, the repository in `tools/sign-release.py`, the keys in `.github/allowed_signers`, and the name.
 
 ## The release key
 
 | What | Where |
 | --- | --- |
-| Keystore | PKCS12, alias `pock8s`, kept outside the repository by whoever releases |
+| Keystore | PKCS12 with an EC P-384 key, alias `pock8s`, kept outside the repository by whoever releases |
 | Password | the same password protects store and key; kept in a file of mode 0600 beside the keystore, or wherever `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE` says |
 | On GitHub | nothing ("No secret") |
 | Certificate SHA-256 | `EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7` |
@@ -36,41 +41,48 @@ by the same names, but reads environment variables only and takes the password f
 | `POCK8S_RELEASE_KEYSTORE_PASSWORD` | The password itself; wins over the file. Prefer the file: a value on the command line ends up in the shell history and the process list. For a Gradle build only: `tools/sign-release.py` refuses to run while it is set |
 | `POCK8S_RELEASE_KEY_ALIAS` | The alias; `pock8s` without this setting |
 
-What Gradle signs is not published: a release is signed by `tools/sign-release.py` ("Sign and publish"). In a Gradle build only the
-task `releaseApk` signs, and only when the command line names it in full, as `releaseApk` or
-`:app-android:releaseApk`. Every other build (`./gradlew build`, `assemble`, `assembleRelease`, a sync of the IDE)
-packages an unsigned APK, `app-android-release-unsigned.apk`, and opens neither the keystore nor the password file,
-also on the machine that holds the key. A release-signed APK installs over the real app and keeps its vault, so a
-build of a working tree, an unreviewed branch included, must not leave one behind by accident. An abbreviated task
-name (`relApk`) counts as another build: it reads no key, and the build stops before its first task and says to use
-the full name. The key and the task go together the other way round too: a command that names `releaseApk` without
-running it, as `assembleRelease help --task releaseApk` does, reads the password file and then stops before its first
-task, so the settings above sign nothing but a build that runs `releaseApk`.
+What Gradle signs is not published: a release is signed by `tools/sign-release.py` ("Sign and publish"). What a Gradle build does with the
+settings (`ReleaseSigning` in `build-logic`, wired in `app-android/build.gradle.kts`):
 
-What a build that names `releaseApk` does with the settings (`ReleaseSigning` in `build-logic`, wired in
-`app-android/build.gradle.kts`):
+- **Only `releaseApk` signs with the release key, and only an APK. Only `playBundle` signs with the upload key, and only a bundle** ("The
+  upload key"); that one is a trial and no release. An invocation reads the release key when its command line names the task `releaseApk`
+  or `:app-android:releaseApk`, in full. The release APK is then signed with APK Signature Scheme v2 and v3. v1 (JAR signing) is off,
+  because every Android version since 7 verifies v2 or v3 instead and minSdk is 30; v4 is off, it only serves incremental installs from a
+  computer.
+- **Before the first task** the build stops, and nothing is signed, when
+  - the keystore's certificate is not the one above: `releaseApk` takes no other key, the upload key included;
+  - the key was read and `:app-android:releaseApk` is not among the tasks it is about to run. The build goes by the words of the
+    command line, and a word can name the task without running it, as in `help --task releaseApk`. On the machine with the key
+    that includes `help --task releaseApk` itself;
+  - a task that makes a bundle is among them, as in `releaseApk bundleRelease`: the Android Gradle plugin would sign the bundle with
+    the release key too;
+  - the command line names `releaseApk` and `playBundle`: one key per build;
+  - a Gradle property `android.injected.signing.*` is set, whatever the build is asked for. The plugin puts such a key in the place
+    of every other. Android Studio's "Generate Signed App Bundle or APK" sets them, so it does not work here.
+- **Every other invocation** (`build`, `check`, `assemble`, `assembleRelease`, `bundleRelease`) builds the unsigned APK,
+  `app-android-release-unsigned.apk`, or an unsigned bundle, and reads neither the settings nor the key files: on the machine that
+  holds the keys as in `ci.yml` and for every contributor. A build of some working tree never leaves a file with the
+  release signature behind. An abbreviated task name such as `relApk` does not count either: Gradle runs
+  `releaseApk`, and its `requireReleaseKey` fails.
+- **`releaseApk` without any setting:** `requireReleaseKey` fails with the reason.
+- **`releaseApk` with a setting that cannot sign** (a missing keystore, one that is no PKCS12 keystore or has no such alias, no
+  password, a wrong one, a password file that is empty or cannot be read): `packageRelease` fails in `checkReleaseSigning` with the
+  reason and the path. The build never falls back to an unsigned APK when signing was asked for.
 
-- **Keystore found:** the release APK is signed with APK Signature Scheme v2 and v3. v1 (JAR signing) is off,
-  because every Android version since 7 verifies v2 or v3 instead and minSdk is 30; v4 is off, it only serves
-  incremental installs from a computer. The whole command signs: in `./gradlew clean build
-  :app-android:releaseApk`, `build` packages that same signed APK.
-- **No setting** (every contributor): the build stops before its first task, because `releaseApk` needs the release
-  key. A keystore somewhere on the machine is not looked for.
-- **A setting is present but cannot sign** (`POCK8S_RELEASE_KEYSTORE` not set beside another setting, a missing
-  keystore, no password, a password file that is empty or cannot be read): `packageRelease` fails in `checkReleaseSigning` with the reason. The build never falls back to an
-  unsigned APK when signing was asked for.
+An init script or a changed build file can still do anything: these rules guard against a mistake, not against whoever holds the key.
+The same goes for `-x`: Gradle leaves out a check that the command line excludes, as in `releaseApk -x verifySbom`, and `releaseApk` and
+`playBundle` still sign. Such a bundle is not uploaded.
 
 `releaseApk` copies the signed APK to `app-android/build/outputs/release/pock8s-<version>.apk` and writes
-`pock8s-<version>.apk.sha256` and `pock8s-<version>.cdx.json` ("The SBOM") beside it. The packaging step leaves the same signed APK in
-`app-android/build/outputs/apk/release/`, until the next build of the release variant replaces it with the unsigned
-one.
+`pock8s-<version>.apk.sha256` beside it, and the list of what the app is built from, `pock8s-<version>.cdx.json` ("The SBOM"). It
+runs `verifyReleaseManifest` first. This is a signed build of one's own: the published APK is the one that GitHub built.
 
-A build that names `releaseApk` reads the password at configuration time and hands it to the Android Gradle plugin;
-no other build reads it. It is never printed, never put into `BuildConfig` or resources, and
-`ReleaseSigning.Key.toString()` leaves it out. After a signed build of 0.1.0 it was found nowhere in `build/`,
-`.gradle/` or the build log. The configuration cache is off in this repository; if it is ever turned on, Gradle keeps
-the password in its encrypted cache under `.gradle/configuration-cache`. Keystores and password files are git-ignored
-(`*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.password`) as a second line; they belong outside the repository anyway.
+The password is read at configuration time of an invocation that names `releaseApk`, and handed to the Android
+Gradle plugin. It is never printed, never put into `BuildConfig` or resources, and `ReleaseSigning.Key.toString()`
+leaves it out. After a signed build of 0.1.0 it was found nowhere in `build/`, `.gradle/` or the build log. The
+configuration cache is off in this repository; if it is ever turned on, Gradle keeps the password in its encrypted
+cache under `.gradle/configuration-cache`. Keystores and password files are git-ignored (`*.jks`, `*.keystore`,
+`*.p12`, `*.pfx`, `*.password`) as a second line; they belong outside the repository anyway.
 
 ### Backup
 
@@ -85,6 +97,52 @@ uninstall, which deletes the vault and all imported clusters. A leaked key lets 
 - If the key is ever leaked, stop releasing with it and rotate it with `apksigner rotate`: the
   signing lineage that the v3 scheme carries lets installed apps accept updates signed with the new key. A lost key
   cannot be recovered or rotated.
+
+## The upload key
+
+Google Play takes a bundle that is signed with an upload key. It shows Google who uploads and nothing else: Google checks it, builds the
+APKs and signs them with the app signing key, which Google generates and keeps. No phone ever sees the upload key. It is an RSA key
+(Google takes no EC key, so it could not be the release key even by mistake) in a PKCS12 keystore of its own, alias `pock8s-upload`,
+one password for the store and the key. The maintainer makes it once, outside the repository. The first line makes a random password in a
+file that only you can read, so it is neither typed nor in the shell history. The name in `-dname` is only a label; without it keytool
+asks for one:
+
+```
+(umask 077; openssl rand -base64 33 > <keystore>.password)
+keytool -genkeypair -storetype PKCS12 -keystore <keystore> -storepass:file <keystore>.password -alias pock8s-upload \
+  -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=pock8s upload"
+```
+
+`tools/sign-bundle.py` signs GitHub's bundle with it, and `playBundle` one that is built here. The settings are named like those of the
+release key. For `playBundle` they are Gradle properties or environment variables too; the tool reads environment variables only, and
+the password from a file only:
+
+| Setting | Meaning |
+| --- | --- |
+| `POCK8S_PLAY_UPLOAD_KEYSTORE` | The path of the upload keystore, outside the repository. Needed to sign |
+| `POCK8S_PLAY_UPLOAD_KEYSTORE_PASSWORD_FILE` | A file with the password; without this setting the keystore's path plus `.password` |
+| `POCK8S_PLAY_UPLOAD_KEYSTORE_PASSWORD` | The password itself, as an environment variable, only where a file is impossible. Never with `-P`: a command line stays in the process list and the shell history |
+| `POCK8S_PLAY_UPLOAD_KEY_ALIAS` | The alias; `pock8s-upload` without this setting |
+
+Once Google Play has registered the upload key, write its certificate's SHA-256 into `UPLOAD_SIGNER_SHA256` in `tools/sign-bundle.py`. Until
+then the tool shows the fingerprint of the key it was given and asks for a typed yes before it signs.
+
+`./gradlew :app-android:playBundle`, the trial before the tag, builds the bundle and, beside it, the unsigned release APK for the checks.
+It runs the checks of `releaseApk`, and `verifyBundleIsRelease`: every dex file, native library, asset, baseline profile and root file of
+the APK is in the bundle, byte for byte, and no other. The manifest and the resources have another form in a bundle and are not compared.
+Then it signs the bundle inside the build, with the JDK's `JarSigner`, as `app-android/build/outputs/play/pock8s-<version>.aab`, and
+writes `pock8s-<version>.aab.sha256` beside it. The folder of `releaseApk`, `outputs/release`, stays as it is.
+
+It stops before the first task when the key is missing or cannot be read, is not RSA of 2048 bits or more, or is the release key; when
+the command line names `releaseApk` too, or `playBundle` abbreviated or, on the machine with the key, only as a word
+(`help --task playBundle`). It refuses `-Pkubekmp.local`, as `releaseApk` does. The upload key is never handed to the Android Gradle
+plugin, which would sign the APK with it as well. The task is not tracked by Gradle: the signed bundle does not enter the build cache, and neither key nor password is an input of it.
+With the configuration cache turned on, Gradle discards the entry of a build with `playBundle`, so no later build signs from it. The
+files it wrote until then stay under `.gradle/configuration-cache`, encrypted, and may hold the password: delete that folder afterwards.
+
+**Backup, loss.** Keep a backup as for the release key, but losing this key harms no installation: the owner of the account asks Google in
+the Play Console to reset it, and uploads go on with a new one. The same after a leak. Whoever has it also needs the Play account to upload
+anything, or the service account, so these are what to guard.
 
 ## Settings on GitHub
 
@@ -110,7 +168,9 @@ and publish, and from 0.1.4 on an older workflow that deploys the website of tha
 
 ### No secret
 
-The workflows of this repository need no secret. A workflow's own token reads what it needs, and the release key is not on GitHub.
+The workflows of this repository need no secret. A workflow's own token reads what it needs.
+Neither the release key nor the upload key is there, no workflow uploads to Google Play, and the service account for it is not on GitHub
+either ("Upload with a service account").
 Neither `RELEASE_KEYSTORE_BASE64` nor `RELEASE_KEYSTORE_PASSWORD`, which releases up to 0.4.0 used, may exist there again: the workflows
 of the old tags still read them, and whoever can write to the repository could start one.
 
@@ -141,57 +201,71 @@ the tag is signed by a key of both files and is the same tag on GitHub; and the 
 
 ## The release script
 
-`scripts/release.sh` runs the maintainer's half of a release. "Release steps" says what comes before it, and "Sign and publish" what it does,
-and why.
+`scripts/release.sh` makes a release for GitHub and for Google Play, from one tag and one build of GitHub's. "Release steps" says what comes
+before it, and the sections after that what it does, and why.
 
 ```
 git pull --ff-only --verify-signatures && git -c gpg.minTrustLevel=fully verify-commit HEAD && git fetch --tags &&
-  scripts/release.sh v1.0.0            # checks, waits for the build, signs, and stops
-scripts/release.sh publish v1.0.0      # makes the release public
+  scripts/release.sh v1.0.0            # checks, waits for the build, signs both, and stops
+scripts/release.sh publish v1.0.0      # Google Play, then GitHub
 ```
 
-Keep the `&&`: the script runs beside the key and cannot vouch for itself, so the commit it comes from is checked first ("Sign and
+Keep the `&&`: the script runs beside the keys and cannot vouch for itself, so the commit it comes from is checked first ("Sign and
 publish"). With `--tag` it also makes and pushes the tag, after it showed the commit and got a typed yes. `--help` lists all options.
 
 | Stage | What it does |
 | --- | --- |
-| `check` | Looks at the checkout, the tag and the secrets on GitHub, waits for the build, and holds the APK and the SBOM of the draft against their checksums and GitHub's attestations. It needs no key |
-| `sign` | Signs the APK with `tools/sign-release.py` and checks it. It changes nothing on GitHub |
-| `publish` | Checks the signed APK once more and makes the release public. It needs no key |
+| `check` | Looks at the checkout, the tag and the secrets on GitHub, waits for the build, and holds the APK, the bundle and the SBOM of the draft against their checksums and GitHub's attestations. It needs no key |
+| `sign` | Signs the APK (`tools/sign-release.py`) and then the bundle (`tools/sign-bundle.py`), and checks both. It changes nothing on GitHub or Google Play |
+| `publish` | Checks that both are signed. Then the bundle goes to Google Play, and at last the release on GitHub becomes public. It needs neither signing key |
 
-Without a stage it checks, signs and stops, so that the APK can be compared and tried on a phone ("Sign and publish"); `--publish` goes on
-at once. After an interruption run the same command again: an APK that is signed already is checked and kept, and no key is loaded for it.
-Each stage makes all checks again, which costs time and nothing else. A second run beside one that is not over is refused. The script
-runs on Linux.
+Without a stage it checks, signs and stops, so that the APK can be compared and tried on a phone ("Sign and publish"); `--publish` goes on at
+once. `--only github` and `--only play` run one half. After an interruption run the same command again: a file that is signed already is
+checked and kept, no key is loaded for it, and a bundle that was uploaded is not sent again (`build/play/v1.0.0/uploaded` notes it). A
+second run beside one that is not over is refused. The script runs on Linux.
 
-### The key comes from OpenBao
+**The two halves go together, but not at the same moment.** They share the tag and GitHub's one build. Each of the two tools gets the
+files of the draft and makes all checks again, by the same code, because each can be run alone and trusts no other run; a whole release
+makes the checks several times, which costs time and nothing else. The two signatures come one after the other, so that the two keys are
+never on the computer together, no tool of one half runs beside the key of the other, and it is clear which of them failed. They take
+seconds; what takes long is the build, and that is one job. Publishing has an order of its own: Google can refuse an upload, and a public
+release on GitHub cannot be taken back.
 
-The script needs `bao` with a valid login (`bao login -method=oidc`). It reads the entry `projects/pock8s/android` of the KV version 2 mount
-`kv`, and there the fields `keystore_p12_base64`, `keystore_password`, `keystore_type`, `key_alias` and `certificate_sha256`. The settings
-`POCK8S_BAO_MOUNT` and `POCK8S_BAO_RELEASE_PATH` name another place. `BAO_ADDR` names the server, over https; this repository names none. These
-settings come from the environment or from `~/.config/pock8s/release.env`, lines of `NAME=value`. No secret belongs in that file, and the
-script refuses a line that it does not know. It also refuses to load anything while `BAO_SKIP_VERIFY`, `BAO_AGENT_ADDR` or one of their
-`VAULT_` names is set: `bao` would then trust any server, or go to another address.
+### The keys come from OpenBao
 
-**The login is worth as much as the key.** `bao login` writes its token to `~/.vault-token`. Until the token expires, whoever has that file,
-also from a copy of the disk, can fetch the key. So let the login's role give tokens that live an hour or two and may read this entry
-alone, and end the login after a release:
+The script needs `bao` with a valid login (`bao login -method=oidc`). It reads entries of a KV version 2 mount:
+
+| Entry | Fields it reads | Setting with another path |
+| --- | --- | --- |
+| `projects/pock8s/android`, the release key | `keystore_p12_base64`, `keystore_password`, `keystore_type`, `key_alias`, `certificate_sha256` | `POCK8S_BAO_RELEASE_PATH` |
+| `projects/pock8s/play-upload-key`, the upload key | the same | `POCK8S_BAO_UPLOAD_PATH` |
+| `projects/pock8s/play-service-account`, if there is one | `json` | `POCK8S_BAO_ACCOUNT_PATH` |
+
+The mount is `kv`, or what `POCK8S_BAO_MOUNT` says. `BAO_ADDR` names the server, over https; this repository names none. These settings
+come from the environment or from `~/.config/pock8s/release.env`, lines of `NAME=value`. No secret belongs in that file, and the script
+refuses a line that it does not know. It also refuses to load anything while `BAO_SKIP_VERIFY`, `BAO_AGENT_ADDR` or one of their `VAULT_`
+names is set: `bao` would then trust any server, or go to another address.
+
+**The login is worth as much as the keys.** `bao login` writes its token to `~/.vault-token`. Until the token expires, whoever has that file,
+also from a copy of the disk, can fetch both keys and the service account. So let the login's role give tokens that live an hour or
+two and may read these entries alone, and end the login after a release:
 
 ```
 bao token revoke -self
 ```
 
-The key is written into a folder of its own under `XDG_RUNTIME_DIR`, which is in memory and for you alone, and the folder is removed when
-the step ends, fails or gets a signal. It is in no argument, no variable and no output. Before it signs, its certificate must be the one that
-the entry names and the one above. In memory a plain `rm` is enough, as nothing is left to overwrite. The script refuses a folder on a
-disk unless `--allow-disk` is given; it then overwrites the files first, which an SSD may not honour. After `kill -9` or a crash the folder
-stays until you log out: look for `pock8s-release.*` there. Memory can also be written to a swap file, so encrypt that. The script turns
-core dumps off for itself and what it starts, so that a program that crashes beside the key does not leave its memory in a file; a
-collector of the whole system may be set up to take one all the same.
+A secret is written into a folder of its own under `XDG_RUNTIME_DIR`, which is in memory and for you alone, and the folder is removed when
+the step ends, fails or gets a signal. It is in no argument, no variable and no output. Before a key signs, its certificate must be the one
+that the entry names and the one that this repository names. In memory a plain `rm` is enough, as nothing is left to overwrite. The script
+refuses a folder on a disk unless `--allow-disk` is given; it then overwrites the files first, which an SSD may not honour. After
+`kill -9` or a crash the folder stays until you log out: look for `pock8s-release.*` there. Memory can also be written to a swap file, so
+encrypt that. The script turns core dumps off for itself and what it starts, so that a program that crashes beside a key does not leave
+its memory in a file; a collector of the whole system may be set up to take one all the same.
 
-`--local` takes the keystore that `POCK8S_RELEASE_KEYSTORE` names, for when the server cannot be reached. It belongs on a medium that is
-connected only then, such as the encrypted stick of the backup. A keystore that stays in the home folder undoes what loading it from OpenBao
-is for: once a release was signed with the key from there, and the backup is checked ("Backup"), delete it from the computer.
+`--local` takes the keystores that `POCK8S_RELEASE_KEYSTORE` and `POCK8S_PLAY_UPLOAD_KEYSTORE` name, for when the server cannot be
+reached. These belong on a medium that is connected only then, such as the encrypted stick of the backup. Keystores that stay in the home
+folder undo what loading them from OpenBao is for: once a release was signed with the keys from there, and the backup is checked
+("Backup"), delete them from the computer.
 
 ## Release steps
 
@@ -212,8 +286,8 @@ is for: once a release was signed with the key from there, and the backup is che
    contains, and `gradle/libs.versions.toml` names the kube-kmp release the app was tested against.
    `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` says in at most 500 characters what the release changes, for
    the stores. Their listing lies beside the changelogs: `title.txt`, `short_description.txt`, `full_description.txt` and
-   `images/featureGraphic.png`, a picture of 1024 x 500 pixels that Google Play asks for. That picture is still to be made, and there
-   is no tag without it. `tools/check-release.py` checks most of this, the listing too; the workflow refuses a tag that it refuses.
+   `images/featureGraphic.png`, a picture of 1024 x 500 pixels that Google Play asks for. `branding/README.md`, "Regenerate", says how
+   that picture and the icon are made. `tools/check-release.py` checks most of this, the listing too; the workflow refuses a tag that it refuses.
 
    A new minor or major version also brings its guide to the website, in the same commit. When `docs/releases/v<version>.md`
    is there and `site/content` says nothing that stops being true with the release ("not yet", the roadmap), one command
@@ -260,11 +334,13 @@ is for: once a release was signed with the key from there, and the backup is che
      the files of kube-kmp are signed by its key. Nothing is built before.
    - `build` checks out that commit and runs `./gradlew build detektCheck`, so tests, screenshots and lint gate the release. Gradle
      refuses a file of kube-kmp, or of any other library, that does not have its sum in the commit's
-     `gradle/verification-metadata.xml`. The APK it hands over is unsigned.
-   - `attest` lets GitHub attest the unsigned APK and the SBOM ("What is attested").
+     `gradle/verification-metadata.xml`. The APK and the bundle it hands over are unsigned, and `verifyBundleIsRelease` holds the code
+     of the one against the other.
+   - `attest` lets GitHub attest the unsigned APK, the unsigned bundle and the SBOM ("What is attested").
    - `draft`, the only job with `contents: write`, checks that the files are the ones of `build` and that the tag still names the
-     commit, and makes a draft release with the notes file. It holds `pock8s-<version>-unsigned.apk`, the SBOM
-     `pock8s-<version>.cdx.json`, and `pock8s-<version>-unsigned.sha256` with the checksums of both.
+     commit, and makes a draft release with the notes file. It holds `pock8s-<version>-unsigned.apk`,
+     `pock8s-<version>-unsigned.aab`, the SBOM `pock8s-<version>.cdx.json`, and `pock8s-<version>-unsigned.sha256` with the checksums of the
+     three.
 
    No job uses a cache or reads a secret. Only those who may write to the repository see a draft. **Do not publish it on the website of
    GitHub:** it holds an APK that no phone installs, and the next step makes it public.
@@ -277,16 +353,20 @@ is for: once a release was signed with the key from there, and the backup is che
 
 8. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v1.0.0` ("Reproduce a release").
 
-The workflow in this form has not run on GitHub yet, and neither `scripts/release.sh` nor `tools/sign-release.py` has made a release. As
-the workflow comes from the tag, a fault in it cannot be repaired for that tag either. So let a smaller version go through all steps
-before a tag that matters: 0.9.0 is that version, for 1.0.0.
+9. **On Google Play:** the bundle is there as a draft on a testing track. Send it to the testers, check it ("Verify a Play build"), and
+   move it to production in the Play Console.
+
+0.9.0 went this way on GitHub alone. 1.0.0 is the first release with a bundle, and no trial of the workflow without a version is
+possible: it refuses a prerelease tag and a branch. What can be tried before is the bundle ("Try a bundle before the tag"). What to do if it
+does not work the first time stands in "If a step fails". The case that costs a version is a fault in the workflow itself: it comes from the
+tag, so it cannot be repaired for that tag ("A new version in the place of a tag").
 
 ### Sign and publish
 
-This is what `scripts/release.sh` runs. By hand it needs only `tools/sign-release.py`. That needs `git`, `gh` 2.67.0 or newer with the
-login of somebody who may write to the repository, a JDK, the build tools 37.0.0 under `ANDROID_HOME`, `POCK8S_RELEASE_KEYSTORE` with the
-password file ("The release key"), and the file of the next section. An older `gh` could report success where there was no attestation
-(CVE-2025-25204), so the script refuses it. No Gradle runs.
+This is the half on GitHub, as `scripts/release.sh` runs it; "Publish on Google Play" has the other one. By hand it needs only
+`tools/sign-release.py`. That needs `git`, `gh` 2.67.0 or newer with the login of somebody who may write to the repository, a JDK, the build
+tools 37.0.0 under `ANDROID_HOME`, `POCK8S_RELEASE_KEYSTORE` with the password file ("The release key"), and the file of the next
+section. An older `gh` could report success where there was no attestation (CVE-2025-25204), so the script refuses it. No Gradle runs.
 
 1. **Sign without publishing,** in a clean checkout of `main`. Keep the `&&`: the script runs beside the key, so nothing of it may run before
    the commit it comes from is checked.
@@ -306,12 +386,14 @@ password file ("The release key"), and the file of the next section. An older `g
    tools/compare-apks.py "<the first checkout>/build/signing/v1.0.0/pock8s-1.0.0.apk" .
    ```
 
-   This is the only check before publication that does not rely on the runner that built the APK ("What is attested").
+   This is the only check before publication that does not rely on the runner that built the APK ("What is attested"). It speaks for the
+   code of the bundle too, which `tools/sign-bundle.py` held against that APK.
 
 3. **Try the APK** on a real device ("Verify"): a public release is never replaced, so a fault found later needs a new version.
 
 4. **Publish:** `tools/sign-release.py --signed v1.0.0`. It repeats every check, needs no key, and publishes the very APK that was tried,
-   which `build/signing/v1.0.0` has to have still. Without `--signed` it signs again if that is gone.
+   which `build/signing/v1.0.0` has to have still. Without `--signed` it signs again if that is gone. The stage `publish` of the script
+   sends the bundle to Google Play before.
 
 What the script checks before it signs:
 
@@ -319,16 +401,16 @@ What the script checks before it signs:
 - The tag is signed by such a key that is in `.github/allowed_signers` of `main` as well, names a commit of `main` and is the same tag on
   GitHub.
 - No secret is on GitHub, and there is one draft for the tag with only the files expected.
-- The unsigned APK and the SBOM have the workflow's checksums, and GitHub's attestation says that `release.yml` made them
+- The unsigned APK, the unsigned bundle and the SBOM have the workflow's checksums, and GitHub's attestation says that `release.yml` made them
   from this tag and commit.
 - The key in the keystore has the certificate above.
 
 Then it signs with `apksigner`, v2 and v3, and checks the result: the release key alone signed it, the APK is the unsigned one but for the
 signature (`tools/compare-apks.py`), and it is `io.github.johnnycube.pock8s` with the tag's `versionName`. It uploads
-`pock8s-<version>.apk` and `pock8s-<version>.apk.sha256`, downloads and compares them, and removes the unsigned APK and its
-checksums. As the last step it makes the release public, with the APK, its checksum and the SBOM: not a prerelease, because Obtainium
-skips those by default, and with one `.apk` only. With `--no-publish` it stops after the checks of the signed APK and changes nothing on
-GitHub. It prints neither the key nor the password, and does not read the password itself.
+`pock8s-<version>.apk` and `pock8s-<version>.apk.sha256`, downloads and compares them, and removes the unsigned APK, the unsigned bundle
+and their checksums. As the last step it makes the release public, with the APK, its checksum and the SBOM: not a prerelease, because
+Obtainium skips those by default, and with one `.apk` only. With `--no-publish` it stops after the checks of the signed APK and changes
+nothing on GitHub. It prints neither the key nor the password, and does not read the password itself.
 
 For a release that is public already it changes nothing, but checks the APK's checksum, signature, package and version and the
 attestation of the SBOM. It compares the APK with the unsigned one only if `build/signing/v1.0.0` still has that, and says so.
@@ -353,7 +435,7 @@ too: the last commit of `main` must be yours.
 
 | What happened | What to do |
 | --- | --- |
-| A job of `release.yml` failed for a reason outside the code, such as the network | "Re-run failed jobs", within 7 days, as the files of the run are kept no longer, or `gh workflow run release.yml --ref v1.0.0`. `--ref` must be the tag: a run from a branch is refused |
+| A job of `release.yml` failed for a reason outside the code, such as the network | "Re-run failed jobs", within 30 days, or `gh workflow run release.yml --ref v1.0.0`. `--ref` must be the tag: a run from a branch is refused |
 | `draft` says that there is a draft already, or a draft lacks a file | `gh release delete v1.0.0` without `--cleanup-tag`, which would delete the tag; then run the job again. Look first that it is a draft and no public release |
 | `tools/sign-release.py` was interrupted, or GitHub did not answer | Run it again. It looks at what the draft holds, repeats every check and goes on from there |
 | It says that a file does not fit: another checksum, no attestation, a file that does not belong there, a signed APK of unknown origin | Do not sign by hand. Find out where the file comes from. Then delete the draft and let the workflow build again |
@@ -362,28 +444,88 @@ too: the last commit of `main` must be yours.
 | The draft was published by hand, so the release is public without the signed APK, and the script says that it does not hold exactly its files | `gh release edit v1.0.0 --draft=true`, then run the script: it goes on with the draft. No phone installs the unsigned APK, so nobody has it on one |
 | It says that something else is wrong with a public release, such as another signature or checksum | `gh release edit v1.0.0 --draft=true` first, so that nobody else gets it. Then find out where the file comes from. If anybody may have fetched it, say so in a new version and do not use this one again |
 | It has a fault itself | Mend it on `main`. The script of a later commit of `main` signs an older tag too |
-| The code has a fault | Delete the draft and release a new version; a tag is never moved |
+| `release.yml` has a fault itself | The tag is used up, as the workflow comes from it. Mend it on `main` and release a new version, see below |
+| The code has a fault | Delete the draft and release a new version, see below; a tag is never moved |
+| Google refuses the upload, or fastlane fails | Nothing is public on GitHub yet. Read what it says and look in the Play Console: all of an upload is taken, or nothing. If the bundle is not there, run `scripts/release.sh publish v1.0.0` again. If it is, or to upload it yourself, add `--by-hand` |
+| `tools/sign-bundle.py` says that the workflow run keeps its files no longer | The release has been public for more than 30 days, or its run was deleted. That version does not go to Google Play any more; the next one does |
 | GitHub cannot build | Wait. An APK of a local Gradle build is not published in its place |
 
-### Google Play
+#### A new version in the place of a tag
 
-**The Play bundle of pock8s comes after 1.0.0.** Until then `scripts/release.sh` says that it leaves Google Play out and makes the release on
-GitHub alone; `--only play`, `--listing` and `--head` stop. The half for Google Play is there all the same, in `scripts/lib/play.sh`,
-`scripts/fastlane` and `tools/sign-bundle.py`: these files are those of the sibling app poctos but for the names, and their tests run in CI.
-What the script's `--help` and the last two parts of this section say of Google Play, and the headings that these files name and this
-document lacks, are for that time. To turn it on, in one commit:
+A tag that led to no release stays where it is, and the next patch version takes its place, for example 1.0.1 with code 13 for 1.0.0. Delete the
+draft if there is one. In one signed commit on `main`, beside the repair:
 
-- the task `playBundle` with its checks in the build, and bundletool in `mise.toml`,
-- the unsigned bundle in `release.yml`: built, checked, attested, and in the draft with its checksum, and kept with the run for 30 days,
-- an empty `NO_PLAY_BUNDLE` in `tools/sign-release.py`. A test fails while it, the workflow and the build do not agree,
-- the sections of poctos's `docs/RELEASING.md` on the upload key, on publishing on Google Play and on checking a Play build, and what its
-  `SECURITY.md` says of the service account,
-- `docs/ROADMAP.md`, "What follows once there is a Play listing".
+- `git mv docs/releases/v1.0.0.md docs/releases/v1.0.1.md`, and change the version in it. 1.0.0 was never public, so its notes are those of
+  1.0.1, and a sentence says that there is no 1.0.0.
+- `git mv` the changelog for the stores to `13.txt`, and raise both numbers in `app-android/build.gradle.kts`.
+- `site/shared/versions.py cut 1.0.1`, which changes the version the website shows and leaves the guide as it is. Without it the home page
+  still links the notes of 1.0.0, and `site/check-offline.sh` fails.
+- The other places that step 2 of "Release steps" names, and those that say in which version something came: `docs/ROADMAP.md` and
+  `site/content/docs/roadmap.md` with its copy in `site/versions/v1.0`.
 
-The Play Console shows the SHA-256 of the certificates that Google signs with, up to three. Once there are any, they go into
-`PLAY_SIGNERS_SHA256` in `tools/check-release.py` and, in the same commit, into `SECURITY.md`, this document, the website's install page and
-its `assetlinks.json`. The check of a release refuses them in those places while the tool does not know them, and asks for them there once
-it does.
+Then go on from step 2, with the push. The website goes on naming 1.0.0 until the new tag is pushed: its workflow deploys nothing older than the newest
+tag, so there is no way back for the time between. A bundle of 1.0.0 that Google Play already has is not moved to production: it has another
+version than anything on GitHub.
+
+### Publish on Google Play
+
+Google Play gets the same version from the same build: `release.yml` makes the bundle beside the APK. **One code has one bundle**
+("Versions"), and Google takes it once, so keep `build/play/v1.0.0` until the release is on its way.
+
+`tools/sign-bundle.py v1.0.0`, which the stage `sign` runs, makes the same checks of the checkout, the tag, the checksums and the
+attestation as `tools/sign-release.py`, by the same code. It takes the bundle from the draft or, once the release is public, from the
+artifact of the workflow run, which GitHub keeps for 30 days; the attestation is of the file, so it does not matter where it was. The
+bundle must also hold the dex files, native libraries, assets, baseline profile and root files of the unsigned APK beside it, byte for
+byte and no others; its manifest and resources have another form and rest on the attestation. Then it signs with `jarsigner` as
+`playBundle` does (SHA-256, SHA256withRSA) and checks the result: the upload key alone signed it, it holds the files of the unsigned
+bundle and one signature, bundletool finds it valid, and it is `io.github.johnnycube.pock8s` with the version name and code of the tag. It
+leaves `pock8s-<version>.aab` with its checksum in `build/play/v1.0.0`, and uploads nothing. The signed bundle is never put on GitHub.
+
+`jarsigner -verify` also warns that the certificate chain is invalid, that the certificate is self-signed and that there is no timestamp:
+nobody but you vouches for an upload key, and Google Play asks for no more.
+
+#### Upload by hand
+
+**The first bundle of the app has to be uploaded by hand,** and so has any other as long as there is no service account. In the Play
+Console the app is created and its forms are filled first (the privacy policy, the content rating, the data safety form, the audience). The
+stage `publish` names the file, waits for a typed yes that Google Play took it, and only then makes the release on GitHub public.
+
+- **The track** is the internal test. The same bundle is moved to production when "Verify a Play build" is done and the app was tried on a
+  phone ("Verify").
+- **Automatic protection is off,** at every release. It changes the code, and then no Play build can be compared.
+- **App signing:** Google generates the key. Never choose to provide a key of your own; the release key stays here. The Console shows the
+  SHA-256 of its certificates, up to three. They go into `PLAY_SIGNERS_SHA256` in `tools/check-release.py` and, in the same commit, into
+  `SECURITY.md`, this document, the website's install page and its `assetlinks.json`, without which the login link does not open an app
+  from Google Play. The check of a release refuses them in those places while the tool does not know them, and asks for them there once
+  it does.
+
+To see what Google makes of a bundle before anything is public on GitHub, run `scripts/release.sh publish v1.0.0 --only play`, install it
+from the internal test, and then run `scripts/release.sh publish v1.0.0`.
+
+#### Upload with a service account
+
+**No bundle has gone to Google this way yet,** only the listing of the sibling app poctos, with the same fastlane and service account. The
+options for a bundle were read in fastlane 2.243.0, and the script was tried with a program in fastlane's place. Whether Google takes a draft
+on the internal track for an app in the state this one is in is open.
+
+If OpenBao has the entry of a service account, the stage `publish` sends the bundle with `fastlane supply`, together with the listing of
+the tag: the texts and pictures of `fastlane/metadata/android` and the changelog named by the version code. All of it is one edit, which
+Google takes as a whole or not at all.
+
+- The bundle arrives **as a draft** on the track `internal`, or the one that `--track` names. You send it on in the Play Console. For
+  `--track production` the script asks for a typed yes, and that too is a draft.
+- A changed listing is no part of that draft: Google reviews it and may show it before the version is out.
+- fastlane and every gem have their version and checksum in `scripts/fastlane/Gemfile.lock`, and the Ruby in `mise.lock` beside it. Run
+  `mise trust scripts/fastlane` once. The gems go into `build/fastlane`.
+- Both signing keys are gone from memory before fastlane is started, and the service account is fetched after its gems are
+  installed and removed when it ends. fastlane gets a short list of environment variables and none that names a token, a key or the
+  server. It could still read the file with the login's token, as any program of yours could: `--by-hand` does without it.
+
+To set it up: create a service account in a Google Cloud project with the Google Play Android Developer API turned on, with no role in
+that project. Invite its address in the Play Console, for this app alone, with the rights to see the app, to release to testing tracks and
+to change the store listing. Leave out the right to release to production unless `--track production` is wanted. An account that
+serves another app too gets these rights for each app by itself. Make a JSON key, store it
+as the field `json` of the entry, and delete the downloaded file. To take the rights away, remove the account in the Play Console.
 
 #### Send the listing alone
 
@@ -413,7 +555,48 @@ Three notes beside a bundle are expected with every version, and none of them as
   their publishers, so there are no symbols to send, and `ndk.debugSymbolLevel` would not make any.
 
 The mapping file of R8 is in the bundle, as `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, so the Console can show the
-real names in a crash of Kotlin code. A note that this file is missing is not expected: then look into the signed bundle.
+real names in a crash of Kotlin code. The first bundle of pock8s, built on 28 December 2026 without a key, was opened to see it: the file is
+there, and its `pg_map_id` is the one that the code names. A note that this file is missing is not expected: then look into the signed bundle.
+
+#### Try a bundle before the tag
+
+`scripts/release.sh --head v1.0.0` builds a bundle of the current commit of `main` here, with `playBundle`, signs it and leaves it as
+`build/play/rehearsal/pock8s-1.0.0-rehearsal-<commit>.aab`. It is **no release**. It shows whether the bundle builds and what bundletool
+says of it.
+
+If you upload it to a test, its version code is used up, and GitHub's bundle of that code can no longer follow. So raise `versionCode`
+before the tag, rename the changelog to it, and change it under "Versions" and in `docs/fdroid/`. Then go on from step 2 of "Release
+steps".
+
+### Verify a Play build
+
+Google builds the APKs from the bundle and signs them, so they are never the APK of GitHub byte for byte. The code, the native libraries and
+the assets are the same files, and they can be compared; the manifest and the resources cannot, as they have another form. Compare
+with `tools/compare-apks.py --content`, which fails on a file that is changed, extra or missing in those three, and says what it did not compare.
+
+Before the release is public there is no APK to download: then take the signed one in `build/signing/v1.0.0`.
+
+**The maintainer, after the upload:** download the signed universal APK that the Console offers for the bundle, then
+
+```
+tools/compare-apks.py --content "<the downloaded>/pock8s-1.0.0.apk" <the universal APK of Google>
+apksigner verify --print-certs <the universal APK of Google>
+```
+
+The certificate must be one that the Console shows as app signing key.
+
+**On a phone** an installation from Google Play is several APKs: the base, one with the libraries of its processor, one with the pictures of its
+screen, and one with texts of its language. Compare all of them together:
+
+```
+mkdir play && adb shell pm path io.github.johnnycube.pock8s | sed 's/^package://' | tr -d '\r' |
+  while read -r apk; do adb pull "$apk" play/ < /dev/null; done
+for apk in play/*.apk; do apksigner verify --print-certs "$apk" | grep 'certificate SHA-256'; done
+tools/compare-apks.py --content "<the downloaded>/pock8s-1.0.0.apk" play/*.apk
+```
+
+It names the processors whose libraries are absent, since a phone gets only its own. Files in `META-INF` and other small files beside the code
+are listed where they differ and fail nothing.
 
 ### The SBOM
 
@@ -446,17 +629,17 @@ licences screen names them without a text of their own.
 ### What is attested
 
 `release.yml` builds the APK, so GitHub can say, signed, which workflow built it from which commit. The job `attest` does that for the
-unsigned APK and the SBOM, before the draft is made. It is the only job that may sign such a statement, and it runs nothing of this
-repository. GitHub attests for a private repository only in its Enterprise plan, so the workflow stops in a private copy before it
-builds. It has not run yet: releases up to 0.4.0 have no attestation.
+unsigned APK, the unsigned bundle and the SBOM, before the draft is made. It is the only job that may sign such a statement, and it runs
+nothing of this repository. GitHub attests for a private repository only in its Enterprise plan, so the workflow stops in a private copy
+before it builds. Releases up to 0.4.0 have no attestation, and 0.9.0 has no bundle.
 
 What it says is limited to the workflow, the tag, the commit, and that the job `attest` ran on a runner of GitHub's. The files come from the
 job `build`, and the statement says nothing of the runner of that one: somebody with admin rights on the repository who got `build` onto a
 runner of their own would get their file attested too. Against that stand the setting "no self-hosted runner", and your own build
 of the tag before publication ("Sign and publish").
 
-`tools/sign-release.py` signs only an APK with this attestation. The published APK has another checksum, because of its signature, so
-`gh attestation verify` does not know it. For the SBOM anybody can ask:
+`tools/sign-release.py` signs only an APK with this attestation, and `tools/sign-bundle.py` only such a bundle. The published APK has
+another checksum, because of its signature, so `gh attestation verify` does not know it. For the SBOM anybody can ask:
 
 ```
 gh attestation verify pock8s-1.0.0.cdx.json --repo johnnycube/pock8s \
@@ -617,7 +800,7 @@ APK against one built from its tag.
 unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
 its checksum and that the release key alone signed it, and compares the two, and then the published SBOM with the one it
 writes. It may only read, signs nothing and publishes nothing. It does not see a draft, so it runs after the release is public; before that, compare by hand ("Sign and publish"). It
-has not run yet.
+first ran for 0.9.0.
 
 The workflow refuses releases up to 0.4.0: they were built with kube-kmp from a checkout beside pock8s. By hand they also need
 that checkout, made after the first clone above and before `cd pock8s`:
@@ -634,24 +817,29 @@ they can be matched was not tried.
 ## Versions
 
 `versionName` and `versionCode` are set in `app-android/build.gradle.kts`. `versionName` follows semantic versioning
-and equals the tag without the `v`. `versionCode` starts at 1 for 0.1.0 and grows by one with every published
-release; a code is never reused, because Android refuses to install a lower one over a higher one.
+and equals the tag without the `v`. `versionCode` starts at 1 for 0.1.0 and grows; a code is never reused, because Android
+refuses to install a lower one over a higher one. One tag has one code, the same on GitHub and for every store. Google Play takes a code
+only once: one that was uploaded is used up, also on a test track and also when GitHub never saw it, so the next try has the next code and,
+if the tag was pushed, a new version. A store may miss a version.
 
 0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes came with 0.9.0). 0.4.0 has
 `versionCode` 9 and 0.9.0 has 10. The build carried 10 from the preparation of 0.4.1 already, but no APK with it was
-published before 0.9.0. 1.0.0 gets 11.
+published before 0.9.0. 11 is for a trial of 1.0.0 on Google Play's internal test before the tag ("Try a bundle before the tag"), so 1.0.0
+itself gets 12.
 
 ## CI
 
 `.github/workflows/ci.yml` runs `./gradlew build detektCheck` on Linux for every push to `main`, every pull request and on
-demand, and in a job of its own the hooks of `.pre-commit-config.yaml` and a search of the history for secrets. It never signs: the release APK it builds is unsigned. It takes kube-kmp from Maven Central, at the version in
+demand, and in a job of its own the hooks of `.pre-commit-config.yaml` and a search of the history for secrets. It also runs
+`verifyBundleIsRelease`, so that a bundle that does not build or is not the APK's code shows before the release day; `build` alone makes no
+bundle. It never signs: the release APK and the bundle it builds are unsigned. It takes kube-kmp from Maven Central, at the version in
 `gradle/libs.versions.toml`, as a release does, and never builds it from a checkout: `settings.gradle.kts` refuses
 `kubekmp.local` there.
 
 No job of `ci.yml` needs a secret, so a pull request from a fork or from a bot is built like any other.
 
-Only a push to `main` writes CI's caches, from the commit that `main` has. Pull requests and runs by hand
-read them.
+Only a run on `main` writes the caches. Pull requests and other branches read them and write nothing, so code that `main` has not taken in cannot reach a later run on
+`main` through a cache. `release.yml`, `verify-release.yml` and `vulnerabilities.yml` write no cache.
 
 `vulnerabilities.yml` looks up what the app ships and what its build uses, on pull requests and each week
 (`CONTRIBUTING.md`, "Dependencies"). `codeql.yml` reads the workflows and scripts; it is skipped in a private copy.

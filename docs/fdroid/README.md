@@ -62,7 +62,7 @@ The phone pictures are copies of the screenshot tests' `compact-light.png`; copy
 | 5 | `feature-terminal/screenshots/terminal-confirm` |
 | 6 | `feature-clusters/screenshots/trust-first-use` |
 
-`images/icon.png` is `branding/png/pock8s-icon-512.png` without its metadata (`exiftool -all=`), which fdroiddata's checks refuse.
+`images/icon.png` and `images/featureGraphic.png` are made as `branding/README.md`, "Regenerate", says, without metadata, which
+fdroiddata's checks refuse.
 
-Google Play asks for more than F-Droid: pictures whose long side is at most twice the short one (these are 400 x 860), and an icon with
-8 bits per channel (this one has 16).
+Google Play asks for more than F-Droid: pictures whose long side is at most twice the short one (these are 400 x 860).

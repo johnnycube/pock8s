@@ -6,8 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# The jobs only read, and no workflow signs: the release APK built here is unsigned, as is the one that release.yml builds of a
-# tag (docs/RELEASING.md).
+# The jobs only read, and no workflow signs: the release APK and the bundle built here are unsigned, as is the APK that release.yml
+# builds of a tag (docs/RELEASING.md).
 permissions:
   contents: read
 
@@ -24,17 +24,18 @@ defaults:
 # Actions are pinned by commit, with the release in a comment; they match the pins of kube-kmp's CI. To update one,
 # resolve the new release tag to its commit, dereference an annotated tag, and run actionlint and zizmor on this file.
 #
-# The client library, kube-kmp, comes from Maven Central at the version in gradle/libs.versions.toml, checked against its sums in
-# gradle/verification-metadata.xml. No job needs a secret, also not for a pull request from a fork, and the
+# The client library, kube-kmp, comes from Maven Central at the version in gradle/libs.versions.toml, checked against its
+# sums in gradle/verification-metadata.xml. No job needs a secret, also not for a pull request from a fork, and the
 # signing key is not on GitHub.
 #
-# Caches: only a push to main writes them, from main's own commit. Pull requests, other branches and runs by hand only read them.
+# Caches: only a run on main writes them, from main's own commit. Pull requests and other branches only read them: code
+# that main has not taken in can write nothing that a run on main restores.
 # Linux only: the app ships for Android, and the shared modules' iOS klibs compile on Linux.
 
 jobs:
   checks:
     name: Hooks, secrets and workflows
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       # The key that signs the app is on no server (docs/RELEASING.md, "No secret").
@@ -60,7 +61,7 @@ jobs:
         with:
           version: 2026.12.0
           sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
-          cache_save: ${{ github.event_name == 'push' }}
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
 
       # The hooks of .pre-commit-config.yaml over every file: ktlint, actionlint, zizmor and fleetlint among them.
       - name: Run the hooks
@@ -75,7 +76,7 @@ jobs:
 
   build:
     name: Build, test, lint and assemble (Linux)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - name: Check out
@@ -95,14 +96,14 @@ jobs:
       - name: Check that kube-kmp is signed by its key
         run: python3 -B tools/check-library-signatures.py
 
-      # The JDK of mise.toml, checked against its sum in mise.lock: its zlib shows in the APK.
+      # The JDK of mise.toml, checked against its sum in mise.lock: its zlib shows in the APK. Only main writes the cache.
       - name: Set up the JDK
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.0
           sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
           install_args: java
-          cache_save: ${{ github.event_name == 'push' }}
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
 
       # compileSdk 37.2 and build tools 37.0.0 (gradle/libs.versions.toml) are installed explicitly rather than left to
       # AGP's download on demand. sdkmanager checks the packages against the SDK repository's checksums; Gradle's
@@ -119,13 +120,13 @@ jobs:
           python3 tools/sign_bundle_test.py
           python3 scripts/release_scripts_test.py
 
-      # Validates the gradle-wrapper.jar against the checksums Gradle publishes. The basic cache
-      # provider is the open-source one.
+      # Validates the gradle-wrapper.jar against the checksums Gradle publishes. The basic cache provider is the open-source
+      # one; it writes the cache only on main.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.event_name != 'push' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           validate-wrappers: true
 
       # The smallest standard runner has 2 cores, about 7 GB of memory and a small disk, and a cold build
@@ -155,11 +156,12 @@ jobs:
       # dependency rule, the licences and the list of what the APK holds, the coverage bounds, the build-logic tests,
       # assembleDebug, assembleRelease, assembleMinified and verifyMinifiedIsRelease (a second R8 run, after release's, never
       # beside it: SerialR8 stops a build where the two could share the daemon's memory, docs/RELEASING.md has the figures);
-      # detektCheck looks for faults. Without the release key the release APK is unsigned.
+      # detektCheck looks for faults. verifyBundleIsRelease builds the bundle for Google Play and compares its code with the release
+      # APK: build makes no bundle. Both are unsigned, as no key is here.
       # Every dependency is checked against gradle/verification-metadata.xml.
       - name: Build
         timeout-minutes: 50
-        run: ./gradlew build detektCheck --continue --stacktrace
+        run: ./gradlew build detektCheck :app-android:verifyBundleIsRelease --continue --stacktrace
 
       - name: Show memory and disk after the build
         if: always()

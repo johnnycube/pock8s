@@ -67,7 +67,8 @@ git clone https://github.com/johnnycube/kube-kmp ../kube-kmp
 ```
 
 It is off by default, and a build with it says so in one line. CI and releases never use it: `settings.gradle.kts` refuses it where
-the environment variable `CI` is set and for `releaseApk`, and `tools/check-release.py` refuses a `gradle.properties` that sets it.
+the environment variable `CI` is set and for `releaseApk` and `playBundle`, and `tools/check-release.py` refuses a `gradle.properties` that
+sets it.
 With it the build does not compare the licences screen with the library, because a checkout has other modules than Maven Central. The
 library's own build needs files that pock8s does not, and `gradle/verification-metadata.xml` has no sums of them: hence `lenient`,
 which reports them and goes on. Give it for such a build only, and do not add their sums. A change of the app that needs a library
@@ -104,7 +105,7 @@ site/check-offline.sh                        builds the website without network 
 ```
 
 Once the dependencies are there, no test of `build` needs the internet, a cluster or a key of yours. `build` signs nothing: only an
-invocation that names the task `releaseApk` in full signs and reads a key. What is published is not signed by Gradle:
+invocation that names the task `releaseApk` or `playBundle` in full signs and reads a key. What GitHub publishes is not signed by Gradle:
 [docs/RELEASING.md](docs/RELEASING.md) has the steps.
 
 ### Screenshots
@@ -254,13 +255,14 @@ One in SQLite or LibTomCrypt goes to `app-android/grype.yaml`, with the version 
 
 ### Workflows and releases
 
-Actions are pinned by commit, with the version in a comment, and they match the pins of kube-kmp. To update one, resolve the tag of
-the release to its commit (`git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>`, and its `^{}` line for an annotated
-tag). `actionlint` and `zizmor` check the workflows, in the hook and in CI. The step "Fit the build into the runner" stands in three
-workflows; keep the copies the same. `release.yml` builds a pushed version tag and leaves the unsigned APK in a draft release; the maintainer
-signs it on their own computer with `scripts/release.sh`. No workflow signs or needs a secret. A release key or its password never
-enters the repository, GitHub, a log or a command line. `scripts/` and `tools/sign-*.py` with their tests are the same in poctos but for the
-names: change both.
+Actions are pinned by commit, with the version in a comment, and they match the pins of kube-kmp. To update one, resolve the tag of the
+release to its commit (`git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>`, and its `^{}` line for an annotated tag).
+`actionlint` and `zizmor` check the workflows, in the hook and in CI. The step "Fit the build into the runner" stands in three workflows;
+keep the copies the same. `release.yml` builds a pushed version tag and leaves the unsigned APK and the unsigned bundle for Google Play in a
+draft release; the maintainer signs both on their own computer with `scripts/release.sh`. No workflow signs or needs a secret. A release or
+upload key, its password or the service account for Google Play never enters the repository, GitHub, a log or a command line.
+`gradlew build` makes no bundle; `:app-android:verifyBundleIsRelease` makes one, unsigned, and compares it with the release APK, as CI does.
+`scripts/` and `tools/sign-*.py` with their tests are the same in poctos but for the names: change both.
 
 Two builds of one commit give the same unsigned APK ([docs/RELEASING.md](docs/RELEASING.md), "Reproduce a release"). So no date,
 path, commit, host name or anything else of the machine may enter a resource, an asset or the code. After a change of the Android

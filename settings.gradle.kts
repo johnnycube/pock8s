@@ -27,14 +27,15 @@ rootProject.name = "pock8s"
 // gradle/libs.versions.toml. To work on both at once, name a checkout of the library: ./gradlew -Pkubekmp.local=../kube-kmp
 // --dependency-verification lenient builds it from there, and Gradle replaces io.github.johnnycube:kube-kmp-* with its projects;
 // lenient, as the library's own build needs files without a sum here. Never in CI, where the release
-// APK is built, and never with releaseApk, the one task that signs: both refuse it here, before anything is built.
+// APK is built, and never with releaseApk and playBundle, the two tasks that sign (named in full, as for their keys): both refuse it
+// here, before anything is built.
 providers.gradleProperty("kubekmp.local").orNull?.let { checkout ->
     val ci = providers.environmentVariable("CI").orNull.let { it != null && it != "false" }
-    if (ci || gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "releaseApk" }) {
+    if (ci || gradle.startParameter.taskNames.any { it.substringAfterLast(':') in setOf("releaseApk", "playBundle") }) {
         throw GradleException("CI and releases take kube-kmp from Maven Central: build without -Pkubekmp.local. See CONTRIBUTING.md.")
     }
-    logger.lifecycle("kube-kmp is built from the checkout $checkout, not taken from Maven Central (-Pkubekmp.local).")
     includeBuild(checkout)
+    logger.lifecycle("kube-kmp is built from the checkout $checkout, not taken from Maven Central (-Pkubekmp.local).")
 }
 
 include(

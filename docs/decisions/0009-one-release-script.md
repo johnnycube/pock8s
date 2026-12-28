@@ -13,8 +13,9 @@ is released to Google Play too, and there two procedures could drift apart. pock
   the stage `publish` then makes the release public. What makes a release right stays in `tools/sign-release.py`.
 - The key comes from the maintainer's OpenBao when it signs, into a folder in memory that goes when the step ends. Its certificate must be
   the one that the entry names and the one that this repository names. Publishing needs no key.
-- The scripts and tools are those of poctos but for names, the half for Google Play included. That half is switched off by one line,
-  `NO_PLAY_BUNDLE` in `tools/sign-release.py`: the script says so and goes on with GitHub, and a bundle in the draft is refused.
+- The scripts and tools are those of poctos but for names, the half for Google Play included. One line, `NO_PLAY_BUNDLE` in
+  `tools/sign-release.py`, can switch that half off: the script then says so and goes on with GitHub, and a bundle in the draft is refused.
+  It was off until the build made a bundle.
 - When pock8s goes to Google Play, one release goes to both, from one tag and one build of GitHub's. Google Play comes first and GitHub
   last, because Google can refuse an upload and a public release cannot be taken back. The upload may then use a service account of
   Google's, for testing tracks unless the maintainer names production and confirms it. No workflow gets a key or that account.

@@ -31,7 +31,7 @@ jobs:
   # is not. No step writes a cache: mise and Gradle have theirs turned off, so what the tag builds reaches no other run through one.
   verify:
     name: Build the tag and compare
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
       # The certificate of the release key (docs/RELEASING.md). The comparison leaves the signature out, so who signed is

@@ -40,13 +40,21 @@ of the keys it trusts, outside the repository, and signs only for a tag, and wit
 rests on the maintainer checking that commit before running the script, and on building the tag themselves to compare, as GitHub's
 statement below does not say which runner built the APK ([docs/RELEASING.md](docs/RELEASING.md), "Sign and publish").
 
-The maintainer's script (`scripts/release.sh`) fetches the key from a secret store of the maintainer's when it signs, and keeps it in the
-clear only in a folder in memory, for the user alone, until that step is over. It leaves no key on the disk. What stays there is the login
-to the store: a token in a file of the home folder. Until it expires or is revoked, a program that runs as the maintainer, or a copy of the
-disk, is enough to fetch the key as the script does. So the token should be short-lived, be allowed to read this entry alone, and be
-revoked after a release. A keystore that the maintainer keeps for the case that the store cannot be reached belongs on a medium that is not
-connected; one that stays on the computer undoes all of this. A computer that is taken over during a release still means a signing key
-that is taken ([docs/RELEASING.md](docs/RELEASING.md), "The key comes from OpenBao").
+The maintainer's script (`scripts/release.sh`) fetches the signing keys from a secret store of the maintainer's when it needs them, one at
+a time, and keeps each in the clear only in a folder in memory, for the user alone, until the step that signs is over. The script leaves
+no key on the disk. What stays there is the login to the store: a token in a file of the home folder. Until it expires or is revoked, a
+program that runs as the maintainer, or a copy of the disk, is enough to fetch the keys and the service account as the script does. So the
+token should be short-lived, be allowed to read these entries alone, and be revoked after a release. Keystores that the maintainer keeps
+for the case that the store cannot be reached belong on a medium that is not connected; one that stays on the computer undoes all of this. A
+computer that is taken over during a release still means a signing key that is taken.
+
+The bundle for Google Play is GitHub's build too, signed with another key, the upload key. If the maintainer has set up a service account
+of Google's, the script uploads with it. That account is in the same secret store and never on GitHub, and it is on the maintainer's
+computer only during the upload, in memory. With it somebody could change the texts and pictures of the listing and the releases on
+testing tracks, or whatever else it was given in the Play Console. They could not bring a changed app to anybody without the upload key as
+well, and in no case an update for the installs from GitHub, which need the release key. The upload runs fastlane and its libraries,
+pinned by checksum, after both signing keys are gone ([docs/RELEASING.md](docs/RELEASING.md), "The keys come from OpenBao" and "Upload
+with a service account").
 
 This is so after 0.4.0. Older releases have no SBOM and no attestation, not all of them were built by the
 workflow, and the workflow signed some of them with a key kept in GitHub's secrets. They were made before the source was public; GitHub
@@ -65,9 +73,9 @@ another key is not from this project.
 This is the check that counts. The second adds to it, a build of your own: [docs/RELEASING.md](docs/RELEASING.md), "Reproduce a
 release", says how to build the APK from its tag and compare the two, byte for byte but the signature.
 
-GitHub also states, signed, that the workflow made the unsigned APK and the SBOM in this repository from the tag of that version. The
-maintainer's tool signs no APK without that statement. The published APK has another checksum, because of its signature, so you can
-ask for the statement for the SBOM only:
+GitHub also states, signed, that the workflow made the unsigned APK, the unsigned bundle and the SBOM in this repository from the tag of
+that version. The maintainer's tool signs no APK without that statement. The published APK has another checksum, because of its signature,
+so you can ask for the statement for the SBOM only:
 
 ```
 gh attestation verify pock8s-<version>.cdx.json --repo johnnycube/pock8s \

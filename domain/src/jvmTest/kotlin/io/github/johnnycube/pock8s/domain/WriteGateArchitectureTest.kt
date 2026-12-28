@@ -1553,9 +1553,10 @@ class WriteGateArchitectureTest {
 
     /**
      * The end of the reflection whack-a-mole: main code names only the Java classes it uses today ([ALLOWED_JAVA]),
-     * by import or fully qualified, and nothing of `jdk`, `sun` or `com.sun`. A new one, `java.beans` or
-     * `javax.script` say, fails here before any rule above has to know it; a class no longer used leaves the list. The
-     * classes of `java.lang` need no import, and [REFLECTION] names the reflective ones (`Class`, `ClassLoader`).
+     * by import or fully qualified, and nothing of `sun` or `com.sun`. Of `jdk` it is the one public class with which the
+     * build logic signs a bundle. A new one, `java.beans` or `javax.script` say, fails here before any rule above has to
+     * know it; a class no longer used leaves the list. The classes of `java.lang` need no import, and [REFLECTION] names
+     * the reflective ones (`Class`, `ClassLoader`).
      */
     @Test
     fun mainCodeUsesOnlyTheAllowedJavaClasses() {
@@ -2003,6 +2004,8 @@ class WriteGateArchitectureTest {
             "java.security.Principal", "java.security.PrivateKey", "java.security.ProviderException", "java.security.SecureRandom",
             "java.security.Signature", "java.security.UnrecoverableKeyException",
             "java.security.cert.CertificateFactory", "java.security.cert.X509Certificate",
+            // The build logic measures the upload key for Google Play, which takes RSA of 2048 bits or more.
+            "java.security.interfaces.RSAPublicKey",
             "java.security.spec.PKCS8EncodedKeySpec",
             "java.util.Base64", "java.util.Properties", "java.util.UUID",
             "java.util.concurrent.ExecutorService", "java.util.concurrent.Executors",
@@ -2016,6 +2019,9 @@ class WriteGateArchitectureTest {
             "javax.net.ssl.X509KeyManager",
             "javax.xml.XMLConstants",
             "javax.xml.parsers.DocumentBuilderFactory",
+            // The build logic signs the bundle for Google Play: the JDK's public API behind the jarsigner program, which would need
+            // the password in a file or on a command line. It takes a key and a zip file and names no class of anybody's.
+            "jdk.security.jarsigner.JarSigner",
         )
 
         /** Java classes allowed in the named files only, not in the whole repository ([ALLOWED_JAVA]). */
@@ -2089,17 +2095,22 @@ class WriteGateArchitectureTest {
             "app-android/build.gradle.kts: onlyIf(\"kube-kmp comes from Maven Central, not from -Pkubekmp.local\") { !fromCheckout }",
             // The packs' fixtures and goldens, read by the app's contract tests: an input of its test tasks, no source.
             "app-android/build.gradle.kts: val packFiles = rootProject.layout.projectDirectory.dir(\"descriptors/packs\")",
-            // The app's verification tasks (manifest, licences, minified build, signing) run with check, assemble and the
-            // signing task.
+            // The app's verification tasks (manifest, licences, SBOM, minified build, signing) run with check, assemble and
+            // releaseApk.
             "app-android/build.gradle.kts: .configureEach { dependsOn(verify) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" || it.name == \"assembleMinified\" }.configureEach { dependsOn(verifyMinified) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" }.configureEach { dependsOn(verify, index, verifySbom) }",
-            "app-android/build.gradle.kts: tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index, verifySbom) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == \"packageRelease\" }.configureEach { dependsOn(checkSigning) }",
-            // The signing check refuses a release without its key once the task graph is known, in its own actions; it
-            // switches no task off and touches no task of the check.
-            "app-android/build.gradle.kts: doLast { if (signingProblem != null) throw GradleException(\"\$signingProblem See docs/RELEASING.md.\") }",
+            "app-android/build.gradle.kts: dependsOn(requireKey, \"verify\${variant.name.replaceFirstChar { it.uppercase() }}Manifest\")",
+            "app-android/build.gradle.kts: dependsOn(\"verifyReleaseLicences\", \"verifyLicenceIndex\", \"verifySbom\")",
+            // The same checks run before playBundle signs the bundle for Google Play.
+            "app-android/build.gradle.kts: dependsOn(\"verifyReleaseManifest\", \"verifyReleaseLicences\", \"verifyLicenceIndex\", \"verifySbom\", \"verifyBundleIsRelease\")",
+            // The signing check refuses releaseApk and playBundle without their keys, and a build that would sign the wrong
+            // file, once the task graph is known, in its own actions; releaseApk's own action writes the APK's SHA-256. They
+            // switch no task off and touch no task of the check.
             "app-android/build.gradle.kts: gradle.taskGraph.whenReady {",
+            "app-android/build.gradle.kts: doLast { if (signingProblem != null) throw GradleException(\"\$signingProblem See docs/RELEASING.md.\") }",
+            "app-android/build.gradle.kts: doLast {",
             "app-android/build.gradle.kts: doLast {",
             // The two R8 runs of build go one after the other (SerialR8): the task graph is read to stop a build whose R8
             // tasks that order does not cover; it switches no task off and touches no task of the check.

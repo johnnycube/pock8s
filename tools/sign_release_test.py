@@ -163,11 +163,11 @@ def make_apk(file, package=sign.APPLICATION, version="1.0.0"):
 
 
 def make_keystore(file):
-    """A keystore with its password file beside it, and the SHA-256 of its certificate."""
+    """A keystore with its password file beside it, and the SHA-256 of its certificate. The key is an EC P-384 one, as the release key is."""
     password = Path(f"{file}.password")
     password.write_text(PASSWORD + "\n", encoding="utf-8")
     common = ["-storetype", "PKCS12", "-keystore", file, "-storepass:file", password, "-alias", "pock8s"]
-    subprocess.run([KEYTOOL, "-genkeypair", *common, "-keyalg", "RSA", "-keysize", "2048", "-dname", "CN=Test", "-validity", "2"],
+    subprocess.run([KEYTOOL, "-genkeypair", *common, "-keyalg", "EC", "-groupname", "secp384r1", "-dname", "CN=Test", "-validity", "2"],
                    check=True, capture_output=True)
     certificate = subprocess.run([KEYTOOL, "-exportcert", *common], check=True, capture_output=True).stdout
     return hashlib.sha256(certificate).hexdigest()

@@ -30,6 +30,8 @@ files.
 | `png/android-chrome-192x192.png`, `png/android-chrome-512x512.png` | The app icon for the website's web manifest |
 | `png/apple-touch-icon.png` | 180 px, no transparency |
 | `png/social-preview.png` | 1280 x 640, GitHub's social preview (repository settings, "Social preview") |
+| `../fastlane/metadata/android/en-US/images/icon.png` | 512 x 512 with 8 bits per channel, the icon of a store listing. A full square, since Google Play rounds the corners itself |
+| `../fastlane/metadata/android/en-US/images/featureGraphic.png` | 1024 x 500 without transparency, the wide picture above a store listing |
 
 Android:
 
@@ -61,7 +63,7 @@ on dark ones. The letters are outlines of Atkinson Hyperlegible Next Bold, so th
 | Blue, dark end | `#3D66E6` | gradient of the circle and the tile |
 | Ink | `#141A24` | the loop |
 | Pod green | `#4FC48C` | the dot, the app's `HealthState.HEALTHY` |
-| Grey | `#292929` to `#191919` | ground of the social preview, the app's dark greys |
+| Grey | `#292929` to `#191919` | ground of the social preview and the feature graphic, the app's dark greys |
 | Amber | `#F6D58E` to `#D9922B` | debug builds |
 
 ## Regenerate
@@ -102,5 +104,26 @@ magick -size 1280x640 radial-gradient:'#292929'-'#191919' \
   -font $F/atkinson_next_regular.ttf -pointsize 30 -fill '#A6A6A6' \
   -annotate +600+445 'k9s speed  ·  every CRD  ·  secure by default' png/social-preview.png
 ```
+
+The two pictures of a store listing, the wide one from the same parts as the social preview, but without the name of another app:
+
+```
+cd branding
+F=../ui-kit/src/commonMain/composeResources/font
+L=../fastlane/metadata/android/en-US/images
+tmp=$(mktemp -d)
+sed 's/ rx="[^"]*"//' pock8s-icon.svg > $tmp/icon-square.svg
+magick -background none $tmp/icon-square.svg -resize 512x512 -strip -depth 8 PNG32:$L/icon.png
+magick -background none -density 300 pock8s-mark.svg -resize 280x280 $tmp/fg-mark.png
+magick -background none -density 600 pock8s-wordmark-dark.svg -resize x120 $tmp/fg-word.png
+magick -size 1024x500 radial-gradient:'#292929'-'#191919' \
+  $tmp/fg-mark.png -geometry +104+88 -composite $tmp/fg-word.png -geometry +440+124 -composite -density 72 \
+  -font $F/atkinson_next_semibold.ttf -pointsize 36 -fill '#8FA8FF' -annotate +450+314 'Kubernetes in your pocket' \
+  -font $F/atkinson_next_regular.ttf -pointsize 25 -fill '#A6A6A6' \
+  -annotate +450+366 'every CRD  ·  logs  ·  secure by default' -strip -alpha off -depth 8 PNG24:$L/featureGraphic.png
+```
+
+`-strip` leaves the time and the tool out of the files: the same command gives the same file, and fdroiddata's checks refuse a picture
+with such data.
 
 The logo is part of this repository and shares its licence (Apache 2.0).
