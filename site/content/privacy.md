@@ -21,6 +21,7 @@ pock8s collects nothing about you and sends nothing to the project.
   A port-forward on it listens on `127.0.0.1` on your phone, where other apps on the phone can reach it. pock8s answers
   with a fixed page, connects to nothing and keeps nothing of the request.
 - An OIDC login opens your browser in a Custom Tab. Your browser handles that page under its own privacy policy.
+- **Privacy policy** in Settings opens this page. Only when you tap it, pock8s hands the address to your browser.
 - Unless you turn [Prometheus charts](/docs/prometheus/) off for a cluster, opening the overview of a node, a pod or a
   workload asks that cluster's API server for Services that are labelled as a Prometheus. When there is exactly one, or you
   entered one, pock8s sends it a test query that names nothing, and then the queries of the charts, all through the API

@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.model.WebLink
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -91,6 +94,7 @@ class SettingsScreenTest {
                 listOf(
                     SettingsTags.LICENCES to ("Licences" to null),
                     SettingsTags.DESCRIPTORS to ("Your descriptors" to null),
+                    SettingsTags.PRIVACY to ("Privacy policy" to "Opens pock8s.johanneskueber.com/privacy/ in the browser"),
                 )
             for ((tag, words) in rows) {
                 val own = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
@@ -153,6 +157,37 @@ class SettingsScreenTest {
             listOf(SettingsIntent.SetTheme(ThemeChoice.LIGHT), SettingsIntent.SetLockTimeout(LockTimeout.MINUTES_5), SettingsIntent.Back),
             intents,
         )
+    }
+
+    /** One target with the address on it, beside the licences; what it says of the browser is in its words, see above. */
+    @Test
+    fun thePrivacyPolicyIsARowBelowTheLicencesThatOpensItsAddress() {
+        val intents = mutableListOf<SettingsIntent>()
+        ScreenshotMatrix.render(compactDark, content = { SettingsScreen(SettingsState(), onIntent = { intents += it }) }) {
+            val row = onNodeWithTag(SettingsTags.PRIVACY).performScrollTo()
+            row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            row.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            val licences = onNodeWithTag(SettingsTags.LICENCES).getUnclippedBoundsInRoot()
+            assertTrue(licences.bottom <= row.getUnclippedBoundsInRoot().top)
+            row.performClick()
+            onNodeWithTag(SettingsTags.NOTICE).assertDoesNotExist()
+        }
+        assertEquals(listOf<SettingsIntent>(SettingsIntent.OpenLink(WebLink.PRIVACY)), intents)
+    }
+
+    /** The row is the last of a long page: what is said under it comes into view by itself. */
+    @Test
+    fun anAddressThatDidNotOpenSaysSoPolitelyAndInView() {
+        val intents = mutableListOf<SettingsIntent>()
+        val state = SettingsState(linkNotOpened = WebLink.PRIVACY)
+        ScreenshotMatrix.render(compactDark, content = { SettingsScreen(state, onIntent = { intents += it }) }) {
+            waitForIdle()
+            onNodeWithTag(SettingsTags.NOTICE).assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            onNode(hasText("The address could not be opened.")).assertIsDisplayed()
+            onNode(hasText("Dismiss")).performClick()
+        }
+        assertEquals(listOf<SettingsIntent>(SettingsIntent.DismissNotice), intents)
     }
 
     @Test

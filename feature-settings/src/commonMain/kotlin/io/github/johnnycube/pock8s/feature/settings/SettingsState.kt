@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.model.WebLink
 
 /** The app's settings screen: theme, size of rows and keys, and lock timeout, each one choice out of a fixed list. */
 data class SettingsState(
@@ -21,6 +22,8 @@ data class SettingsState(
     val exporting: Boolean = false,
     val exportNotice: ExportNotice? = null,
     val rowSize: RowSize = RowSize.DEFAULT,
+    /** The link whose last tap opened nothing, for want of a browser or because Android refused the start. */
+    val linkNotOpened: WebLink? = null,
 ) {
     val themes: List<ThemeChoice> get() = ThemeChoice.entries
     val rowSizes: List<RowSize> get() = RowSize.entries
@@ -51,6 +54,9 @@ sealed interface SettingsIntent {
     data object DismissNotice : SettingsIntent
 
     data object OpenLicences : SettingsIntent
+
+    /** Opens the address in the browser; one of the fixed ones, so no intent can carry another. */
+    data class OpenLink(val link: WebLink) : SettingsIntent
 
     /** Settings › Descriptors: the user's imported descriptor files. */
     data object OpenDescriptors : SettingsIntent

@@ -420,6 +420,8 @@ list is widened only with a case that shows the gap.
   `ClusterOpenRequests` holds one request in memory, for 60 seconds or the phone's longer time to act, and hands it out only while unlocked. A screen that holds input
   always asks first: add a new route of that kind to `Route.holdsInput` in `ShellState.kt`. The names of the action and the extra stand in
   poctos's `AndroidPock8sApp` too.
+- **The web** (the spec, "Links to the web"). `WebLink` lists the only pages the app links to, and `AndroidWebBrowser` is the only code
+  that opens one, with nothing but the address. A new address, or a new way to the web, needs a decision first.
 - The exported components are `MainActivity`, `LoginLinkActivity` and `OpenClusterActivity`, and only `LoginLinkActivity` takes a link
   (`verifyReleaseManifest`).
 

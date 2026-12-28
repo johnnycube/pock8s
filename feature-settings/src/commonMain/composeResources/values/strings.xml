@@ -39,6 +39,9 @@
     <string name="about_title">About</string>
     <string name="about_licences">Licences</string>
     <string name="about_licences_meaning">The fonts and open-source libraries inside pock8s, and their licence texts</string>
+    <string name="about_privacy">Privacy policy</string>
+    <string name="about_privacy_meaning">Opens %1$s in the browser</string>
+    <string name="about_link_not_opened">The address could not be opened.</string>
 
     <string name="licences_title">Licences</string>
     <!-- That pock8s is provided as is stands beside every licence: here, in the README, in SECURITY.md and on the website's

@@ -54,10 +54,14 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.model.WebLink
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.settings.generated.Res
 import io.github.johnnycube.pock8s.feature.settings.generated.about_licences
 import io.github.johnnycube.pock8s.feature.settings.generated.about_licences_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.about_link_not_opened
+import io.github.johnnycube.pock8s.feature.settings.generated.about_privacy
+import io.github.johnnycube.pock8s.feature.settings.generated.about_privacy_meaning
 import io.github.johnnycube.pock8s.feature.settings.generated.about_title
 import io.github.johnnycube.pock8s.feature.settings.generated.action_log_export
 import io.github.johnnycube.pock8s.feature.settings.generated.action_log_failed
@@ -110,6 +114,7 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.rowWords
 import io.github.johnnycube.pock8s.ui.speech.spokenInRow
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -126,6 +131,7 @@ object SettingsTags {
     const val NOTICE = "settings-notice"
     const val LICENCES = "settings-licences"
     const val DESCRIPTORS = "settings-descriptors"
+    const val PRIVACY = "settings-privacy"
 
     fun theme(choice: ThemeChoice): String = "settings-theme-${choice.name.lowercase()}"
 
@@ -138,7 +144,7 @@ object SettingsTags {
  * The app's settings: theme, size of rows and keys, and lock timeout, each a radio group whose rows say what the choice means, so a screen
  * reader speaks "5 minutes, Locks 5 minutes after you leave pock8s" and not a bare number. Every row is a 48 dp target
  * or taller. Two columns on expanded windows, one otherwise, never wider than a reading width. The About section below
- * them opens the Licences screen.
+ * them opens the Licences screen, and the privacy policy in the browser.
  */
 @Composable
 fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
@@ -172,7 +178,7 @@ fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, mod
                 }
                 ActionLogSection(state, onIntent)
                 DescriptorsSection(onIntent)
-                AboutSection(onIntent)
+                AboutSection(state, onIntent)
             }
         }
     }
@@ -244,21 +250,37 @@ private fun DescriptorsSection(onIntent: (SettingsIntent) -> Unit, modifier: Mod
     }
 }
 
-/** What pock8s is made of. One row for now: the licences, a screen of their own. */
+/** What pock8s is made of, the licences, a screen of their own; and the privacy policy, a page of the website. */
 @Composable
-private fun AboutSection(onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+private fun AboutSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
     Section(stringResource(Res.string.about_title), modifier) {
         OpenRow(
             stringResource(Res.string.about_licences),
             stringResource(Res.string.about_licences_meaning),
             SettingsTags.LICENCES,
         ) { onIntent(SettingsIntent.OpenLicences) }
+        OpenRow(
+            stringResource(Res.string.about_privacy),
+            stringResource(Res.string.about_privacy_meaning, WebLink.PRIVACY.address),
+            SettingsTags.PRIVACY,
+            leavesApp = true,
+        ) { onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY)) }
+        if (state.linkNotOpened == WebLink.PRIVACY) {
+            Notice(
+                stringResource(Res.string.about_link_not_opened),
+                onDismiss = { onIntent(SettingsIntent.DismissNotice) },
+                modifier = Modifier.broughtIntoViewOnce(),
+            )
+        }
     }
 }
 
-/** A row that opens a screen of its own: one target of at least 48 dp, its label and meaning read together. */
+/**
+ * A row that opens a screen of its own: one target of at least 48 dp, its label and meaning read together. One that
+ * [leavesApp] has no arrow, which stands for a screen of pock8s; its meaning says where it goes.
+ */
 @Composable
-private fun OpenRow(label: String, meaning: String, tag: String, onClick: () -> Unit) {
+private fun OpenRow(label: String, meaning: String, tag: String, leavesApp: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -273,14 +295,26 @@ private fun OpenRow(label: String, meaning: String, tag: String, onClick: () -> 
     ) {
         Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(meaning, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+            if (leavesApp) {
+                // An address has no spaces: a line may end after a dot of it, not within a name.
+                WholeUntrustedText(
+                    meaning,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Pock8sTheme.colors.textMuted,
+                    softBreakAfter = ".",
+                )
+            } else {
+                Text(meaning, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+            }
         }
-        Icon(
-            Pock8sIcons.ChevronRight,
-            contentDescription = null,
-            tint = Pock8sTheme.colors.textMuted,
-            modifier = Modifier.padding(start = 8.dp).size(20.dp),
-        )
+        if (!leavesApp) {
+            Icon(
+                Pock8sIcons.ChevronRight,
+                contentDescription = null,
+                tint = Pock8sTheme.colors.textMuted,
+                modifier = Modifier.padding(start = 8.dp).size(20.dp),
+            )
+        }
     }
 }
 

@@ -7,7 +7,7 @@ weight: 11
 
 The app's settings hold three choices: the theme, the size of rows and keys, and how soon pock8s locks in the background. All apply at once and are
 kept on the phone. Below them are the [action log](../write-safety/#the-action-log) with its export, [your
-descriptors](../descriptors/) and the licences. They belong to the app, not to a cluster; a cluster's own settings are
+descriptors](../descriptors/), the licences and the privacy policy. They belong to the app, not to a cluster; a cluster's own settings are
 described under [Add a cluster](../add-cluster/#cluster-settings).
 
 ## Open the settings
@@ -77,6 +77,12 @@ after you leave pock8s". Every row is at least 48 dp high and grows with the fon
 
 Under **About**, **Licences** opens the list of the fonts and libraries inside pock8s with their licences. It is described
 on its own page, [Licences in the app](../app-licences/).
+
+## Privacy policy
+
+Under **About**, **Privacy policy** opens the [privacy policy](/privacy/) of pock8s in your browser. The row says the
+address it opens. pock8s hands the browser that address and nothing else, and only when you tap the row. If no app
+on the phone can open it, a note under the row says so.
 
 ## Where the settings are kept
 

@@ -65,6 +65,12 @@ one. "Known problems" is near the end, "Install and verify" is last.
 - **An install from Google Play and one from GitHub cannot update each other,** because they are signed with different keys. To change from
   one to the other, uninstall pock8s first. That deletes its vault and your clusters.
 
+### Settings and camera
+
+- **Privacy policy.** **Settings**, **About** has a row that opens the privacy policy of pock8s in the browser.
+- **The camera is optional.** The app now declares it so, and a store can offer it for devices without one. There,
+  **Scan a QR code** says that no camera is available; a file and pasted text work as before.
+
 ### Fixes
 
 - **The YAML tab after a change.** After a save in **Edit YAML**, an action or a change by someone else, the YAML tab of

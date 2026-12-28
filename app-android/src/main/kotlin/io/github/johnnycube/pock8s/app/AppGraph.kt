@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
 import io.github.johnnycube.pock8s.app.platform.AndroidNotificationAccess
 import io.github.johnnycube.pock8s.app.platform.AndroidTextFilePicker
 import io.github.johnnycube.pock8s.app.platform.AndroidTimeToAct
+import io.github.johnnycube.pock8s.app.platform.AndroidWebBrowser
 import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
 import io.github.johnnycube.pock8s.app.platform.DocumentReader
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
@@ -119,6 +120,7 @@ import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.port.TimeToAct
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
+import io.github.johnnycube.pock8s.domain.port.WebBrowser
 import io.github.johnnycube.pock8s.domain.session.ClusterOpenRequests
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
@@ -243,6 +245,7 @@ import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeRowSize
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
+import io.github.johnnycube.pock8s.domain.usecase.settings.OpenWebLink
 import io.github.johnnycube.pock8s.domain.usecase.settings.ReadLicenceFile
 import io.github.johnnycube.pock8s.domain.usecase.write.ChangeHoldAnswer
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
@@ -872,6 +875,14 @@ interface AppGraph {
         requestNotifications,
     )
 
+    /** The browser, for the fixed addresses of [io.github.johnnycube.pock8s.domain.model.WebLink]. */
+    @Provides
+    fun provideWebBrowser(application: Application): WebBrowser = AndroidWebBrowser(application)
+
+    /** Asks the app lock itself: the vault may lock a moment after the lock screen shows. */
+    @Provides
+    fun provideOpenWebLink(browser: WebBrowser, appLock: AppLock): OpenWebLink = OpenWebLink(browser) { appLock.unlocked }
+
     @Provides
     fun provideSettingsUseCases(
         observeAppSettings: ObserveAppSettings,
@@ -881,6 +892,7 @@ interface AppGraph {
         reauthenticate: Reauthenticate,
         observeActionLogSize: ObserveActionLogSize,
         exportActionLog: ExportActionLog,
+        openWebLink: OpenWebLink,
         actionLogFiles: AndroidActionLogFiles,
         clock: Clock,
     ): SettingsUseCases = SettingsUseCases(
@@ -891,6 +903,7 @@ interface AppGraph {
         reauthenticate,
         observeActionLogSize,
         exportActionLog,
+        openWebLink,
         actionLogFiles,
         clock,
     )

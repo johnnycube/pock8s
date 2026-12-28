@@ -14,9 +14,12 @@
          tapjacking overlay cannot sit over a confirmation. Normal protection level, granted at install. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <!-- Only for scanning a kubeconfig QR code; asked over the import screen when the user picks that source, never at
-         startup. The camera is optional, so devices without one still install the app and import from a file or by
-         pasting. -->
+         startup. The camera is optional: the CAMERA permission implies android.hardware.camera and its autofocus as
+         required features, so both are declared optional here, beside camera.any; a device without a camera, or with a
+         front camera only, still installs the app and imports from a file or by pasting. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Port-forward: a forward keeps running while the app is in the background, in a foreground service with an
          ongoing notification and Stop (PortForwardService). FOREGROUND_SERVICE and its special-use type are normal

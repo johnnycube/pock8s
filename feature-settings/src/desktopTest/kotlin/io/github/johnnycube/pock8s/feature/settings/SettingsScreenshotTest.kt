@@ -1,8 +1,11 @@
 package io.github.johnnycube.pock8s.feature.settings
 
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.model.WebLink
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
@@ -57,6 +60,22 @@ class SettingsScreenshotTest {
     /** Font scale 2 at 320 dp: everything wraps, nothing is cut. */
     @Test
     fun largeFont() = ScreenshotMatrix.captureLargeFont("settings", height = 3400) { SampleSettings(SettingsState(actionLogSize = 42)) }
+
+    /** The end of the page: the licences and the privacy policy. */
+    @Test
+    fun about() = ScreenshotMatrix.capture(
+        "settings-about",
+        interact = { onNodeWithTag(SettingsTags.PRIVACY).performScrollTo() },
+    ) { SampleSettings() }
+
+    /** Font scale 2 at 320 dp, high enough for the whole page: the address wraps, nothing is cut. */
+    @Test
+    fun aboutLargeFont() = ScreenshotMatrix.captureLargeFont("settings-about", height = 5000) { SampleSettings() }
+
+    @Test
+    fun linkNotOpened() = ScreenshotMatrix.capture("settings-link-not-opened", sizes = listOf(ScreenshotSize.COMPACT)) {
+        SampleSettings(SettingsState(linkNotOpened = WebLink.PRIVACY))
+    }
 
     private companion object {
         /** High enough for the whole section of the app lock with its notice, below the appearance. */

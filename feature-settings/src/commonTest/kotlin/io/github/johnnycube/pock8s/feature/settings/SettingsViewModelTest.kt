@@ -11,11 +11,13 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.RowSize
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.model.WebLink
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeAppSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.FakeWebBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
@@ -23,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeRowSize
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
+import io.github.johnnycube.pock8s.domain.usecase.settings.OpenWebLink
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionLogCsv
 import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveActionLogSize
@@ -48,6 +51,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -58,6 +63,9 @@ class SettingsViewModelTest {
     private val log = FakeSecurityLog()
     private val navigator = StackNavigator()
     private val actions = FakeActionLogStore()
+    private val browser = FakeWebBrowser()
+    private var unlocked = true
+    private val time = TestTime()
     private val saved = mutableListOf<Pair<String, String>>()
     private var saveResult = SaveResult.SAVED
     private val files = ActionLogFiles { name, csv ->
@@ -79,8 +87,10 @@ class SettingsViewModelTest {
         reauthenticate = Reauthenticate(reauth),
         observeActionLogSize = ObserveActionLogSize(actions),
         exportActionLog = ExportActionLog(actions),
+        openWebLink = OpenWebLink(browser) { unlocked },
         actionLogFiles = files,
-        clock = TestTime(),
+        clock = time,
+        timeSource = time,
     )
 
     private fun TestScope.settings(reauth: ReauthPrompt = prompt): SettingsViewModel {
@@ -245,6 +255,62 @@ class SettingsViewModelTest {
         assertEquals(Route.Licences, navigator.stack.value.top)
         navigator.back()
         assertEquals(Route.Settings, navigator.stack.value.top)
+    }
+
+    @Test
+    fun `the privacy policy opens in the browser and the settings stay`() = runTest(dispatcher) {
+        navigator.navigate(Route.Settings)
+        val settings = settings()
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        assertEquals(listOf(WebLink.PRIVACY), browser.opened.toList())
+        assertNull(settings.state.value.linkNotOpened)
+        assertEquals(Route.Settings, navigator.stack.value.top, "Back in the browser returns to the settings")
+    }
+
+    @Test
+    fun `a link that did not open says so until it opens or is dismissed or the screen is left`() = runTest(dispatcher) {
+        navigator.navigate(Route.Home)
+        navigator.drill(Route.Settings)
+        browser.installed = false
+        val settings = settings()
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        assertEquals(WebLink.PRIVACY, settings.state.value.linkNotOpened)
+        settings.onIntent(SettingsIntent.DismissNotice)
+        assertNull(settings.state.value.linkNotOpened)
+
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        browser.installed = true
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        assertEquals(listOf(WebLink.PRIVACY), browser.opened.toList(), "a tap that opened nothing holds the next one not back")
+        assertNull(settings.state.value.linkNotOpened)
+
+        time.advanceBy(2.seconds)
+        browser.installed = false
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        assertEquals(WebLink.PRIVACY, settings.state.value.linkNotOpened)
+        navigator.back()
+        assertNull(settings.state.value.linkNotOpened, "system Back goes past the screen")
+    }
+
+    @Test
+    fun `a double tap opens the address once and a later tap opens it again`() = runTest(dispatcher) {
+        val settings = settings()
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        time.advanceBy(150.milliseconds)
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        assertEquals(1, browser.opened.size)
+        time.advanceBy(1.seconds)
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        assertEquals(2, browser.opened.size)
+    }
+
+    @Test
+    fun `a tap that raced the lock opens nothing and says nothing`() = runTest(dispatcher) {
+        val settings = settings()
+        unlocked = false
+        settings.onIntent(SettingsIntent.OpenLink(WebLink.PRIVACY))
+        assertEquals(emptyList(), browser.opened.toList())
+        assertNull(settings.state.value.linkNotOpened)
     }
 
     @Test
