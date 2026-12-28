@@ -43,11 +43,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * Nothing the demo does opens a socket or looks up a name, in a process where both are written down and refused. The first test
  * is the control: the trap does catch what an app would do to reach a server. A channel of `java.nio` does not pass through
- * these factories; DemoSourcesTest keeps the module from naming any class of `java`.
+ * these factories; DemoSourcesTest keeps the module from naming any class of `java`, but for the listener of a port-forward. A
+ * port-forward runs here on listeners in memory, so nothing but what it is given to listen on opens anything; the system's own
+ * listener has DemoForwardLoopbackTest.
  */
 class DemoOpensNoSocketTest {
     @BeforeTest
@@ -70,8 +73,8 @@ class DemoOpensNoSocketTest {
     }
 
     /**
-     * All that a visit to the demo can do: add it, every read of every object, the logs, the permissions, every change, a shell, Helm's
-     * releases, the usage, a certificate renewed, a close.
+     * All that a visit to the demo can do: add it, every read of every object, the logs, the permissions, every change, a shell, a
+     * port-forward, Helm's releases, the usage, a certificate renewed, a close.
      */
     @Test
     fun aWholeVisitToTheDemoTouchesNoNetwork() = runTest {
@@ -144,14 +147,18 @@ class DemoOpensNoSocketTest {
         kit.act(API, StandardAction.RESUME_ROLLOUT)
         kit.act(API, StandardAction.EDIT_LABELS, ActionInput.MetadataLines("tier=back"))
         kit.act(API, StandardAction.EDIT_ANNOTATIONS, ActionInput.MetadataLines("note=text"))
-        val web = session.table(GroupKind.POD, SHOP, Selectors(labels = "app=web")).rows.first().ref
+        val (web, front) = session.table(GroupKind.POD, SHOP, Selectors(labels = "app=web")).rows.map { it.ref }
         kit.act(web, StandardAction.DELETE, ActionInput.DeleteWith(Propagation.BACKGROUND))
         val pod = session.table(GroupKind.POD, SHOP, Selectors(labels = "app=worker")).rows.single().ref
         val shell = kit.authority.ticket(ClusterId.DEMO, ExecRequests.request(ExecTarget(pod, "worker")))
-        val opened = assertIs<ExecOpening.Opened>(session.exec.open(shell, TerminalSize(80, 24), this)).connection
-        opened.write("hostname\rexit\r".encodeToByteArray())
-        opened.output.toList()
-        val forward = kit.authority.ticket(ClusterId.DEMO, PortForwardRequests.request(PortForwardTarget(pod, 8080)))
-        assertIs<PortForwardOpening.Failed>(session.portForward.open(forward, this))
+        val terminal = assertIs<ExecOpening.Opened>(session.exec.open(shell, TerminalSize(80, 24), this)).connection
+        terminal.write("hostname\rexit\r".encodeToByteArray())
+        terminal.output.toList()
+        val forward = kit.authority.ticket(ClusterId.DEMO, PortForwardRequests.request(PortForwardTarget(front, 8080)))
+        val opened = assertIs<PortForwardOpening.Opened>(session.portForward.open(forward, backgroundScope)).handle
+        val browser = kit.listeners.last().connect()
+        browser.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        assertTrue(browser.receivedToTheEnd().startsWith("HTTP/1.1 200 OK"))
+        opened.close()
     }
 }

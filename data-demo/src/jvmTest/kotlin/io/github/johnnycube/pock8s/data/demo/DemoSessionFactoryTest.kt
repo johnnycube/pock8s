@@ -120,5 +120,7 @@ class DemoSessionFactoryTest {
         assertFalse(kit.factory.takesOnlyTicketsOf(TestWriteAuthority().guard))
         assertTrue(kit.factory.takesOnlyGrantsOf(kit.authority.secretReveals))
         assertFalse(kit.factory.takesOnlyGrantsOf(TestWriteAuthority().secretReveals))
+        assertTrue(kit.factory.listensThrough(kit.listeners))
+        assertFalse(kit.factory.listensThrough(SystemLoopbackListeners))
     }
 }

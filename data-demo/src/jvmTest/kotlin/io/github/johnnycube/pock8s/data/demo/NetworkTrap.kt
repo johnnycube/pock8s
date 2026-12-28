@@ -16,6 +16,8 @@ import java.util.stream.Stream
  * Takes this process's network away: from [set] on, whoever makes a socket or looks up a name is written down in [touched] and
  * refused. Java lets a process name its socket factories once and has no way back, so a test class with this runs in a process of
  * its own (`forkEvery` in the module's build file).
+ *
+ * With `allowListener` a server socket stays free, for the one thing the demo may open; everything else is refused all the same.
  */
 internal object NetworkTrap {
     val touched: MutableList<String> = CopyOnWriteArrayList()
@@ -25,10 +27,10 @@ internal object NetworkTrap {
         private set
 
     @Suppress("DEPRECATION")
-    fun set() {
+    fun set(allowListener: Boolean = false) {
         if (isSet) return
         Socket.setSocketImplFactory { refuse("socket") }
-        ServerSocket.setSocketFactory { refuse("server socket") }
+        if (!allowListener) ServerSocket.setSocketFactory { refuse("server socket") }
         DatagramSocket.setDatagramSocketImplFactory { refuse("datagram socket") }
         isSet = true
     }

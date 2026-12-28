@@ -63,7 +63,8 @@ import kotlin.time.TimeSource
 
 /**
  * A session of the demo cluster: every read is answered at once from [world], every change is made there ([DemoWrites]), and
- * nothing leaves the app. A closed session answers [KubeFailure.SessionClosed] like a real one.
+ * nothing leaves the device: a port-forward ([DemoForward]) is answered here, too. A closed session answers
+ * [KubeFailure.SessionClosed] like a real one.
  *
  * Edits keep the interface's own "not available" answers, and so do manifests and Secret values but for what a Helm release shows.
  */
@@ -74,6 +75,7 @@ internal class DemoSession(
     reveals: SecretReveals,
     clock: Clock,
     timeSource: TimeSource.WithComparableMarks,
+    listeners: LoopbackListeners,
 ) : ManagedClusterSession {
     private val closed = MutableStateFlow(false)
     private val tables = DemoTables(clock, timeSource)
@@ -82,7 +84,7 @@ internal class DemoSession(
     override val accessCache: AccessCache = AccessCache(access, timeSource)
     override val logs: LogPort = DemoLogs(world, clock, closed)
 
-    private val channels = DemoWrites(clusterId, world, guard, closed)
+    private val channels = DemoWrites(clusterId, world, guard, closed, listeners)
     override val writes: WritePort = channels.writes
     override val exec: ExecPort = channels.exec
     override val portForward: PortForwardPort = channels.portForward

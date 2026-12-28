@@ -246,7 +246,7 @@ class DemoSessionTest {
             assertEquals(emptyList(), OfferedActions.of(type, "x").filter { allowed(it.permission) }, type.kind)
         }
         assertTrue(ActionPermissions.shell(HEALTHY_API_POD).all { allowed(it) }, "a shell")
-        assertTrue(ActionPermissions.forwarding(HEALTHY_API_POD).none { allowed(it) }, "a port-forward")
+        assertTrue(ActionPermissions.forwarding(HEALTHY_API_POD).all { allowed(it) }, "a port-forward")
         assertTrue(allowed(ActionPermissions.logs(HEALTHY_API_POD)) && allowed(ActionPermissions.logs(API)))
         for (type in KINDS) {
             for (verb in type.verbs) {
@@ -280,6 +280,7 @@ class DemoSessionTest {
                 Triple(setOf("get"), setOf(""), setOf("secrets")),
                 Triple(setOf("get"), setOf(""), setOf("pods/log")),
                 Triple(setOf("get", "create"), setOf(""), setOf("pods/exec")),
+                Triple(setOf("get", "create"), setOf(""), setOf("pods/portforward")),
                 Triple(setOf("delete"), setOf(""), setOf("pods")),
                 Triple(setOf("patch"), setOf("apps"), setOf("deployments")),
                 Triple(setOf("get", "patch"), setOf("apps"), setOf("deployments/scale")),

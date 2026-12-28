@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PortForwardFailure
 import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
+import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.model.WriteResult
@@ -29,6 +30,8 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -42,13 +45,16 @@ import kotlinx.coroutines.isActive
  *
  * The change is made in [world], from the ticket's typed change and never from a request's text; the one patch the demo takes
  * ([DemoRenewal]) is known by its text and changes what it stands for. A dry run goes the same way up to the change itself.
- * Nothing is sent anywhere. What the demo's account may not do ([DemoAccess]) is refused as a server would.
+ * Nothing is sent anywhere: a shell is a script, and a port-forward listens on this device for the one confirmed ticket and answers
+ * its connections itself ([LoopbackListeners], [DemoForward]). What the demo's account may not do ([DemoAccess]) is refused as a
+ * server would.
  */
 internal class DemoWrites(
     private val cluster: ClusterId,
     private val world: DemoWorld,
     private val guard: ActionGuard,
     private val closed: StateFlow<Boolean>,
+    listeners: LoopbackListeners,
 ) {
     /** The request of [ticket], which is spent with it; null when it is refused. */
     private fun taken(ticket: WriteTicket): ActionRequest? {
@@ -168,14 +174,41 @@ internal class DemoWrites(
         }
     }
 
-    /** The demo's account may not forward a port, and there is nothing to forward to: no listener is ever opened. */
     val portForward: PortForwardPort = object : PortForwardPort {
         override suspend fun open(ticket: WriteTicket, scope: CoroutineScope): PortForwardOpening {
             val request = taken(ticket) ?: return PortForwardOpening.TicketRefused
-            val target = PortForwardRequests.target(request) ?: return PortForwardOpening.Failed(PortForwardFailure.Unsupported)
-            val needed = ActionPermissions.forwarding(target.pod).first()
-            return PortForwardOpening.Failed(PortForwardFailure.Kube(forbidden(needed, target.pod)))
+            val target = PortForwardRequests.target(request) ?: return failed(PortForwardFailure.Unsupported)
+            // A forward whose scope ended before this point gets nothing started.
+            if (closed.value || !scope.isActive) return failed(PortForwardFailure.Kube(KubeFailure.SessionClosed))
+            val pod = world.now().find(target.pod) as? DemoPod
+            return when {
+                pod == null -> failed(PortForwardFailure.Kube(KubeFailure.NotFound(target.pod)))
+                pod.run is DemoRun.Starting -> failed(PortForwardFailure.PodNotRunning)
+                // Asked last, right before the port listens.
+                !ticket.stillAllowed() -> PortForwardOpening.Lapsed
+                else -> when (val answer = listeners.listen(target.localPort)) {
+                    is LoopbackListeners.Listening.Started -> forwarding(answer.listener, ticket, target, scope)
+                    LoopbackListeners.Listening.PortInUse -> failed(PortForwardFailure.LocalPortInUse(target.localPort))
+                    LoopbackListeners.Listening.Unavailable -> failed(PortForwardFailure.LocalPortUnavailable(target.localPort))
+                }
+            }
         }
+
+        private fun failed(failure: PortForwardFailure) = PortForwardOpening.Failed(failure)
+    }
+
+    /** Every connection asks the ticket again: whether the app has locked since, not whether the window is still open. */
+    private suspend fun forwarding(
+        listener: LoopbackListener,
+        ticket: WriteTicket,
+        target: PortForwardTarget,
+        scope: CoroutineScope,
+    ): PortForwardOpening {
+        val forward = DemoForward(listener, target, world, closed, holds = { ticket.sessionHolds() }, scope)
+        // The caller gave up meanwhile: nothing may keep listening.
+        if (!currentCoroutineContext().isActive) forward.close()
+        currentCoroutineContext().ensureActive()
+        return PortForwardOpening.Opened(forward)
     }
 
     private fun forbidden(needed: AccessQuery, ref: ObjectRef) = KubeFailure.Forbidden(needed, ref.namespace, DemoAccess.SUBJECT)

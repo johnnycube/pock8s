@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.demo
 
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
@@ -13,6 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
+import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
@@ -30,6 +33,8 @@ import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
+import io.github.johnnycube.pock8s.domain.usecase.portforward.PortForwardStart
+import io.github.johnnycube.pock8s.domain.usecase.portforward.StartPortForward
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionPreparation
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
@@ -37,6 +42,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlin.test.assertEquals
@@ -69,7 +75,8 @@ internal class DemoKit(scope: TestScope) {
     val gateway = FakeClusterSessionFactory()
     val verifier = FakeReauthProofVerifier()
     val authority = TestWriteAuthority(time, verifier, clusters = clusters)
-    val factory = DemoSessionFactory(gateway, authority.guard, authority.secretReveals, clock, time)
+    val listeners = MemoryListeners()
+    val factory = DemoSessionFactory(gateway, authority.guard, authority.secretReveals, clock, time, listeners)
     val sessions = DefaultClusterSessions(factory, clusters, FakeIdentityConsentStore(), vault, time, CheckLocalNetwork(network))
 
     /** What the app does a write with, on the demo's sessions. */
@@ -79,6 +86,10 @@ internal class DemoKit(scope: TestScope) {
     private val planned = PlanWrite(clusters, authority.guard, FakeClusterSettingsStore())
     private val tried = authority.previewWrite(clusters, sessions, DemoActionLog(log), clock, ids)
     val gate = authority.writeGate(clusters, sessions, DemoActionLog(log), clock, ids)
+
+    /** The app's registry of forwards, and the one step that starts one. */
+    val forwards = PortForwards(time, scope.backgroundScope.coroutineContext)
+    private val startForward = StartPortForward(gate, forwards)
 
     suspend fun session(): ClusterSession = sessions.open(ClusterId.DEMO).value()
 
@@ -96,14 +107,18 @@ internal class DemoKit(scope: TestScope) {
     suspend fun dryRun(request: ActionRequest): WriteProgress = tried(ClusterId.DEMO, request)
 
     /** The confirmation its plan asks for, and all that the gate says. */
-    suspend fun send(request: ActionRequest): List<WriteProgress> {
-        val confirmation = when (val friction = assertIs<WritePlan.Ready>(planned(ClusterId.DEMO, request)).friction) {
+    suspend fun send(request: ActionRequest): List<WriteProgress> = gate(ClusterId.DEMO, request, confirmation(request)).toList()
+
+    private suspend fun confirmation(request: ActionRequest): Confirmation =
+        when (val friction = assertIs<WritePlan.Ready>(planned(ClusterId.DEMO, request)).friction) {
             is Friction.ConfirmSheet -> Confirmation.Sheet(held = true)
             is Friction.TypedConfirmation -> Confirmation.Typed(friction.text)
             else -> Confirmation.Implicit()
         }
-        return gate(ClusterId.DEMO, request, confirmation).toList()
-    }
+
+    /** A port-forward as the app starts one: planned, confirmed with what the plan asks for, and sent through the gate. */
+    suspend fun forward(target: PortForwardTarget): PortForwardStart =
+        startForward(ClusterId.DEMO, target, confirmation(PortForwardRequests.request(target))).last()
 
     /** One action as the app carries it out: read, planned, tried without effect, confirmed and sent. */
     suspend fun act(ref: ObjectRef, action: StandardAction, input: ActionInput = ActionInput.None) {

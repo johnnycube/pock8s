@@ -24,10 +24,6 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
-import io.github.johnnycube.pock8s.domain.model.PortForwardFailure
-import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
-import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
-import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.Selectors
@@ -599,21 +595,6 @@ class DemoWritesTest {
         assertEquals(ExecOpening.TicketRefused, session.exec.open(late, SIZE, screen()))
         val scale = kit.authority.ticket(ClusterId.DEMO, SCALE_TO_ONE)
         assertEquals(failed(ExecFailure.Unsupported), session.exec.open(scale, SIZE, screen()))
-    }
-
-    /** The account lacks it, so the app never asks; whoever asks all the same is refused, and nothing listens. */
-    @Test
-    fun aPortForwardNeverStarts() = runTest {
-        val kit = DemoKit(this)
-        val session = kit.session()
-        val request = PortForwardRequests.request(PortForwardTarget(HEALTHY_API_POD, 9000))
-        val ticket = kit.authority.ticket(ClusterId.DEMO, request)
-        val refused = assertIs<PortForwardOpening.Failed>(session.portForward.open(ticket, this)).failure
-        val failure = assertIs<KubeFailure.Forbidden>(assertIs<PortForwardFailure.Kube>(refused).failure)
-        assertEquals("pods/portforward", failure.query.target)
-        assertEquals(PortForwardOpening.TicketRefused, session.portForward.open(ticket, this))
-        val scale = kit.authority.ticket(ClusterId.DEMO, SCALE_TO_ONE)
-        assertEquals(PortForwardOpening.Failed(PortForwardFailure.Unsupported), session.portForward.open(scale, this))
     }
 
     private companion object {

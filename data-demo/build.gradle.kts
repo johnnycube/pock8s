@@ -2,7 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // The demo cluster: a made-up cluster that answers from memory, for people without a cluster at hand and for whoever reviews the
 // app. Common code on the domain alone: build-logic refuses any other module and any library but coroutines, and DemoSourcesTest
-// any other main source set and any import that could reach a socket or a file.
+// any import that could reach a socket or a file. The one exception is the one file of jvmMain, which listens on the loopback
+// address for a port-forward; the same test holds it to a literal list of what it may name.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
 }
@@ -37,6 +38,7 @@ kotlin {
 tasks.withType<Test>().configureEach {
     // DemoSourcesTest reads the main sources as text: a change in them alone must run it again.
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("commonMainSources")
+    inputs.dir("src/jvmMain").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("jvmMainSources")
     // Every test class in a process of its own: DemoOpensNoSocketTest takes the process's sockets away, which no process gives back.
     forkEvery = 1
 }

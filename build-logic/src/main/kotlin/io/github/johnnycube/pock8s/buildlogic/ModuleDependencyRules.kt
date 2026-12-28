@@ -45,8 +45,9 @@ enum class ModuleKind {
 
     /**
      * The demo cluster: a made-up cluster in memory. It is main code, so it is held as pure as the decoders: the domain
-     * alone, and of the libraries only the standard library and coroutines. Nothing that could reach a network, a file or
-     * a credential is on its classpath.
+     * alone, and of the libraries only the standard library and coroutines. No client that could reach a network and nothing
+     * that holds a credential is on its classpath. Of the platform's own classes it uses the listening socket, in one file that
+     * its tests hold to the loopback address.
      */
     DATA_DEMO,
     FEATURE,

@@ -64,6 +64,9 @@ internal class DemoWorld(private val clock: Clock) {
         const val SYSTEM = "kube-system"
         const val VERSION = "v1.36.1"
 
+        /** Where the pods of `cluster-dns` listen, the only ones that are no web server. */
+        const val DNS_PORT = 5353
+
         /** How long the api's database has been away: since then one of its pods crashes, and too few are ready. */
         val DATABASE_AWAY_FOR = 71.minutes
 
@@ -113,7 +116,7 @@ private class DemoStart(private val now: Instant) {
     }
 
     private fun system(): List<DemoObject> {
-        val dns = DemoContainer("dns", image("cluster-dns", "1.12.0"), port = 5353, cpu = "100m", memory = "70Mi")
+        val dns = DemoContainer("dns", image("cluster-dns", "1.12.0"), port = DemoWorld.DNS_PORT, cpu = "100m", memory = "70Mi")
         return workload(DemoWorld.SYSTEM, "cluster-dns", "5d78c9869d", listOf(dns), CLUSTER_AGE, CLUSTER_AGE - 40.seconds) {
             listOf(pod("k6s8r", 0, 11, CLUSTER_AGE), pod("vtz4m", 1, 12, CLUSTER_AGE))
         }
@@ -143,7 +146,7 @@ private class DemoStart(private val now: Instant) {
 
     private fun services() = listOf(
         service("default", "kubernetes", null, 1, 443, 6443, CLUSTER_AGE),
-        service(DemoWorld.SYSTEM, "cluster-dns", "cluster-dns", 10, 53, 5353, CLUSTER_AGE),
+        service(DemoWorld.SYSTEM, "cluster-dns", "cluster-dns", 10, 53, DemoWorld.DNS_PORT, CLUSTER_AGE),
         service(DemoWorld.SHOP, "web", "web", 20, 80, 8080, 14.days),
         service(DemoWorld.SHOP, "api", "api", 21, 80, 8080, 2.days),
     )

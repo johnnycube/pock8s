@@ -15,7 +15,8 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
  * What the demo's account may do, the same in every namespace. The app greys out by itself whatever is not in here, with the
  * permission that is missing, so the demo explains its own limits as a real cluster would. It grants exactly what the demo can
  * show: reading its kinds, their usage and logs, changing Deployments and their scale, deleting pods, renewing certificates, and a
- * shell in a pod. Of the Secrets it may list the names and read those of the demo's Helm releases, as Helm needs it, and no other.
+ * shell in a pod or a port-forward to it. Of the Secrets it may list the names and read those of the demo's Helm releases, as Helm
+ * needs it, and no other.
  */
 internal class DemoAccess(private val isClosed: () -> Boolean) : AccessReviewPort {
     override suspend fun identity(): AccessIdentity = AccessIdentity(SUBJECT.username)
@@ -46,6 +47,7 @@ internal class DemoAccess(private val isClosed: () -> Boolean) : AccessReviewPor
                 ResourceRule(setOf("get"), setOf(""), setOf("secrets"), DemoHelm.SECRETS),
                 rule(setOf("get"), "", "pods/log"),
                 rule(setOf("get", "create"), "", "pods/exec"),
+                rule(setOf("get", "create"), "", "pods/portforward"),
                 rule(setOf("delete"), "", "pods"),
                 rule(setOf("patch"), "apps", "deployments"),
                 rule(setOf("get", "patch"), "apps", "deployments/scale"),

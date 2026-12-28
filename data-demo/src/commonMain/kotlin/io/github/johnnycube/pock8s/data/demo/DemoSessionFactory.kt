@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.data.demo
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import kotlin.time.Clock
@@ -24,11 +25,15 @@ class DemoSessionFactory(
     private val reveals: SecretReveals,
     private val clock: Clock,
     private val timeSource: TimeSource.WithComparableMarks,
+    /** What a port-forward of the demo listens on, the only socket there is in it. */
+    private val listeners: LoopbackListeners,
 ) : ClusterSessionFactory {
     private val world by lazy { DemoWorld(clock) }
 
     override suspend fun create(config: ClusterConfig): ManagedClusterSession =
-        if (config.id.isDemo) DemoSession(config.id, world, guard, reveals, clock, timeSource) else gateway.create(config)
+        if (config.id.isDemo) session(config.id) else gateway.create(config)
+
+    private fun session(id: ClusterId) = DemoSession(id, world, guard, reveals, clock, timeSource, listeners)
 
     /** Whether real clusters go to [gateway]; for the app's graph test. */
     fun standsBefore(gateway: ClusterSessionFactory): Boolean = this.gateway === gateway
@@ -38,4 +43,7 @@ class DemoSessionFactory(
 
     /** Whether the demo takes grants of [reveals] and of no other; for the app's graph test. */
     fun takesOnlyGrantsOf(reveals: SecretReveals): Boolean = this.reveals === reveals
+
+    /** Whether a port-forward of the demo listens through [listeners] and nothing else; for the app's graph test. */
+    fun listensThrough(listeners: LoopbackListeners): Boolean = this.listeners === listeners
 }

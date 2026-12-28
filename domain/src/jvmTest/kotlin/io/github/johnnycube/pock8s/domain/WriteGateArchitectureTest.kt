@@ -2020,6 +2020,9 @@ class WriteGateArchitectureTest {
 
         /** Java classes allowed in the named files only, not in the whole repository ([ALLOWED_JAVA]). */
         val ALLOWED_JAVA_IN = mapOf(
+            // A port-forward of the demo cluster listens on the loopback address; DemoSourcesTest holds the file to it.
+            "java.net.ServerSocket" to
+                setOf("data-demo/src/jvmMain/kotlin/io/github/johnnycube/pock8s/data/demo/SystemLoopbackListeners.kt"),
             // The Helm decoder inflates a release into a buffer bounded by its cap: data-helm's inflater alone.
             "java.util.zip.GZIPInputStream" to setOf("data-helm/src/jvmMain/kotlin/io/github/johnnycube/pock8s/data/helm/GzipInflate.kt"),
         )
