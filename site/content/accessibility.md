@@ -29,7 +29,7 @@ This is about pock8s {{< version >}}.
   With a keyboard, or under a picker, the palette or a question, close that first.
 - **The demo cluster is named in words.** The word Demo stands beside its code or name, and a screen reader hears "Demo
   cluster" first where it reads the cluster's chip. A line above its screens says "Demo: a made-up cluster. Nothing
-  leaves this phone."; a screen reader reads it before the screen, and it is not announced. In the dock of a narrow phone
+  leaves this device."; a screen reader reads it before the screen, and it is not announced. In the dock of a narrow phone
   the word gives way to that line when there is no room. In a window as low as a phone held sideways the line is left out,
   and the word stands in the dock.
 - **Each control is said once.** What a screen reader says of a button, a chip or a field you can press is not followed by the

@@ -51,6 +51,16 @@ class HomeScreenshotTest {
     fun `the demo cluster among the others at twice the font`() =
         demoHome().let { home -> ScreenshotMatrix.captureLargeFont("home-demo", height = 2000) { home() } }
 
+    /** On a tablet of 1280 dp: the clusters are stacked rows, as the table's words would break. */
+    @Test
+    fun `the clusters of a tablet at large text`() = demoHome().let { home ->
+        for (scale in listOf(1.3f, 2f)) {
+            ScreenshotMatrix.captureWindow("home-tablet-large-text", "font-$scale", width = 1280, height = 800, fontScale = scale) {
+                home()
+            }
+        }
+    }
+
     @Test
     fun `no clusters and a demo that could not be added`() =
         ScreenshotMatrix.capture("home-empty-demo-failed", sizes = listOf(ScreenshotSize.COMPACT)) {

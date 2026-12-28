@@ -74,6 +74,13 @@ class ClusterSettingsViewModelTest {
         viewModel.onIntent(ClusterSettingsIntent.EditName("NORTH"))
         viewModel.onIntent(ClusterSettingsIntent.SaveName)
         assertEquals(setOf(ClusterViolation.DUPLICATE_NAME), viewModel.state.value.nameErrors)
+
+        viewModel.onIntent(ClusterSettingsIntent.EditName("demo"))
+        viewModel.onIntent(ClusterSettingsIntent.EditCode("DEMO"))
+        viewModel.onIntent(ClusterSettingsIntent.SaveName)
+        val ofTheDemo = setOf(ClusterViolation.NAME_OF_THE_DEMO, ClusterViolation.CODE_OF_THE_DEMO)
+        assertEquals(ofTheDemo, viewModel.state.value.nameErrors, "said at the fields")
+        assertNull(viewModel.state.value.notice, "and not in general words")
         assertEquals("homelab", harness.clusters.clusters.value.getValue(lab.id).name)
 
         viewModel.onIntent(ClusterSettingsIntent.EditName("attic"))

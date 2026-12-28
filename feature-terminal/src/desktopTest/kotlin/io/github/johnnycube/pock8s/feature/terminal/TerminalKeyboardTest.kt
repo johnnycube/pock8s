@@ -137,8 +137,8 @@ class TerminalKeyboardTest {
             val onIntent = { intent: TerminalIntent -> if (intent is TerminalIntent.Resize) sizes += intent }
             TerminalScreen(state, TerminalFixtures.shell(100, 2), onIntent, keyboard = keyboard)
         }) {
-            assertTrue(sizes.isNotEmpty())
-            sizes.clear()
+            val measured = sizes.distinct()
+            assertEquals(1, measured.size, "$measured")
             val question = TerminalFixtures.confirm().copy(identity = state.identity)
             listOf(
                 question,
@@ -150,7 +150,7 @@ class TerminalKeyboardTest {
                 .forEach {
                     state = it
                     waitForIdle()
-                    assertEquals(emptyList(), sizes, "keyboard $height, $it")
+                    assertEquals(measured, sizes.distinct(), "keyboard $height, $it")
                 }
         }
     }

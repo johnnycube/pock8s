@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -188,6 +189,17 @@ class SettingsScreenTest {
             onNode(hasText("Dismiss")).performClick()
         }
         assertEquals(listOf<SettingsIntent>(SettingsIntent.DismissNotice), intents)
+    }
+
+    /** "Every confirmed write is recorded" is not true of the demo cluster, whose actions change nothing outside the app. */
+    @Test
+    fun theActionLogSaysThatTheDemoIsNotInItWhileTheDemoIsThere() {
+        val sentence = "Actions on the demo cluster are not recorded."
+        for (demo in listOf(false, true)) {
+            ScreenshotMatrix.render(compactDark, content = { SettingsScreen(SettingsState(demo = demo), onIntent = {}) }) {
+                onAllNodesWithText(sentence).assertCountEquals(if (demo) 1 else 0)
+            }
+        }
     }
 
     @Test

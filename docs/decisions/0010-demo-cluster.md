@@ -33,8 +33,8 @@ host. No release held them.
 - The demo shows a part of the app: no Apply, Edit YAML, Prometheus, Secrets to open, or CRDs of its own.
 - It is written by hand and does not follow kube-kmp, so the check of the minified build still needs a throwaway cluster.
 - What was changed on it outlives its removal, until the process ends. The app says so when the demo is removed.
-- The sheets that ask before a shell or a port-forward are the same as on any cluster. They say that it is logged, and that a forward uses
-  your credentials, which is not so on the demo. The guide says that.
+- The sheets that ask before a shell or a port-forward are the same as on any cluster. The one before a port-forward says that it uses your
+  credentials, which is not so on the demo. The guide says that.
 - Tests hold the rules: the check of the module's dependencies, a scan of the module's source, a whole visit to the demo that
   touches no network (its port-forward has a listener in memory there), one on the real database that looks at what a removal leaves, and
   one on the app's graph.

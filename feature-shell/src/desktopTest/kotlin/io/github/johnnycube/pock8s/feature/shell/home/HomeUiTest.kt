@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -50,6 +51,7 @@ import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.STAG
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.speech.ANNOUNCEMENT_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -58,6 +60,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.TestReader
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.standsOnOneLine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -176,6 +179,30 @@ class HomeUiTest {
         // Writable is what a cluster without a mark is.
         withInsecure.filter { !it.badge.readOnly }.forEach { row ->
             assertTrue(words(row.badge.code).first.none { it == "Read-only" || it == "Writable" }, row.badge.code)
+        }
+    }
+
+    /** The width of Home beside the rail of a tablet of 1280 dp. At twice the font "Active" stood there as A/ct/iv/e. */
+    @Test
+    fun `a tablet shows the table only while every heading and word in it is whole`() {
+        val scales = mapOf(1f to true, 1.15f to true, 1.3f to false, 1.5f to false, 2f to false)
+        for ((fontScale, table) in scales) {
+            ScreenshotMatrix.renderWindow(1192, 1600, fontScale = fontScale, content = {
+                HomeScreen(shell.clusters, true, onIntent = {}, home = HomeSamples.mixed)
+            }) {
+                assertEquals(LayoutClass.EXPANDED, LayoutClass.fromSize(1192.dp, 1600.dp))
+                val headings = listOf("Environment", "Version", "Nodes", "Latency", "Checked", "Access")
+                for (heading in headings) {
+                    val nodes = onAllNodesWithText(heading, useUnmergedTree = true).fetchSemanticsNodes()
+                    assertEquals(if (table) 1 else 0, nodes.size, "$fontScale: $heading")
+                    assertTrue(nodes.all { it.standsOnOneLine() }, "$fontScale: $heading is whole")
+                }
+                for (word in listOf("Active", "Production", "Writable")) {
+                    val nodes = onAllNodesWithText(word, useUnmergedTree = true).fetchSemanticsNodes()
+                    if (table || word != "Production") assertTrue(nodes.isNotEmpty(), "$fontScale: $word is there")
+                    assertTrue(nodes.all { it.standsOnOneLine() }, "$fontScale: $word is whole")
+                }
+            }
         }
     }
 

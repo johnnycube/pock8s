@@ -47,6 +47,19 @@ class SheetCover {
     /** Any sheet is open. */
     val any: Boolean get() = sheets.isNotEmpty()
 
+    private var questions by mutableIntStateOf(0)
+
+    /** A question before a write is open, in a sheet or in a screen of its own ([HoldsKeys]). */
+    val asks: Boolean get() = questions > 0
+
+    internal fun asked() {
+        questions++
+    }
+
+    internal fun answered() {
+        questions--
+    }
+
     /** [region] steps back: a sheet is open outside it, and nothing in it has to stay in reach ([StaysInReach]). */
     internal fun covers(region: Region): Boolean = sheets.size > region.holds && region.keeps == 0
 
@@ -63,6 +76,16 @@ class SheetCover {
     }
 
     internal fun Region.andAround(): Sequence<Region> = generateSequence(this) { it.parent }
+}
+
+/** While this is shown the keys of the shell stay off, so that what is typed at a question opens nothing over it. */
+@Composable
+internal fun HoldsKeys() {
+    val cover = LocalSheetCover.current ?: return
+    DisposableEffect(cover) {
+        cover.asked()
+        onDispose { cover.answered() }
+    }
 }
 
 /** Null where a sheet stands alone. */

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.FoundBy
@@ -108,6 +109,17 @@ class ClusterFormsTest {
         for (tag in listOf(ClusterTags.environment(Environment.LAB), "add-tls-verified", "add-auth-token")) {
             val parent = onNodeWithTag(tag).fetchSemanticsNode().parent
             assertNotNull(parent?.config?.getOrNull(SemanticsProperties.SelectableGroup), tag)
+        }
+    }
+
+    /** A rename said "Something went wrong. Nothing was changed.", and at no field. */
+    @Test
+    fun `a rename to the name and the code of the demo is refused at their fields`() {
+        val violations = setOf(ClusterViolation.NAME_OF_THE_DEMO, ClusterViolation.CODE_OF_THE_DEMO)
+        val state = ClustersSamples.settings().copy(nameErrors = violations)
+        live(height = 2000, content = { ClusterSettingsScreen(state, onIntent = {}) }) {
+            onNodeWithText("This name belongs to the demo cluster.", useUnmergedTree = true).assertIsDisplayed()
+            onNodeWithText("This code belongs to the demo cluster.", useUnmergedTree = true).assertIsDisplayed()
         }
     }
 

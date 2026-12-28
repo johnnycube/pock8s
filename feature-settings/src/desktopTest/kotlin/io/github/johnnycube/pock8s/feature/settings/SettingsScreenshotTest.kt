@@ -57,6 +57,11 @@ class SettingsScreenshotTest {
         SampleSettings(SettingsState(actionLogSize = 42, exportNotice = ExportNotice.SAVED))
     }
 
+    @Test
+    fun actionLogWithTheDemo() = ScreenshotMatrix.capture("settings-action-log-demo", sizes = listOf(ScreenshotSize.EXPANDED)) {
+        SampleSettings(SettingsState(demo = true))
+    }
+
     /** Font scale 2 at 320 dp: everything wraps, nothing is cut. */
     @Test
     fun largeFont() = ScreenshotMatrix.captureLargeFont("settings", height = 3400) { SampleSettings(SettingsState(actionLogSize = 42)) }

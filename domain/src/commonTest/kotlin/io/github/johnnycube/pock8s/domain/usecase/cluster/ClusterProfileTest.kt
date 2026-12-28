@@ -71,15 +71,22 @@ class RenameClusterTest {
     @Test
     fun noOtherClusterGetsTheNameOrTheCodeOfTheDemo() = runTest {
         val lab = ClusterId("lab")
-        for ((name, code) in listOf("demo" to "LAB", " Demo " to "LAB", "homelab" to "DEMO", "homelab" to " DEMO ")) {
-            val refused = assertIs<KubeFailure.Unexpected>(rename(lab, name, code).failureOrNull(), "$name $code")
-            assertEquals("The name demo and the code DEMO belong to the demo cluster", refused.message)
+        val name = ClusterViolation.NAME_OF_THE_DEMO
+        val code = ClusterViolation.CODE_OF_THE_DEMO
+        mapOf(
+            ("demo" to "LAB") to listOf(name),
+            (" Demo " to "LAB") to listOf(name),
+            ("homelab" to "DEMO") to listOf(code),
+            ("homelab" to " DEMO ") to listOf(code),
+            ("demo" to "DEMO") to listOf(name, code),
+        ).forEach { (names, violations) ->
+            assertEquals(KubeFailure.PolicyViolation(violations), rename(lab, names.first, names.second).failureOrNull(), "$names")
         }
         assertEquals("homelab" to "LAB", clusters[lab]?.profile?.let { it.name to it.code })
         for ((name, code) in listOf("demo-2" to "DEM", "my demo" to "DEM2")) assertEquals(Outcome.Success(Unit), rename(lab, name, code))
         val old = Fixtures.cluster(id = "old", name = "demo", code = "DEMO")
         clusters.save(old)
-        assertIs<KubeFailure.Unexpected>(rename(old.id, "Demo", "DEMO").failureOrNull())
+        assertEquals(KubeFailure.PolicyViolation(listOf(name)), rename(old.id, "Demo", "DEMO").failureOrNull())
         assertEquals(Outcome.Success(Unit), rename(old.id, "demo", "OLD"))
         assertEquals(Outcome.Success(Unit), rename(old.id, "old", "OLD"))
     }

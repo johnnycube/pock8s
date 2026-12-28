@@ -132,6 +132,13 @@ class TerminalViewModel(
             fontSize = savedState.get<Float>(FONT_KEY) ?: TerminalScreenState.DEFAULT_FONT_SIZE,
         ),
     )
+
+    /** What the view measured, for the picture of the screen; [forShell] not while an ended shell shares it with its card. */
+    private data class Measured(val size: TerminalSize, val forShell: Boolean)
+
+    private val view = MutableStateFlow<Measured?>(null)
+
+    /** The size a shell has or gets. */
     private val size = MutableStateFlow<TerminalSize?>(null)
     private var session: Session? = null
     private var planJob: Job? = null
@@ -162,11 +169,12 @@ class TerminalViewModel(
         }
         viewModelScope.launch {
             var first = true
-            size.filterNotNull().debounce { if (first) Duration.ZERO else resizeDelay }.distinctUntilChanged().collect { measured ->
-                first = false
-                engine.resize(measured.columns, measured.rows)
-                session?.resize(measured)
-            }
+            view.filterNotNull().debounce { if (first || !it.forShell) Duration.ZERO else resizeDelay }.distinctUntilChanged()
+                .collect { measured ->
+                    first = false
+                    engine.resize(measured.size.columns, measured.size.rows)
+                    if (measured.forShell) session?.resize(measured.size)
+                }
         }
         viewModelScope.launch {
             engine.clipboardRefusals.collect { count ->
@@ -205,7 +213,7 @@ class TerminalViewModel(
             TerminalIntent.ToggleCtrl -> mutableState.update { it.copy(ctrl = !it.ctrl) }
             TerminalIntent.ToggleAlt -> mutableState.update { it.copy(alt = !it.alt) }
             is TerminalIntent.KeyPage -> mutableState.update { it.copy(keyPage = intent.page.coerceIn(0, 1)) }
-            is TerminalIntent.Resize -> size.value = TerminalSize(intent.columns.coerceIn(1, MAX_SIDE), intent.rows.coerceIn(1, MAX_SIDE))
+            is TerminalIntent.Resize -> measured(TerminalSize(intent.columns.coerceIn(1, MAX_SIDE), intent.rows.coerceIn(1, MAX_SIDE)))
             is TerminalIntent.Scroll -> viewModelScope.launch { engine.scrollBy(intent.lines) }
             is TerminalIntent.ScrollPages -> viewModelScope.launch { engine.scrollPages(intent.pages) }
             TerminalIntent.ScrollToBottom -> viewModelScope.launch { engine.scrollToBottom() }
@@ -222,6 +230,13 @@ class TerminalViewModel(
             TerminalIntent.CancelPaste -> mutableState.update { it.copy(paste = null) }
             TerminalIntent.DismissClipboardNotice -> mutableState.update { it.copy(clipboardRefused = false) }
         }
+    }
+
+    private fun measured(measured: TerminalSize) {
+        val forShell = !mutableState.value.phase.ended
+        // A screen restored as closed has no other size for the shell that Reconnect opens.
+        if (forShell || size.value == null) size.value = measured
+        view.value = Measured(measured, forShell)
     }
 
     /**
@@ -299,6 +314,7 @@ class TerminalViewModel(
         current.scope.launch {
             engine.reset()
             val measured = size.filterNotNull().first()
+            engine.resize(measured.columns, measured.rows)
             current.sentSize = measured
             openExecSession(args.cluster, args.target, measured, confirmation, current.scope).collect { progress ->
                 when (progress) {

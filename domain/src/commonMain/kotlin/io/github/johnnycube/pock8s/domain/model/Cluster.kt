@@ -159,6 +159,10 @@ enum class ClusterViolation {
     INVALID_CODE,
     INVALID_DEFAULT_NAMESPACE,
 
+    /** The name and the code of the demo cluster ([ClusterRules.DEMO_NAME]). */
+    NAME_OF_THE_DEMO,
+    CODE_OF_THE_DEMO,
+
     /** Production never allows `insecure-skip-tls-verify` or `http://` (decision 0001, also a SQL CHECK). */
     PRODUCTION_INSECURE_TLS,
 
@@ -186,10 +190,15 @@ object ClusterRules {
 
     /** Why a cluster other than the demo cannot be called [name] with [code]; null when it can. */
     fun takenByTheDemo(name: String, code: String): KubeFailure? =
-        KubeFailure.Unexpected("The name demo and the code DEMO belong to the demo cluster")
-            .takeIf { isDemoName(name) || isDemoCode(code) }
+        ofTheDemo(name, code).takeIf { it.isNotEmpty() }?.let { KubeFailure.PolicyViolation(it) }
 
-    /** The two halves of [takenByTheDemo], for a form that says at each field what is wrong with it. */
+    /** What of [name] and [code] belongs to the demo, the name first. */
+    fun ofTheDemo(name: String, code: String): List<ClusterViolation> = listOfNotNull(
+        ClusterViolation.NAME_OF_THE_DEMO.takeIf { isDemoName(name) },
+        ClusterViolation.CODE_OF_THE_DEMO.takeIf { isDemoCode(code) },
+    )
+
+    /** The two halves of [ofTheDemo], for a form that says at each field what is wrong with it. */
     fun isDemoName(name: String): Boolean = name.trim().equals(DEMO_NAME, ignoreCase = true)
 
     fun isDemoCode(code: String): Boolean = code.trim() == DEMO_CODE

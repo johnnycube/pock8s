@@ -57,7 +57,8 @@ The numbers mean the same as in the lists: a pod counted as failed here is one t
 ## Cluster rows
 
 Each row shows the cluster's code and name, its health in words, the Kubernetes version, the ready nodes, how long
-the cluster took to answer and how long ago it answered. On a tablet these are columns of a table.
+the cluster took to answer and how long ago it answered. On a tablet these are columns of a table, or lines under
+the name when the window or large text leaves the columns no room.
 
 | Health | What it means |
 | --- | --- |

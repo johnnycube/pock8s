@@ -259,7 +259,7 @@ what the descriptor adds:
   other versions than the cluster serves, is not used: a banner names the problem and says that the generic view is
   shown, and the overview under it is the usual one.
 - **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision, or a
-  certificate's dates and why its last issuance failed.
+  certificate's dates and why its last issuance failed. A field without a value is left out.
 - **Its relations**, such as a Kustomization's source and the objects of its inventory, or a certificate's issuer and
   Secret. [Packs](../packs/) lists the relations of each kind. Each target says, in words, what pock8s found:
   **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and **Copy check**

@@ -2,7 +2,7 @@
 <resources>
     <!-- The confirmation of a shell -->
     <string name="confirm_action">Open shell in %1$s</string>
-    <string name="confirm_consequence">A shell runs commands in the container %1$s as its user. What you type is not logged; that a shell was opened is.</string>
+    <string name="confirm_consequence">A shell runs commands in the container %1$s as its user. What you type is not logged.</string>
 
     <!-- States -->
     <string name="state_planning">Checking what this shell needs</string>

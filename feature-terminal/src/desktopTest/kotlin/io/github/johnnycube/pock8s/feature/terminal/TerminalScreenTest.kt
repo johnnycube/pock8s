@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -19,9 +20,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,7 +37,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.testing.FakeShell
 import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
@@ -43,6 +48,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -357,6 +363,77 @@ class TerminalScreenTest {
         onNodeWithTag(KEY_ROW_TAG).assertIsDisplayed()
     }
 
+    /** The first column began at x = 0, under the ring of the keyboard's focus. */
+    @Test
+    fun theFocusRingCoversNoCellAndTheShellHearsOfTheRoomInsideIt() = runDesktopComposeUiTest(testTimeout = ScreenshotMatrix.TEST_TIMEOUT) {
+        val sizes = mutableListOf<TerminalIntent.Resize>()
+        var cell = Cell(0f, 0f)
+        setContent {
+            Themed(variant) {
+                val font = 13f
+                cell = cellOf(rememberTextMeasurer(), Pock8sTheme.type.mono.copy(fontSize = font.sp, lineHeight = (font * LINE_HEIGHT).sp))
+                Box(Modifier.requiredSize(WIDTH.dp, HEIGHT.dp)) {
+                    TerminalSurface(TerminalFixtures.shell(38, 10), font, { if (it is TerminalIntent.Resize) sizes += it })
+                }
+            }
+        }
+        waitForIdle()
+        val surface = onNodeWithTag(TERMINAL_SURFACE_TAG).getBoundsInRoot()
+        val row = onNodeWithTag(terminalRowTag(0)).getBoundsInRoot()
+        // Two lines of 1 dp each, and air.
+        assertEquals(surface.left + 4.dp, row.left)
+        assertEquals(surface.top + 4.dp, row.top)
+        assertEquals(surface.right - 4.dp, row.right)
+        assertEquals(
+            TerminalIntent.Resize(((WIDTH - 8) / cell.width).toInt(), ((HEIGHT - 8) / cell.height).toInt()),
+            sizes.distinct().single(),
+        )
+    }
+
+    /** Above the keyboard of a phone held sideways there is room for two rows, and the edge may not take one of them. */
+    @Test
+    fun theEdgeTakesNoneOfTheFewRowsOfAPhoneHeldSideways() = runDesktopComposeUiTest(testTimeout = ScreenshotMatrix.TEST_TIMEOUT) {
+        val rows = mutableListOf<Int>()
+        var height by mutableStateOf(0.dp)
+        setContent {
+            Themed(variant) {
+                val font = 13f
+                val style = Pock8sTheme.type.mono.copy(fontSize = font.sp, lineHeight = (font * LINE_HEIGHT).sp)
+                height = with(LocalDensity.current) { (cellOf(rememberTextMeasurer(), style).height * 2 + 1).toDp() }
+                Box(Modifier.requiredSize(WIDTH.dp, height)) {
+                    TerminalSurface(TerminalFixtures.shell(38, 2), font, { if (it is TerminalIntent.Resize) rows += it.rows })
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals(listOf(2), rows.distinct())
+    }
+
+    /** The card with the exit code covered the last lines. */
+    @Test
+    fun whatAnEndedShellPrintedStaysAboveItsCard() = terminalTest { session ->
+        val vm = session.viewModel
+        val before = vm.frame.value.rows
+        repeat(before) {
+            type("echo line $it")
+            press(Key.Enter)
+        }
+        waitUntil(timeoutMillis = TIMEOUT) { screen(vm).contains("\nline ${before - 1}\n") }
+        type("exit 3")
+        press(Key.Enter)
+        waitUntil(timeoutMillis = TIMEOUT) { vm.state.value.phase == TerminalPhase.Exited(3) }
+        surfaceShows("exit 3")
+        val card = onNode(hasText("Exited with code 3") and hasAnyAncestor(hasTestTag(TERMINAL_CARD_TAG))).getBoundsInRoot()
+        val last = onNode(
+            SemanticsMatcher("the line of the exit") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith("terminal-row:") &&
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.contains("exit 3") }
+            },
+        ).getBoundsInRoot()
+        assertTrue(last.bottom <= card.top, "the line at $last, the card's text at $card")
+        assertTrue(onNodeWithTag(TERMINAL_SURFACE_TAG).getBoundsInRoot().bottom <= card.top)
+    }
+
     @Test
     fun aMultiLinePasteAsksFirst() = terminalTest { session ->
         // As the Paste button hands it over; the clipboard itself is the platform's.
@@ -414,5 +491,7 @@ class TerminalScreenTest {
 
     private companion object {
         const val TIMEOUT = 10_000L
+        const val WIDTH = 316
+        const val HEIGHT = 200
     }
 }

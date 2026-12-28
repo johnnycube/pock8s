@@ -148,8 +148,11 @@ class ImportKubeconfigTest {
             ImportDecision("b", "b", "DEMO", Environment.LAB),
             ImportDecision("c", "demo-2", "DEM", Environment.LAB),
         )
-        val refused = ImportRejection.Failed(KubeFailure.Unexpected("The name demo and the code DEMO belong to the demo cluster"))
-        assertEquals(mapOf<String, ImportRejection>("a" to refused, "b" to refused), result.rejected)
+        val refused = mapOf<String, ImportRejection>(
+            "a" to ImportRejection.Failed(KubeFailure.PolicyViolation(listOf(ClusterViolation.NAME_OF_THE_DEMO))),
+            "b" to ImportRejection.Failed(KubeFailure.PolicyViolation(listOf(ClusterViolation.CODE_OF_THE_DEMO))),
+        )
+        assertEquals(refused, result.rejected)
         assertEquals(listOf("demo-2"), clusters.clusters.value.values.map { it.name })
         assertEquals(1, vault.entries.size, "nothing of the refused ones is kept")
     }

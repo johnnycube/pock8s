@@ -9,13 +9,18 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
@@ -55,6 +60,17 @@ class ContextRailTest {
         kinds = kinds.drop(1)
         waitForIdle()
         deploy.assertIsFocused()
+    }
+
+    /** At twice the font size "Clusters" went from edge to edge of the rail. */
+    @Test
+    fun theHeadingsStayInsideTheRailAtTwiceTheFont() = ScreenshotMatrix.renderWindow(400, 900, fontScale = 2f, content = {
+        ContextRail(ContextBarState(), RailState(listOf(badge("DEMO")), emptyList()), ContextBarActions())
+    }) {
+        val heading = onNodeWithText("Clusters", useUnmergedTree = true)
+        val bounds = heading.getUnclippedBoundsInRoot()
+        assertTrue(bounds.left >= 8.dp && bounds.right <= Dimensions.RailWidth - 8.dp, "$bounds")
+        assertTrue(heading.fetchSemanticsNode().size.width > 40, "and is there")
     }
 
     /** The mark is a word a screen reader hears first; a cluster that is not the demo has neither. */

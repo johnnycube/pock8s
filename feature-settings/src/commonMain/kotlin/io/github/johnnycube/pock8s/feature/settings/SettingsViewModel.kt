@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -62,7 +64,8 @@ class SettingsViewModel(
         useCases.observeActionLogSize().onStart {
             emit(0)
         },
-    ) { settings, local, size ->
+        useCases.observeClusters().map { all -> all.any { it.id.isDemo } }.onStart { emit(false) }.distinctUntilChanged(),
+    ) { settings, local, size, demo ->
         SettingsState(
             settings.theme,
             settings.lockTimeout,
@@ -74,6 +77,7 @@ class SettingsViewModel(
             local.exportNotice,
             settings.rowSize,
             local.linkNotOpened,
+            demo,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
 

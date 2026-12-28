@@ -209,10 +209,15 @@ fun ShellScreen(
                 .ringlessFocus(focus) { !focus.begun || inputMode.inputMode != InputMode.Keyboard }
                 .focusable()
                 // While a sheet is open no key opens anything behind it. Esc closes a sheet of the shell; one of a screen takes
-                // it itself, and where that did not happen the screen behind it stays all the same.
+                // it itself, and where that did not happen the screen behind it stays all the same. A question in the screen
+                // itself, as the terminal's, closes nothing off but these keys: only Esc works, and leaves the screen.
                 .onKeyEvent { event ->
                     val intent = KeyPress.of(event)?.let(ShellKeys::intentFor)
-                    val free = if (state.hasOverlay) intent == ShellIntent.Back else !cover.any
+                    val free = when {
+                        state.hasOverlay -> intent == ShellIntent.Back
+                        cover.any -> false
+                        else -> intent == ShellIntent.Back || !cover.asks
+                    }
                     if (intent != null && free) onIntent(intent)
                     intent != null && free
                 },
@@ -595,7 +600,7 @@ private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -
     }
 }
 
-/** The bottom panel of expanded windows: the count of running port-forwards, which opens the activity tray. */
+/** The bottom panel of expanded windows, which opens the activity tray. It says so when no port-forward runs; nothing else is counted. */
 @Composable
 private fun ActivityPanel(count: Int, onIntent: (ShellIntent) -> Unit) {
     val colors = Pock8sTheme.colors
@@ -604,11 +609,13 @@ private fun ActivityPanel(count: Int, onIntent: (ShellIntent) -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
                 .background(colors.raised)
                 .clickable(role = Role.Button) {
                     onIntent(ShellIntent.Navigate(Route.Activity))
                 }
+                // Inside the ground and the area to tap, as at the dock: the system's gesture handle was drawn through the words.
+                .clearOfEdges(WindowInsetsSides.Bottom)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp)
                 .testTag(ShellTags.ACTIVITY_PANEL),
             verticalAlignment = Alignment.CenterVertically,

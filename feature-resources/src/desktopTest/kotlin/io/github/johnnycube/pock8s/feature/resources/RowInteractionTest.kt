@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -34,6 +36,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -581,6 +584,28 @@ class RowInteractionTest {
         item.assertIsNotEnabled().assert(hasText("The demo cluster does not apply manifests."))
         item.performClick()
         assertTrue(intents.none { it is ListIntent.ApplyHere })
+    }
+
+    /** It was as dark as an action that works, and a tap only gave the refusal. */
+    @Test
+    fun applyOfTheListIsDrawnDimOnTheDemoCluster() {
+        fun ink(state: ResourceListState): Float {
+            var strongest = 0f
+            uiTest(compactLight) {
+                setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = {}) } }
+                val drawn = onNodeWithTag(APPLY_YAML_TAG).captureToImage().toPixelMap()
+                val ground = drawn[1, 1].luminance()
+                for (x in 0 until drawn.width) {
+                    for (y in 0 until drawn.height) {
+                        strongest = maxOf(strongest, ground - drawn[x, y].luminance())
+                    }
+                }
+            }
+            return strongest
+        }
+        val works = ink(ListFixtures.ready())
+        val demo = ink(ListFixtures.demoNamespaces())
+        assertTrue(demo < works * 0.75f && demo > 0.1f, "$demo beside $works")
     }
 
     /** The sign of the list's own action has no room for the reason, so a screen reader hears it before a tap. */

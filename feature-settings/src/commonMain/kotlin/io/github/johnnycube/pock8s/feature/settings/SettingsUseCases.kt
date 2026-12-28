@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.settings
 
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeRowSize
@@ -25,6 +26,7 @@ class SettingsUseCases(
     val observeActionLogSize: ObserveActionLogSize,
     val exportActionLog: ExportActionLog,
     val openWebLink: OpenWebLink,
+    val observeClusters: ObserveClusters,
     val actionLogFiles: ActionLogFiles = ActionLogFiles.Unavailable,
     val clock: Clock = Clock.System,
     val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,

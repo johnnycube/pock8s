@@ -95,11 +95,12 @@ internal fun ActivityButton(count: Int, onClick: () -> Unit) {
 }
 
 /**
- * The dock's places. On one line the namespace takes what the others leave and shrinks first, with a middle ellipsis; the
- * command button stays at the end, where the thumb expects it. At the normal text size more gives way before the line breaks:
- * first what the start can do without ([startYields], down to its least width), then the kind, at its end; the gaps get
- * narrower last. When that would leave the namespace less than a few characters (large text on a narrow phone, a long chip of
- * the cluster), kind and namespace get a line of their own under the others: which namespace an action runs in is never left out.
+ * The dock's places. On one line the namespace takes what the others leave and shrinks first, with a middle ellipsis, down to
+ * [NamespaceWanted]; the command button stays at the end, where the thumb expects it. At the normal text size more gives way
+ * before the namespace gets shorter than that: first what the start can do without ([startYields], down to its least width), then
+ * the kind, at its end, then the gaps. Only then the namespace shrinks on, to [NamespaceLeast]. When not even that is left (large
+ * text on a narrow phone, a long chip of the cluster), kind and namespace get a line of their own under the others: which
+ * namespace an action runs in is never left out.
  */
 @Composable
 private fun DockLayout(
@@ -125,8 +126,9 @@ private fun DockLayout(
         val dock = Dimensions.DockHeight.roundToPx()
         val endPlaced = endPart.first().measure(Constraints(maxWidth = width))
         val kindWidth = kindPart.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
-        val shortest = NamespaceText.roundToPx() + ChipPadding.roundToPx()
-        val namespaceWidth = minOf(namespacePart.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0, shortest)
+        val namespaceWhole = namespacePart.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+        val namespaceWanted = minOf(namespaceWhole, NamespaceWanted.roundToPx() + ChipPadding.roundToPx())
+        val namespaceLeast = minOf(namespaceWhole, NamespaceLeast.roundToPx() + ChipPadding.roundToPx())
         // At the normal text size the kind and the gaps give way, so that a phone's dock keeps its one line.
         val normal = fontScale < LARGE_FONT_SCALE
         val kindLeast = if (normal) minOf(kindWidth, Dimensions.MinTouchTarget.roundToPx()) else kindWidth
@@ -134,19 +136,19 @@ private fun DockLayout(
         val start = startPart.first()
         val startLeast = if (startYields) start.minIntrinsicWidth(Constraints.Infinity) else 0
 
-        // What is left for the three gaps with the start and the kind as narrow as they get.
-        fun gaps(start: Int, kind: Int) = width - start - kind - namespaceWidth - endPlaced.width
+        // What is left for the three gaps.
+        fun gaps(start: Int, kind: Int, namespace: Int) = width - start - kind - namespace - endPlaced.width
         // Only where that saves the line: on two lines the start has room for all it has.
-        val shortStart = startYields && gaps(start.maxIntrinsicWidth(Constraints.Infinity), kindWidth) < 3 * wide &&
-            gaps(startLeast, kindLeast) >= 3 * tight
+        val shortStart = startYields && gaps(start.maxIntrinsicWidth(Constraints.Infinity), kindWidth, namespaceWanted) < 3 * wide &&
+            gaps(startLeast, kindLeast, namespaceLeast) >= 3 * tight
         val startRoom = if (shortStart) startLeast else (width - endPlaced.width - wide).coerceAtLeast(0)
         val startPlaced = start.measure(Constraints(maxWidth = startRoom))
-        val left = gaps(startPlaced.width, kindLeast) / 3
-        val oneLine = left >= tight
-        val gap = if (oneLine) minOf(left, wide) else wide
+        val oneLine = gaps(startPlaced.width, kindLeast, namespaceLeast) / 3 >= tight
+        val gap = if (oneLine) (gaps(startPlaced.width, kindLeast, namespaceWanted) / 3).coerceIn(tight, wide) else wide
         val between = width - startPlaced.width - endPlaced.width - 2 * gap
         val room = if (oneLine) between else width
-        val kindPlaced = kindPart.firstOrNull()?.measure(Constraints(maxWidth = (room - gap - namespaceWidth).coerceAtLeast(0)))
+        val kindRoom = (room - gap - namespaceWanted).coerceAtLeast(if (oneLine) kindLeast else 0)
+        val kindPlaced = kindPart.firstOrNull()?.measure(Constraints(maxWidth = kindRoom))
         val rest = room - gap - (kindPlaced?.width ?: 0)
         val namespacePlaced = namespacePart.firstOrNull()?.measure(Constraints(maxWidth = rest.coerceAtLeast(0)))
         val chips = maxOf(kindPlaced?.height ?: 0, namespacePlaced?.height ?: 0)
@@ -169,8 +171,11 @@ private val Gap = 2.dp
 /** The least [Gap] between the parts that keeps one line: the chips' outlines still stand apart. */
 private val TightGap = 0.5.dp
 
-/** About five characters of the namespace, scaled with the text. */
-private val NamespaceText = 40.sp
+/** Four characters of the namespace and the ellipsis between them, scaled with the text: all else gives way before this. */
+private val NamespaceWanted = 54.sp
+
+/** What the namespace keeps at least on one line: three characters and the ellipsis. */
+private val NamespaceLeast = 40.sp
 
 /** What a [ContextChip] adds to its text. */
 private val ChipPadding = 20.dp

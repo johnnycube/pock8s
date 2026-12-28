@@ -125,6 +125,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal const val TERMINAL_STATUS_TAG = "terminal-status"
+internal const val TERMINAL_CARD_TAG = "terminal-card"
 internal const val RECONNECT_TAG = "terminal-reconnect"
 internal const val PASTE_TAG = "terminal-paste"
 internal const val COPY_TAG = "terminal-copy"
@@ -153,8 +154,8 @@ private const val WINDOW_MINUTES = 10
 
 /**
  * The exec terminal, full screen (spec, "Terminal"): the identity strip with the session's state and its actions, the
- * terminal surface, and the key row until the session ended. The confirmation, the read-only notice and the end states
- * sit over the surface, so the last output stays in view behind an ended session.
+ * terminal surface, and the key row until the session ended. The confirmation and the read-only notice sit over the surface.
+ * What an ended session says stands below it, so the last output stays in view.
  *
  * Above the [keyboard] of a phone held sideways there is room for four lines. The strip is one of them there, its actions stand
  * in the key row, and the output has the rest. A question has all of it: it lies over the strip and the keys, which keep their
@@ -231,6 +232,7 @@ fun TerminalScreen(
             },
             card = { Overlay(state, beside, keyboard) },
             cardOverKeys = asks,
+            cardBelow = state.phase.ended,
         ) {
             Column(Modifier.fillMaxSize()) {
                 if (tight) IdentityLine(state, Modifier.onlyRoom(asks))
@@ -262,7 +264,8 @@ fun TerminalScreen(
 
 /**
  * The output with the [keys] under it, and the [card] at the bottom over the output, or over both ([cardOverKeys]). The card
- * takes no room from either, so none that comes or goes changes the size of the shell.
+ * takes no room from either, so none that comes or goes changes the size of the shell. An ended shell has no size to keep:
+ * its card stands under the output ([cardBelow]).
  */
 @Composable
 private fun Stage(
@@ -270,15 +273,17 @@ private fun Stage(
     keys: @Composable () -> Unit,
     card: @Composable () -> Unit,
     cardOverKeys: Boolean,
+    cardBelow: Boolean,
     output: @Composable () -> Unit,
 ) = Layout(listOf(output, keys, card), modifier) { (outputs, rows, cards), constraints ->
     val width = constraints.maxWidth
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
     val row = rows.map { it.measure(loose) }
     val above = constraints.maxHeight - (row.maxOfOrNull { it.height } ?: 0)
-    val shown = outputs.map { it.measure(Constraints.fixed(width, above)) }
     val bottom = if (cardOverKeys) constraints.maxHeight else above
     val over = cards.map { it.measure(loose.copy(maxHeight = bottom)) }
+    val taken = if (cardBelow) over.maxOfOrNull { it.height } ?: 0 else 0
+    val shown = outputs.map { it.measure(Constraints.fixed(width, (above - taken).coerceAtLeast(0))) }
     layout(width, constraints.maxHeight) {
         shown.forEach { it.place(0, 0) }
         // Before the card where it stands above them, so that its shadow does not fall on the keys.
@@ -503,7 +508,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                 onCancel = { onIntent(TerminalIntent.Leave) },
             )
         }
-        phase.ended -> Card(card, scroll) {
+        phase.ended -> Card(card.testTag(TERMINAL_CARD_TAG), scroll) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val begin = if (phase.endsInTheServersWords) Modifier else Modifier.stepTitle(heading = false)
                 endText(phase)?.let { WholeUntrustedText(it, begin, style = MaterialTheme.typography.bodyMedium) }

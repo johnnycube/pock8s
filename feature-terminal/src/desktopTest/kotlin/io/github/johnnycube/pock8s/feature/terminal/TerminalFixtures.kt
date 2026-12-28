@@ -42,7 +42,7 @@ internal object TerminalFixtures {
     fun clipboard() = running().copy(clipboardRefused = true)
 
     /** About as many cells as the surface of [variant] holds at the default font, so the goldens look as the app does. */
-    fun size(variant: ScreenshotVariant): Pair<Int, Int> = (variant.size.width / 8) to ((variant.size.height - 150) / 17)
+    fun size(variant: ScreenshotVariant): Pair<Int, Int> = ((variant.size.width - 8) * 10 / 82) to ((variant.size.height - 150) / 17)
 
     /** A shell session: a prompt, a listing in colour, a long line that wraps, and the cursor after the prompt. */
     fun shell(columns: Int, rows: Int): TerminalFrame = frameOf(

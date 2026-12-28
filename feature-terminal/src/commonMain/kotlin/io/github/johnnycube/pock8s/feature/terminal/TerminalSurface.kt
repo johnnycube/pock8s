@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.feature.terminal.generated.Res
 import io.github.johnnycube.pock8s.feature.terminal.generated.input_description
@@ -155,8 +157,9 @@ internal class TerminalColors(val foreground: Color, val background: Color, val 
  * only here: drawn as glyphs, or as the lines and blocks of [drawCell], in cells, clipped to the surface, never as text
  * the app lays out elsewhere, so no output can draw over the app's own controls or pass for them.
  *
- * The size in cells follows the surface and [fontSize]: the cell is one advance of the monospace font wide and one line
- * high. A change goes to [onResize]; the ViewModel waits for the size to hold still before the shell hears of it. A tap
+ * The size in cells follows the surface inside its [SURFACE_EDGE] and [fontSize]: the cell is one advance of the monospace
+ * font wide and one line high. A change goes to [onResize]; the ViewModel waits for the size to hold still before the shell
+ * hears of it. A tap
  * brings up the keyboard, which types into a hidden field; a drag scrolls the scrollback and a pinch scales the font.
  *
  * For a screen reader the surface says what it is, opens the keyboard and scrolls; the lines in view are nodes inside it
@@ -202,7 +205,8 @@ internal fun TerminalSurface(
         }
     }
 
-    LaunchedEffect(area, cell) {
+    // Said again when a shell runs: what an ended one was shown in is not the size of the next.
+    LaunchedEffect(area, cell, acceptsInput) {
         if (area.width <= 0f || area.height <= 0f) return@LaunchedEffect
         val columns = floor(area.width / cell.width).toInt().coerceAtLeast(1)
         val rows = floor(area.height / cell.height).toInt().coerceAtLeast(1)
@@ -212,7 +216,6 @@ internal fun TerminalSurface(
     Box(
         modifier
             .clipToBounds()
-            .onSizeChanged { area = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {
                 detectTapGestures { latestShow() }
             }
@@ -252,10 +255,19 @@ internal fun TerminalSurface(
             .testTag(TERMINAL_SURFACE_TAG),
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawFrame(frame, measurer, base, cell, colors)
+            drawRect(if (frame.reverseVideo) colors.foreground else colors.background)
             if (ring) drawFocusRing(theme.text, theme.canvas)
         }
-        SpokenRows(frame, cell, Modifier.fillMaxSize())
+        Box(
+            Modifier
+                .fillMaxSize()
+                .insideTheEdge(cell)
+                .clipToBounds()
+                .onSizeChanged { area = Size(it.width.toFloat(), it.height.toFloat()) },
+        ) {
+            Canvas(Modifier.fillMaxSize()) { drawFrame(frame, measurer, base, cell, colors) }
+            SpokenRows(frame, cell, Modifier.fillMaxSize())
+        }
         if (acceptsInput) HiddenInput(focus, onIntent, input, onFocus = { typing = it })
     }
 }
@@ -559,8 +571,8 @@ private fun colorOf(color: TerminalColor, default: Color, basic: List<Color>): C
 }
 
 /**
- * The theme's mark of the keyboard's focus, inside the edge: the surface reaches to the window's. Its two lines are 1 dp each,
- * as the text begins at the edge and the ring covers some of it; both, as a program can paint the screen in either's colour.
+ * The theme's mark of the keyboard's focus, inside the edge: the surface reaches to the window's. Its two lines are 1 dp each and
+ * lie within [SURFACE_EDGE], so they cover no character.
  */
 private fun DrawScope.drawFocusRing(outer: Color, inner: Color) {
     val line = 1.dp.toPx()
@@ -585,6 +597,24 @@ private fun DrawScope.drawCursor(frame: TerminalFrame, cell: Cell, colors: Termi
         CursorShape.Bar -> drawRect(colors.cursor, Offset(x, y), Size(bar, cell.height))
     }
 }
+
+/** Between the surface's edge and the first cell, on every side: room for the focus ring. */
+internal val SURFACE_EDGE = 4.dp
+
+/**
+ * The room of the cells: [SURFACE_EDGE] from every side. Above the keyboard of a phone held sideways are two rows, where the
+ * edge above and below gives way rather than take one of them.
+ */
+private fun Modifier.insideTheEdge(cell: Cell): Modifier = layout { measurable, constraints ->
+    val side = SURFACE_EDGE.roundToPx()
+    val rows = floor(constraints.maxHeight / cell.height)
+    val spare = (constraints.maxHeight - rows * cell.height) / 2
+    val end = if (rows < FEW_ROWS) minOf(side, spare.toInt()) else side
+    val inner = measurable.measure(constraints.offset(-2 * side, -2 * end))
+    layout(constraints.maxWidth, constraints.maxHeight) { inner.place(side, end) }
+}
+
+private const val FEW_ROWS = 4
 
 private const val SENTINEL = "  "
 

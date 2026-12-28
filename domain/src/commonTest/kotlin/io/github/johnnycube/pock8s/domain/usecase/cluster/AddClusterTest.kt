@@ -190,7 +190,7 @@ class AddClusterTest {
     @Test
     fun theDemosNameIsNotGivenToAClusterTypedInByHand() = runTest {
         val rejection = assertIs<ImportRejection.Failed>(run(draft(name = "DEMO")).rejected.values.single())
-        assertEquals(KubeFailure.Unexpected("The name demo and the code DEMO belong to the demo cluster"), rejection.failure)
+        assertEquals(KubeFailure.PolicyViolation(listOf(ClusterViolation.NAME_OF_THE_DEMO)), rejection.failure)
         assertTrue(clusters.clusters.value.isEmpty() && vault.entries.isEmpty())
     }
 

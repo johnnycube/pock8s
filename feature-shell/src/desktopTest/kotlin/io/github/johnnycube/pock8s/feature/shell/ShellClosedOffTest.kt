@@ -23,7 +23,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
+import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -32,6 +34,8 @@ import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.LEFT_WRITES_TAG
 import io.github.johnnycube.pock8s.ui.context.ContextTags
+import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
+import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
@@ -170,6 +174,30 @@ class ShellClosedOffTest {
             onRoot().performKeyInput { pressKey(Key.Escape) }
             waitForIdle()
             if (index == 0) assertEquals(null, sheetOf) else assertEquals(listOf<ShellIntent>(ShellIntent.ClosePicker), sent.toList())
+        }
+    }
+
+    /** The terminal asks in the screen itself, not in a sheet: typing there before a tap opened the palette over the question. */
+    @Test
+    fun `no key but Esc acts beside a question before a write`() {
+        val intents = mutableListOf<ShellIntent>()
+        val target = WriteTarget("PRD", "production", Environment.PRODUCTION, "shop", "Pod", listOf("web-1"))
+        val friction = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web-1", false)
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = {
+            ShellScreen(ShellSamples.listShown, onIntent = intents::add, routeContent = {
+                WriteConfirmation(target, "A shell.", "Open a shell in web-1", friction, onConfirm = {}, onCancel = {})
+            })
+        }) {
+            intents.clear()
+            onRoot().performKeyInput {
+                listOf(Key.Zero, Key.L, Key.Slash).forEach { pressKey(it) }
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
+            }
+            waitForIdle()
+            assertEquals(emptyList(), intents.toList())
+            onRoot().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals(listOf<ShellIntent>(ShellIntent.Back), intents.toList())
         }
     }
 

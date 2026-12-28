@@ -42,11 +42,11 @@
     <string name="shell_notice_switch_failed">That value cannot be set. Check the name and try again.</string>
     <string name="shell_notice_write_window_not_opened">The write window did not open. The cluster stays read-only.</string>
     <string name="shell_notice_copy_refused">Nothing was copied: the text is too large for the clipboard, which is as it was.</string>
-    <string name="shell_activity_none">Nothing is running. Logs, terminals and port-forwards will show here.</string>
+    <string name="shell_activity_none">No port-forward is running.</string>
     <string name="shell_activity">Activity</string>
 
     <!-- Above every screen of the demo cluster. -->
-    <string name="shell_demo_band">Demo: a made-up cluster. Nothing leaves this phone.</string>
+    <string name="shell_demo_band">Demo: a made-up cluster. Nothing leaves this device.</string>
 
     <!-- Another app's request to open a cluster (spec, "Open from another app"). The app is never named: pock8s does not
          know for sure which app sent it. -->

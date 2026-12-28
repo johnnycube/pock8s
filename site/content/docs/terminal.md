@@ -111,7 +111,8 @@ open a link or draw anything outside the terminal.
 
 ## When the shell ends
 
-The strip says how the shell ended, and the terminal keeps its last screen:
+The strip says how the shell ended. The terminal keeps the end of its output, above a card with **Close** and
+**Reconnect**:
 
 - **Exited with code 3**: the shell ended, for example with `exit 3`.
 - **No shell**, with the reason: the container is not running, has no shell, the connection was lost, or the shell

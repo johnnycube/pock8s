@@ -5,7 +5,7 @@ weight: 2
 ---
 
 The demo cluster is a made-up cluster inside pock8s. It lets you look around without a cluster of your own. It needs no
-credential and no network, and nothing leaves your phone.
+credential and no network, and nothing leaves your device.
 
 ## Add it
 
@@ -24,7 +24,7 @@ pock8s needs the same for the demo as for any cluster: a screen lock and a Keyst
 
 - The word **Demo** stands beside the cluster's code or name, for example in the dock, the rail, the pickers, on Home and
   in the list of clusters. In the dock of a narrow phone it gives way when there is no room; the line above the screen says it.
-- Above its screens stands **Demo: a made-up cluster. Nothing leaves this phone.** A phone held sideways has no
+- Above its screens stands **Demo: a made-up cluster. Nothing leaves this device.** A phone held sideways has no
   room for this line; the word stays in the dock.
 
 Its name is `demo` and its code `DEMO`. Neither can be changed, and no other cluster can get them.
@@ -63,7 +63,8 @@ too while the forward runs. The pods of `cluster-dns` answer nothing.
 
 - **Apply a manifest.** pock8s says "The demo cluster does not apply manifests."
 - **Edit YAML,** and every action not named above, such as **Cordon** or the deletion of a Deployment. They are shown
-  disabled with the missing permission, as on a cluster where your role is narrow, but without **Copy check**.
+  disabled with the missing permission, as on a cluster where your role is narrow, but without **Copy check**. So are the
+  Secrets a certificate names under its relations.
 - **Prometheus charts.** The demo has no Prometheus.
 - **Secrets.** There is none to open. The values of a Helm release are the only hidden values you can show.
 - **Field descriptions.** The demo has no schema.
@@ -79,9 +80,9 @@ namespace, favourites and sort. Nothing of it is in the vault.
 What you change on the demo is in the app's memory until Android ends the app's process. Locking pock8s does not reset it,
 and neither does removing the demo and adding it again.
 
-Nothing you do on it is written to the [action log](../write-safety/#the-action-log). The questions before a shell and a
-port-forward are the same as on any cluster: they say that the start is logged, and that a forward uses your credentials.
-On the demo there is no log line and no credential.
+Nothing you do on it is written to the [action log](../write-safety/#the-action-log), and **Settings** says so under
+**Action log** while the demo is there. The questions before a shell and a port-forward are the same as on any cluster, so
+the one before a forward speaks of your credentials. On the demo there is none.
 
 The [security log](../write-safety/#the-security-log) keeps a line when you show the values of a Helm release, when you
 change one of its settings so that it protects less, and when you remove it. See also [Privacy](/privacy/).

@@ -162,6 +162,48 @@ class ContextDockTest {
         }
     }
 
+    /**
+     * What gives way for a namespace as long as `kube-system`: first the word Demo, then the kind at its end, and only then the
+     * namespace gets shorter than four characters and the ellipsis. At 393 dp the demo showed "ku...m" beside the word and the
+     * whole kind. The cases with one character less have no more to give: the kind is as narrow as a finger needs.
+     */
+    @Test
+    fun aLongNamespaceKeepsItsCharactersBeforeTheWordDemoAndTheKind() {
+        val pods = KindBadge(GroupKind.POD, "po", "pods")
+        val narrowest = setOf("PRD 360 ACTIVITY", "PRD 384 BOTH", "DEMO 384 BOTH")
+        val twoLines = setOf("PRD 360 BOTH", "DEMO 360 BOTH", "DEMO 360 ACTIVITY")
+        for (cluster in listOf(prod, demo)) {
+            for (kind in listOf(pods, deployments)) {
+                for (busy in Busy.entries) {
+                    for (width in phones) {
+                        val name = "${cluster.code} $width $busy"
+                        val state = busy(cluster, busy, kind).copy(namespace = NamespaceScope.Named("kube-system"))
+                        var whole = 0.dp
+                        var short = 0.dp
+                        dock(900, 1f, state) { whole = bounds(ContextTags.KIND).width }
+                        val unmarked = state.copy(cluster = state.cluster?.copy(demo = false))
+                        dock(900, 1f, unmarked) { short = bounds(ContextTags.CLUSTER).width }
+                        dock(width, 1f, state, demoSaid = true) {
+                            val cell = "$name ${kind.shortName}"
+                            val lines = if (name in twoLines) 2 else 1
+                            assertEquals(if (lines == 1) 68.dp else 122.dp, bounds("dock").height, cell)
+                            // The chip's padding and 9.6 dp for each character.
+                            val shown = ((bounds(ContextTags.NAMESPACE).width - 20.dp) / 9.6.dp).toInt()
+                            assertTrue(shown >= if (name in narrowest) 4 else 5, "$cell: $shown characters")
+                            if (lines == 2) return@dock
+                            if (name in narrowest) assertEquals(48.dp, bounds(ContextTags.KIND).width, "$cell: the kind has given all")
+                            val kindIsShort = bounds(ContextTags.KIND).width < whole
+                            assertTrue(
+                                !kindIsShort || bounds(ContextTags.CLUSTER).width <= short + 2.dp,
+                                "$cell: the word Demo goes before the kind",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** The word Demo is there while it has room, and wherever nothing else on the screen says it, as on Home. */
     @Test
     fun theWordDemoGivesWayOnlyWhereTheScreenSaysIt() {

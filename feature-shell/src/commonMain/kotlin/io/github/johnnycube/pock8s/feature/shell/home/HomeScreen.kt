@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.shell.home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,10 +60,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.SummaryGap
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -156,6 +160,7 @@ import io.github.johnnycube.pock8s.ui.context.DemoMark
 import io.github.johnnycube.pock8s.ui.context.TryDemo
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
@@ -232,12 +237,14 @@ fun HomeScreen(
         EmptyHome(home.demoFailed, onIntent, { onHomeIntent(HomeIntent.TryDemo) }, modifier)
         return
     }
-    val layout = LocalLayoutClass.current
-    val wide = layout != LayoutClass.COMPACT
-    val table = layout == LayoutClass.EXPANDED
+    val wide = LocalLayoutClass.current != LayoutClass.COMPACT
     val pull = rememberPullToRefreshState()
     val refresh = { onHomeIntent(HomeIntent.Refresh) }
-    Box(modifier.fillMaxSize().pullToRefresh(isRefreshing = false, state = pull, onRefresh = refresh)) {
+    val tableNeeds = tableNeeds()
+    BoxWithConstraints(modifier.fillMaxSize().pullToRefresh(isRefreshing = false, state = pull, onRefresh = refresh)) {
+        val table = LocalLayoutClass.current == LayoutClass.EXPANDED && maxWidth >= tableNeeds
+        // Where the text is too large for the columns, the facts stand under the name as on a medium window.
+        val layout = if (wide && !table) LayoutClass.MEDIUM else LocalLayoutClass.current
         LazyColumn(
             Modifier.fillMaxSize().pullByTouchOnly().testTag(HomeTags.LIST),
             state = listState,
@@ -570,15 +577,59 @@ private fun iconIn(size: Dp): Dp = minOf(size.scaledLikeText(), Dimensions.MinTo
 /** Column weights of the cluster table, shared by the header and the rows so they line up. */
 private object Columns {
     const val CLUSTER = 2.1f
-    const val HEALTH = 2f
-    const val ENVIRONMENT = 0.9f
+    const val HEALTH = 1.9f
+    const val ENVIRONMENT = 1f
     const val VERSION = 1f
     const val NODES = 0.6f
     const val LATENCY = 0.6f
     const val CHECKED = 0.7f
     const val ACCESS = 0.9f
     val ACTION = 132.dp
+    val EDGE = 20.dp
+    val GAP = 12.dp
+
+    /** The weights of all columns; the button's has a width of its own. */
+    const val ALL = CLUSTER + HEALTH + ENVIRONMENT + VERSION + NODES + LATENCY + CHECKED + ACCESS
+    const val GAPS = 8
 }
+
+/**
+ * The least width at which every heading and every word the table always has stands whole in its column, at the font size of now.
+ * Below it the words broke letter by letter ("Produ/ction"), so there the clusters are stacked rows. A name may still wrap.
+ */
+@Composable
+private fun tableNeeds(): Dp {
+    val measurer = rememberTextMeasurer()
+    val heading = MaterialTheme.typography.labelMedium
+    val fact = Pock8sTheme.type.monoSmall
+    val access = MaterialTheme.typography.bodySmall
+    val mark = 22.dp.scaledLikeText()
+    // The text, its style, its column and what stands before it.
+    val words = listOf(
+        TableWord(stringResource(Res.string.home_column_environment), heading, Columns.ENVIRONMENT),
+        TableWord(stringResource(Res.string.home_column_version), heading, Columns.VERSION),
+        TableWord(stringResource(Res.string.home_column_nodes), heading, Columns.NODES),
+        TableWord(stringResource(Res.string.home_column_latency), heading, Columns.LATENCY),
+        TableWord(stringResource(Res.string.home_column_checked), heading, Columns.CHECKED),
+        TableWord(stringResource(Res.string.home_column_access), heading, Columns.ACCESS),
+        TableWord(environmentName(Environment.PRODUCTION), heading, Columns.ENVIRONMENT, mark),
+        TableWord(stringResource(Res.string.home_writable), access, Columns.ACCESS, mark),
+        TableWord("v1.36.1", fact, Columns.VERSION),
+        TableWord("10/10", fact, Columns.NODES),
+        TableWord(stringResource(Res.string.home_latency, 240), fact, Columns.LATENCY),
+        TableWord(stringResource(Res.string.home_checked_ago, "14m"), fact, Columns.CHECKED),
+    )
+    val density = LocalDensity.current
+    return remember(words, density, measurer) {
+        val perWeight = words.maxOf { word ->
+            val text = with(density) { measurer.measure(word.text, word.style, softWrap = false, maxLines = 1).size.width.toDp() }
+            (text + word.before) / word.weight
+        }
+        perWeight * Columns.ALL + Columns.ACTION + Columns.GAP * Columns.GAPS + Columns.EDGE * 2
+    }
+}
+
+private data class TableWord(val text: String, val style: TextStyle, val weight: Float, val before: Dp = 0.dp)
 
 /** The column titles of the cluster table of expanded windows. */
 @Composable
@@ -668,7 +719,7 @@ private fun ClusterLine(
                 if (!table) {
                     val lines = when {
                         stacked -> 4
-                        compact -> 3
+                        compact || largeFont() -> 3
                         else -> 1
                     }
                     HealthLine(health, now, heard, maxLines = lines, modifier = Modifier.testTag(HomeTags.health(badge.code)))
@@ -681,7 +732,7 @@ private fun ClusterLine(
                             color = colors.textMuted,
                             maxLines = when {
                                 stacked -> 4
-                                compact -> 3
+                                compact || largeFont() -> 3
                                 else -> 1
                             },
                             breakAtSpacesOnly = true,

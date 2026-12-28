@@ -124,7 +124,8 @@ private fun RailHeading(text: String) {
         maxLines = 1,
         softWrap = false,
         autoSize = railAutoSize(MaterialTheme.typography.labelSmall),
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).semantics { heading() },
+        // Its room is that of the tiles: at twice the font size "Clusters" reached from edge to edge of the rail.
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp).semantics { heading() },
     )
 }
 

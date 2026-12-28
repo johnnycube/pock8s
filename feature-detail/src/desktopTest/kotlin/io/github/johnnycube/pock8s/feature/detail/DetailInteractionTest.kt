@@ -38,7 +38,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.descriptor.SectionField
+import io.github.johnnycube.pock8s.domain.descriptor.SectionReading
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -136,6 +139,50 @@ class DetailInteractionTest {
                 assertEquals(checks, copies > 0, "$cluster: $copies")
             }
         }
+    }
+
+    /** The target of a relation that may not be read kept its button on the demo: the Secret of its certificate. */
+    @Test
+    fun aRelationOfTheDemoNamesTheMissingPermissionWithoutACheckToCopy() {
+        val state = DetailFixtures.describedWidget()
+        val inFrame = hasAnyAncestor(hasTestTag(DESCRIPTOR_GROUP_TAG))
+        for ((cluster, checks) in listOf(state.clusterId to true, ClusterId.DEMO to false)) {
+            uiTest(compactLight) {
+                setContent { Themed(compactLight) { DetailFixtures.Screen(state.copy(clusterId = cluster), ScreenshotSize.COMPACT) } }
+                onNode(hasText("Forbidden", substring = true) and inFrame).assertExists()
+                val copies = onAllNodes(hasText("Copy check") and inFrame).fetchSemanticsNodes().size
+                assertEquals(checks, copies > 0, "$cluster: $copies")
+            }
+        }
+    }
+
+    /** cert-manager's certificate showed "Issuing reason" and "Last failure" with nothing beside them. */
+    @Test
+    fun aFieldTheObjectDoesNotHaveIsLeftOut() = uiTest(compactLight) {
+        val state = DetailFixtures.describedWidget()
+        val sections = listOf(
+            SectionReading("Issuance", listOf(SectionField("Issuing reason", ""), SectionField("Revision", "2"))),
+            SectionReading("Failures", listOf(SectionField("Last failure", ""))),
+        )
+        setContent {
+            Themed(compactLight) {
+                DetailFixtures.Screen(state.copy(described = state.described.copy(sections = sections)), ScreenshotSize.COMPACT)
+            }
+        }
+        onNodeWithText("Revision").assertExists()
+        for (left in listOf("Issuing reason", "Failures", "Last failure")) onNodeWithText(left).assertDoesNotExist()
+    }
+
+    /** At twice the font a tablet's detail pane has no room for all tabs: the last one is a swipe away, and then whole. */
+    @Test
+    fun theTabsScrollSoThatTheLastOneIsWhole() = ScreenshotMatrix.renderWindow(420, 700, fontScale = 2f, content = {
+        DetailFixtures.Screen(DetailFixtures.podOverview(), ScreenshotSize.COMPACT)
+    }) {
+        val tab = onNode(hasText("YAML") and hasClickAction())
+        tab.performScrollTo()
+        waitForIdle()
+        val bounds = tab.getUnclippedBoundsInRoot()
+        assertTrue(bounds.left >= 0.dp && bounds.right <= 420.dp, "$bounds")
     }
 
     /** The outcome of an action stands over the page's bottom: the page ends above it, so its last row can be read. */

@@ -240,6 +240,28 @@ class TerminalViewModelTest {
     }
 
     @Test
+    fun theRoomBesideTheCardOfAnEndedShellIsNotTheSizeOfTheNext() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val vm = open(h)
+        measured(vm, 80, 24)
+        repeat(30) { command(vm, "echo line $it") }
+        command(vm, "exit 3")
+
+        // The card with the exit code takes six lines below the output.
+        measured(vm, 80, 18)
+        assertEquals(18, vm.frame.value.rows)
+        assertTrue(vm.screen.endsWith("exit 3"), "the end of the output stays in view: ${vm.screen}")
+
+        vm.onIntent(TerminalIntent.Reconnect)
+        runCurrent()
+        assertEquals(listOf(TerminalSize(80, 24)), h.port().opened.last().resizes.value)
+        assertEquals(24, vm.frame.value.rows)
+        measured(vm, 80, 24)
+        advanceTimeBy(1.minutes)
+        assertEquals(listOf(TerminalSize(80, 24)), h.port().opened.last().resizes.value, "no resize follows")
+    }
+
+    @Test
     fun aFailureSaysWhyAndIsLogged() = runTest(dispatcher, timeout = 20.seconds) {
         val h = harness()
         h.port().refusal = { ExecFailure.ContainerNotRunning }

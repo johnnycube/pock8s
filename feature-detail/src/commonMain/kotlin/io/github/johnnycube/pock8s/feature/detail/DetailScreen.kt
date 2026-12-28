@@ -570,7 +570,7 @@ private fun Unavailable(
                 // The namespace is the cluster's text.
                 WholeUntrustedText(stringResource(Res.string.forbidden_counter, phase.failure.missingPermission()))
                 // No command when a word of the cluster is not plain: the permission above is what there is to send.
-                phase.failure.kubectl()?.let { command ->
+                phase.failure.kubectl()?.takeUnless { state.clusterId.isDemo }?.let { command ->
                     CommandText(command)
                     OutlinedButton(onClick = { onCopy(command) }) { CopyCheckLabel() }
                 }
@@ -655,7 +655,7 @@ private fun Overview(
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
     val summary: LazyListScope.() -> Unit = {
         item(key = "actions") { ActionsBlock(state, onIntent, onCopy) }
-        descriptorItems(state.described, layout, onIntent) { onCopy(it) }
+        descriptorItems(state.described, layout, state::check, onIntent) { onCopy(it) }
         state.usage?.let { usage ->
             section("usage", Res.string.section_usage)
             item(key = "usage-body") { UsageSection(usage.state, usage.capacity, state.now, onCopy = { onCopy(it) }) }
@@ -1145,14 +1145,16 @@ private fun TreeLineRow(
     }
 }
 
+/** The command an admin could run for [missing]; none on the demo cluster, which has no admin to ask and nothing kubectl could reach. */
+private fun DetailState.check(missing: MissingPermission): String? = missing.kubectl().takeUnless { clusterId.isDemo }
+
 /**
  * The detail's actions: the same read and write actions as the list's sheet. An action the cluster denies stays visible,
  * locked with the reason (product rule); a tap on it opens the hint that says why, and starts nothing.
  */
 @Composable
 private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Boolean) {
-    // The demo cluster has no admin to ask and nothing kubectl could reach.
-    val check = { missing: MissingPermission -> missing.kubectl().takeUnless { state.clusterId.isDemo } }
+    val check = state::check
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.actions.drill?.let { drill ->

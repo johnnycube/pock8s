@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthProof
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.AppSettings
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
@@ -14,12 +15,14 @@ import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.model.WebLink
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeAppSettingsStore
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeWebBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeRowSize
@@ -79,6 +82,8 @@ class SettingsViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    private val clusters = FakeClusterRepository()
+
     private fun useCases(reauth: ReauthPrompt = prompt) = SettingsUseCases(
         observeAppSettings = ObserveAppSettings(store),
         changeTheme = ChangeTheme(store),
@@ -88,6 +93,7 @@ class SettingsViewModelTest {
         observeActionLogSize = ObserveActionLogSize(actions),
         exportActionLog = ExportActionLog(actions),
         openWebLink = OpenWebLink(browser) { unlocked },
+        observeClusters = ObserveClusters(clusters),
         actionLogFiles = files,
         clock = time,
         timeSource = time,
@@ -323,6 +329,17 @@ class SettingsViewModelTest {
         navigator.navigate(Route.Settings)
         settings().onIntent(SettingsIntent.Back)
         assertEquals(Route.Home, navigator.stack.value.top)
+    }
+
+    @Test
+    fun `the action log knows whether the demo cluster is there`() = runTest(dispatcher) {
+        val settings = settings()
+        clusters.save(Fixtures.cluster(id = "lab"))
+        assertEquals(false, settings.state.value.demo)
+        clusters.save(Fixtures.cluster(id = ClusterId.DEMO.value, name = "demo", code = "DEMO"))
+        assertEquals(true, settings.state.value.demo)
+        clusters.remove(ClusterId.DEMO)
+        assertEquals(false, settings.state.value.demo)
     }
 
     @Test

@@ -107,7 +107,7 @@ class TerminalAccessibilityTest {
     /** Each line stands where the canvas draws it, so a finger that looks for it finds it. */
     @Test
     fun theLinesLieOverTheirRows() = terminal {
-        val top = onNodeWithTag(TERMINAL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot.top
+        val top = onNodeWithTag(TERMINAL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot.top + SURFACE_EDGE.value
         val first = onNodeWithTag(terminalRowTag(0)).fetchSemanticsNode().boundsInRoot
         val fifth = onNodeWithTag(terminalRowTag(5)).fetchSemanticsNode().boundsInRoot
         assertEquals(top, first.top)

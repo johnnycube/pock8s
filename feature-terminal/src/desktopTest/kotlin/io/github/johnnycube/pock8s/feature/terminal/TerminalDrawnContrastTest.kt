@@ -10,6 +10,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.ui.testing.AtPhoneDensity
+import io.github.johnnycube.pock8s.ui.testing.PHONE_DENSITY
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -50,9 +51,11 @@ class TerminalDrawnContrastTest {
             val drawn = onNodeWithTag(TERMINAL_SURFACE_TAG).captureToImage().toPixelMap()
             val words = words(frame)
             assertTrue(words.size > 80, "${words.size} words")
+            val edge = (SURFACE_EDGE.value * PHONE_DENSITY).toInt()
             val low = words.map { word ->
-                val columns = (word.from * cell.width).toInt() + 1 until (word.until * cell.width).toInt()
-                word to drawn.drawnContrast(columns, (word.row * cell.height).toInt() + 1 until ((word.row + 1) * cell.height).toInt())
+                val columns = edge + (word.from * cell.width).toInt() + 1 until edge + (word.until * cell.width).toInt()
+                val rows = edge + (word.row * cell.height).toInt() + 1 until edge + ((word.row + 1) * cell.height).toInt()
+                word to drawn.drawnContrast(columns, rows)
             }.filter { it.second < TEXT_CONTRAST }
             assertTrue(low.isEmpty(), "$theme: $low")
         }

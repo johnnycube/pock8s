@@ -890,6 +890,7 @@ interface AppGraph {
         observeActionLogSize: ObserveActionLogSize,
         exportActionLog: ExportActionLog,
         openWebLink: OpenWebLink,
+        observeClusters: ObserveClusters,
         actionLogFiles: AndroidActionLogFiles,
         clock: Clock,
     ): SettingsUseCases = SettingsUseCases(
@@ -901,6 +902,7 @@ interface AppGraph {
         observeActionLogSize,
         exportActionLog,
         openWebLink,
+        observeClusters,
         actionLogFiles,
         clock,
     )

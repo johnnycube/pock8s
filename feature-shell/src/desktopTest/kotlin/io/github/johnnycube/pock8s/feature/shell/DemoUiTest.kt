@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class DemoUiTest {
     private val variants = ScreenshotSize.entries.map { ScreenshotVariant(it, ScreenshotTheme.DARK) }
-    private val band = "Demo: a made-up cluster. Nothing leaves this phone."
+    private val band = "Demo: a made-up cluster. Nothing leaves this device."
 
     private fun shell(
         state: ShellState,

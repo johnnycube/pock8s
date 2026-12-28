@@ -63,6 +63,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.about_link_not_ope
 import io.github.johnnycube.pock8s.feature.settings.generated.about_privacy
 import io.github.johnnycube.pock8s.feature.settings.generated.about_privacy_meaning
 import io.github.johnnycube.pock8s.feature.settings.generated.about_title
+import io.github.johnnycube.pock8s.feature.settings.generated.action_log_demo
 import io.github.johnnycube.pock8s.feature.settings.generated.action_log_export
 import io.github.johnnycube.pock8s.feature.settings.generated.action_log_failed
 import io.github.johnnycube.pock8s.feature.settings.generated.action_log_hint
@@ -327,6 +328,13 @@ private fun ActionLogSection(state: SettingsState, onIntent: (SettingsIntent) ->
     Section(stringResource(Res.string.action_log_title), modifier) {
         Text(stringResource(Res.string.action_log_size, state.actionLogSize), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(Res.string.action_log_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+        if (state.demo) {
+            Text(
+                stringResource(Res.string.action_log_demo),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+        }
         OutlinedButton(
             onClick = { onIntent(SettingsIntent.ExportActionLog) },
             enabled = !state.exporting && state.actionLogSize > 0,

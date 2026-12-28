@@ -66,6 +66,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.auth_unsupported
 import io.github.johnnycube.pock8s.feature.clusters.resources.back
 import io.github.johnnycube.pock8s.feature.clusters.resources.cluster_gone
 import io.github.johnnycube.pock8s.feature.clusters.resources.dismiss
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_code_demo
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_name_demo
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_cancelled
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_client_key
@@ -501,6 +503,9 @@ fun violationText(violation: ClusterViolation): String = stringResource(
         ClusterViolation.DUPLICATE_NAME -> Res.string.violation_duplicate_name
         ClusterViolation.INVALID_CODE -> Res.string.violation_invalid_code
         ClusterViolation.INVALID_DEFAULT_NAMESPACE -> Res.string.violation_invalid_namespace
+        // The words of the import review and of the form for a cluster typed in by hand.
+        ClusterViolation.NAME_OF_THE_DEMO -> Res.string.error_name_demo
+        ClusterViolation.CODE_OF_THE_DEMO -> Res.string.error_code_demo
         ClusterViolation.PRODUCTION_INSECURE_TLS -> Res.string.violation_production_insecure
         ClusterViolation.CREDENTIALS_OVER_PLAIN_HTTP -> Res.string.violation_credentials_http
         ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS -> Res.string.violation_login_needs_tls

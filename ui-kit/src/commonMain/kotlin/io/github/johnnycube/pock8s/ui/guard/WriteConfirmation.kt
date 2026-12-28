@@ -68,6 +68,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.layout.onKeyboardOpenings
+import io.github.johnnycube.pock8s.ui.overlay.HoldsKeys
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_cancel
@@ -170,6 +171,7 @@ fun WriteConfirmation(
     dryRunLabel: String? = null,
     keyboard: WindowInsets = WindowInsets.ime,
 ) {
+    HoldsKeys()
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WholeUntrustedText(action, Modifier.stepTitle(), style = MaterialTheme.typography.titleLarge)
         WriteTargetHeader(target)

@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.domain.model.NotLookedUp
 import io.github.johnnycube.pock8s.domain.model.RelationLimits
 import io.github.johnnycube.pock8s.domain.model.RelationState
 import io.github.johnnycube.pock8s.domain.model.RelationTarget
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescribedObject
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
@@ -101,12 +102,13 @@ internal fun relationTargetTag(relation: String, index: Int): String = "relation
 internal fun LazyListScope.descriptorItems(
     described: DescribedObject,
     layout: LayoutClass,
+    check: (MissingPermission) -> String?,
     onIntent: (DetailIntent) -> Unit,
     onCopy: (String) -> Unit,
 ) {
     when (described.comfort) {
         KindComfort.None -> Unit
-        is KindComfort.Applied -> item(key = "descriptor") { DescriptorGroup(described, layout, onIntent, onCopy) }
+        is KindComfort.Applied -> item(key = "descriptor") { DescriptorGroup(described, layout, check, onIntent, onCopy) }
         else -> item(key = "descriptor-badge") {
             DescriptorBadge(described.comfort, Modifier.padding(top = 8.dp).testTag(DESCRIPTOR_BADGE_TAG))
         }
@@ -114,7 +116,13 @@ internal fun LazyListScope.descriptorItems(
 }
 
 @Composable
-private fun DescriptorGroup(described: DescribedObject, layout: LayoutClass, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+private fun DescriptorGroup(
+    described: DescribedObject,
+    layout: LayoutClass,
+    check: (MissingPermission) -> String?,
+    onIntent: (DetailIntent) -> Unit,
+    onCopy: (String) -> Unit,
+) {
     val colors = Pock8sTheme.colors
     val fromUser = (described.comfort as? KindComfort.Applied)?.entry?.origin == DescriptorOrigin.USER
     val appTitles = appSectionTitles()
@@ -143,7 +151,7 @@ private fun DescriptorGroup(described: DescribedObject, layout: LayoutClass, onI
                 Modifier.testTag(RELATIONS_TAG),
                 trusted = true,
             )
-            described.relations.forEach { relation -> Relation(relation, layout, appTitles, fromUser, onIntent, onCopy) }
+            described.relations.forEach { relation -> Relation(relation, layout, appTitles, fromUser, check, onIntent, onCopy) }
         }
     }
 }
@@ -166,8 +174,11 @@ private fun appSectionTitles(): Set<String> = setOf(
 
 @Composable
 private fun Section(section: SectionReading, appTitles: Set<String>, fromUser: Boolean) {
+    // A field the object does not have is left out, as elsewhere on the page, and a section with none of its fields too.
+    val fields = section.entries.filter { it.value.isNotBlank() }
+    if (fields.isEmpty()) return
     DescriptorHeading(section.name, appTitles, fromUser)
-    section.entries.forEach { field ->
+    fields.forEach { field ->
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             UntrustedText(
                 field.label,
@@ -194,6 +205,7 @@ private fun Relation(
     layout: LayoutClass,
     appTitles: Set<String>,
     fromUser: Boolean,
+    check: (MissingPermission) -> String?,
     onIntent: (DetailIntent) -> Unit,
     onCopy: (String) -> Unit,
 ) {
@@ -221,7 +233,7 @@ private fun Relation(
     relation.targets.withIndex().chunked(perRow).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             row.forEach { (position, target) ->
-                RelationRow(target, Modifier.weight(1f).testTag(relationTargetTag(relation.name, position)), onIntent, onCopy)
+                RelationRow(target, Modifier.weight(1f).testTag(relationTargetTag(relation.name, position)), check, onIntent, onCopy)
             }
             if (row.size < perRow) Box(Modifier.weight(1f))
         }
@@ -229,7 +241,13 @@ private fun Relation(
 }
 
 @Composable
-private fun RelationRow(target: RelationTarget, modifier: Modifier, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+private fun RelationRow(
+    target: RelationTarget,
+    modifier: Modifier,
+    check: (MissingPermission) -> String?,
+    onIntent: (DetailIntent) -> Unit,
+    onCopy: (String) -> Unit,
+) {
     val ref = target.ref
     val state = target.state
     val word = stateWord(state)
@@ -279,7 +297,7 @@ private fun RelationRow(target: RelationTarget, modifier: Modifier, onIntent: (D
             }
         }
         // Under the words, not beside them: a narrow column or large text keeps the name and the permission whole.
-        (state as? RelationState.Forbidden)?.missing?.kubectl()?.let { command ->
+        (state as? RelationState.Forbidden)?.missing?.let(check)?.let { command ->
             RowAction(onClick = { onCopy(command) }, modifier = Modifier.padding(start = 24.dp)) {
                 CopyCheckLabel(short = true, of = ref?.let { UntrustedString.of("${it.kind.kind}/${it.name}").visibleText })
             }

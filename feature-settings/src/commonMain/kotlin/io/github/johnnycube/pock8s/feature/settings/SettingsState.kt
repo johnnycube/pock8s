@@ -24,6 +24,8 @@ data class SettingsState(
     val rowSize: RowSize = RowSize.DEFAULT,
     /** The link whose last tap opened nothing, for want of a browser or because Android refused the start. */
     val linkNotOpened: WebLink? = null,
+    /** The demo cluster is there: its actions are not in the log, and the log says so. */
+    val demo: Boolean = false,
 ) {
     val themes: List<ThemeChoice> get() = ThemeChoice.entries
     val rowSizes: List<RowSize> get() = RowSize.entries

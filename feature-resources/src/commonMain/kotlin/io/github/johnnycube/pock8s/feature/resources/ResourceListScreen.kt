@@ -552,8 +552,8 @@ private fun ListHeader(
                     if (state.clusterId.isDemo) "$apply. ${stringResource(Res.string.apply_not_in_demo).withoutFullStop()}" else apply,
                     onClick = { onIntent(ListIntent.ApplyYaml) },
                     modifier = Modifier.testTag(APPLY_YAML_TAG),
-                    // Muted on the demo cluster, where its description and a tap say why it opens nothing.
-                    tint = if (state.clusterId.isDemo) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.text,
+                    // As dim as a disabled button on the demo cluster, where its description and a tap say why it opens nothing.
+                    tint = Pock8sTheme.colors.text.let { if (state.clusterId.isDemo) it.copy(alpha = DISABLED_ALPHA) else it },
                 )
             }
         },
@@ -1017,3 +1017,6 @@ private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, mod
         }
     }
 }
+
+/** Material's ink of a disabled button. */
+private const val DISABLED_ALPHA = 0.38f

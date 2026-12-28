@@ -174,7 +174,7 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
                                 stringResource(Res.string.settings_name),
                                 SettingsTags.NAME,
                                 modifier = Modifier.weight(1f),
-                                error = state.nameErrors.firstOrNull { it != ClusterViolation.INVALID_CODE }?.let { violationText(it) },
+                                error = state.nameErrors.firstOrNull { it !in CODE_ERRORS }?.let { violationText(it) },
                                 clean = ManualField.NAME::clean,
                             )
                             FormField(
@@ -184,7 +184,7 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
                                 stringResource(Res.string.settings_code),
                                 SettingsTags.CODE,
                                 modifier = Modifier.width(110.dp),
-                                error = ClusterViolation.INVALID_CODE.takeIf { it in state.nameErrors }?.let { violationText(it) },
+                                error = state.nameErrors.firstOrNull { it in CODE_ERRORS }?.let { violationText(it) },
                                 clean = ManualField.CODE::clean,
                                 mono = true,
                                 capitalization = KeyboardCapitalization.Characters,
@@ -398,3 +398,6 @@ private fun noticeText(notice: SettingsNotice): String = when (notice) {
         ?: stringResource(Res.string.settings_notice_refused)
     is SettingsNotice.Failed -> failureText(notice.failure)
 }
+
+/** What is said at the field of the code; everything else is the name's. */
+private val CODE_ERRORS = setOf(ClusterViolation.INVALID_CODE, ClusterViolation.CODE_OF_THE_DEMO)

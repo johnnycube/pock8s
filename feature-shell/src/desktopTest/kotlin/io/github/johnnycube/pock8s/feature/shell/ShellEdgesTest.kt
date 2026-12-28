@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
@@ -100,6 +101,21 @@ class ShellEdgesTest {
             assertTrue(settings.bottom <= 780.dp, "Settings at ${settings.bottom}")
             val drawn = onRoot().captureToImage().toPixelMap()
             assertEquals(drawn[2, 790], drawn[2, 4], "the ground of the rail reaches the edge")
+        }
+
+    /** The gesture handle was drawn through the sentence of the activity panel. */
+    @Test
+    fun `the words of the activity panel stand above the system's bar and name only port-forwards`() =
+        ScreenshotMatrix.renderWindow(1280, 800, content = {
+            CompositionLocalProvider(LocalScreenEdges provides WindowInsets(top = 24.dp, bottom = 20.dp)) {
+                ShellScreen(ShellSamples.listShown, onIntent = {})
+            }
+        }) {
+            val panel = onNodeWithTag(ShellTags.ACTIVITY_PANEL).getUnclippedBoundsInRoot()
+            assertEquals(800.dp, panel.bottom, "its ground reaches the edge")
+            val sentence = onNodeWithText("No port-forward is running.", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(sentence.bottom <= 780.dp, "the sentence at $sentence")
+            assertEquals(48.dp, panel.bottom - panel.top - 20.dp, "the room for a finger is above the bar")
         }
 
     /** As measured on a phone (Gboard, 411 dp high): below the clock and above the keyboard are 108 dp. */
