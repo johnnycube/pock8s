@@ -42,6 +42,10 @@ import io.github.johnnycube.pock8s.data.db.SqlLocalDatabase
 import io.github.johnnycube.pock8s.data.db.SqlNavigationStateStore
 import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
 import io.github.johnnycube.pock8s.data.db.SqlUserDescriptorStore
+import io.github.johnnycube.pock8s.data.demo.DemoActionLog
+import io.github.johnnycube.pock8s.data.demo.DemoClusterRow
+import io.github.johnnycube.pock8s.data.demo.DemoSessionFactory
+import io.github.johnnycube.pock8s.data.demo.SystemLoopbackListeners
 import io.github.johnnycube.pock8s.data.helm.HelmDecoders
 import io.github.johnnycube.pock8s.data.kube.ApiDocument
 import io.github.johnnycube.pock8s.data.kube.ApiDocumentCache
@@ -97,6 +101,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSummaryStore
 import io.github.johnnycube.pock8s.domain.port.ConnectionPool
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.port.DemoCluster
 import io.github.johnnycube.pock8s.domain.port.HelmDecoder
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
@@ -141,6 +146,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
@@ -283,8 +289,9 @@ import kotlin.time.TimeSource
 
 /**
  * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
- * lock, and the use cases of the shell, the palette, the browse screens (list, detail, events, logs) and the settings. The session factory
- * goes through [BuildVariant]: the gateway's own in release, the demo clusters in front of it in debug.
+ * lock, and the use cases of the shell, the palette, the browse screens (list, detail, events, logs) and the settings. The session
+ * factory is the demo cluster's in front of the gateway's, the same in every build: the demo answers from memory, every other
+ * cluster goes to the gateway.
  */
 @DependencyGraph(AppScope::class)
 interface AppGraph {
@@ -368,6 +375,18 @@ interface AppGraph {
 
     val importKubeconfig: ImportKubeconfig
     val removeCluster: RemoveCluster
+
+    /** Adds the demo cluster, only when the user asks for it: nothing in the app calls it by itself. */
+    val addDemoCluster: AddDemoCluster
+
+    /** Every session of the app comes from here; the graph test checks what the demo cluster's part of it is built on. */
+    val clusterSessionFactory: ClusterSessionFactory
+
+    /** What opens every session; the graph test checks that it makes them through the factory above. */
+    val clusterSessions: ClusterSessions
+
+    /** The one action log, which the write gate, the dry run and the export share; the graph test checks that it leaves the demo out. */
+    val actionLog: ActionLogStore
     val navigationStateStore: NavigationStateStore
 
     /** For the login link activity, which hands the app link's callback URL to the waiting login. */
@@ -975,10 +994,13 @@ interface AppGraph {
     @Binds
     val SqlSecurityLog.bindSecurityAuditLog: SecurityAuditLog
 
-    /** The action log (spec, "Production guard rails"): every confirmed write, local and append-only. */
+    /**
+     * The action log (spec, "Production guard rails"): every confirmed write on a real cluster, local and append-only. What is
+     * done on the demo cluster is left out; the store behind is made here, so nothing in the graph can take it without that.
+     */
     @Provides
     @SingleIn(AppScope::class)
-    fun provideActionLog(database: Pock8sDatabase): ActionLogStore = SqlActionLog(database, Dispatchers.IO)
+    fun provideActionLog(database: Pock8sDatabase): ActionLogStore = DemoActionLog(SqlActionLog(database, Dispatchers.IO))
 
     /** For the gateway adapter's discovery and OpenAPI lookups. */
     @Provides
@@ -1117,9 +1139,25 @@ interface AppGraph {
         )
     }
 
+    /**
+     * The demo cluster stands in front of the gateway: its id alone gets a session that answers from memory, with no way to the
+     * gateway, the vault or a name lookup. Its changes need a ticket of the graph's one guard, its Helm values a grant of the
+     * graph's one reveal authority, as the gateway's do. One for the app, as it holds what was changed in the demo.
+     */
     @Provides
-    fun provideClusterSessionFactory(gateway: KubeGateway): ClusterSessionFactory =
-        BuildVariant.clusterSessionFactory(gateway.sessionFactory)
+    @SingleIn(AppScope::class)
+    fun provideClusterSessionFactory(
+        gateway: KubeGateway,
+        guard: ActionGuard,
+        reveals: SecretReveals,
+        clock: Clock,
+        timeSource: TimeSource.WithComparableMarks,
+    ): ClusterSessionFactory =
+        DemoSessionFactory(gateway.sessionFactory, guard, reveals, clock, timeSource, SystemLoopbackListeners)
+
+    /** The row [AddDemoCluster] saves. */
+    @Provides
+    fun provideDemoCluster(): DemoCluster = DemoClusterRow()
 
     @Provides
     fun provideConnectionProbe(gateway: KubeGateway): ConnectionProbe = gateway.connectionProbe

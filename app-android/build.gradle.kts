@@ -110,9 +110,6 @@ android {
         }
     }
 
-    // The minified build is the release code: it compiles src/release, not a copy of it.
-    sourceSets.getByName("minified").kotlin.directories += "src/release/kotlin"
-
     buildFeatures {
         compose = true
     }
@@ -159,7 +156,7 @@ androidComponents {
         group = "verification"
         description = "Fails unless the minified APK holds the files of the release APK: dex, libraries, resources, assets."
         // The manifest and the resource table are not compared: what goes into them is checked instead, what src/minified
-        // adds, that src/release holds only the Kotlin the minified build compiles too, and the build types' values.
+        // adds, that release has no sources of its own, and the build types' values.
         minifiedSources.set(layout.projectDirectory.dir("src/minified"))
         releaseSources.set(layout.projectDirectory.dir("src/release"))
         report.set(layout.buildDirectory.file("reports/minified-is-release.txt"))
@@ -468,6 +465,8 @@ dependencies {
     implementation(project(":data-kube-writes"))
     implementation(project(":data-helm"))
     implementation(project(":data-observability"))
+    // The demo cluster, which stands in front of the gateway in every build.
+    implementation(project(":data-demo"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.browser)
@@ -487,10 +486,6 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
 
-    // The demo clusters of debug builds are served by the hand-written fakes until data-kube exists (src/debug).
-    // Release never sees them; build-logic fails any release configuration that reaches domain-testing.
-    debugImplementation(project(":domain-testing"))
-
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
@@ -503,6 +498,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     // Instrumented tests on an emulator: ./gradlew :app-android:connectedDebugAndroidTest
+    androidTestImplementation(project(":domain-testing"))
     androidTestImplementation(kotlin("test"))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

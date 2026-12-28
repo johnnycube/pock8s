@@ -96,15 +96,13 @@ class ModuleDependencyRulesTest {
     }
 
     @Test
-    fun `the debug build of the app may wire the fakes, the release build may not`() {
-        assertEquals(
-            emptyList(),
-            ModuleDependencyRules.violations(":app-android", listOf(project("debugImplementation", ":domain-testing"))),
-        )
-        assertEquals(1, ModuleDependencyRules.violations(":app-android", listOf(project("releaseImplementation", ":domain-testing"))).size)
-        assertEquals(1, ModuleDependencyRules.violations(":app-android", listOf(project("implementation", ":domain-testing"))).size)
-        // Debug is an exception of the composition root only: a feature's debug build ships the same code as its release.
+    fun `no build of the app wires the fakes, the debug build included`() {
+        listOf("implementation", "debugImplementation", "debugRuntimeOnly", "minifiedImplementation", "releaseImplementation").forEach {
+            assertEquals(1, ModuleDependencyRules.violations(":app-android", listOf(project(it, ":domain-testing"))).size, it)
+        }
         assertEquals(1, ModuleDependencyRules.violations(":data-db", listOf(project("debugImplementation", ":domain-testing"))).size)
+        val tests = listOf("testImplementation", "androidTestImplementation", "testDebugImplementation")
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":app-android", tests.map { project(it, ":domain-testing") }))
     }
 
     @Test

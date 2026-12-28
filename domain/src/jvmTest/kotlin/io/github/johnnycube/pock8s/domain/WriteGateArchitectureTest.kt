@@ -915,8 +915,8 @@ class WriteGateArchitectureTest {
      * (`SecondWriteAuthority`), and the fixture that uses them behind one in `domain-testing` (`WriteAuthorityFixture`).
      * Only a compiler flag opts in, as no other module can name an internal marker. This test keeps the flags where they
      * are: `domain-testing`'s build file for the first, the root build file, for test compilations, for the second. A
-     * flag anywhere else would hand main code a second write authority, or a ticket without a permit, in the debug app,
-     * which has `domain-testing` on its classpath for the demo clusters.
+     * flag anywhere else would hand main code that reached `domain-testing` a second write authority, or a ticket without a
+     * permit.
      */
     @Test
     fun onlyTheTestFixturesOptIntoASecondWriteAuthority() {
@@ -2079,8 +2079,6 @@ class WriteGateArchitectureTest {
             // The project names.
             "settings.gradle.kts: rootProject.name = \"pock8s\"",
             "build-logic/settings.gradle.kts: rootProject.name = \"build-logic\"",
-            // The minified build compiles the release code itself, src/release, which the scans read as any other set.
-            "app-android/build.gradle.kts: sourceSets.getByName(\"minified\").kotlin.directories += \"src/release/kotlin\"",
             // The licence texts and notice of the repository, read from the root folder, become assets of
             // every variant: the one generated folder, and not a source one.
             "app-android/build.gradle.kts: val licenceSource = files(ApkLicences.SOURCES.map { rootProject.layout.projectDirectory.dir(it) })",

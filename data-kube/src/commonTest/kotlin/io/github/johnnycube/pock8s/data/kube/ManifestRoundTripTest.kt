@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 
 /**
  * A manifest renders to the body kubectl sends for it: the document as written, in its order, compact JSON, with the
- * namespace put in where it names none. Over fixed manifests, the demo objects without the server's fields, and strings
+ * namespace put in where it names none. Over fixed manifests, common objects without the server's fields, and strings
  * a YAML reader could take for something else.
  */
 class ManifestRoundTripTest {
@@ -92,9 +92,9 @@ class ManifestRoundTripTest {
         }
     }
 
-    /** The demo objects, as `kubectl get -o yaml` prints them without the server's fields, render to their own JSON. */
+    /** Common objects, as `kubectl get -o yaml` prints them without the server's fields, render to their own JSON. */
     @Test
-    fun theDemoObjectsWithoutTheServersFieldsRoundTrip() = runTest {
+    fun commonObjectsWithoutTheServersFieldsRoundTrip() = runTest {
         val rig = Rig()
         for (obj in listOf(EditFixtures.deployment(), EditFixtures.configMap(lastApplied = false))) {
             val manifest = withoutServerFields(obj)

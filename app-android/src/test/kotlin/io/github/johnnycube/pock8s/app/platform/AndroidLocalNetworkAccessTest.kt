@@ -64,7 +64,7 @@ class AndroidLocalNetworkAccessTest {
         assertTrue(access.isOnLocalNetwork("k3s.local"))
         assertFalse(access.isOnLocalNetwork("127.0.0.1"))
         assertFalse(access.isOnLocalNetwork("198.51.100.7"))
-        assertFalse(access.isOnLocalNetwork("prod-eu-1.demo.pock8s.invalid"))
+        assertFalse("the demo cluster's server", access.isOnLocalNetwork("demo.pock8s.invalid"))
 
         shadowOf(application).grantPermissions(AndroidLocalNetworkAccess.PERMISSION)
         assertEquals(LocalNetworkPermission.GRANTED, access.permission())

@@ -175,13 +175,13 @@ class SameCodeTest {
     }
 
     /**
-     * The minified build compiles only `src/release/kotlin`. A manifest or a resource there would reach the release APK
+     * The minified build does not read `src/release`. A manifest or a resource there would reach the release APK
      * alone, into the two files the comparison leaves out, and the minified check would prove an app without it.
      */
     @Test
-    fun `the release sources hold nothing outside src-release-kotlin`() {
-        assertEquals(emptyList(), SameCode.releaseSourceProblems(sources("kotlin/io/x/ReleaseOnly.kt" to "package io.x")))
+    fun `the release build type has no sources of its own, and needs no folder for them`() {
         assertEquals(emptyList(), SameCode.releaseSourceProblems(sources()))
+        assertEquals(emptyList(), SameCode.releaseSourceProblems(sources().resolve("absent")))
         val problems = SameCode.releaseSourceProblems(
             sources(
                 "kotlin/io/x/ReleaseOnly.kt" to "package io.x",
@@ -191,9 +191,9 @@ class SameCodeTest {
                 "kotlinx/Y.kt" to "package y",
             ),
         )
-        assertEquals(4, problems.size, problems.toString())
+        assertEquals(5, problems.size, problems.toString())
         assertEquals(
-            listOf("AndroidManifest.xml", "kotlinx/Y.kt", "res/values/bools.xml", "resources/x.properties"),
+            listOf("AndroidManifest.xml", "kotlin/io/x/ReleaseOnly.kt", "kotlinx/Y.kt", "res/values/bools.xml", "resources/x.properties"),
             problems.map { it.removePrefix("src/release/").substringBefore(" ") },
         )
     }

@@ -8,11 +8,11 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 
 /**
- * Field descriptions for [FakeSchemaPort]: the demo clusters of debug builds, the detail's tests and its goldens.
+ * Field descriptions for [FakeSchemaPort]: the detail's tests and its goldens.
  *
  * The texts and facts are Kubernetes' own, copied from the OpenAPI v3 documents of a 1.37 server, the ones in
  * `data-kube`'s test resources. `SchemaFixturesTest` there holds every entry to what the real reader finds in those
- * documents, so a fake cannot show what a cluster would not. Only the fields the fixtures and demo objects have are
+ * documents, so a fake cannot show what a cluster would not. Only the fields the fixtures' objects have are
  * here; any other field of these kinds is "not in the schema" for the fake, which a real cluster would describe.
  *
  * A path that ends in `*` describes every entry of a map, as the schema does.

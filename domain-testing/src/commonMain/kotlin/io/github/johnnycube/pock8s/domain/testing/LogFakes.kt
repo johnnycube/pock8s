@@ -18,7 +18,7 @@ import kotlin.time.Instant
 /**
  * Scriptable log port. Every [stream] call is one [Connection] the test drives: open it, send lines, end it or fail it.
  * Nothing happens on its own, so a reconnect loop never spins in virtual time. [script] runs for each new connection,
- * which is how demo data and screenshots fill streams without a test driving them.
+ * which is how screenshots fill streams without a test driving them.
  */
 class FakeLogPort : LogPort {
     class Connection(val source: LogSource, val request: LogRequest) {

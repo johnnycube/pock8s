@@ -33,8 +33,8 @@ flowchart TD
     vault --> keystore[(Android Keystore)]
 ```
 
-Dependencies point inward. `checkModuleDependencies` fails the build for one that does not. `domain-testing` (the fakes and the demo
-clusters, in tests and debug builds) and `ui-testing` are left out of the picture.
+Dependencies point inward. `checkModuleDependencies` fails the build for one that does not. `domain-testing` (the fakes) and
+`ui-testing`, which only tests use, are left out of the picture.
 
 ## Modules
 

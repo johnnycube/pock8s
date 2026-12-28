@@ -20,6 +20,8 @@ import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
@@ -63,29 +65,34 @@ internal class SchedulerClock(private val scope: TestScope, private val start: I
     }
 }
 
-/** The demo behind the app's real session gate, over the test's time. */
+/**
+ * The demo behind the app's real session gate, over the test's time. With [stored] and [written], the clusters and the action log are
+ * the app's own database instead of [clusters] and [log].
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class DemoKit(scope: TestScope) {
+internal class DemoKit(scope: TestScope, stored: ClusterRepository? = null, written: ActionLogStore? = null) {
     val clock = SchedulerClock(scope)
     val time = scope.testScheduler.timeSource
     val row = DemoClusterRow().addedAt(clock.now())
     val clusters = FakeClusterRepository(listOf(row))
+    private val repository = stored ?: clusters
     val vault = FakeCredentialVault()
     val network = FakeLocalNetworkAccess()
     val gateway = FakeClusterSessionFactory()
     val verifier = FakeReauthProofVerifier()
-    val authority = TestWriteAuthority(time, verifier, clusters = clusters)
+    val authority = TestWriteAuthority(time, verifier, clusters = repository)
     val listeners = MemoryListeners()
     val factory = DemoSessionFactory(gateway, authority.guard, authority.secretReveals, clock, time, listeners)
-    val sessions = DefaultClusterSessions(factory, clusters, FakeIdentityConsentStore(), vault, time, CheckLocalNetwork(network))
+    val sessions = DefaultClusterSessions(factory, repository, FakeIdentityConsentStore(), vault, time, CheckLocalNetwork(network))
 
     /** What the app does a write with, on the demo's sessions. */
     val log = FakeActionLogStore()
+    private val actions = DemoActionLog(written ?: log)
     private val ids = SequentialIds()
     private val prepare = PrepareAction(sessions, clock, ids)
-    private val planned = PlanWrite(clusters, authority.guard, FakeClusterSettingsStore())
-    private val tried = authority.previewWrite(clusters, sessions, DemoActionLog(log), clock, ids)
-    val gate = authority.writeGate(clusters, sessions, DemoActionLog(log), clock, ids)
+    private val planned = PlanWrite(repository, authority.guard, FakeClusterSettingsStore())
+    private val tried = authority.previewWrite(repository, sessions, actions, clock, ids)
+    val gate = authority.writeGate(repository, sessions, actions, clock, ids)
 
     /** The app's registry of forwards, and the one step that starts one. */
     val forwards = PortForwards(time, scope.backgroundScope.coroutineContext)

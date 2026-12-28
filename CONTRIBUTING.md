@@ -50,9 +50,11 @@ export ANDROID_HOME=<Android SDK>            # or a file local.properties here w
 ```
 
 The numbers of the two packages are those in `gradle/libs.versions.toml`. `sdkmanager` comes with the SDK's command line tools, and
-asks you to accept their licences once. The debug APK in `app-android/build/outputs/apk/debug` adds three demo clusters to an empty
-database (`src/debug`, `DemoClusters.kt` and `DemoObjects.kt`), so you need no cluster to try it. They stand in front of the gateway
-and behind the real lock, vault and database. A release build has no demo cluster and no fake.
+asks you to accept their licences once. The debug APK is in `app-android/build/outputs/apk/debug`. It starts empty,
+and no build has a fake in it. The demo cluster (`data-demo`) is in every build, in front of the gateway: it answers from memory and
+opens no connection. The app does not offer it yet; tests add it with `AddDemoCluster`. Debug builds before it added three demo
+clusters by themselves (`prod-eu-1`, `staging`, `homelab`). If your phone or emulator still lists them, they can no longer be reached:
+remove them, or clear the app's data.
 
 ### Working on kube-kmp at the same time
 
@@ -86,7 +88,7 @@ export JAVA_HOME=<JDK 27>
 ./gradlew :data-observability:jvmTest        the decoders of metrics-server's and Prometheus's answers
 ./gradlew :feature-shell:desktopTest         the UI tests and screenshots of one module
 ./gradlew :feature-detail:desktopTest --tests '*EditConflictTest*'   one test class
-./gradlew :app-android:assembleDebug         a debug APK with three demo clusters
+./gradlew :app-android:assembleDebug         a debug APK
 ./gradlew :app-android:verifyMinifiedIsRelease   the release code for an emulator, checked
 ./gradlew checkModuleDependencies            the module rule only
 ./gradlew checkCompileClasspaths checkWriteFence checkConfirmationFence   the write and confirmation fences only
@@ -123,7 +125,7 @@ system font, and the golden fails on another machine.
 A release build refuses a Keystore that is software only, as an emulator's is. A debug build accepts it and says so on the lock
 screen. The build type `minified` is the release code for an emulator, under its own application id, and is never published:
 `verifyMinifiedIsRelease` fails unless its files are those of the release APK, but for the manifest, the resource table and the
-signature. `src/minified` and `src/release` hold nothing else than that check names ([docs/RELEASING.md](docs/RELEASING.md), "The
+signature. `src/minified` holds nothing else than that check names, and there is no `src/release` ([docs/RELEASING.md](docs/RELEASING.md), "The
 minified check"). The instrumented tests need an emulator with a PIN (`adb shell locksettings set-pin 1111`), unlocked before they start, and
 are not part of `build`: `:data-db:connectedAndroidDeviceTest`, `:data-vault:connectedAndroidDeviceTest` and
 `:app-android:connectedDebugAndroidTest`. Every window has `FLAG_SECURE`, so `adb exec-out screencap` is black;
@@ -269,7 +271,7 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | Module | Content | May depend on |
 | --- | --- | --- |
 | `domain` | Model, ports, use cases, and the rules of the writes. Pure Kotlin: no platform code, no YAML, no JSON | coroutines, the Metro runtime |
-| `domain-testing` | Hand-written fakes of every port, `TestTime`, fixtures, `EditRig` (the edit use cases on fake sessions, for screen tests). Tests and debug only | `domain` |
+| `domain-testing` | Hand-written fakes of every port, `TestTime`, fixtures, `EditRig` (the edit use cases on fake sessions, for screen tests). Tests only | `domain` |
 | `navigation` | Serializable `Route`, `DrillStack`, `Navigator` | `domain`, kotlinx.serialization |
 | `descriptors` | The descriptor model, parser, JSONPath subset and engine, the built-in packs (`packs/`) and the published schema (`schema/`). It reads no YAML: `data-kube` hands it trees with lines. The app loads the packs at start, off the main thread (`DescriptorStartup`). A list row keeps of its object only the subtrees the paths of the descriptor's columns and health rules start with (`KeptFields.plan` in `domain`), never a Secret's, and the engine reads only those | `domain`, kotlinx.serialization JSON |
 | `terminal-core` | The terminal emulator: UTF-8 decoder, ANSI parser, screen and scrollback, key and paste encoder | nothing |
@@ -282,7 +284,8 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | `ui-kit` | The design system, `UntrustedText`, and the confirmation sheet, the only maker of a `Confirmation` | `domain`, Compose |
 | `ui-testing` | `ScreenshotMatrix`, `RecreationTester`, `MarkingKeyboardPrivacy`. Tests only | `domain`, `navigation`, `ui-kit` |
 | `feature-shell`, `-palette`, `-clusters`, `-resources`, `-detail`, `-access`, `-logs`, `-terminal`, `-portforward`, `-settings`, `-helm` | The screens: the shell with Home, the pickers and the lock screen; the command palette; adding and setting up clusters; lists; detail, YAML, edit and apply; My Access; logs; the terminal; port-forward; settings and licences; Helm releases | `domain`, `navigation`, `ui-kit`; `feature-terminal` also `terminal-core` |
-| `app-android` | The Android shell, the Metro graph, the platform services, the app lock and the exported entries | everything; `domain-testing` in debug only |
+| `data-demo` | The demo cluster: `DemoSessionFactory`, which stands in front of the gateway and answers for the demo's id alone from memory, its row, and the action log that leaves it out. Checks tickets and grants as the gateway does. Opens no connection; a port-forward listens on the loopback address. JVM target | `domain`; of the libraries only coroutines |
+| `app-android` | The Android shell, the Metro graph, the platform services, the app lock and the exported entries | everything; `domain-testing` in tests only |
 | `branding`, `site` | The logo and its generators; the website and the guide. Not part of the Gradle build | |
 
 - Dependencies point inward: features and adapters depend on `domain`, never on each other. Features call use cases only.

@@ -528,9 +528,9 @@ id suffix or the debug signature, becomes debuggable or stops shrinking.
 `verifyMinifiedIsRelease` builds both APKs and fails unless the minified one holds the files of the release APK byte for
 byte: dex, native libraries, resource files and assets; all but the manifest, the resource table with the app's name, and
 the signature. For those two it checks their source instead: `app-android/src/minified` may hold its manifest with the
-debuggable flag and `res/values/strings.xml` with the app's name, and nothing else; `app-android/src/release` may hold
-nothing outside `src/release/kotlin`, the code the minified build compiles as well, since a manifest or a resource there
-would reach the release APK alone; and the two build types must have the same manifest placeholders and generated
+debuggable flag and `res/values/strings.xml` with the app's name, and nothing else; `app-android/src/release` holds
+nothing, or is not there, since the minified build does not read it and a manifest or a resource there would reach the
+release APK alone; and the two build types must have the same manifest placeholders and generated
 resource values, from the DSL or a variant callback. It compares only the APKs that `output-metadata.json` names, those
 of the last build: an unsigned release APK from an earlier `./gradlew build` may still lie beside the signed one of
 `releaseApk`. It is part of `./gradlew build`, so CI runs it, and no minified APK is assembled without it. R8 for the
@@ -539,7 +539,7 @@ order does not cover (a name AGP changed, a third R8 run) stops before its first
 2026 with CI's settings but a 3 GB daemon (Kotlin in the daemon, two workers, the daemon exits when out of memory), in a
 cgroup held at 7 GB: the two R8 runs took 194 and 181 s one after the other, the build's anonymous memory stayed at or
 below 6.25 GiB while they ran, without swap, and its peak, 6.91 GiB with 0.61 GiB swapped, came later, in the tests. A CI
-run on GitHub's runner is still to be done. The minified build has no demo clusters, so it needs a throwaway cluster and a kubeconfig that holds nothing else
+run on GitHub's runner is still to be done. The demo cluster does not use the client library, so this check needs a throwaway cluster and a kubeconfig that holds nothing else
 (`CONTRIBUTING.md`, "Live tests").
 
 ```

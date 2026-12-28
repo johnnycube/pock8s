@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.ManifestSealing
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SecretValueRead
+import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
@@ -39,7 +40,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The Helm releases of the demo through the app's own use cases and the decoder it reads every release with. */
-internal class DemoHelmRig(private val kit: DemoKit) {
+internal class DemoHelmRig(private val kit: DemoKit, written: SecurityLog? = null) {
     private val decoder = HelmDecoders.jvm()
     val log = FakeSecurityLog()
     val list = ListHelmReleases(kit.sessions)
@@ -47,7 +48,7 @@ internal class DemoHelmRig(private val kit: DemoKit) {
     val read = ReadHelmRelease(kit.sessions, decoder, kit.authority.sealManifest(kit.sessions))
     val diff = DiffHelmRevisions(read)
     val ask = RequestSecretReveal(FakeReauthPrompt(kit.verifier), kit.authority.openSecretReveal)
-    val reveal = RevealHelmValues(kit.authority.revealSecretValue(kit.sessions, log, kit.clock), decoder)
+    val reveal = RevealHelmValues(kit.authority.revealSecretValue(kit.sessions, written ?: log, kit.clock), decoder)
 
     suspend fun release(revision: Int, namespace: String = "shop", name: String = "shop"): HelmRelease =
         assertIs<HelmReleaseRead.Read>(read(ClusterId.DEMO, namespace, name, revision)).release

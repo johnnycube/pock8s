@@ -43,7 +43,8 @@ import kotlin.time.TimeSource
  * 2. the vault is unlocked when the cluster sends credentials,
  * 3. an OIDC identity has this server on its allow-list (consent per new server),
  * 4. the platform lets the app reach the server: a cluster on the local network fails with `LocalNetworkDenied`
- *    before anything connects while Android 17 blocks it ([CheckLocalNetwork]),
+ *    before anything connects while Android 17 blocks it ([CheckLocalNetwork]). The demo cluster has no server, so no name
+ *    is looked up for it, whatever server its row names,
  * 5. verified TLS has a CA pin. Nothing here pins one (a server is trusted only on the trust screen): a cluster without
  *    a pin fails with `TlsUntrusted(notPinnedYet = true)` before anything connects, and its screens open "First
  *    connection", where the user compares the fingerprint and pins it.
@@ -62,6 +63,9 @@ class DefaultClusterSessions(
     private val checkLocalNetwork: CheckLocalNetwork,
     private val policy: SessionPolicy = SessionPolicy.Default,
 ) : ClusterSessions {
+    /** Whether every session is made by [factory]; for the app's graph test. */
+    fun createsThrough(factory: ClusterSessionFactory): Boolean = this.factory === factory
+
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ClusterId, ManagedClusterSession>()
     private var lru = SessionLru()
@@ -219,7 +223,7 @@ class DefaultClusterSessions(
         if (auth is AuthRef.Oidc) {
             if (!covers(auth, config)) return consentRequired(auth, config)
         }
-        if (lookUp) checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
+        if (lookUp && !config.id.isDemo) checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
         // Not trusted yet: the user meets this server on the "First connection" screen, never in a read or an open.
         if (config.needsFirstPin) return Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true))
         return Outcome.Success(config)

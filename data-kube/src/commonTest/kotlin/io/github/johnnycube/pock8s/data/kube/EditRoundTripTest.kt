@@ -22,8 +22,8 @@ import kotlin.test.assertEquals
 
 /**
  * Encode then decode is the identity: an object opened and prepared without an edit renders to exactly the bytes the
- * server sent, without `managedFields`, and to the same masked tree. Over the shapes of the demo clusters' objects
- * (`DemoObjects.kt`: pods with status and owners, deployments with one and two containers), objects whose strings a
+ * server sent, without `managedFields`, and to the same masked tree. Over the shapes of common objects
+ * (pods with status and owners, deployments with one and two containers), objects whose strings a
  * YAML reader could take for something else, and a seeded generator of trees.
  */
 class EditRoundTripTest {
@@ -42,7 +42,7 @@ class EditRoundTripTest {
     }
 
     @Test
-    fun theDemoObjectsRoundTrip() = runTest {
+    fun commonObjectsRoundTrip() = runTest {
         val rig = Rig()
         assertRoundTrip(rig, pods, GroupKind.POD, demoPod("api-7d9f-x2k4", crashing = false))
         assertRoundTrip(rig, pods, GroupKind.POD, demoPod("worker-5c8b-q9z1", crashing = true))
@@ -143,7 +143,7 @@ class EditRoundTripTest {
         JsonObject(configMap(name, data).raw + ("kind" to JsonPrimitive("Secret")) + ("type" to JsonPrimitive("Opaque"))),
     )
 
-    /** A pod of the demo clusters: labels, an owner, a container with ports and a probe, and its status. */
+    /** A common pod: labels, an owner, a container with ports and a probe, and its status. */
     private fun demoPod(name: String, crashing: Boolean): KubeObject = EditFixtures.obj(
         """
         {"apiVersion":"v1","kind":"Pod","metadata":{"name":"$name","namespace":"shop","uid":"uid-$name","resourceVersion":"812",
@@ -161,7 +161,7 @@ class EditRoundTripTest {
         """.trimIndent(),
     )
 
-    /** A deployment of the demo clusters, with the proxy sidecar of `api`. */
+    /** A common deployment, with a proxy sidecar where asked. */
     private fun demoDeployment(app: String, proxy: Boolean): KubeObject = EditFixtures.obj(
         """
         {"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"$app","namespace":"shop","uid":"uid-$app",

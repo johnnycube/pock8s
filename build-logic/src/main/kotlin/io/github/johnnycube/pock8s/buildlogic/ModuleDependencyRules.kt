@@ -133,7 +133,7 @@ object ModuleDependencyRules {
         ModuleKind.DATA_OBSERVABILITY to setOf(ModuleKind.DOMAIN),
         ModuleKind.DATA_DEMO to setOf(ModuleKind.DOMAIN),
         ModuleKind.FEATURE to setOf(ModuleKind.DOMAIN, ModuleKind.UI_KIT, ModuleKind.NAVIGATION, ModuleKind.TERMINAL_CORE),
-        // Everything except another shell and the test helpers: test doubles must never ship in the app.
+        // Everything except another shell and the test helpers: test doubles never ship in the app, the debug build included.
         ModuleKind.APP to ModuleKind.entries.toSet() - ModuleKind.APP - ModuleKind.DOMAIN_TESTING - ModuleKind.UI_TESTING,
     )
 
@@ -205,14 +205,6 @@ object ModuleDependencyRules {
     fun isTestConfiguration(configuration: String): Boolean = configuration.contains("test", ignoreCase = true)
 
     /**
-     * `debugImplementation` and friends of the app. Until the data adapters exist, the debug app runs on the fakes of
-     * `domain-testing` so it launches and is navigable; the release variant never sees them, because its classpath is
-     * built from `releaseImplementation` and the shared buckets only. Only the composition root gets this exception: a
-     * library's debug build is the code it publishes.
-     */
-    fun isDebugConfiguration(configuration: String): Boolean = configuration.startsWith("debug")
-
-    /**
      * Returns one human-readable line per broken rule; an empty list means the module is fine. Lines name the
      * module, the configuration and the target, so a failing build tells the author exactly which line to change.
      */
@@ -243,9 +235,6 @@ object ModuleDependencyRules {
         if (isTestConfiguration(dependency.configuration)) {
             if (targetName in testOnlyModules[kind].orEmpty()) return null
             allowed += testOnlyKinds - kind
-        }
-        if (kind == ModuleKind.APP && isDebugConfiguration(dependency.configuration)) {
-            allowed += ModuleKind.DOMAIN_TESTING
         }
         return if (targetKind in allowed) {
             null

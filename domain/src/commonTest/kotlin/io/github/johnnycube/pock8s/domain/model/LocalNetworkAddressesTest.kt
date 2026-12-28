@@ -60,7 +60,7 @@ class LocalNetworkAddressesTest {
     }
 
     @Test
-    fun invalidNamesNeverResolveSoTheyAreNotLocal() = assertLocality(REMOTE, "prod-eu-1.demo.pock8s.invalid", "invalid")
+    fun invalidNamesNeverResolveSoTheyAreNotLocal() = assertLocality(REMOTE, "demo.pock8s.invalid", "invalid")
 
     @Test
     fun mdnsNamesAreLocal() = assertLocality(LOCAL, "k3s.local", "K3S.LOCAL.", "pi.lan.local")

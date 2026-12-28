@@ -151,7 +151,7 @@ Linux, with JDK 27 and the Android SDK:
 
 ```
 ./gradlew build                          tests, screenshot comparison, lint, debug and unsigned release APKs
-./gradlew :app-android:assembleDebug     debug APK with demo clusters
+./gradlew :app-android:assembleDebug     debug APK
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build against a checkout of the library instead.

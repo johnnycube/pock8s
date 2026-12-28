@@ -55,7 +55,6 @@ class Pock8sApplication :
             granted = graph.notificationAccess.granted,
         )
         forwardHost.register()
-        BuildVariant.onCreate(this)
         // Off the main thread. The user's trusted files follow the open of the database, and the shell waits for them.
         graph.descriptorStartup.start()
     }

@@ -24,7 +24,6 @@
     <ID>UnsafeCallOnNullableType:Terminal.kt:Terminal$altSaved!!</ID>
     <ID>UnsafeCallOnNullableType:Terminal.kt:Terminal$mainSaved!!</ID>
     <ID>UnsafeCallOnNullableType:TerminalLine.kt:TerminalLine$marks!!</ID>
-    <ID>UnusedParameter:BuildVariant.kt:BuildVariant$application: Pock8sApplication</ID>
     <ID>UnusedPrivateProperty:LockTriggers.kt:LockTriggers$val</ID>
     <ID>UnusedVariable:FollowLogs.kt:LogFollow$signal</ID>
   </CurrentIssues>

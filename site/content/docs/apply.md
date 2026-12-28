@@ -326,6 +326,3 @@ comes as its own step.
 Every dry run and every apply is recorded in the action log: the object, the tier, how it ended, the hash of the sent
 body (none for a Secret), the number of changed values, the `resourceVersion` before and after and whether it took
 fields over. Never the manifest's text, the diff or the file name.
-
-The debug build's demo clusters have no manifest checks: there the screen opens and takes text, and says the manifest
-could not be checked.

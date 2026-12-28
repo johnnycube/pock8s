@@ -9,6 +9,7 @@ import org.gradle.api.provider.MapProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -30,8 +31,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  *
  * Three things differ by design and are left out: the manifest (application id, `android:debuggable`), the resource
  * table (the app's name) and `META-INF` (the signature and the build's own metadata). For the first two the check
- * looks at what goes into them instead: what `src/minified` adds, [ownSourceProblems], what `src/release` holds, which
- * the minified build compiles only in part, [releaseSourceProblems], and the build types' manifest placeholders and
+ * looks at what goes into them instead: what `src/minified` adds, [ownSourceProblems], that `src/release`, which the
+ * minified build does not have, holds nothing, [releaseSourceProblems], and the build types' manifest placeholders and
  * generated resource values, [valueProblems].
  */
 object SameCode {
@@ -80,14 +81,14 @@ object SameCode {
             }.toList()
 
     /**
-     * One line per file of [sources], the release build type's own source set, outside `kotlin/`. The minified build
-     * adds only `src/release/kotlin` to its sources, so a manifest or a resource there would reach the release APK
-     * alone, into the manifest and the resource table that the comparison leaves out.
+     * One line per file of [sources], the release build type's own source set. The minified build does not read it, so a
+     * manifest or a resource there would reach the release APK alone, into the manifest and the resource table that the
+     * comparison leaves out. The app needs no code of release's own, so the folder need not be there.
      */
     fun releaseSourceProblems(sources: File): List<String> =
         sources.walkTopDown().filter { it.isFile }.map { it.relativeTo(sources).invariantSeparatorsPath }
-            .filterNot { it.startsWith("kotlin/") }.sorted()
-            .map { "src/release/$it is outside src/release/kotlin, the only part the minified build compiles, so it would not have it." }
+            .sorted()
+            .map { "src/release/$it would reach the release APK alone: the minified build does not read src/release. Use src/main." }
             .toList()
 
     /**
@@ -178,8 +179,8 @@ abstract class VerifySameCode : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val minifiedSources: DirectoryProperty
 
-    /** `src/release`: the release build type's own sources, of which the minified build compiles the Kotlin. */
-    @get:InputDirectory
+    /** `src/release`: the release build type's own sources. There are none, and the folder may be absent (hence no `InputDirectory`). */
+    @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val releaseSources: DirectoryProperty
 

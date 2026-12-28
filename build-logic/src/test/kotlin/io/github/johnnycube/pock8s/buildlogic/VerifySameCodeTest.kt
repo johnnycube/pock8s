@@ -9,6 +9,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -69,7 +70,6 @@ class VerifySameCodeTest {
         write("apk/minified/output-metadata.json", SameCodeTest.outputMetadata("app-minified.apk"))
         File(projectDir, "src/minified").mkdirs()
         for ((path, content) in minifiedSources) write("src/minified/$path", content)
-        write("src/release/kotlin/io/x/ReleaseOnly.kt", "package io.x\n")
         for (path in releaseSources) write("src/release/$path", "<x/>\n")
     }
 
@@ -86,8 +86,10 @@ class VerifySameCodeTest {
     }
 
     @Test
-    fun `the same APK and Kotlin alone in src-release pass`() {
+    fun `the same APK passes without a folder src-release`() {
         setUp(minifiedSources = mapOf("res/values/strings.xml" to SameCode.OWN_SOURCES.getValue("res/values/strings.xml")))
+
+        assertFalse(File(projectDir, "src/release").exists())
 
         val result = runner().build()
 
@@ -96,10 +98,28 @@ class VerifySameCodeTest {
     }
 
     @Test
+    fun `an empty src-release passes`() {
+        setUp()
+        File(projectDir, "src/release/kotlin").mkdirs()
+
+        assertEquals(TaskOutcome.SUCCESS, runner().build().task(":verifyMinifiedIsRelease")?.outcome)
+    }
+
+    /** The folder comes after a build that passed without it: the task must not count as up to date. */
+    @Test
+    fun `a source of the release build type alone fails the task`() {
+        setUp()
+        runner().build()
+        write("src/release/kotlin/io/x/ReleaseOnly.kt", "package io.x\n")
+
+        assertFails("src/release/kotlin/io/x/ReleaseOnly.kt would reach the release APK alone")
+    }
+
+    @Test
     fun `a manifest in src-release fails the task`() {
         setUp(releaseSources = listOf("AndroidManifest.xml"))
 
-        assertFails("src/release/AndroidManifest.xml is outside src/release/kotlin")
+        assertFails("src/release/AndroidManifest.xml would reach the release APK alone")
     }
 
     @Test

@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The descriptions the fakes show (demo clusters, goldens) are what a real server's documents say, read by the real
+ * The descriptions the fakes show (tests, goldens) are what a real server's documents say, read by the real
  * reader. Without this a fixture could show a fact no cluster publishes, and a golden would bless it.
  */
 class SchemaFixturesTest {
