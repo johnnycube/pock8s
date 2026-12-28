@@ -3,11 +3,13 @@
 import contextlib
 import importlib.util
 import io
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True  # no __pycache__ in the checkout
 SPEC = importlib.util.spec_from_file_location("check_release", Path(__file__).with_name("check-release.py"))
@@ -16,12 +18,20 @@ SPEC.loader.exec_module(check)
 
 
 PRINT = ":".join(["AB"] * 32)
+PLAY, SECOND_PLAY = ":".join(["12"] * 32), ":".join(["34"] * 32)
+LISTING = "fastlane/metadata/android/en-US"
+
+
+def png(width, height):
+    """The start of a PNG of that size, as far as the check reads it."""
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height) + b"\x08\x02\0\0\0"
 
 
 class CheckReleaseTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        self.know_play()  # whatever this repository knows
         self.repo = Path(folder.name, "pock8s")
         self.key = self.make_key(Path(folder.name, "key"))
         self.commit(self.repo, {check.BUILD_FILE: self.build("0.9.0", 9)})
@@ -35,6 +45,10 @@ class CheckReleaseTest(unittest.TestCase):
             check.SIGNERS: self.signer(self.key),
             **{path: f"The certificate is {PRINT}.\n" for path in check.FINGERPRINT_FILES},
             "fastlane/metadata/android/en-US/changelogs/10.txt": "What 1.0.0 changes.\n",
+            f"{LISTING}/title.txt": "pock8s\n",
+            f"{LISTING}/short_description.txt": "Kubernetes on your phone\n",
+            f"{LISTING}/full_description.txt": "What the app does.\n",
+            f"{LISTING}/images/featureGraphic.png": png(1024, 500),
         })
 
     @staticmethod
@@ -69,7 +83,7 @@ class CheckReleaseTest(unittest.TestCase):
         for name, text in files.items():
             file = repo / name
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text, encoding="utf-8")
+            file.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
         self.git(repo, "add", "-A")
         self.git(repo, "commit", "-q", "-m", "A step")
         self.git(repo, "update-ref", check.MAIN, "HEAD")
@@ -257,6 +271,59 @@ class CheckReleaseTest(unittest.TestCase):
                 self.assertEqual([], self.wrong(), text)
         self.assertIn("docs/fdroid/io.github.johnnycube.pock8s.yml", check.FINGERPRINT_FILES)
 
+    def know_play(self, *certificates):
+        known = mock.patch.object(check, "PLAY_SIGNERS_SHA256", certificates)
+        known.start()
+        self.addCleanup(known.stop)
+
+    def test_a_certificate_of_google_play_is_refused_while_none_is_known(self):
+        for path in check.CHANNEL_FILES:
+            self.commit(self.repo, {path: f"{PRINT}, and from Google Play {PLAY}.\n"})
+            self.assert_wrong("not the same everywhere: 12:12:12:12... in")
+            self.commit(self.repo, {path: f"{PRINT}\n"})
+
+    def test_the_known_certificates_of_google_play_are_in_every_document(self):
+        self.know_play(PLAY, SECOND_PLAY.replace(":", "").lower())
+        both = f"{PRINT}, and from Google Play {PLAY.replace(':', '').lower()} or {SECOND_PLAY}.\n"
+        self.commit(self.repo, {path: both for path in check.CHANNEL_FILES})
+        self.assertEqual([], self.wrong())
+        for path in check.CHANNEL_FILES:
+            for text, part in ((f"{PRINT} and {PLAY}\n", f"{path} does not give the certificate 34:34:34:34... of Google Play"),
+                               (f"{PLAY} and {SECOND_PLAY}\n", f"{path} does not give the fingerprint of the release certificate"),
+                               (f"{both} CD:{PRINT[3:]}\n", "not the same everywhere: AB:AB:AB:AB... in")):
+                self.commit(self.repo, {path: text})
+                self.assert_wrong(part)
+            self.commit(self.repo, {path: both})
+
+    def test_what_is_about_the_release_key_names_no_certificate_of_google_play(self):
+        self.know_play(PLAY)
+        self.commit(self.repo, {path: f"{PRINT} and {PLAY}\n" for path in check.CHANNEL_FILES})
+        for path in check.RELEASE_KEY_FILES:
+            for text in (f"{PRINT} and {PLAY}\n", f"{PLAY}\n"):
+                self.commit(self.repo, {path: text})
+                self.assert_wrong(f"{path} gives a certificate of Google Play")
+            self.commit(self.repo, {path: f"{PRINT}\n"})
+
+    def test_the_certificates_of_google_play_are_those_of_no_other_key(self):
+        self.know_play(PLAY)
+        self.commit(self.repo, {path: f"{PRINT} and {PLAY}\n" for path in check.CHANNEL_FILES})
+        self.commit(self.repo, {check.UPLOAD_KEY_FILE: f'UPLOAD_SIGNER_SHA256 = "{SECOND_PLAY}"\n'})
+        self.assertEqual([], self.wrong())
+        self.commit(self.repo, {check.UPLOAD_KEY_FILE: f'UPLOAD_SIGNER_SHA256 = "{PLAY}"\n'})
+        self.assert_wrong("names the upload certificate")
+        self.commit(self.repo, {check.UPLOAD_KEY_FILE: 'UPLOAD_SIGNER_SHA256 = ""\n'})
+        self.know_play(PLAY, PRINT)
+        self.assertIn("tools/sign-release.py gives a certificate of Google Play; it is about the release key alone.", self.wrong())
+
+    def test_a_certificate_of_google_play_is_a_fingerprint(self):
+        for certificates in ((PLAY[:-3],), (PLAY, ""), PLAY):
+            self.know_play(*certificates)
+            self.assert_wrong("is no SHA-256 fingerprint")
+
+    def test_this_repository_has_the_places_that_are_looked_at(self):
+        root = Path(__file__).resolve().parent.parent
+        self.assertEqual([], [path for path in (*check.FINGERPRINT_FILES, check.UPLOAD_KEY_FILE) if not (root / path).is_file()])
+
     def test_the_changelog_of_the_code_is_written(self):
         changelog = "fastlane/metadata/android/en-US/changelogs/10.txt"
         for text, part in ((" \n", "is missing or empty"), ("PLACEHOLDER for 1.0.0\n", "is still the placeholder"),
@@ -265,6 +332,29 @@ class CheckReleaseTest(unittest.TestCase):
             self.assert_wrong(f"{changelog} {part}")
         self.commit(self.repo, {changelog: "x" * 500 + "\n"})
         self.assertEqual([], self.wrong())
+
+    def test_the_messages_name_no_single_store(self):
+        (self.repo / "fastlane/metadata/android/en-US/changelogs/10.txt").unlink()
+        self.commit(self.repo, {})
+        self.assert_wrong("the stores show it")
+
+    def test_the_texts_of_the_listing_fit_the_stores(self):
+        for name, most in (("title", 30), ("short_description", 80), ("full_description", 4000)):
+            path = f"{LISTING}/{name}.txt"
+            for text, part in (("\u00e4" * (most + 1), f"has {most + 1} characters; the stores take {most}"), (" \n", "is missing or empty")):
+                self.commit(self.repo, {path: text})
+                self.assert_wrong(f"{path} {part}")
+            self.commit(self.repo, {path: "\u00e4" * most + "\n"})
+            self.assertEqual([], self.wrong())
+
+    def test_the_feature_graphic_has_the_size_google_play_asks_for(self):
+        path = f"{LISTING}/images/featureGraphic.png"
+        for data, part in ((png(500, 1024), "is 500 x 1024, not 1024 x 500"), (b"\xff\xd8\xff\xe0 a JPEG", "is no PNG"), (b"", "is no PNG")):
+            self.commit(self.repo, {path: data})
+            self.assert_wrong(f"{path} {part}")
+        (self.repo / path).unlink()
+        self.commit(self.repo, {})
+        self.assert_wrong(f"{path} is missing")
 
     def test_fdroid_deletes_no_line_outside_the_signing_block(self):
         kept = (

@@ -211,7 +211,9 @@ is for: once a release was signed with the key from there, and the backup is che
    `docs/releases/v<version>.md` holds the release notes, `README.md` says what the release
    contains, and `gradle/libs.versions.toml` names the kube-kmp release the app was tested against.
    `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` says in at most 500 characters what the release changes, for
-   F-Droid. `tools/check-release.py` checks most of this; the workflow refuses a tag that it refuses.
+   the stores. Their listing lies beside the changelogs: `title.txt`, `short_description.txt`, `full_description.txt` and
+   `images/featureGraphic.png`, a picture of 1024 x 500 pixels that Google Play asks for. That picture is still to be made, and there
+   is no tag without it. `tools/check-release.py` checks most of this, the listing too; the workflow refuses a tag that it refuses.
 
    A new minor or major version also brings its guide to the website, in the same commit. When `docs/releases/v<version>.md`
    is there and `site/content` says nothing that stops being true with the release ("not yet", the roadmap), one command
@@ -366,10 +368,10 @@ too: the last commit of `main` must be yours.
 ### Google Play
 
 **The Play bundle of pock8s comes after 1.0.0.** Until then `scripts/release.sh` says that it leaves Google Play out and makes the release on
-GitHub alone; `--only play` and `--head` stop. The half for Google Play is there all the same, in `scripts/lib/play.sh`, `scripts/fastlane` and
-`tools/sign-bundle.py`: these files are those of the sibling app poctos but for the names, and their tests run in CI. What the script's
-`--help` says of Google Play, and the headings that these files name and this document lacks, are for that time. To turn it on, in one
-commit:
+GitHub alone; `--only play`, `--listing` and `--head` stop. The half for Google Play is there all the same, in `scripts/lib/play.sh`,
+`scripts/fastlane` and `tools/sign-bundle.py`: these files are those of the sibling app poctos but for the names, and their tests run in CI.
+What the script's `--help` and the last two parts of this section say of Google Play, and the headings that these files name and this
+document lacks, are for that time. To turn it on, in one commit:
 
 - the task `playBundle` with its checks in the build, and bundletool in `mise.toml`,
 - the unsigned bundle in `release.yml`: built, checked, attested, and in the draft with its checksum, and kept with the run for 30 days,
@@ -377,6 +379,41 @@ commit:
 - the sections of poctos's `docs/RELEASING.md` on the upload key, on publishing on Google Play and on checking a Play build, and what its
   `SECURITY.md` says of the service account,
 - `docs/ROADMAP.md`, "What follows once there is a Play listing".
+
+The Play Console shows the SHA-256 of the certificates that Google signs with, up to three. Once there are any, they go into
+`PLAY_SIGNERS_SHA256` in `tools/check-release.py` and, in the same commit, into `SECURITY.md`, this document, the website's install page and
+its `assetlinks.json`. The check of a release refuses them in those places while the tool does not know them, and asks for them there once
+it does.
+
+#### Send the listing alone
+
+After a bundle that was uploaded by hand, or for a better text or picture, the listing can go alone. The first command names the
+files of the tag that would go and sends nothing; the second one sends them after a typed yes:
+
+```
+scripts/release.sh v1.0.0 --listing
+scripts/release.sh publish v1.0.0 --listing
+```
+
+It makes the same checks of the checkout and the tag as a release, needs the service account and no signing key, and sends the texts and
+pictures of `fastlane/metadata/android` in one edit, which Google takes as a whole or not at all. No bundle goes with it, no release and no
+track is changed, and the notes of the version stay as they are, since they belong to its release. Google takes it only while a bundle of
+the tag is on the track that `--track` names, `internal` without it. A listing is no draft: Google reviews it, and may show it to everybody
+once it did. The same step sends to review whatever else waits in the Play Console under
+Publishing overview.
+
+#### What the Play Console says after an upload
+
+Three notes beside a bundle are expected with every version, and none of them asks for a change:
+
+- **The app may not be shown edge to edge for all users.** This is advice. The screens keep clear of the system bars and the camera cutout.
+- **The app uses deprecated APIs for edge to edge.** The calls, `setStatusBarColor`, `setNavigationBarColor` and an old cutout mode, are in
+  Google's own `androidx.activity`, behind `enableEdgeToEdge()`. The short class names in the note are those that R8 gave.
+- **Debug symbols for native code are missing.** The native libraries, of SQLCipher, CameraX and AndroidX's graphics, arrive stripped from
+  their publishers, so there are no symbols to send, and `ndk.debugSymbolLevel` would not make any.
+
+The mapping file of R8 is in the bundle, as `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, so the Console can show the
+real names in a crash of Kotlin code. A note that this file is missing is not expected: then look into the signed bundle.
 
 ### The SBOM
 

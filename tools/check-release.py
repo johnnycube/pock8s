@@ -15,20 +15,26 @@ It reads the commit HEAD, not the working tree, since that is what the tag will 
 - docs/releases/<tag>.md holds the release notes,
 - versionName in app-android/build.gradle.kts is the tag's version,
 - versionCode is higher than in every release tag of this clone: Android installs no lower one over a higher one,
-- fastlane/metadata/android/en-US/changelogs/<versionCode>.txt holds what F-Droid and IzzyOnDroid show of the release:
+- fastlane/metadata/android/en-US/changelogs/<versionCode>.txt holds what the stores show of the release:
   written, at most 500 characters, and no longer the placeholder,
+- the listing beside it fits Google Play, which allows the least: a title of at most 30 characters, a short text of 80, a full
+  text of 4000, and a feature graphic of 1024 x 500 pixels,
 - F-Droid's build server deletes no line of a tracked build.gradle(.kts) outside a signingConfigs block. It deletes the lines
   that look like signing before it builds (remove_signing_keys of fdroidserver), whatever else they do,
 - gradle/libs.versions.toml names one release of kube-kmp, as 1.2.3, which the build takes from Maven Central, and
   gradle/verification-metadata.xml has sums of its files in that version,
 - gradle.properties does not set kubekmp.local, which takes kube-kmp from a checkout. The build itself refuses it in CI and for
-  releaseApk, from wherever it comes,
+  the tasks that sign, from wherever it comes,
 - tools/sign-release.py, verify-release.yml, SECURITY.md, docs/RELEASING.md, the website and the draft for F-Droid give one and the
-  same fingerprint of the release certificate, with colons or without.
+  same fingerprint of the release certificate, with colons or without. If the Gradle build names one too, ReleaseSigningTest in
+  build-logic holds it against them,
+- once PLAY_SIGNERS_SHA256 names the certificates of Google Play, the documents and the website give those too, and what is about the
+  release key alone does not. While it is empty, any other fingerprint than that of the release certificate is refused.
 
 Exit code: 0 everything fits, 1 something does not. Python 3 and git are enough.
 """
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -45,16 +51,31 @@ SIGNERS = ".github/allowed_signers"
 # Every place that tells a person or a machine which certificate a release has. In these files 64 hexadecimal digits are its fingerprint
 # without colons, but for the sum of a tool after "sha256: " in the workflow.
 FINGERPRINT = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}\b|(?<!\bsha256: )\b[0-9A-Fa-f]{64}\b")
-FINGERPRINT_FILES = (
+RELEASE_KEY_FILES = (
     "tools/sign-release.py",
     ".github/workflows/verify-release.yml",
+    "docs/fdroid/io.github.johnnycube.pock8s.yml",
+)
+# These speak of every channel, so they also give the certificates of Google Play once those are known.
+CHANNEL_FILES = (
     "SECURITY.md",
     "docs/RELEASING.md",
     "site/content/docs/install.md",
     "site/static/.well-known/assetlinks.json",
-    "docs/fdroid/io.github.johnnycube.pock8s.yml",
 )
-CHANGELOGS = "fastlane/metadata/android/en-US/changelogs"
+FINGERPRINT_FILES = RELEASE_KEY_FILES + CHANNEL_FILES
+# The SHA-256 of every certificate that the Play Console shows as app signing key, as "AB:CD:..." in quotes with a comma after each: Google
+# signs with them what it gives to phones, and may show up to three. Neither the release certificate nor that of the upload key belongs
+# here. Empty: not known yet, and nothing is said about them.
+PLAY_SIGNERS_SHA256 = ()
+# Its UPLOAD_SIGNER_SHA256 is the only fingerprint in it.
+UPLOAD_KEY_FILE = "tools/sign-bundle.py"
+LISTING = "fastlane/metadata/android/en-US"
+CHANGELOGS = f"{LISTING}/changelogs"
+# The characters each text of the listing may have.
+TEXTS = {"title.txt": 30, "short_description.txt": 80, "full_description.txt": 4000}
+FEATURE_GRAPHIC = f"{LISTING}/images/featureGraphic.png"
+FEATURE_GRAPHIC_SIZE = (1024, 500)
 # fdroidserver/common.py, remove_signing_keys: a signingConfigs block goes whole, and so does each line like these.
 FDROID_BLOCK = re.compile(r"^[\t ]*signingConfigs[ \t]*{[ \t]*$")
 FDROID_LINES = (
@@ -71,6 +92,28 @@ def git(repo, *arguments):
     """What git prints, or None when it fails."""
     done = subprocess.run(["git", "-C", str(repo), *arguments], capture_output=True, text=True, check=False)
     return done.stdout if done.returncode == 0 else None
+
+
+def listing_problems(repo):
+    """What of the listing in HEAD the stores would not take."""
+    wrong = []
+    for name, most in TEXTS.items():
+        text = (git(repo, "show", f"HEAD:{LISTING}/{name}") or "").strip()
+        if not text:
+            wrong.append(f"{LISTING}/{name} is missing or empty in HEAD; the stores show it.")
+        elif len(text) > most:
+            wrong.append(f"{LISTING}/{name} has {len(text)} characters; the stores take {most}.")
+    done = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{FEATURE_GRAPHIC}"], capture_output=True, check=False)
+    # A PNG begins with its signature and the chunk IHDR, which begins with the width and the height.
+    header = done.stdout[:24]
+    if done.returncode != 0:
+        wrong.append(f"{FEATURE_GRAPHIC} is missing in HEAD; Google Play asks for one.")
+    elif len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+        wrong.append(f"{FEATURE_GRAPHIC} is no PNG.")
+    elif struct.unpack(">II", header[16:]) != FEATURE_GRAPHIC_SIZE:
+        size, needed = (" x ".join(map(str, pair)) for pair in (struct.unpack(">II", header[16:]), FEATURE_GRAPHIC_SIZE))
+        wrong.append(f"{FEATURE_GRAPHIC} is {size}, not {needed}.")
+    return wrong
 
 
 def property_names(text):
@@ -145,15 +188,28 @@ def tag_problems(repo, tag):
     return wrong
 
 
+def fingerprints(text):
+    """The fingerprints in a text, all in one form."""
+    return {":".join(re.findall("..", found.replace(":", "").upper())) for found in FINGERPRINT.findall(text or "")}
+
+
 def fingerprint_problems(repo):
     """What is wrong with the fingerprints that the tools check and the documents publish."""
+    if not all(FINGERPRINT.fullmatch(text) for text in PLAY_SIGNERS_SHA256):
+        return ["PLAY_SIGNERS_SHA256 in tools/check-release.py holds something that is no SHA-256 fingerprint."]
     wrong, places = [], {}
+    play = fingerprints(" ".join(PLAY_SIGNERS_SHA256))
+    if play & fingerprints(git(repo, "show", f"HEAD:{UPLOAD_KEY_FILE}")):
+        wrong.append(f"PLAY_SIGNERS_SHA256 names the upload certificate of {UPLOAD_KEY_FILE}; no installed app carries that one.")
     for path in FINGERPRINT_FILES:
-        found = {":".join(re.findall("..", text.replace(":", "").upper()))
-                 for text in FINGERPRINT.findall(git(repo, "show", f"HEAD:{path}") or "")}
-        if not found:
+        found = fingerprints(git(repo, "show", f"HEAD:{path}"))
+        if path in RELEASE_KEY_FILES and found & play:
+            wrong.append(f"{path} gives a certificate of Google Play; it is about the release key alone.")
+        elif not found - play:
             wrong.append(f"{path} does not give the fingerprint of the release certificate.")
-        for text in found:
+        if path in CHANNEL_FILES:
+            wrong += [f"{path} does not give the certificate {text[:11]}... of Google Play." for text in sorted(play - found)]
+        for text in found - play:
             places.setdefault(text, []).append(path)
     if len(places) > 1:
         said = "; ".join(f"{text[:11]}... in {', '.join(paths)}" for text, paths in sorted(places.items()))
@@ -206,11 +262,13 @@ def problems(repo, tag, tagged=False):
         changelog = f"{CHANGELOGS}/{code}.txt"
         text = (git(repo, "show", f"HEAD:{changelog}") or "").strip()
         if not text:
-            wrong.append(f"{changelog} is missing or empty in HEAD; F-Droid and IzzyOnDroid show it.")
+            wrong.append(f"{changelog} is missing or empty in HEAD; the stores show it.")
         elif "PLACEHOLDER" in text:
             wrong.append(f"{changelog} is still the placeholder; write what the release changes.")
         elif len(text) > 500:
-            wrong.append(f"{changelog} has {len(text)} characters; F-Droid shows 500.")
+            wrong.append(f"{changelog} has {len(text)} characters; the stores show 500.")
+
+    wrong += listing_problems(repo)
 
     # remove_signing_keys walks the whole tree, so every build file counts, not only the app's.
     for path in (git(repo, "ls-tree", "-r", "--name-only", "HEAD") or "").splitlines():
