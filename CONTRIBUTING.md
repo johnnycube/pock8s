@@ -88,6 +88,7 @@ export JAVA_HOME=<JDK 27>
 ./gradlew :data-kube-writes:jvmTest          the write channel: its refusals, WriterBytecodeTest, WritesArchitectureTest
 ./gradlew :data-helm:jvmTest                 the Helm decoder on releases of helm 3 and 4, and on hostile ones
 ./gradlew :data-observability:jvmTest        the decoders of metrics-server's and Prometheus's answers
+./gradlew :data-demo:jvmTest                 the demo cluster, see "The demo cluster"
 ./gradlew :feature-shell:desktopTest         the UI tests and screenshots of one module
 ./gradlew :feature-detail:desktopTest --tests '*EditConflictTest*'   one test class
 ./gradlew :app-android:assembleDebug         a debug APK
@@ -367,6 +368,30 @@ The fence around the writes, so that no other code can send one:
   `data-kube-writes`, and `platformKeyStamps` and `platformObscuredTouches` in `ui-kit`: common code calls an expected constructor without its marker, so an alias would make a confirmation. A new one
   needs a reviewed entry in `noMainCodeOutsideTheDomainAliasesAnExpectedClass`.
 - Build files can defeat all of this, so a change to one is always reviewed by a person.
+
+## The demo cluster
+
+`data-demo` answers for the demo cluster by hand, so a change to the app often needs its part there. Run `./gradlew :data-demo:jvmTest`
+for the module, and `./gradlew :domain:jvmTest` for the scans of `WriteGateArchitectureTest`.
+
+- **A new kind** the demo shall have: a class of `DemoObject` (the compiler then asks for its fields in `DemoContent`), its objects in
+  `DemoWorld`, its type in `DemoCatalog`, its columns in `DemoTables`, and the right to read it in `DemoAccess`.
+  `theAccountHasExactlyTheseRights` holds the list of rights and changes with it. If Home samples the kind, `DemoSession.summary` has to
+  answer for it, or Home shows a gap. A kind the demo does not have needs nothing.
+- **A new action.** For a new `StandardChange` the compiler stops in `DemoWrites`: carry it out in `DemoChanges`, or refuse it. What the
+  demo refuses, its account may not do (`DemoAccess`), so that the app shows it disabled with the missing permission.
+- **A new action of a pack** on a kind of the demo: the demo takes no patch by its text but the one of `DemoRenewal`. Leave its permission
+  out of `DemoAccess`, or do the same for it.
+- **A new port of `ClusterSession`, or a new method of one.** A port with a default answers "not available" for the demo by itself. Decide
+  whether that is right. `theVisitKnowsEveryPortOfASession` fails until the visit in `DemoOpensNoSocketTest` uses the port; give a new
+  method of a port its place there too. A new method of `ActionLogStore` that writes leaves the demo out in `DemoActionLog`.
+- **A branch on `isDemo`** never stands in a step of a write; `noStepOfAWriteKnowsTheDemo` reads those steps. Prefer a right the account
+  does not have, or the port's own answer. A screen may say that something is not offered.
+- **Data** is made up and stays so: addresses from the ranges for documentation, hosts under `.invalid`, no date written down, no key.
+  `DemoSourcesTest` holds that, and that nothing but the one listener's file can reach a socket. Logs, objects and events tell one story:
+  read `DemoWorld` first.
+- **Texts.** What works on the demo and what does not is in the guide (`site/content/docs/demo.md`) and in `docs/spec.md`, "The demo
+  cluster".
 
 ## Secrets
 

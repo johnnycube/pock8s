@@ -47,7 +47,8 @@ class DemoYamlTest {
     /** Text stays text: whatever YAML would read as something else is in quotes. */
     @Test
     fun textThatReadsAsSomethingElseIsQuoted() {
-        val plain = listOf("api", "registry.demo.pock8s.invalid/api:1.4.2", "250m", "64Mi", "app.kubernetes.io/name", "Created pod:api")
+        val plain =
+            listOf("api", "registry.demo.pock8s.invalid/api:1.4.2", "250m", "64Mi", "app.kubernetes.io/name", "Created pod:api", "/etc/api")
         plain.forEach { assertEquals("a: $it\n", DemoYaml.write(fields("a" to text(it)))) }
         val words = listOf("", "true", "No", "null", "1.5", "14", "6c9d8b7f54", "2026-12-05T10:00:00Z", "0/3 x")
         val signs = listOf("a: b", "a #b", "-", "a ", " a", "a:", "*")
@@ -64,6 +65,6 @@ class DemoYamlTest {
             .forEach { assertEquals(true, it in yaml, it + yaml) }
         val config = ObjectRef(GroupKind.CONFIG_MAP, "shop", "api-config")
         val data = session.resources.yaml(config, SecretMasking.policyFor(config.kind)).value()
-        assertEquals(true, "data:\n  config.yaml: |\n    database:\n      host: db.shop.svc\n" in data, data)
+        assertEquals(true, "data:\n  config.yaml: |\n    cache:\n      path: /var/cache/api\n" in data, data)
     }
 }

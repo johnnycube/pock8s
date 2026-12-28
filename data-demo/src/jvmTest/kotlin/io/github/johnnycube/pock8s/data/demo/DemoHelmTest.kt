@@ -107,6 +107,11 @@ class DemoHelmTest {
         val diff = assertIs<HelmRevisionDiff.Shown>(rig.diff(ClusterId.DEMO, "shop", "shop", 1, 2))
         val text = diff.lines.joinToString("\n")
         assertTrue("api-deployment.yaml" in text && "worker-deployment.yaml" !in text, text)
+        // And with the image of its time, and the reason the chart notes for it.
+        val manifests = listOf(first, second).map { assertIs<HelmManifest.Sealed>(it.manifest).text }
+        assertEquals(listOf("web:2.8.0", "web:2.8.1"), manifests.map { Regex("web:[0-9.]+").findAll(it).single().value })
+        assertEquals(listOf("2.8.0", "2.8.1"), listOf(first, second).map { it.chart.appVersion })
+        assertTrue("change-cause: Install web 2.8.0" in manifests[0] && "change-cause: Update web to 2.8.1" in manifests[1], manifests[1])
     }
 
     /** A change in the cluster does not change what was installed. */

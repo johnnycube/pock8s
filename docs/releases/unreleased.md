@@ -50,6 +50,7 @@ one. "Known problems" is near the end, "Install and verify" is last.
 
 - **Add it** with **Try the demo cluster**: on Home while you have no cluster, on the empty Clusters screen, or at the end of the first step
   of **Add a cluster**. The word Demo stands beside its name or code, and a line above its screens says that nothing is sent.
+  The name `demo` and the code `DEMO` are the demo's alone: another cluster cannot get them.
 - **What works on it:** lists, details, events, logs, CPU and memory, two Helm releases, cert-manager with **Renew**, the standard actions of
   a Deployment, deleting a pod, a shell that is a script, and a port-forward that pock8s answers itself. Changes ask what a production
   cluster asks.

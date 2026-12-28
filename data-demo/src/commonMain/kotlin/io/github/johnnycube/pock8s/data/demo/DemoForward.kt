@@ -121,7 +121,7 @@ internal class DemoForward(
             val count = connection.read(buffer)
             if (count < 0) return null
             received += buffer.copyOf(count)
-            when (val reply = DemoHttp.reply(received, target.pod.name, target.podPort)) {
+            when (val reply = DemoHttp.reply(received, target.pod.name, target.podPort, localPort)) {
                 DemoHttp.Reply.More -> Unit
                 DemoHttp.Reply.Nothing -> return null
                 is DemoHttp.Reply.Answer -> return reply.bytes

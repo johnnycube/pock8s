@@ -5,7 +5,8 @@ package io.github.johnnycube.pock8s.data.demo
  * request is repeated, kept or logged, and the answer sets nothing in the browser: a real forward may have used the same local
  * address before, and what the browser keeps for it stays as it is.
  *
- * Only a well-formed `GET` or `HEAD` gets an answer. Everything else is closed without data.
+ * Only a well-formed `GET` or `HEAD` gets an answer, and only one that asks for this device by its loopback address: a web page whose
+ * own name was made to point here sends that name in `Host`. Everything else is closed without data.
  */
 internal object DemoHttp {
     /** The most bytes a request's head may have. */
@@ -21,8 +22,8 @@ internal object DemoHttp {
         class Answer(val bytes: ByteArray) : Reply
     }
 
-    /** What to do after the first [received] bytes of a connection to [port] of [pod]. */
-    fun reply(received: ByteArray, pod: String, port: Int): Reply {
+    /** What to do after the first [received] bytes of a connection to [port] of [pod], which came in on [localPort] of this device. */
+    fun reply(received: ByteArray, pod: String, port: Int, localPort: Int): Reply {
         // One character for each byte.
         val text = CharArray(received.size) { (received[it].toInt() and 0xFF).toChar() }.concatToString()
         if (METHODS.none { text.startsWith(it) || it.startsWith(text) }) return Reply.Nothing
@@ -32,7 +33,7 @@ internal object DemoHttp {
         val lines = text.substring(0, end).split("\r\n")
         val asked = lines.first().split(' ')
         val isWellFormed = asked.size == 3 && asked[1].none { it < ' ' } && asked[2] in VERSIONS && lines.drop(1).all(::isHeader)
-        if (!isWellFormed) return Reply.Nothing
+        if (!isWellFormed || !isForThisDevice(lines.drop(1), localPort)) return Reply.Nothing
         return Reply.Answer(answer(isFound = asked[1].substringBefore('?') == "/", hasBody = asked[0] == "GET", pod, port))
     }
 
@@ -40,6 +41,13 @@ internal object DemoHttp {
     private fun isHeader(line: String): Boolean {
         val colon = line.indexOf(':')
         return colon > 0 && line.substring(0, colon).none { it <= ' ' } && line.none { it == '\r' || it == '\n' }
+    }
+
+    /** Whether the one `Host` among [headers] is this listener's. A request of HTTP/1.0 may leave it out, and gets no answer then. */
+    private fun isForThisDevice(headers: List<String>, localPort: Int): Boolean {
+        val hosts = headers.filter { it.substringBefore(':').equals("Host", ignoreCase = true) }
+        val host = hosts.singleOrNull()?.substringAfter(':')?.trim(' ', '\t')
+        return LOOPBACK_NAMES.any { "$it:$localPort".equals(host, ignoreCase = true) }
     }
 
     private fun answer(isFound: Boolean, hasBody: Boolean, pod: String, port: Int): ByteArray {
@@ -75,5 +83,6 @@ internal object DemoHttp {
 
     /** How a request begins that may get an answer: with its method, and a path. */
     private val METHODS = listOf("GET /", "HEAD /")
+    private val LOOPBACK_NAMES = listOf("127.0.0.1", "localhost")
     private val VERSIONS = setOf("HTTP/1.0", "HTTP/1.1")
 }

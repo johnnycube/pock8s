@@ -188,6 +188,13 @@ class AddClusterTest {
     }
 
     @Test
+    fun theDemosNameIsNotGivenToAClusterTypedInByHand() = runTest {
+        val rejection = assertIs<ImportRejection.Failed>(run(draft(name = "DEMO")).rejected.values.single())
+        assertEquals(KubeFailure.Unexpected("The name demo and the code DEMO belong to the demo cluster"), rejection.failure)
+        assertTrue(clusters.clusters.value.isEmpty() && vault.entries.isEmpty())
+    }
+
+    @Test
     fun anOidcClusterGetsItsOwnLoginIdentityAllowedForItsServerAndPin() = runTest {
         val oidc = DraftCredential.Oidc("https://login.example.com/realms/ops", "kubernetes", listOf("openid", "email"))
         val id = run(draft(credential = oidc, tls = DraftTls.Verified(pin = pin))).imported.single()

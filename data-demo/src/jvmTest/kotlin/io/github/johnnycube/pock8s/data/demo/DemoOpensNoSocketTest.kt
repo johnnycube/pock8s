@@ -26,6 +26,8 @@ import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
+import io.github.johnnycube.pock8s.domain.port.EditPort
+import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.helm.HelmRevisionDiff
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import java.io.File
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -70,6 +73,22 @@ class DemoOpensNoSocketTest {
             setOf("socket", "lookup of demo.pock8s.invalid", "lookup of api.pock8s.invalid", "datagram socket", "server socket"),
             NetworkTrap.touched.toSet(),
         )
+    }
+
+    /**
+     * What a session has, each used in the visit below. A port that is added to [ClusterSession] later fails here until the visit uses
+     * it: one with a default would else answer for the demo without anybody having decided it. The visit reaches some of them through
+     * the app's own steps, which take the session from the kit.
+     */
+    @Test
+    fun theVisitKnowsEveryPortOfASession() {
+        val parts = ManagedClusterSession::class.java.methods.map { it.name }.filter { it.startsWith("get") }
+            // The id is a value class, whose getter carries a hash behind its name.
+            .map { it.removePrefix("get").substringBefore('-').replaceFirstChar(Char::lowercase) }
+        assertEquals(PORTS.keys, parts.toSet() - "clusterId")
+        val visit = File("src/jvmTest/kotlin/io/github/johnnycube/pock8s/data/demo/DemoOpensNoSocketTest.kt").readText()
+            .substringBeforeLast("private companion object")
+        assertEquals(emptyList(), PORTS.filterNot { (port, use) -> (use ?: "session.$port.") in visit }.keys.toList())
     }
 
     /**
@@ -127,6 +146,7 @@ class DemoOpensNoSocketTest {
         val targets = listOf(UsageTarget.Nodes, UsageTarget.Node("demo-node-1"), UsageTarget.Pods(null))
         for (target in targets + UsageTarget.Pod("shop", HEALTHY_API_POD.name) + UsageTarget.Workload(API, "app=api")) usage.of(target)
         session.metrics.apiService()
+        assertEquals(EditPort.Unavailable, session.edits, "the demo opens nothing for editing")
         session.resources.refresh(typeOf(MetricsLimits.POD_METRICS), SHOP)
         val endpoint = PrometheusEndpoint("shop", "web", "80")
         session.prometheus.services(PrometheusLimits.SELECTORS.first()).value()
@@ -157,8 +177,22 @@ class DemoOpensNoSocketTest {
         val forward = kit.authority.ticket(ClusterId.DEMO, PortForwardRequests.request(PortForwardTarget(front, 8080)))
         val opened = assertIs<PortForwardOpening.Opened>(session.portForward.open(forward, backgroundScope)).handle
         val browser = kit.listeners.last().connect()
-        browser.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        browser.send("GET / HTTP/1.1\r\nHost: localhost:${opened.localPort}\r\n\r\n")
         assertTrue(browser.receivedToTheEnd().startsWith("HTTP/1.1 200 OK"))
         opened.close()
+    }
+
+    private companion object {
+        /** The ports of a session, each with the text by which the visit uses it, where that is not `session.<port>.` */
+        val PORTS = listOf(
+            "access", "accessCache", "discovery", "events", "exec", "logs", "metrics", "names", "portForward", "prometheus", "resources",
+            "schema", "summary",
+        ).associateWith<String, String?> { null } + mapOf(
+            "edits" to "EditPort.Unavailable, session.edits",
+            "helm" to "helm.list(ClusterId.DEMO",
+            "manifests" to "sealManifest(kit.sessions)",
+            "secretValues" to "helm.values(release)",
+            "writes" to "kit.act(API, StandardAction.SCALE",
+        )
     }
 }

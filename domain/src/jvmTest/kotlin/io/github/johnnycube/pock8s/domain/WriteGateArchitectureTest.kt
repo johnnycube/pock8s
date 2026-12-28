@@ -502,10 +502,13 @@ class WriteGateArchitectureTest {
 
     /**
      * The demo cluster is no weaker way to write: no step between the button and the port knows that it is the demo. Read are the
-     * domain's guard, the write, exec and port-forward use cases and their ports, the action flow and the confirmation sheet, the
-     * screens of a shell and a port-forward, the module with the vault and the prompt, which makes the proof for a write window, and
-     * the real write channel. What a screen says of the demo, it says elsewhere; what happens to a write there, `DemoWrites` decides,
-     * behind the ticket.
+     * domain's guard, the write, exec and port-forward use cases and their ports, those of Edit YAML, Apply and the packs with the
+     * modules that make their requests, the action flow and the confirmation sheet, the screens of a shell, a port-forward, Edit YAML
+     * and Apply, the module with the vault and the prompt, which makes the proof for a write window, and the real write channel. What a
+     * screen says of the demo, it says elsewhere; what happens to a write there, `DemoWrites` decides, behind the ticket.
+     *
+     * Two files where an action begins name the demo and are not read, on purpose: `ResourceListViewModel` and `DetailViewModel` say
+     * that it applies no manifests and has no Prometheus, which is about what is offered. A branch there is for the review.
      */
     @Test
     fun noStepOfAWriteKnowsTheDemo() {
@@ -518,9 +521,15 @@ class WriteGateArchitectureTest {
             .mapValues { (_, file) -> code(file.readText()) }
         for (step in WRITE_STEPS_OUTSIDE) assertTrue(outside.keys.any { it.startsWith(step) }, "$step: ${outside.keys}")
         assertTrue(CONFIRMATION_SHEET in outside.keys && outside.values.any { "ReauthProofVerifier" in it }, "scanned ${outside.keys}")
-        assertEquals(emptySet(), (inDomain + outside).filterValues(DEMO::containsMatchIn).keys)
-        listOf("if (cluster.isDemo) return", "ClusterId.DEMO", "demo", "isDemoCluster(id)")
-            .forEach { assertTrue(DEMO.containsMatchIn(code(it)), it) }
+        val named = (inDomain + outside).flatMap { (path, text) ->
+            text.lines().filter(DEMO::containsMatchIn).map { "$path: ${it.trim()}" }
+        }
+        assertEquals(emptyList(), named)
+        listOf(
+            "if (cluster.isDemo) return", "ClusterId.DEMO", "demo", "isDemoCluster(id)", "DemoMark()", "demoBand",
+            "Res.string.apply_not_in_demo", "DEMO_CODE", "takenByTheDemo(a, b)",
+        ).forEach { assertTrue(DEMO.containsMatchIn(code(it)), it) }
+        for (word in listOf("if (demoted) return", "democratic", "Demolish()")) assertFalse(DEMO.containsMatchIn(code(word)), word)
     }
 
     /**
@@ -1987,18 +1996,27 @@ class WriteGateArchitectureTest {
             "forward/",
             "usecase/edit/",
             "usecase/manifest/",
+            "usecase/descriptor/",
+            "port/EditPort.kt",
+            "port/ManifestPort.kt",
+            "edit/",
+            "descriptor/",
         )
         val WRITE_STEPS_OUTSIDE = listOf(
             "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/guard/",
             "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/action/",
             "feature-terminal/",
             "feature-portforward/",
+            "feature-detail/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/detail/edit/",
+            "feature-detail/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/detail/manifest/",
+            "descriptors/src/commonMain/",
             "data-vault/",
+            "data-kube/",
             "data-kube-writes/",
         )
 
-        /** The demo cluster by any name. */
-        val DEMO = Regex("(?i)demo")
+        /** The demo cluster by any name, and no other word that begins like it, such as `demoted`. */
+        val DEMO = Regex("[Dd]emo(?![a-z])|DEMO")
 
         /** The use case that adds the demo cluster, or a property that holds it ([theDemoClusterComesOnlyOnRequest]). */
         val ADDS_DEMO = Regex("""\b[aA]ddDemoCluster\b""")

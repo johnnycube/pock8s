@@ -27,12 +27,13 @@ pock8s needs the same for the demo as for any cluster: a screen lock and a Keyst
 - Above its screens stands **Demo: a made-up cluster. Nothing is sent.** A phone held sideways has no room for this line;
   the word stays in the dock.
 
-Its name is `demo` and its code `DEMO`. Neither can be changed.
+Its name is `demo` and its code `DEMO`. Neither can be changed, and no other cluster can get them.
 
 ## What is in it
 
 Three nodes with Kubernetes 1.36, and the namespaces `default`, `kube-system` and `shop`. In `shop` run a web front, an
-api and a worker. One pod of the api is in `CrashLoopBackOff`, so Home has something to show.
+api and a worker. One pod of the api is in `CrashLoopBackOff`, so Home has something to show. Its log says why: the cache
+of this one pod is damaged. Delete the pod, and the one that takes its place runs.
 
 The kinds are Namespaces, Nodes, Pods, Deployments, ReplicaSets, Services, ConfigMaps and Events, cert-manager's
 Certificates, CertificateRequests, Issuers and ClusterIssuers, and the metrics of nodes and pods.
@@ -47,8 +48,8 @@ Certificates, CertificateRequests, Issuers and ClusterIssuers, and the metrics o
 | [CPU and memory](../usage/) | In lists and details, with made-up numbers |
 | [Helm releases](../helm/) | `shop` with three revisions and `cluster-dns` with one: history, manifests, the diff, and the values after you verify again |
 | [cert-manager](../packs/#cert-manager) | Two certificates and their issuers, with **Renew** |
-| [Standard actions](../actions/) | On Deployments: Scale, Restart, Pause, Resume, Undo rollout, and labels and annotations. On pods: Delete. Pods then come and go as in a real cluster. **Undo rollout** needs a second revision, so restart first |
-| [Terminal](../terminal/) | A script inside pock8s. `help` lists its few commands, and `vi` opens a small editor to try the key row. Nothing runs |
+| [Standard actions](../actions/) | On Deployments: Scale, Restart, Pause, Resume, Undo rollout, and labels and annotations. On pods: Delete. Pods then come and go as in a real cluster. **Undo rollout** takes `web` back to the version before its last update; another Deployment needs a restart first |
+| [Terminal](../terminal/) | A script inside pock8s. `help` lists its few commands, such as `ls`, `cat` and `env`, and `vi` opens a small editor to try the key row. Nothing runs |
 | [Port-forward](../port-forward/) | pock8s answers itself, see below |
 
 The demo starts as a production cluster, so you see pock8s at its most careful: it is read-only until you open the [write

@@ -118,6 +118,26 @@ class ChangeClusterSafetyTest {
         assertEquals(1, audit.entries.size)
     }
 
+    /** Its guard rails change like those of any cluster; a server or a trust is refused before anybody is asked to authenticate. */
+    @Test
+    fun theDemoHasNoServerToChange() = runTest {
+        val demo = prod.copy(profile = prod.profile.copy(id = ClusterId.DEMO))
+        clusters.save(demo)
+        val server = (ServerAddress.parse("https://k8s.example.com") as ServerAddress.Parsed.Valid).address
+        val refused = Outcome.Failure(KubeFailure.Unexpected("The demo cluster has no server to change"))
+        for (asked in listOf(
+            SafetyChange(server = server),
+            SafetyChange(tls = TlsMode.Verified(TrustRoots.System, pin = newPin)),
+            SafetyChange(environment = Environment.LAB, server = server),
+            SafetyChange(server = demo.endpoint.server),
+        )) {
+            assertEquals(refused, change(demo.id, asked))
+        }
+        assertEquals(demo, clusters[demo.id])
+        assertTrue(audit.entries.isEmpty() && sessions.renewed.isEmpty())
+        assertIs<SettingsDecision.RequiresReauth>((change(demo.id, SafetyChange(environment = Environment.LAB)) as Outcome.Success).value)
+    }
+
     @Test
     fun aTrustChangeClosesTheLiveSession() = runTest {
         val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = pin)))
@@ -156,6 +176,16 @@ class AcceptCaChangeTest {
     private val accept = AcceptCaChange(clusters, AuthorizeSecuritySettings(verifier, audit), FakeSha256, consent, sessions)
     private val identity = IdentityId("i1")
     private val cluster = Fixtures.cluster(endpoint = Fixtures.endpoint().withPin(pin), auth = AuthRef.Oidc(identity))
+
+    /** Refused before a proof is asked for, so there is no prompt and no line in a log. */
+    @Test
+    fun theDemoHasNoCaToAccept() = runTest {
+        val demo = cluster.copy(profile = cluster.profile.copy(id = ClusterId.DEMO))
+        clusters.save(demo)
+        assertEquals(Outcome.Failure(KubeFailure.Unexpected("The demo cluster has no server to trust")), accept(demo.id, newPin))
+        assertEquals(demo, clusters[demo.id])
+        assertTrue(audit.entries.isEmpty() && sessions.renewed.isEmpty())
+    }
 
     @Test
     fun rePinsAfterReauthenticationAndKeepsTheConsent() = runTest {

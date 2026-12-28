@@ -39,7 +39,8 @@ data class SafetyChange(
  * The cluster invariants run first, so a change that would break one (production with insecure TLS, credentials over
  * http) fails as a [KubeFailure.PolicyViolation] before anyone is prompted. Only new violations count: a stored cluster
  * that already breaks a rule can still be made safer. A trust change renews the live session, so no connection keeps
- * running on the old trust and the cluster's screens reconnect on the new one.
+ * running on the old trust and the cluster's screens reconnect on the new one. The demo cluster has no server, so only its
+ * guard rails change here.
  */
 @Inject
 class ChangeClusterSafety(
@@ -53,6 +54,9 @@ class ChangeClusterSafety(
         change: SafetyChange,
         proof: ReauthProof? = null,
     ): Outcome<SettingsDecision> = caught(saving = true) {
+        if (id.isDemo && (change.server != null || change.tls != null)) {
+            return Outcome.Failure(KubeFailure.Unexpected("The demo cluster has no server to change"))
+        }
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val profile = config.profile
         val updated = config.copy(

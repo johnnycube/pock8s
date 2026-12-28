@@ -194,7 +194,7 @@ class DemoWritesTest {
         assertEquals(listOf("3/3", "3"), session.cells(web, "Ready", "Up-to-date"), "the old pods answer until the new ones do")
         assertEquals(6, session.pods("web").rows.size)
         assertTrue("kubectl.kubernetes.io/restartedAt: \"$at\"" in session.yaml(web), session.yaml(web))
-        assertEquals("2", session.detail(web).annotations[DemoContent.REVISION])
+        assertEquals("3", session.detail(web).annotations[DemoContent.REVISION])
 
         testScheduler.advanceTimeBy(4.seconds)
         val pods = session.pods("web")
@@ -203,29 +203,53 @@ class DemoWritesTest {
         assertEquals(setOf("Running"), pods.column("Status").toSet())
         assertEquals(at, session.detail(pods.rows.first().ref).annotations[DemoContent.RESTARTED_AT])
         assertEquals(listOf("Killing: Stopping container web"), session.events(old.first()))
-        assertEquals(listOf(2L to true, 1L to false), session.resources.rolloutHistory(web).value().map { it.revision to it.current })
+        assertEquals(
+            listOf(3L to true, 2L to false, 1L to false),
+            session.resources.rolloutHistory(web).value().map {
+                it.revision to
+                    it.current
+            },
+        )
         val before = web.copy(kind = GroupKind.REPLICA_SET, name = "web-6c9d8b7f54")
         assertEquals(listOf("0", "0", "0"), session.cells(before, "Desired", "Current", "Ready"))
     }
 
-    /** At the start there is one revision and nothing to go back to; after a restart there is, and Undo goes there. */
+    /** Only a revision that is there and does not run can be gone back to; after a restart Undo goes to the one before. */
     @Test
     fun undoGoesBackToTheRevisionBeforeARestart() = runTest {
         val kit = DemoKit(this)
         val session = kit.session()
         kit.openWindow()
-        for (revision in 0L..2L) {
+        for (revision in listOf(0L, 2L, 3L)) {
             val refused = ActionPreparation.Refused(ActionPreparation.Reason.NO_SUCH_REVISION)
             assertEquals(refused, kit.prepared(web, StandardAction.UNDO_ROLLOUT, ActionInput.Revision(revision)))
         }
         kit.act(web, StandardAction.RESTART)
         testScheduler.advanceTimeBy(5.seconds)
-        kit.act(web, StandardAction.UNDO_ROLLOUT, ActionInput.Revision(1))
+        kit.act(web, StandardAction.UNDO_ROLLOUT, ActionInput.Revision(2))
         testScheduler.advanceTimeBy(5.seconds)
         assertTrue(session.pods("web").rows.all { it.ref.name.startsWith("web-6c9d8b7f54-") })
         assertEquals(listOf("3/3"), session.cells(web, "Ready"))
         assertFalse("restartedAt" in session.yaml(web), "the pod template is the earlier one")
-        assertEquals(listOf(3L, 2L), session.resources.rolloutHistory(web).value().map { it.revision })
+        assertEquals(listOf(4L, 3L, 1L), session.resources.rolloutHistory(web).value().map { it.revision })
+    }
+
+    /** Back to the version before the update: its image, its reason, and both in the history under the new number. */
+    @Test
+    fun undoOfTheUpdateBringsTheOldImageBack() = runTest {
+        val kit = DemoKit(this)
+        val session = kit.session()
+        kit.openWindow()
+        kit.act(web, StandardAction.EDIT_ANNOTATIONS, ActionInput.MetadataLines("example.com/note=text"))
+        val now = web.copy(kind = GroupKind.REPLICA_SET, name = "web-6c9d8b7f54")
+        assertEquals("text", session.detail(now).annotations["example.com/note"], "copied to the ReplicaSet of now")
+        kit.act(web, StandardAction.UNDO_ROLLOUT, ActionInput.Revision(1))
+        testScheduler.advanceTimeBy(5.seconds)
+        assertEquals(listOf("3/3"), session.cells(web, "Ready"))
+        val yaml = session.yaml(web)
+        assertTrue("web:2.8.0" in yaml && "web:2.8.1" !in yaml && "change-cause: Install web 2.8.0" in yaml && "example.com" !in yaml, yaml)
+        val history = session.resources.rolloutHistory(web).value()
+        assertEquals(listOf(3L to "Install web 2.8.0", 2L to "Update web to 2.8.1"), history.map { it.revision to it.changeCause })
     }
 
     /** As many old revisions as the Deployment says it keeps. */
@@ -238,7 +262,7 @@ class DemoWritesTest {
             testScheduler.advanceTimeBy(5.seconds)
         }
         val history = kit.session().resources.rolloutHistory(web).value()
-        assertEquals((14L downTo 4L).toList(), history.map { it.revision })
+        assertEquals((15L downTo 5L).toList(), history.map { it.revision })
         assertEquals("10", kit.session().detail(web).number("spec", "revisionHistoryLimit"))
     }
 
@@ -276,7 +300,7 @@ class DemoWritesTest {
         kit.act(web, StandardAction.EDIT_LABELS, ActionInput.MetadataLines("tier-\nteam=web"))
         kit.act(web, StandardAction.EDIT_ANNOTATIONS, ActionInput.MetadataLines("example.com/note-"))
         assertEquals(mapOf("app" to "web", "team" to "web"), session.detail(web).labels)
-        assertEquals(setOf(DemoContent.REVISION), session.detail(web).annotations.keys)
+        assertEquals(setOf(DemoContent.REVISION, DemoContent.CHANGE_CAUSE), session.detail(web).annotations.keys)
         assertEquals(generation, session.detail(web).generation, "labels are no part of the spec")
     }
 

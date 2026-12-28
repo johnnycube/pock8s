@@ -380,9 +380,6 @@ interface AppGraph {
     val importKubeconfig: ImportKubeconfig
     val removeCluster: RemoveCluster
 
-    /** Adds the demo cluster, only when the user asks for it: nothing in the app calls it by itself. */
-    val addDemoCluster: AddDemoCluster
-
     /** Every session of the app comes from here; the graph test checks what the demo cluster's part of it is built on. */
     val clusterSessionFactory: ClusterSessionFactory
 

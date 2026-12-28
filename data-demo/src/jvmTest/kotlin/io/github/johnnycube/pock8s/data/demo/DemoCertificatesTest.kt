@@ -132,6 +132,23 @@ class DemoCertificatesTest {
         assertEquals(AccessAnswer.Allowed, kit.session().accessCache.answer("shop", renew.permission.query))
     }
 
+    /**
+     * Whether it is a CA is said of both, as their charts write it. The Issuing condition is there only while cert-manager works on the
+     * next certificate, as on a real cluster, so its fields are empty before a renewal and filled during one.
+     */
+    @Test
+    fun theFieldsOfTheCertificateAreThoseOfARealOne() = runTest {
+        val kit = DemoKit(this)
+        val rig = DemoPackRig(kit)
+        suspend fun field(name: String, of: ObjectRef = WEB_CERTIFICATE) =
+            rig.detail(of).sections.flatMap { it.entries }.single { it.label == name }.value
+        assertEquals(listOf("false", "true"), listOf(WEB_CERTIFICATE, WEB_CERTIFICATE.copy(name = "shop-ca")).map { field("CA", it) })
+        assertEquals("", field("Issuing reason"))
+        kit.openWindow()
+        rig.renew(WEB_CERTIFICATE)
+        assertEquals("ManuallyTriggered", field("Issuing reason"))
+    }
+
     /** What the pack renders is what the demo takes, and it is the next revision that comes of it. */
     @Test
     fun renewIssuesTheNextRevision() = runTest {

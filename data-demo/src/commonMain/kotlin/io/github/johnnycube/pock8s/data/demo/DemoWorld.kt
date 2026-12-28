@@ -21,8 +21,8 @@ import kotlin.time.Instant
  * The demo cluster's one state, in memory. Every session of the demo reads the same world: the screens' session, and the short ones
  * Home opens for itself. All times are counted back from the moment the world begins, so the demo never looks old.
  *
- * The world: three nodes, and in `shop` a web front with its certificate, an api of which one pod crashes because its database is
- * away, and a worker, all installed with Helm. So one pod is in CrashLoopBackOff and one Deployment is short of a replica;
+ * The world: three nodes, and in `shop` a web front with its certificate, an api of which one pod crashes because the cache in its own
+ * volume is damaged, and a worker, all installed with Helm. So one pod is in CrashLoopBackOff and one Deployment is short of a replica;
  * everything else is well.
  *
  * What takes time (a pod that starts, a container that crashes again) needs no one to carry it out: the state holds when things
@@ -35,6 +35,9 @@ internal class DemoWorld(private val clock: Clock) {
     val helm = DemoHelm(stored.value)
 
     fun now(): DemoState = stored.value.at(clock.now())
+
+    /** What a clock in the demo shows. */
+    fun time(): Instant = clock.now()
 
     /** The world now, and again whenever somebody or time has changed it. */
     fun states(): Flow<DemoState> = flow {
@@ -67,8 +70,12 @@ internal class DemoWorld(private val clock: Clock) {
         /** Where the pods of `cluster-dns` listen, the only ones that are no web server. */
         const val DNS_PORT = 5353
 
-        /** How long the api's database has been away: since then one of its pods crashes, and too few are ready. */
-        val DATABASE_AWAY_FOR = 71.minutes
+        /** How long one pod of the api has been crashing: since then too few are ready. */
+        val CRASHING_FOR = 71.minutes
+
+        /** How every address of a Service begins, and the one of the API server. */
+        const val SERVICES = "203.0.113."
+        const val API_SERVER = "${SERVICES}1"
 
         private val SHORTEST_WAIT = 100.milliseconds
     }
@@ -102,41 +109,60 @@ private class DemoStart(private val now: Instant) {
 
     private fun shop(): List<DemoObject> {
         val web = DemoContainer("web", image("web", "2.8.1"), port = 8080, cpu = "100m", memory = "64Mi")
-        val api = DemoContainer("api", image("api", "1.4.2"), port = 9000, cpu = "250m", memory = "128Mi")
+        val webBefore = web.copy(image = image("web", "2.8.0"))
+        val mounts = listOf(DemoMount("/etc/api", configMap = "api-config"), DemoMount("/var/cache/api"))
+        val api = DemoContainer("api", image("api", "1.4.2"), port = 9000, cpu = "250m", memory = "128Mi", mounts)
         val proxy = DemoContainer("proxy", image("proxy", "3.1.0"), port = 8080, cpu = "50m", memory = "32Mi")
         val worker = DemoContainer("worker", image("worker", "1.4.2"), cpu = "250m", memory = "256Mi")
-        val crash = DemoRun.Crashing(began = ago(DemoWorld.DATABASE_AWAY_FOR), restarts = 14, lastStart = ago(1.minutes + 21.seconds))
-        return workload(DemoWorld.SHOP, "web", "6c9d8b7f54", listOf(web), 14.days, readinessSince = 14.days - 20.seconds) {
-            listOf(pod("4kq7x", 1, 21, 14.days), pod("j8d2p", 2, 22, 14.days), pod("zw5hn", 1, 23, 2.days))
-        } + workload(DemoWorld.SHOP, "api", "7f6d5c9b84", listOf(api, proxy), 2.days, DemoWorld.DATABASE_AWAY_FOR) {
+        val crash = DemoRun.Crashing(began = ago(DemoWorld.CRASHING_FOR), restarts = 14, lastStart = ago(1.minutes + 21.seconds))
+        val webRollouts = listOf(
+            Rollout("59c8d7f6b4", 14.days, "Install web 2.8.0", webBefore),
+            Rollout("6c9d8b7f54", 2.days, "Update web to 2.8.1", web),
+        )
+        val apiRollouts = listOf(Rollout("7f6d5c9b84", 2.days, "Install api 1.4.2", api, proxy))
+        val workerRollouts = listOf(Rollout("55c6d79f8b", 25.minutes, "Install worker 1.4.2", worker))
+        return workload(DemoWorld.SHOP, "web", webRollouts, readinessSince = 14.days - 20.seconds) {
+            listOf(pod("4kq7x", 1, 21, 2.days), pod("j8d2p", 2, 22, 2.days), pod("zw5hn", 1, 23, 1.days))
+        } + workload(DemoWorld.SHOP, "api", apiRollouts, DemoWorld.CRASHING_FOR) {
             listOf(pod("x2k4q", 2, 31, 2.days), pod("9mz7t", 1, 32, 2.days, crash))
-        } + workload(DemoWorld.SHOP, "worker", "55c6d79f8b", listOf(worker), 25.minutes, readinessSince = 25.minutes - 15.seconds) {
+        } + workload(DemoWorld.SHOP, "worker", workerRollouts, readinessSince = 25.minutes - 15.seconds) {
             listOf(pod("ql8vp", 2, 41, 25.minutes))
         }
     }
 
     private fun system(): List<DemoObject> {
         val dns = DemoContainer("dns", image("cluster-dns", "1.12.0"), port = DemoWorld.DNS_PORT, cpu = "100m", memory = "70Mi")
-        return workload(DemoWorld.SYSTEM, "cluster-dns", "5d78c9869d", listOf(dns), CLUSTER_AGE, CLUSTER_AGE - 40.seconds) {
+        val rollouts = listOf(Rollout("5d78c9869d", CLUSTER_AGE, cause = null, dns))
+        return workload(DemoWorld.SYSTEM, "cluster-dns", rollouts, CLUSTER_AGE - 40.seconds) {
             listOf(pod("k6s8r", 0, 11, CLUSTER_AGE), pod("vtz4m", 1, 12, CLUSTER_AGE))
         }
     }
 
-    /** A Deployment with its one ReplicaSet and the pods. */
+    /** A pod template a Deployment got [age] ago; [cause] is what the chart notes as the reason. */
+    private class Rollout(val hash: String, val age: Duration, val cause: String?, vararg val containers: DemoContainer)
+
+    /** A Deployment with a ReplicaSet for each of its [rollouts], the oldest first, and the [pods] of the last one. */
     private fun workload(
         namespace: String,
         app: String,
-        hash: String,
-        containers: List<DemoContainer>,
-        age: Duration,
+        rollouts: List<Rollout>,
         readinessSince: Duration,
         pods: Pods.() -> List<DemoPod>,
     ): List<DemoObject> {
-        val meta = DemoMeta(GroupKind.DEPLOYMENT, namespace, app, ago(age), mapOf("app" to app), version = 120, generation = 1)
-        val deployment = DemoDeployment(meta, app, replicas = 0, containers, readinessSince = ago(readinessSince))
-        val replicaSet = DemoReplicaSet.of(deployment, hash, revision = 1, ago(age), version = 118)
-        val made = Pods(replicaSet).pods()
-        return listOf(deployment.copy(replicas = made.size), replicaSet.copy(replicas = made.size)) + made
+        val made = ago(rollouts.first().age)
+        fun deployment(rollout: Rollout, generation: Long): DemoDeployment {
+            val cause = rollout.cause?.let { mapOf(DemoContent.CHANGE_CAUSE to it) }.orEmpty()
+            val meta =
+                DemoMeta(GroupKind.DEPLOYMENT, namespace, app, made, mapOf("app" to app), cause, version = 120, generation = generation)
+            return DemoDeployment(meta, app, replicas = 0, rollout.containers.toList(), readinessSince = ago(readinessSince))
+        }
+        val sets = rollouts.mapIndexed { index, rollout ->
+            val number = index + 1L
+            DemoReplicaSet.of(deployment(rollout, number), rollout.hash, number, ago(rollout.age), version = 118L - rollouts.size + number)
+        }
+        val running = Pods(sets.last()).pods()
+        val deployment = deployment(rollouts.last(), generation = rollouts.size.toLong()).copy(replicas = running.size)
+        return listOf(deployment) + sets.dropLast(1) + sets.last().copy(replicas = running.size) + running
     }
 
     private inner class Pods(private val of: DemoReplicaSet) {
@@ -154,7 +180,7 @@ private class DemoStart(private val now: Instant) {
     private fun service(namespace: String, name: String, app: String?, address: Int, port: Int, target: Int, age: Duration) = DemoService(
         DemoMeta(GroupKind.SERVICE, namespace, name, ago(age), app?.let { mapOf("app" to it) }.orEmpty(), version = 60L + address),
         app,
-        "203.0.113.$address",
+        "${DemoWorld.SERVICES}$address",
         port,
         target,
     )
@@ -202,7 +228,9 @@ private class DemoStart(private val now: Instant) {
     private fun ago(age: Duration): Instant = now - age
 
     private companion object {
-        const val API_CONFIG = "database:\n  host: db.shop.svc\n  port: 5432\n  connectTimeout: 3s\nlog:\n  format: json\n  level: info\n"
+        const val API_CONFIG = "cache:\n  path: /var/cache/api\n" +
+            "database:\n  host: db.demo.pock8s.invalid\n  port: 5432\n" +
+            "log:\n  format: json\n  level: info\n"
         val CLUSTER_AGE = 92.days + 5.hours
 
         fun image(name: String, tag: String) = "registry.demo.pock8s.invalid/$name:$tag"

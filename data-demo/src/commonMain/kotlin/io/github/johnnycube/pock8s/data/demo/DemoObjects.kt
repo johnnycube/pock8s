@@ -45,7 +45,19 @@ internal data class DemoNamespace(override val meta: DemoMeta) : DemoObject
 
 internal data class DemoNode(override val meta: DemoMeta, val address: String, val cpu: String, val memory: String) : DemoObject
 
-internal data class DemoContainer(val name: String, val image: String, val port: Int? = null, val cpu: String, val memory: String)
+internal data class DemoContainer(
+    val name: String,
+    val image: String,
+    val port: Int? = null,
+    val cpu: String,
+    val memory: String,
+    val mounts: List<DemoMount> = emptyList(),
+)
+
+/** What a container finds at [path]: a [configMap], or an empty directory that lasts as long as the pod. */
+internal data class DemoMount(val path: String, val configMap: String? = null) {
+    val volume: String get() = configMap ?: "cache"
+}
 
 /** How many of its pods run is never stored: `DemoState` counts them. */
 internal data class DemoDeployment(
@@ -73,12 +85,16 @@ internal data class DemoReplicaSet(
     val podLabels: Map<String, String> get() = mapOf("app" to app, "pod-template-hash" to hash)
 
     companion object {
-        /** A ReplicaSet of [deployment] as it is now, without pods. */
+        /**
+         * A ReplicaSet of [deployment] as it is now, without pods. It carries the Deployment's annotations, as the controller
+         * copies them.
+         */
         fun of(deployment: DemoDeployment, hash: String, revision: Long, at: Instant, version: Long): DemoReplicaSet {
             val labels = mapOf("app" to deployment.app, "pod-template-hash" to hash)
             val name = "${deployment.meta.name}-$hash"
             val owner = deployment.ref
-            val meta = DemoMeta(GroupKind.REPLICA_SET, owner.namespace, name, at, labels, emptyMap(), owner, version, generation = 1)
+            val annotations = deployment.meta.annotations
+            val meta = DemoMeta(GroupKind.REPLICA_SET, owner.namespace, name, at, labels, annotations, owner, version, generation = 1)
             return DemoReplicaSet(meta, deployment.app, hash, replicas = 0, revision, deployment.containers, deployment.restartedAt)
         }
     }

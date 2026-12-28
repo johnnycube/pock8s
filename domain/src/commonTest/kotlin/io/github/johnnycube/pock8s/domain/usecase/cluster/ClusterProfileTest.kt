@@ -66,6 +66,23 @@ class RenameClusterTest {
         assertIs<KubeFailure.Unexpected>(rename(demo.id, "production", "PRD").failureOrNull())
         assertEquals(demo, clusters[demo.id])
     }
+
+    /** Also while there is no demo. A cluster that has had its name or code for long can still change the other one. */
+    @Test
+    fun noOtherClusterGetsTheNameOrTheCodeOfTheDemo() = runTest {
+        val lab = ClusterId("lab")
+        for ((name, code) in listOf("demo" to "LAB", " Demo " to "LAB", "homelab" to "DEMO", "homelab" to " DEMO ")) {
+            val refused = assertIs<KubeFailure.Unexpected>(rename(lab, name, code).failureOrNull(), "$name $code")
+            assertEquals("The name demo and the code DEMO belong to the demo cluster", refused.message)
+        }
+        assertEquals("homelab" to "LAB", clusters[lab]?.profile?.let { it.name to it.code })
+        for ((name, code) in listOf("demo-2" to "DEM", "my demo" to "DEM2")) assertEquals(Outcome.Success(Unit), rename(lab, name, code))
+        val old = Fixtures.cluster(id = "old", name = "demo", code = "DEMO")
+        clusters.save(old)
+        assertIs<KubeFailure.Unexpected>(rename(old.id, "Demo", "DEMO").failureOrNull())
+        assertEquals(Outcome.Success(Unit), rename(old.id, "demo", "OLD"))
+        assertEquals(Outcome.Success(Unit), rename(old.id, "old", "OLD"))
+    }
 }
 
 class ObserveClusterIdentityTest {

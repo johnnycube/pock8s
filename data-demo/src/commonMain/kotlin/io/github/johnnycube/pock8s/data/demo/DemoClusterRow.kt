@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.ClusterRules
 import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
@@ -23,7 +24,13 @@ import kotlin.time.Instant
  */
 class DemoClusterRow : DemoCluster {
     override fun addedAt(now: Instant): ClusterConfig = ClusterConfig(
-        profile = ClusterProfile(ClusterId.DEMO, "demo", "DEMO", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW),
+        profile = ClusterProfile(
+            ClusterId.DEMO,
+            ClusterRules.DEMO_NAME,
+            ClusterRules.DEMO_CODE,
+            Environment.PRODUCTION,
+            WritePolicy.WRITE_WINDOW,
+        ),
         endpoint = Endpoint(
             ServerAddress(ServerOrigin(ServerScheme.HTTPS, "demo.pock8s.invalid", API_PORT)),
             TlsMode.Verified(TrustRoots.System, pin = NO_CA),

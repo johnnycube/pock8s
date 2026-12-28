@@ -40,10 +40,11 @@ internal class DemoChanges(val state: DemoState, private val now: Instant) {
         return rollOut(asked, DemoReplicaSet.of(asked, hash, newRevision(deployment), now, version))
     }
 
-    /** Back to the pod template of [to], which becomes the newest revision. */
+    /** Back to the pod template and the annotations of [to], which becomes the newest revision. */
     fun undo(deployment: DemoDeployment, to: DemoReplicaSet): DemoState {
         if (to == state.currentReplicaSet(deployment.ref)) return state
-        val asked = deployment.copy(meta = deployment.meta.newSpec(), containers = to.containers, restartedAt = to.restartedAt)
+        val meta = deployment.meta.newSpec().copy(annotations = to.meta.annotations)
+        val asked = deployment.copy(meta = meta, containers = to.containers, restartedAt = to.restartedAt)
         return rollOut(asked, to.copy(meta = to.meta.copy(version = version), revision = newRevision(deployment)))
     }
 
@@ -55,6 +56,10 @@ internal class DemoChanges(val state: DemoState, private val now: Instant) {
 
     fun annotations(deployment: DemoDeployment, set: Map<String, String>, remove: Set<String>): DemoState {
         val annotations = deployment.meta.annotations + set - remove
+        // The controller copies what is new to the ReplicaSet of now, and takes nothing away there.
+        state.currentReplicaSet(deployment.ref)?.takeIf { annotations != deployment.meta.annotations }?.let {
+            put(it.copy(meta = it.meta.copy(annotations = it.meta.annotations + set, version = version)))
+        }
         return metadata(deployment, deployment.meta.copy(annotations = annotations))
     }
 

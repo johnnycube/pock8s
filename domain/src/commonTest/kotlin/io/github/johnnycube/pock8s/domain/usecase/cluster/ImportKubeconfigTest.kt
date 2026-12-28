@@ -138,6 +138,22 @@ class ImportKubeconfigTest {
         assertEquals(ImportRejection.Invalid(listOf(ClusterViolation.DUPLICATE_NAME)), result.rejected["b"])
     }
 
+    /** Also while there is no demo: the question before a write shows only a cluster's name and code. */
+    @Test
+    fun noImportedClusterGetsTheNameOrTheCodeOfTheDemo() = runTest {
+        val review = review(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"), Fixtures.tokenContext("c"))
+        val result = run(
+            review,
+            ImportDecision("a", " Demo ", "CA", Environment.LAB),
+            ImportDecision("b", "b", "DEMO", Environment.LAB),
+            ImportDecision("c", "demo-2", "DEM", Environment.LAB),
+        )
+        val refused = ImportRejection.Failed(KubeFailure.Unexpected("The name demo and the code DEMO belong to the demo cluster"))
+        assertEquals(mapOf<String, ImportRejection>("a" to refused, "b" to refused), result.rejected)
+        assertEquals(listOf("demo-2"), clusters.clusters.value.values.map { it.name })
+        assertEquals(1, vault.entries.size, "nothing of the refused ones is kept")
+    }
+
     @Test
     fun aFailedVaultWriteLeavesNothingBehind() = runTest {
         vault.failingPuts += VaultRef.forCluster(ClusterId("c-1"), VaultRef.Purpose.TOKEN)

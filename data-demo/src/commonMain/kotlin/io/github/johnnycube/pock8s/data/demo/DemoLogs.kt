@@ -109,13 +109,15 @@ internal class DemoLogs(private val world: DemoWorld, private val clock: Clock, 
         val SHORTEST_PAUSE = 100.milliseconds
         val LOST = LogEvent.Failed(LogFailure.ConnectionLost(KubeFailure.SessionClosed))
 
+        /** The damage is in the pod's own volume: a restart of the container keeps it, and a new pod starts without it. */
         val CRASH = listOf(
             0.milliseconds to "INFO  starting api 1.4.2",
             200.milliseconds to "INFO  loading configuration from /etc/api/config.yaml",
-            400.milliseconds to "INFO  connecting to database at db.shop.svc:5432",
-            3400.milliseconds to "WARN  db.shop.svc:5432 not answering, retrying in 3s",
-            6400.milliseconds to "ERROR connect to db.shop.svc:5432 failed: connection refused (attempt 3/3)",
-            6402.milliseconds to "FATAL database unreachable, exiting",
+            400.milliseconds to "INFO  connected to database at db.demo.pock8s.invalid:5432",
+            450.milliseconds to "INFO  opening product cache in /var/cache/api",
+            3400.milliseconds to "WARN  products.idx: checksum does not match, reading it again in 3s",
+            6400.milliseconds to "ERROR products.idx is damaged (attempt 3/3)",
+            6402.milliseconds to "FATAL product cache unusable, exiting",
         )
     }
 }
@@ -159,7 +161,8 @@ private class DemoScript(val every: Duration, private val first: String, private
             val status = if (index % 17 == 0L) 404 else 200
             val agent = if (path == "/healthz") "kube-probe/1.36" else "demo-browser/1.0"
             val bytes = 512 + index * 37 % 4096
-            return "198.51.100.${10 + index % 5} - - \"GET $path HTTP/1.1\" $status $bytes \"-\" \"$agent\" rt=0.0${index % 9}"
+            // Pods have the addresses up to 250 ([DemoChanges]).
+            return "198.51.100.${251 + index % 4} - - \"GET $path HTTP/1.1\" $status $bytes \"-\" \"$agent\" rt=0.0${index % 9}"
         }
 
         private val PATHS = listOf("/", "/healthz", "/api/v1/products?page=2", "/api/v1/cart", "/static/app.js", "/api/v1/orders")

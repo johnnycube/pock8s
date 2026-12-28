@@ -177,6 +177,18 @@ enum class ClusterViolation {
 
 /** Invariants of a cluster configuration. Checked by every use case that creates or changes one. */
 object ClusterRules {
+    /**
+     * The name and the code of the demo cluster, which no other cluster gets, also while the demo is not there. The question before a
+     * write shows only these two, so a real cluster must not look like the demo there. What the demo is, its id decides alone.
+     */
+    const val DEMO_NAME: String = "demo"
+    const val DEMO_CODE: String = "DEMO"
+
+    /** Why a cluster other than the demo cannot be called [name] with [code]; null when it can. */
+    fun takenByTheDemo(name: String, code: String): KubeFailure? =
+        KubeFailure.Unexpected("The name demo and the code DEMO belong to the demo cluster")
+            .takeIf { name.trim().equals(DEMO_NAME, ignoreCase = true) || code.trim() == DEMO_CODE }
+
     fun violations(config: ClusterConfig): List<ClusterViolation> = buildList {
         val profile = config.profile
         if (profile.name.isBlank()) add(ClusterViolation.BLANK_NAME)

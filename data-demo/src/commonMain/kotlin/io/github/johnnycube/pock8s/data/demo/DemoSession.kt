@@ -179,7 +179,8 @@ internal class DemoSession(
             found(deployment) {
                 val current = currentReplicaSet(deployment)
                 replicaSetsOf(deployment).sortedByDescending { it.revision }.map { set ->
-                    RolloutRevision(set.revision, set.meta.name, set.meta.createdAt, set.containers.map { it.image }, null, set == current)
+                    val cause = set.meta.annotations[DemoContent.CHANGE_CAUSE]
+                    RolloutRevision(set.revision, set.meta.name, set.meta.createdAt, set.containers.map { it.image }, cause, set == current)
                 }
             }
         }

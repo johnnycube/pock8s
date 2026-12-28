@@ -30,8 +30,8 @@ import kotlin.time.Instant
 
 /**
  * The Helm releases of the demo, made from the state the world begins with: a release holds the objects of its namespace that carry
- * its chart, and was upgraded whenever a Deployment came to them. What somebody changes in the world later is not in a release, as
- * on a real cluster. No Secret is among the objects.
+ * its chart, and was upgraded whenever a Deployment came to them, with the images its Deployments had by then. What somebody changes
+ * in the world later is not in a release, as on a real cluster. No Secret is among the objects.
  */
 internal class DemoHelm(start: DemoState) {
     /** One revision, as Helm keeps it in its storage Secret. */
@@ -50,7 +50,7 @@ internal class DemoHelm(start: DemoState) {
         val charted = CHARTED.flatMap { start.list(it, namespace) }
         val times = charted.filterIsInstance<DemoDeployment>().map { it.meta.createdAt }.distinct().sorted()
         return times.mapIndexed { index, at ->
-            val objects = charted.filter { it.meta.createdAt <= at }
+            val objects = charted.filter { it.meta.createdAt <= at }.map { if (it is DemoDeployment) asOf(start, it, at) else it }
             val number = index + 1
             val status = if (at == times.last()) HelmStatus.DEPLOYED else HelmStatus.SUPERSEDED
             val manifest = objects.joinToString("") {
@@ -78,6 +78,12 @@ internal class DemoHelm(start: DemoState) {
         }
     }
 
+    /** [deployment] as the release had it at [at]: with the images and the change cause of its revision then. */
+    private fun asOf(start: DemoState, deployment: DemoDeployment, at: Instant): DemoDeployment {
+        val then = start.replicaSetsOf(deployment.ref).filter { it.meta.createdAt <= at }.maxBy { it.revision }
+        return deployment.copy(meta = deployment.meta.copy(annotations = then.meta.annotations), containers = then.containers)
+    }
+
     /** The chart's defaults run one pod of everything; the user's values ask for as many as there are. */
     private fun chart(name: String, number: Int, objects: List<DemoObject>): FieldNode {
         val first = objects.filterIsInstance<DemoDeployment>().minBy { it.meta.createdAt }
@@ -95,6 +101,7 @@ internal class DemoHelm(start: DemoState) {
     private fun applied(start: DemoState, item: DemoObject): FieldNode.Fields {
         val whole = DemoContent(start, item).whole()
         val metadata = present(
+            "annotations" to item.meta.annotations.takeIf { it.isNotEmpty() }?.let(::texts),
             "labels" to item.meta.labels.takeIf { it.isNotEmpty() }?.let(::texts),
             "name" to text(item.meta.name),
             "namespace" to item.meta.namespace?.let(::text),

@@ -199,13 +199,41 @@ class DemoSessionTest {
         assertEquals(shop.size, session.table(GroupKind.EVENT).rows.size)
     }
 
-    /** One revision at the start, so there is nothing to go back to and Undo says so. */
+    /** The web front had an update, so there is a revision to go back to; the api runs its first one. */
     @Test
-    fun aDeploymentHasOneRevision() = runTest {
-        val revision = DemoKit(this).session().resources.rolloutHistory(API).value().single()
+    fun theRevisionsHaveTheirImagesAndTheirReasons() = runTest {
+        val session = DemoKit(this).session()
+        val revision = session.resources.rolloutHistory(API).value().single()
         assertTrue(revision.current)
         assertEquals("api-7f6d5c9b84", revision.replicaSet)
         assertEquals(2, revision.images.size)
+        val (now, before) = session.resources.rolloutHistory(API.copy(name = "web")).value()
+        assertEquals(listOf(2L to true, 1L to false), listOf(now, before).map { it.revision to it.current })
+        val image = "registry.demo.pock8s.invalid/web"
+        assertEquals(listOf(listOf("$image:2.8.1"), listOf("$image:2.8.0")), listOf(now, before).map { it.images })
+        assertEquals(listOf<String?>("Update web to 2.8.1", "Install web 2.8.0"), listOf(now, before).map { it.changeCause })
+        val web = session.table(GroupKind.POD, SHOP, Selectors(labels = "app=web")).rows
+        assertTrue(web.all { checkNotNull(it.createdAt) >= checkNotNull(now.createdAt) }, "no pod is older than its ReplicaSet")
+    }
+
+    /**
+     * Home says since when an object is not well, not how old it is: the api is two days old and short of a replica since its pod began
+     * to crash. The Deployment's condition, the pod's events and its restarts tell the same.
+     */
+    @Test
+    fun theApiIsShortOfAReplicaSinceItsPodCrashes() = runTest {
+        val kit = DemoKit(this)
+        val summary = kit.session().summary
+        val since = summary.sample(GroupKind.DEPLOYMENT, "shop", 10).value().objects.single { it.ref == API }.since
+        val events = assertIs<EventsState.Ready>(kit.session().events.watch(SHOP, CRASHING_POD).first()).events
+        assertEquals(since, events.first { it.reason == "BackOff" }.firstSeen)
+        val pod = DemoWorld(kit.clock).now().find(CRASHING_POD) as DemoPod
+        val run = assertIs<DemoRun.Crashing>(pod.run)
+        assertEquals(since, run.began)
+        // The back-off was shorter at first, so there were more restarts than its longest pause has room for.
+        val atLongest = ((run.lastStart - run.began) / DemoRun.CRASHES_EVERY).toInt()
+        assertTrue(run.restarts in atLongest..atLongest + 4, "${run.restarts} restarts, $atLongest at least")
+        assertTrue(pod.meta.createdAt < run.began)
     }
 
     @Test
@@ -315,7 +343,7 @@ class DemoSessionTest {
         assertEquals(listOf("BackOff", "Pulled"), events.map { it.reason })
         assertTrue(checkNotNull(events.first().lastSeen) > kit.clock.now() - 15.seconds, "a back-off is told about all the time")
         assertTrue(checkNotNull(events.last().lastSeen) > kit.clock.now() - 11.minutes)
-        assertEquals(DemoWorld.DATABASE_AWAY_FOR + 6.hours + 16.minutes, kit.clock.now() - checkNotNull(events.first().firstSeen))
+        assertEquals(DemoWorld.CRASHING_FOR + 6.hours + 16.minutes, kit.clock.now() - checkNotNull(events.first().firstSeen))
         val all = assertIs<EventsState.Ready>(session.events.watch(SHOP).first()).events
         assertEquals(events.toSet(), all.toSet(), "the others are too old")
     }

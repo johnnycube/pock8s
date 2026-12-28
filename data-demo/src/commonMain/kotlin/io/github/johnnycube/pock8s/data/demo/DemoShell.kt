@@ -16,12 +16,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 /**
  * An open [DemoShell]. It ends like a real one: with `exit`, with [close], with the [scope][CoroutineScope] it was opened in, with
  * the cluster's session, and when its container is there no more ([ending]).
  */
-internal class DemoShellConnection(pod: String, size: TerminalSize, scope: CoroutineScope, ending: Flow<Ending?>) : ExecConnection {
+internal class DemoShellConnection(
+    pod: String,
+    size: TerminalSize,
+    now: () -> Instant,
+    scope: CoroutineScope,
+    ending: Flow<Ending?>,
+) : ExecConnection {
     /** What ends a shell that the user did not end. */
     enum class Ending { SESSION_CLOSED, KILLED }
 
@@ -29,7 +37,7 @@ internal class DemoShellConnection(pod: String, size: TerminalSize, scope: Corou
     private val end = CompletableDeferred<ExecEnd>()
     private val life = Job(scope.coroutineContext[Job])
     private val typing = Mutex()
-    private val shell = DemoShell(pod, size, print = { out.trySend(it.encodeToByteArray()) }, exit = { finish(ExecEnd.Exited(it)) })
+    private val shell = DemoShell(pod, size, now, print = { out.trySend(it.encodeToByteArray()) }, exit = { finish(ExecEnd.Exited(it)) })
 
     init {
         life.invokeOnCompletion { finish(ExecEnd.Closed(ExecCloseReason.USER)) }
@@ -67,17 +75,18 @@ internal class DemoShellConnection(pod: String, size: TerminalSize, scope: Corou
 /**
  * A scripted shell: a prompt with line editing (echo, Backspace, Ctrl-C, Ctrl-D), a few commands, and a small `vi` on the alternate
  * screen, which is enough to try the terminal and its keys. It runs nothing: a line is compared with the words of [run] and
- * answered with text through [print].
+ * [answer], and answered with text through [print].
  *
  * What `vi` saves lasts as long as the shell.
  */
 internal class DemoShell(
     private val pod: String,
     private var size: TerminalSize,
+    private val now: () -> Instant,
     private val print: (String) -> Unit,
     private val exit: (Int) -> Unit,
 ) {
-    private val files = mutableMapOf<String, String>()
+    private val files = FILES.toMutableMap()
     private val line = StringBuilder()
     private var pending = ByteArray(0)
     private var editor: Editor? = null
@@ -175,23 +184,73 @@ internal class DemoShell(
         val rest = words.drop(1)
         when (words.firstOrNull()) {
             null -> Unit
-            "help" -> print("$COMMANDS\r\n")
-            "hostname" -> print("$pod\r\n")
-            "echo" -> print(rest.joinToString(" ") + "\r\n")
             "printf" -> print(rest.joinToString(" "))
             "stty" -> print("${size.rows} ${size.columns}\r\n")
             "colors" -> print("\u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[1mbold\u001b[0m\r\n")
             "seq" -> print((1..(rest.firstOrNull()?.toIntOrNull() ?: 0).coerceAtMost(MOST_LINES)).joinToString("") { "$it\r\n" })
             "vi" -> return edit(rest.firstOrNull() ?: "untitled")
             "exit" -> return exit(rest.firstOrNull()?.toIntOrNull() ?: 0)
-            else -> print("sh: ${words.first()}: not found\r\n")
+            else -> print(answer(words.first(), rest).lines().joinToString("") { "$it\r\n" })
         }
         print(PROMPT)
     }
 
+    /** What a command prints that only looks something up, without the last line break. */
+    private fun answer(command: String, rest: List<String>): String = when (command) {
+        "help" -> COMMANDS
+        "hostname" -> pod
+        "echo" -> rest.joinToString(" ")
+        "pwd" -> HOME
+        "whoami" -> USER
+        "id" -> "uid=1000($USER) gid=1000($USER) groups=1000($USER)"
+        "env" -> environment()
+        "ps" -> PROCESSES
+        "df" -> DISKS
+        "date" -> date(now())
+        "uname" -> if ("-a" in rest) "Linux $pod $KERNEL aarch64 Linux" else "Linux"
+        "ls" -> list(rest.firstOrNull { !it.startsWith("-") } ?: HOME)
+        "cat" -> if (rest.isEmpty()) "cat: name a file, ls shows some" else rest.joinToString("\n") { read(it) }
+        else -> "sh: $command: not in the demo shell, try help"
+    }
+
+    private fun environment() = listOf(
+        "HOME=$HOME",
+        "HOSTNAME=$pod",
+        "KUBERNETES_SERVICE_HOST=${DemoWorld.API_SERVER}",
+        "KUBERNETES_SERVICE_PORT=443",
+        "PATH=/usr/local/bin:/usr/bin:/bin",
+        "PWD=$HOME",
+        "USER=$USER",
+    ).joinToString("\n")
+
+    /** As `date` writes it: `Mon Dec 28 09:05:00 UTC 2026`. */
+    private fun date(at: Instant): String {
+        val (day, time) = at.wholeSeconds().toString().removeSuffix("Z").split('T')
+        val (year, month, inMonth) = day.split('-')
+        val weekday = WEEKDAYS[((at.epochSeconds / 1.days.inWholeSeconds) % WEEKDAYS.size).toInt()]
+        return "$weekday ${MONTHS[month.toInt() - 1]} ${inMonth.trimStart('0').padStart(2)} $time UTC $year"
+    }
+
+    /** The name [files] has for [path]; what lies in [HOME] is there without its folder. */
+    private fun nameOf(path: String): String = path.removePrefix("./").removePrefix("$HOME/")
+
+    private fun read(path: String): String = files[nameOf(path)]?.removeSuffix("\n") ?: "cat: $path: No such file or directory"
+
+    private fun list(path: String): String {
+        val folder = path.trimEnd('/').let { if (it == ".") HOME else it }
+        val inside = files.keys.filter { if (folder == HOME) '/' !in it else it.substringBeforeLast('/', HOME) == folder }
+        return when {
+            nameOf(path) in files -> path
+            folder.isEmpty() -> FOLDERS.joinToString("  ")
+            inside.isNotEmpty() || folder.removePrefix("/") in FOLDERS ->
+                inside.map { it.substringAfterLast('/') }.sorted().joinToString("  ")
+            else -> "ls: $path: No such file or directory"
+        }
+    }
+
     private fun edit(file: String) {
         val vi = Editor(file)
-        files[file]?.let(vi.text::append)
+        files[nameOf(file)]?.let(vi.text::append)
         editor = vi
         // Alternate screen and application cursor keys, as vim asks for them.
         print("\u001b[?1049h\u001b[?1h")
@@ -212,7 +271,7 @@ internal class DemoShell(
 
     private fun commanded(vi: Editor, command: String) {
         vi.command = null
-        if (command in SAVES) files[vi.file] = vi.text.toString()
+        if (command in SAVES) files[nameOf(vi.file)] = vi.text.toString()
         if (command !in LEAVES) return draw(vi)
         editor = null
         print("\u001b[?1l\u001b[?1049l$PROMPT")
@@ -252,7 +311,30 @@ internal class DemoShell(
     private companion object {
         const val ESC = 0x1B
         const val PROMPT = "$ "
-        const val COMMANDS = "help, hostname, echo, printf, stty size, colors, seq <n>, vi <file>, exit [code]"
+        const val COMMANDS = "help, ls [folder], cat <file>, vi <file>, pwd, whoami, id, env, ps, df, date, uname [-a],\n" +
+            "hostname, echo, printf, stty size, colors, seq <n>, exit [code]"
+        const val HOME = "/app"
+        const val USER = "demo"
+        const val KERNEL = "6.12.0-demo"
+        const val PROCESSES = "PID   USER     TIME  COMMAND\n" +
+            "    1 $USER      0:07 $HOME/server\n" +
+            "   23 $USER      0:00 sh\n" +
+            "   24 $USER      0:00 ps"
+        const val DISKS = "Filesystem      Size  Used Avail Use% Mounted on\n" +
+            "overlay          40G   12G   28G  30% /\n" +
+            "tmpfs            64M     0   64M   0% /dev"
+        val FOLDERS = listOf("app", "bin", "dev", "etc", "home", "proc", "tmp", "usr", "var")
+
+        /** What is there before `vi` saves something. */
+        val FILES = mapOf(
+            "readme.txt" to "This shell is a script inside pock8s. No container runs it, and nothing you type is executed.\n" +
+                "Try help, or vi notes.txt to write a file.\n",
+            "/etc/os-release" to "NAME=\"Demo Linux\"\nID=demo\n",
+        )
+
+        /** 1 January 1970 was a Thursday. */
+        val WEEKDAYS = listOf("Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed")
+        val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
         /** What `seq` prints at most, so a typing mistake does not fill the memory. */
         const val MOST_LINES = 10_000

@@ -17,9 +17,12 @@ import kotlin.test.assertTrue
 class DemoSourcesTest {
     private val sources = File("src")
     private val files = sources.resolve("commonMain").walkTopDown().filter { it.isFile }.toList()
-    private val texts = files.associate { it.name to it.readText() }
+    private val texts = files.associate { it.path() to it.readText() }
     private val platform = sources.resolve("jvmMain").walkTopDown().filter { it.isFile }.toList()
     private val listener = platform.first().readText()
+
+    /** Below `src`, so that two files of one name in two folders are two. */
+    private fun File.path() = relativeTo(sources).invariantSeparatorsPath
 
     /** In all main code, the listener's file included. */
     private fun found(pattern: Regex, allowed: (String) -> Boolean = { false }): List<String> =
@@ -31,7 +34,9 @@ class DemoSourcesTest {
     fun theMainCodeIsCommonKotlinAndOneListener() {
         assertTrue(files.size >= 12, "ran in ${File(".").absolutePath}")
         assertEquals(setOf("commonMain", "jvmMain", "jvmTest"), sources.list()!!.toSet())
-        assertEquals(listOf(LISTENER_FILE), platform.map { it.name })
+        assertEquals(listOf(LISTENER_FILE), platform.map { it.path() })
+        assertEquals(files.size, texts.size)
+        assertTrue(texts.keys.all { it.startsWith("commonMain/kotlin/") }, "${texts.keys}")
         assertEquals(setOf("kt"), files.map { it.extension }.toSet())
     }
 
@@ -107,7 +112,8 @@ class DemoSourcesTest {
     @Test
     fun everyAddressIsOneOfTheDocumentations() {
         val ipv4 = found(Regex("""\b\d{1,3}\.\d{1,3}\.\d{1,3}\.""")) { it in setOf("192.0.2.", "198.51.100.", "203.0.113.") }
-        assertEquals(emptyList(), ipv4)
+        // The device's own loopback, only as the name a forward is asked by.
+        assertEquals(listOf("commonMain/kotlin/io/github/johnnycube/pock8s/data/demo/DemoHttp.kt: 127.0.0."), ipv4)
         assertEquals(emptyList(), found(Regex("""\b20[0-9a-f]{2}:[0-9a-f]+""")) { it == "2001:db8" })
         assertEquals(emptyList(), found(Regex("""\b([0-9a-f]{2}:){5}""")) { it == "00:00:5e:00:53:" })
         assertEquals(emptyList(), found(Regex("""[\w-]+\.(com|org|net|io|dev|local|lan|home|example|test)\b""")) { it in NO_HOSTS })
@@ -138,7 +144,7 @@ class DemoSourcesTest {
                 """\bprintln\(|\b(expect|external)\s+fun\b""",
         )
 
-        const val LISTENER_FILE = "SystemLoopbackListeners.kt"
+        const val LISTENER_FILE = "jvmMain/kotlin/io/github/johnnycube/pock8s/data/demo/SystemLoopbackListeners.kt"
         val LISTENER_IMPORTS = listOf(
             "io.github.johnnycube.pock8s.data.demo.LoopbackListeners.Listening",
             "kotlinx.coroutines.CancellationException",

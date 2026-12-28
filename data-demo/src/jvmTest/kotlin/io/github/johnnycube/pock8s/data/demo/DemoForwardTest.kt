@@ -72,7 +72,10 @@ class DemoForwardTest {
 
     private fun DemoKit.state(of: PortForwardStart.Active): PortForwardState = forwards.entries.value.single { it.id == of.id }.state
 
-    private suspend fun DemoKit.page(): String = listeners.last().connect().apply { send(GET) }.receivedToTheEnd()
+    private suspend fun DemoKit.page(): String = listeners.last().let { it.connect().apply { send(it.request()) } }.receivedToTheEnd()
+
+    /** What a browser asks the listener for. */
+    private fun MemoryListener.request() = "GET / HTTP/1.1\r\nHost: localhost:$port\r\n\r\n"
 
     private suspend fun TestScope.kit() = DemoKit(this).apply { openWindow() }
 
@@ -335,8 +338,8 @@ class DemoForwardTest {
             return testScheduler.currentTime - from
         }
         assertEquals(5_000, closedAfter(listener.connect()), "nothing is sent")
-        assertEquals(5_000, closedAfter(listener.connect().apply { send(GET.dropLast(1)) }), "the head has no end")
-        assertEquals(10_000, closedAfter(listener.connect(stalls = true).apply { send(GET) }), "the answer is not taken")
+        assertEquals(5_000, closedAfter(listener.connect().apply { send(listener.request().dropLast(1)) }), "the head has no end")
+        assertEquals(10_000, closedAfter(listener.connect(stalls = true).apply { send(listener.request()) }), "the answer is not taken")
         assertEquals(0, closedAfter(listener.connect().apply { send("GET / HTTP/1.1\r\nX: ${"a".repeat(9000)}") }), "too long")
         assertEquals(0, closedAfter(listener.connect().apply { send("POST / HTTP/1.1\r\n\r\n") }), "no GET")
         assertEquals(0, closedAfter(listener.connect().apply { sendEnd() }), "the other side has gone")
@@ -349,7 +352,7 @@ class DemoForwardTest {
         val forward = kit.opened(backgroundScope)
         val listener = kit.listeners.last()
         val open = List(PortForwardLimits.MAX_CONNECTIONS) { listener.connect() }
-        val next = listener.connect().apply { send(GET) }
+        val next = listener.connect().apply { send(listener.request()) }
         testScheduler.runCurrent()
         assertEquals(PortForwardTraffic(active = 16, accepted = 16), forward.traffic.value)
         assertFalse(next.isClosed)
@@ -358,9 +361,5 @@ class DemoForwardTest {
         assertTrue(HEALTHY_API_POD.name in page.await())
         testScheduler.runCurrent()
         assertEquals(PortForwardTraffic(active = 15, accepted = 17), forward.traffic.value)
-    }
-
-    private companion object {
-        const val GET = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
     }
 }

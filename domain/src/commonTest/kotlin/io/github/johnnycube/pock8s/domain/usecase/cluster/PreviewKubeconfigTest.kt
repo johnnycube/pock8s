@@ -62,6 +62,14 @@ class PreviewKubeconfigTest {
         assertTrue(candidates.all { ClusterProfile.isValidCode(it.suggestedCode) })
     }
 
+    /** The import refuses the demo's name for any other cluster, so the review does not begin with it. */
+    @Test
+    fun theDemosNameAndCodeAreNotSuggested() = runTest {
+        val candidates = review(Fixtures.tokenContext("demo"), Fixtures.tokenContext("Demo")).candidates
+        assertEquals(listOf("demo-2", "Demo-3"), candidates.map { it.suggestedName })
+        assertEquals(listOf("DEM", "DEM2"), candidates.map { it.suggestedCode })
+    }
+
     @Test
     fun credentialsOverPlainHttpAndBadUrlsBlock() = runTest {
         val http = Fixtures.tokenContext("pi", server = "http://pi.local:8080", tls = TlsPreview(TlsPreviewMode.PLAIN_HTTP))

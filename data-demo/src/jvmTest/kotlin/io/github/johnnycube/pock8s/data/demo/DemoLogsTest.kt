@@ -1,5 +1,7 @@
 package io.github.johnnycube.pock8s.data.demo
 
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogEvent
 import io.github.johnnycube.pock8s.domain.model.LogFailure
@@ -7,6 +9,10 @@ import io.github.johnnycube.pock8s.domain.model.LogRequest
 import io.github.johnnycube.pock8s.domain.model.LogSince
 import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.model.LogTarget
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,12 +72,71 @@ class DemoLogsTest {
         val session = kit.factory.create(kit.row)
         val last = session.log(crashing, LogRequest(follow = true)).lines()
         val previous = session.log(crashing, LogRequest(follow = false, previous = true)).lines()
-        for (run in listOf(last, previous)) assertEquals("FATAL database unreachable, exiting", run.last().text)
+        for (run in listOf(last, previous)) assertEquals("FATAL product cache unusable, exiting", run.last().text)
         assertTrue(checkNotNull(previous.last().timestamp) < checkNotNull(last.first().timestamp))
         val back = session.log(crashing, LogRequest(follow = true, since = LogSince.At(kit.clock.now()))).single()
         assertIs<LogFailure.WaitingToStart>(assertIs<LogEvent.Failed>(back).failure)
         val beside = session.log(crashing.copy(container = "proxy"), LogRequest(follow = false, tailLines = 1))
         assertEquals(1, beside.lines().size, "the container beside it runs")
+    }
+
+    /** As a real server: whoever restarted has the log of the run before, and whoever never did has none. */
+    @Test
+    fun aContainerHasAPreviousLogExactlyWhenItRestarted() = runTest {
+        val kit = DemoKit(this)
+        val session = kit.factory.create(kit.row)
+        val restarted = mutableSetOf<String>()
+        for (pod in session.table(GroupKind.POD).rows.map { it.ref }) {
+            val detail = assertIs<ObjectState.Ready>(session.resources.observe(pod).first()).detail
+            for (status in assertIs<FieldNode.Items>(detail.content.at("status", "containerStatuses")).values.map {
+                it as FieldNode.Fields
+            }) {
+                val name = (status["name"] as FieldNode.Text).value
+                val restarts = (status["restartCount"] as FieldNode.Numeric).literal.toInt()
+                val source = LogSource(checkNotNull(pod.namespace), pod.name, name)
+                val events = session.log(source, LogRequest(follow = false, previous = true))
+                assertEquals(restarts > 0, status["lastState"] != null, source.label)
+                if (restarts == 0) {
+                    assertEquals(listOf<LogEvent>(LogEvent.Failed(LogFailure.NoPreviousContainer)), events, source.label)
+                } else {
+                    restarted += source.label
+                    assertTrue(events.first() == LogEvent.Opened && events.lines().size > 3, source.label)
+                }
+            }
+        }
+        assertEquals(setOf(crashing.label), restarted)
+    }
+
+    /**
+     * One pod's own cache is damaged, and nothing the api's pods share: its sibling works with the same database, and a pod that takes
+     * its place is well.
+     */
+    @Test
+    fun theReasonOfTheCrashIsThatPodsAlone() = runTest {
+        val kit = DemoKit(this)
+        val session = kit.factory.create(kit.row)
+        val crash = session.log(crashing, LogRequest(follow = false)).lines().map { it.text }
+        assertTrue(crash.any { "connected to database" in it } && crash.any { "/var/cache/api" in it }, "$crash")
+        val well = session.log(healthy, LogRequest(follow = false, tailLines = 12)).lines().map { it.text }
+        assertTrue(well.any { "order created" in it } && well.none { "unreachable" in it || "damaged" in it }, "$well")
+        val yaml = session.resources.yaml(CRASHING_POD, SecretMasking.policyFor(GroupKind.POD)).value()
+        assertTrue("- mountPath: /var/cache/api\n      name: cache\n" in yaml && "- emptyDir: {}\n    name: cache\n" in yaml, yaml)
+        val config = session.resources.yaml(
+            ObjectRef(GroupKind.CONFIG_MAP, "shop", "api-config"),
+            SecretMasking.policyFor(GroupKind.CONFIG_MAP),
+        )
+        assertTrue("path: /var/cache/api" in config.value() && "host: db.demo.pock8s.invalid" in config.value(), config.value())
+    }
+
+    /** Whoever calls the web front comes from outside: no pod, now or later, has that address. */
+    @Test
+    fun noClientInALogHasTheAddressOfAPod() = runTest {
+        val kit = DemoKit(this)
+        val session = kit.factory.create(kit.row)
+        val pod = session.table(GroupKind.POD, SHOP, Selectors(labels = "app=web")).rows.first().ref
+        val lines = session.log(LogSource("shop", pod.name, "web"), LogRequest(follow = false, tailLines = 50)).lines()
+        val clients = lines.map { it.text.substringBefore(" - - ") }.toSet()
+        assertEquals((251..254).map { "198.51.100.$it" }.toSet(), clients)
     }
 
     @Test

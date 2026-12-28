@@ -129,7 +129,7 @@ internal class DemoTables(private val clock: Clock, private val timeSource: Time
             age,
         )
         DemoCatalog.ISSUER, DemoCatalog.CLUSTER_ISSUER -> listOf(name, ready, status, age)
-        else -> listOf(
+        GroupKind.EVENT -> listOf(
             Column("Last Seen") { it.age(it.of<DemoEvent>().lastSeen) },
             Column("Type") { text(DemoContent.typeOf(it.of())) },
             Column("Reason") { text(it.of<DemoEvent>().reason) },
@@ -137,6 +137,7 @@ internal class DemoTables(private val clock: Clock, private val timeSource: Time
             Column("Message") { text(it.of<DemoEvent>().message) },
             Column("Name", format = "name", wide = true) { text(it.item.meta.name) },
         )
+        else -> error("The demo has no columns for $kind")
     }
 
     private fun containers(of: (Shown) -> List<DemoContainer>) = listOf(

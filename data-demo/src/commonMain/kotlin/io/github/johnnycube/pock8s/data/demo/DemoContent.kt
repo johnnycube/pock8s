@@ -177,7 +177,24 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
 
     private fun template(labels: Map<String, String>, containers: List<DemoContainer>, restartedAt: String?) = fields(
         "metadata" to present("annotations" to restartedAt?.let { texts(mapOf(RESTARTED_AT to it)) }, "labels" to texts(labels)),
-        "spec" to fields("containers" to containerItems(containers), "restartPolicy" to text("Always")),
+        "spec" to podSpecOf(containers, node = null),
+    )
+
+    private fun podSpecOf(containers: List<DemoContainer>, node: String?) = present(
+        "containers" to containerItems(containers),
+        "nodeName" to node?.let(::text),
+        "restartPolicy" to text("Always"),
+        "volumes" to containers.flatMap { it.mounts }.distinctBy { it.volume }.takeIf { it.isNotEmpty() }?.let(::volumeItems),
+    )
+
+    private fun volumeItems(mounts: List<DemoMount>) = FieldNode.Items(
+        mounts.map { mount ->
+            present(
+                "configMap" to mount.configMap?.let { fields("name" to text(it)) },
+                "emptyDir" to FieldNode.Fields.Empty.takeIf { mount.configMap == null },
+                "name" to text(mount.volume),
+            )
+        },
     )
 
     private fun replicaStatus(ofDeployment: Boolean) = present(
@@ -189,8 +206,7 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
         "updatedReplicas" to number(updatedPods).takeIf { ofDeployment },
     )
 
-    private fun podSpec(pod: DemoPod) =
-        fields("containers" to containerItems(pod.containers), "nodeName" to text(pod.node), "restartPolicy" to text("Always"))
+    private fun podSpec(pod: DemoPod) = podSpecOf(pod.containers, pod.node)
 
     private fun podStatus(pod: DemoPod) = present(
         "conditions" to conditionItems(),
@@ -234,11 +250,13 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
     private fun containerItems(containers: List<DemoContainer>) = FieldNode.Items(
         containers.map { container ->
             val port = container.port?.let { fields("containerPort" to number(it), "protocol" to text("TCP")) }
+            val mounts = container.mounts.map { fields("mountPath" to text(it.path), "name" to text(it.volume)) }
             present(
                 "image" to text(container.image),
                 "name" to text(container.name),
                 "ports" to port?.let { items(it) },
                 "resources" to fields("requests" to fields("cpu" to text(container.cpu), "memory" to text(container.memory))),
+                "volumeMounts" to mounts.takeIf { it.isNotEmpty() }?.let { FieldNode.Items(it) },
             )
         },
     )
@@ -291,7 +309,7 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
         "commonName" to text(certificate.commonName),
         "dnsNames" to certificate.dnsNames.takeIf { it.isNotEmpty() }?.let { names -> FieldNode.Items(names.map(::text)) },
         "duration" to text("${certificate.lasts.inWholeHours}h"),
-        "isCA" to FieldNode.Bool(true).takeIf { certificate.isCa },
+        "isCA" to FieldNode.Bool(certificate.isCa),
         "issuerRef" to issuerRef(certificate.issuer),
         "secretName" to text(certificate.secret),
     )
@@ -404,6 +422,7 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
 
     companion object {
         const val REVISION = "deployment.kubernetes.io/revision"
+        const val CHANGE_CAUSE = "kubernetes.io/change-cause"
         const val RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"
         const val CRASH_LOOP = "CrashLoopBackOff"
         const val CREATING = "ContainerCreating"

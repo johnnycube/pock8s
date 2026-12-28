@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.ClusterRules
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
@@ -36,7 +37,7 @@ class PreviewKubeconfig(
             is Outcome.Success -> read.value
         }
         val existing = clusters.observeAll().first()
-        val taken = existing.map { it.name.lowercase() }.toMutableSet()
+        val taken = existing.map { it.name.lowercase() }.toMutableSet().also { it += ClusterRules.DEMO_NAME }
         // The dock and the rail tell clusters apart by their code, so suggestions never repeat one.
         val takenCodes = existing.map { it.profile.code }.toMutableSet()
         val knownIdentities = identities.observeAll().first().filter { it.origin == IdentityOrigin.LOGIN }

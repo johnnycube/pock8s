@@ -10,9 +10,11 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.time.Instant
 
 class DemoActionLogTest {
@@ -53,6 +55,13 @@ class DemoActionLogTest {
         assertEquals(rows, real.entries)
         assertEquals(rows, log.all())
         assertEquals(4, log.observeCount().first())
+    }
+
+    /** A method the log does not write out would reach the store unseen, and the compiler would not ask. */
+    @Test
+    fun everyMethodOfTheStoreIsWrittenOut() {
+        val source = File("src/commonMain/kotlin/io/github/johnnycube/pock8s/data/demo/DemoActionLog.kt").readText()
+        assertFalse(Regex("""ActionLogStore\s+by\b""").containsMatchIn(source))
     }
 
     /** The gate sends nothing when the log cannot take a row, so a failure of the store must reach it. */

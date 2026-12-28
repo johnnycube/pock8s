@@ -159,7 +159,7 @@ internal class DemoWrites(
                 pod == null -> ExecOpening.Failed(ExecFailure.Kube(KubeFailure.NotFound(target.pod)))
                 container == null -> ExecOpening.Failed(ExecFailure.UnknownContainer)
                 !pod.runs(container) -> ExecOpening.Failed(ExecFailure.ContainerNotRunning)
-                else -> ExecOpening.Opened(DemoShellConnection(target.pod.name, size, scope, ending(target)))
+                else -> ExecOpening.Opened(DemoShellConnection(target.pod.name, size, world::time, scope, ending(target)))
             }
         }
     }

@@ -32,6 +32,8 @@ import kotlinx.coroutines.withContext
  * The database may fail half way. The consent is written before the pin, so a failed consent write changes nothing, and a
  * failed pin write leaves the consent bound to the CA the user accepted, which covers no server with another one. The
  * cluster keeps its old pin either way, and the trust screen offers the change again.
+ *
+ * The demo cluster has no server, so there is no CA to accept, and nobody is asked to authenticate for one.
  */
 @Inject
 class AcceptCaChange(
@@ -46,6 +48,7 @@ class AcceptCaChange(
         presented: CaFingerprint,
         proof: ReauthProof? = null,
     ): Outcome<SettingsDecision> = caught(saving = true) {
+        if (id.isDemo) return Outcome.Failure(KubeFailure.Unexpected("The demo cluster has no server to trust"))
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.endpoint.tls !is TlsMode.Verified) return Outcome.Failure(KubeFailure.Unexpected("Only verified TLS has a pin"))
         val updated = config.copy(endpoint = config.endpoint.withPin(presented))

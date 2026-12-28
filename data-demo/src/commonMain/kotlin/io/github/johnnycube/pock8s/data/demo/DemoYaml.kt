@@ -69,7 +69,8 @@ internal object DemoYaml {
     }
 
     /** Starts with a letter, so it is no number, date or symbol; a colon only inside a word, and no `#` at all. */
-    private fun isWord(text: String): Boolean = text.lowercase() !in WORDS && text.isNotEmpty() && isLetter(text.first()) &&
+    private fun isWord(text: String): Boolean = text.lowercase() !in WORDS && text.isNotEmpty() &&
+        (isLetter(text.first()) || text.first() == '/') &&
         !text.endsWith(' ') && text.indices.all { index ->
             val char = text[index]
             isLetter(char) || char in '0'..'9' || char in SIGNS || (char == ':' && index < text.lastIndex && text[index + 1] !in " :")

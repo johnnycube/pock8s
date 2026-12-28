@@ -168,6 +168,7 @@ class ImportKubeconfig(
         val violations = ClusterRules.violations(config).toMutableList()
         if (config.name.lowercase() in batch.names) violations += ClusterViolation.DUPLICATE_NAME
         if (violations.isNotEmpty()) return reject(ImportRejection.Invalid(violations))
+        ClusterRules.takenByTheDemo(config.name, config.profile.code)?.let { return reject(ImportRejection.Failed(it)) }
 
         val trust = buildList {
             val consent = plan.login.takeIf { it is ClusterStore.Login.Shared }?.binding

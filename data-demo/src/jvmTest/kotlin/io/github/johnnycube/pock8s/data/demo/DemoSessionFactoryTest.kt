@@ -1,7 +1,6 @@
 package io.github.johnnycube.pock8s.data.demo
 
 import io.github.johnnycube.pock8s.domain.guard.AuthorizeSecuritySettings
-import io.github.johnnycube.pock8s.domain.guard.SettingsDecision
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterDraft
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -86,27 +85,25 @@ class DemoSessionFactoryTest {
     }
 
     /**
-     * The same through the settings of a cluster: another server typed in for the demo changes its row, not where it is read from.
-     * Its name is not even looked up, where the phone guards its network.
+     * Another server typed in for the demo in the settings of a cluster is refused. Were it in the row all the same, the demo would not
+     * be read from there, and its name is not even looked up, where the phone guards its network.
      */
     @Test
     fun aServerTypedInForTheDemoIsNeverAsked() = runTest {
         val kit = DemoKit(this)
         kit.network.permission = LocalNetworkPermission.DENIED
         kit.network.localNames += "prod.example.com"
-        val open = kit.session()
         val change = SafetyChange(server = Fixtures.endpoint("https://prod.example.com:6443").server)
         val safety = ChangeClusterSafety(kit.clusters, AuthorizeSecuritySettings(kit.verifier) { _, _ -> }, FakeSha256, kit.sessions)
-        val asked = assertIs<SettingsDecision.RequiresReauth>(safety(ClusterId.DEMO, change).value())
-        assertIs<SettingsDecision.Allowed>(safety(ClusterId.DEMO, change, kit.verifier.issue(asked.purpose)).value())
-        assertEquals("prod.example.com", kit.clusters[ClusterId.DEMO]?.endpoint?.server?.origin?.host)
-        assertEquals(KubeFailure.SessionClosed, open.summary.serverVersion().failureOrNull())
+        assertIs<KubeFailure.Unexpected>(safety(ClusterId.DEMO, change).failureOrNull())
+        assertEquals(kit.row, kit.clusters[ClusterId.DEMO])
+        kit.clusters.save(kit.row.copy(endpoint = kit.row.endpoint.copy(server = checkNotNull(change.server))))
         assertEquals(3, kit.session().table(GroupKind.NODE).rows.size)
         assertTrue(kit.gateway.configs.isEmpty())
         assertEquals(emptyList(), kit.network.lookups)
     }
 
-    /** A cluster typed in or imported gets an id of its own, also with the demo's name and server, and its token stays in the vault. */
+    /** A cluster typed in or imported gets an id of its own, also with the demo's server, and its token stays in the vault. */
     @Test
     fun anImportNeverBecomesTheDemo() = runTest {
         val kit = DemoKit(this)
@@ -115,8 +112,8 @@ class DemoSessionFactoryTest {
         val store = ClusterStore(kit.clusters, identities, FakeIdentityConsentStore(), kit.vault)
         val import = ImportKubeconfig(kit.clusters, identities, kit.vault, store, SequentialIds("c"), kit.clock, FakeSecurityLog())
         val draft = ClusterDraft(
-            "demo",
-            "DEMO",
+            "demo-2",
+            "DEM",
             Environment.PRODUCTION,
             "https://demo.pock8s.invalid:6443",
             credential = DraftCredential.Token(SecretValue("s3cr3t")),
