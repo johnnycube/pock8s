@@ -21,6 +21,8 @@ Kubernetes 1.35 and newer for the second as well). When pock8s knows that you la
 pock8s starts `/bin/sh` in the container and from there `bash` when the image has it. An image without `/bin/sh`, such
 as a distroless one, has no shell to open, and pock8s says so.
 
+In the [demo cluster](../demo/) the shell is a script inside pock8s, enough to try the keys. Nothing runs there.
+
 ## What a shell asks of you
 
 How much a shell asks depends on the cluster ([Write window](../write-safety/)):

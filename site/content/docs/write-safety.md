@@ -89,7 +89,8 @@ pock8s records every confirmed write and every dry run in a log on the phone: th
 says you are, what was done, to which object, and how it ended (succeeded, pending, failed, unknown, cancelled or
 refused, with a short reason such as `SERVER_409`). It never records what was sent, a message from the server or a
 credential. A confirmation that pock8s turns down at once, for example because the write window had just closed, sends
-nothing and gets no entry. If the log cannot be written, pock8s does not send the write.
+nothing and gets no entry. If the log cannot be written, pock8s does not send the write. What you do on the [demo
+cluster](../demo/) is not recorded: it changes nothing outside the app.
 
 A write that goes out gets two entries with the same attempt: **started**, written before the request leaves, and
 then how it ended. A started entry without a second one means pock8s stopped while the request was on its way, for

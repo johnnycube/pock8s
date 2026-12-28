@@ -1,10 +1,12 @@
 ---
 title: Install and verify
-description: Install pock8s on Android 11 or newer from GitHub Releases or with Obtainium, and check the SHA-256 fingerprint of the APK's signing certificate first.
+description: Install pock8s on Android 11 or newer from GitHub Releases, with Obtainium or from Google Play, and check the signing certificate of the APK from GitHub first.
 weight: 1
 ---
 
-pock8s is not in the Play Store or on F-Droid yet. Each release is one signed APK on the project's GitHub Releases page.
+Each release of pock8s is one signed APK on the project's GitHub Releases page, and from 1.0.0 the same version goes to
+Google Play. Choose one of the two and stay with it: an install from one [cannot update the
+other](#changing-between-github-and-google-play). pock8s is not on F-Droid.
 
 ## Requirements
 
@@ -32,9 +34,27 @@ https://github.com/johnnycube/pock8s
 
 Each release has exactly one APK, so Obtainium needs no filter. Releases are never marked as prereleases.
 
+## Google Play
+
+From 1.0.0 the same version goes to Google Play, built from the same tag as the APK on GitHub. It appears there once
+Google has approved it, which can be later than the release on GitHub.
+
+Google builds the APKs for your phone from the project's bundle and signs them with a key that Google generates. The
+project's release key is never given to Google.
+
+## Changing between GitHub and Google Play
+
+An install from Google Play and an install from GitHub or Obtainium are signed with different keys. Android refuses an
+update that is signed with another key, so one cannot update the other.
+
+To change, uninstall pock8s and install it from the other place. Uninstalling deletes the vault and your clusters, and
+there is no export yet: you add your clusters again.
+
 ## Verify the APK
 
-Check the signature before you install. Every pock8s release is signed with the same key. The SHA-256 fingerprint
+This is for the APK from GitHub. An app from Google Play does not carry this fingerprint, because Google signs it.
+
+Check the signature before you install. Every APK on GitHub is signed with the same key. The SHA-256 fingerprint
 of its certificate is:
 
 ```
@@ -54,8 +74,8 @@ apksigner verify --print-certs pock8s-{{< version >}}.apk
 ```
 
 The line with `certificate SHA-256 digest:` must show the fingerprint above. Older build tools start that line with
-`Signer #1`, build tools 37 with the signature scheme, for example `V3.0 Signer:`. An APK signed with another key is
-not from this project. Do not install it.
+`Signer #1`, build tools 37 with the signature scheme, for example `V3.0 Signer:`. An APK from GitHub that is
+signed with another key is not from this project. Do not install it.
 
 To check that the download is complete, compare it with the checksum file:
 
@@ -67,4 +87,4 @@ sha256sum -c pock8s-{{< version >}}.apk.sha256
 
 Open pock8s. It starts locked: unlock it with your fingerprint, with face unlock where the phone rates it as
 strong, or with the screen lock. Then
-[add a cluster](../add-cluster/).
+[add a cluster](../add-cluster/), or look around in the [demo cluster](../demo/) first.

@@ -55,6 +55,8 @@ When the forward runs, the start screen shows its address: `127.0.0.1` and the l
 opens it in the browser, and **Stop** ends the forward. If no app on the phone can open the address, pock8s says so and
 you can copy it instead.
 
+In the [demo cluster](../demo/) the page comes from pock8s itself: a fixed page that says so.
+
 **Activity**, at the bottom of the screen while a forward runs (in the rail on a tablet), lists every forward on every
 cluster, newest first: the cluster's code and colour, the namespace and pod, the service it came through, the ports,
 the state and how many connections are open, how long it has run and how long it may still run, and the last failed

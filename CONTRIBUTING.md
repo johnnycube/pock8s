@@ -52,8 +52,9 @@ export ANDROID_HOME=<Android SDK>            # or a file local.properties here w
 The numbers of the two packages are those in `gradle/libs.versions.toml`. `sdkmanager` comes with the SDK's command line tools, and
 asks you to accept their licences once. The debug APK is in `app-android/build/outputs/apk/debug`. It starts empty,
 and no build has a fake in it. The demo cluster (`data-demo`) is in every build, in front of the gateway: it answers from memory and
-opens no connection. It comes only on request, with **Try the demo cluster** on the empty Home or on the screen that adds a cluster;
-tests add it with `AddDemoCluster`. Debug builds before it added three demo clusters by themselves (`prod-eu-1`, `staging`,
+opens no connection; a port-forward of it listens on the loopback address and answers itself. It comes only on request, with **Try the
+demo cluster**: on Home without a cluster, on the empty Clusters screen, or at the end of the first step of adding a cluster. Tests add
+it with `AddDemoCluster`. [Decision 0010](docs/decisions/0010-demo-cluster.md) says why it is built so. Debug builds before it added three demo clusters by themselves (`prod-eu-1`, `staging`,
 `homelab`). If your phone or emulator still lists them, they can no longer be reached: remove them, or clear the app's data.
 
 ### Working on kube-kmp at the same time
@@ -280,7 +281,7 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | `data-db` | The encrypted database: clusters, the settings document of each, identities, consent, navigation state, the logs, the discovery cache | `domain`; JSON for the settings document only |
 | `data-vault` | Android only: the vault on the Keystore, client certificate keys, the key of the database, the biometric prompt and its proofs | `domain` |
 | `data-kube` | The gateway: sessions, the connection probe, the kubeconfig reader, OIDC login, discovery, live tables, objects, events, logs, YAML, schemas, access reviews, the sealing of a manifest's Secrets, and the one mapping from `KubeException` to `KubeFailure`. It sends no write itself. JVM target, which Android uses | `domain`, `data-kube-writes`, `kube-kmp` |
-| `data-kube-writes` | The write channel, the only code that sends a write, opens an exec or forwards a port. JVM target | `domain`, `kube-kmp` |
+| `data-kube-writes` | The write channel, the only code that sends a write, opens an exec or forwards a port to a cluster. JVM target | `domain`, `kube-kmp` |
 | `data-helm` | The decoder of Helm's stored releases: base64, gzip (java.util.zip on the JVM) and JSON, each within `HelmLimits`, and the bounded YAML emitter of the values (no YAML library). Reads no cluster, sends nothing. JVM target | `domain`; of the libraries only coroutines and JSON |
 | `data-observability` | The decoders of metrics-server's answers (node and pod usage and the APIService's condition, within `MetricsLimits`) and of Prometheus's query API (matrix and vector results, within `PrometheusLimits`). Reads no cluster, sends nothing. JVM target | `domain`; of the libraries only JSON |
 | `ui-kit` | The design system, `UntrustedText`, and the confirmation sheet, the only maker of a `Confirmation` | `domain`, Compose |

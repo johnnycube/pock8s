@@ -1,15 +1,14 @@
 ---
 title: Roadmap
-description: What comes next in pock8s up to 1.0, version by version, what is not planned before 1.0, and which Kubernetes versions its client library covers.
+description: How pock8s grew to 1.0, version by version, what comes after 1.0, and which Kubernetes versions its client library covers.
 weight: 14
 ---
 
 pock8s {{< version >}} browses every kind and, inside a write window, runs the standard actions, edits YAML, applies
-a manifest, opens a shell and runs port-forward. This page says what comes next, in which order, and what is not
-planned before 1.0. The versions are an order, not dates, and nothing on this page is in the app until the
-[release notes](/releases/) say so.
+a manifest, opens a shell and runs port-forward. This page says what each version adds up to 1.0, and what comes after it.
+The versions are an order, not dates, and nothing on this page is in the app until the [release notes](/releases/) say so.
 
-## What comes next
+## Version by version
 
 | Version | What it adds |
 | --- | --- |
@@ -18,7 +17,7 @@ planned before 1.0. The versions are an order, not dates, and nothing on this pa
 | 0.4 | **Apply a manifest.** Create or apply objects from a manifest you paste or open, one object at a time, each with the server's dry run, a diff and the same confirmation as an edit. Showing a Secret's value after you verify again with your fingerprint or screen lock, one value at a time, for two minutes. Another app, such as poctos, can ask pock8s to open a cluster by its address. 0.4.0 has all of this; the fixes of what the checks of 0.4.0 found came with 0.9.0. The terminal and port-forward, first planned here, came early in 0.2.0 |
 | 0.5 | **Better views for common CRDs.** Every CRD already gets a generic view. Descriptors, small files that describe a kind, add tailored columns, health, relations and actions for Flux, Argo CD, CloudNativePG, cert-manager and Cilium. You can load your own descriptors from a file; those only change what is shown and run no actions. 0.9.0 has all of this |
 | 0.6 | **More clusters, more signal.** Search across clusters, CPU and memory from metrics-server, Prometheus charts, Helm releases to read. 0.9.0 has all of this |
-| 1.0 | **Release.** An accessibility pass on a phone and a check on a tablet, both done by the maintainer, a performance budget, a reproducible build, and a guide that covers every feature |
+| 1.0 | **Release.** An accessibility pass on a phone and a check on a tablet, both done by the maintainer, a performance budget, a reproducible build, and a guide that covers every feature. The [demo cluster](../demo/), a made-up cluster inside the app that sends nothing. The first version for Google Play |
 
 1.0 is released only after a security review, a usability review and an architecture review of what is built, with every finding fixed or accepted with a reason.
 
@@ -29,9 +28,9 @@ kube-kmp 1.0.0 has such a run for all four ([its compatibility
 table](https://github.com/johnnycube/kube-kmp/blob/main/docs/COMPATIBILITY.md)). That is a test of the library, not of
 the app. Older minors work on a best-effort basis down to the features the library needs; nothing is promised for them.
 
-## Not planned before 1.0
+## After 1.0
 
-These come after 1.0:
+These are not in 1.0:
 
 - An encrypted export and import of your clusters and settings.
 - Cloud logins for EKS, GKE and AKS. Until then a kubeconfig user who logs in through a cloud provider is imported
@@ -41,8 +40,6 @@ These come after 1.0:
 - Snapshots of a cluster for reading offline.
 - Pinned objects on Home, with their live status. Today you pin clusters and kinds.
 - Attach, that is attaching to a running container as `kubectl attach` does. There is no date for it.
-- A demo mode with sample clusters, to try pock8s without a real cluster.
-- Google Play, once there is a demo mode. See "Where to get it".
 - F-Droid, later and without a date. See "Where to get it".
 
 Apps for iOS, desktop and web are planned too. There is no date for them, and no promise of one.
@@ -52,12 +49,12 @@ actions that need more than one call, an account, a sync service and a push rela
 
 ## Where to get it
 
-Today each release is one signed APK on GitHub Releases, which [Obtainium](../install/#obtainium) can follow.
-Google Play is planned after 1.0, once there is a demo mode. F-Droid is to follow later, without a date, with the same
-signature as on GitHub, the project's own.
+Each release is one signed APK on GitHub Releases, which [Obtainium](../install/#obtainium) can follow. From 1.0.0 the
+same version goes to Google Play too; it appears there once Google has approved it. F-Droid is to follow later, without
+a date, with the same signature as on GitHub, the project's own.
 
-A Google Play version will be signed with a different key: the project's release key is not handed to Google. Android
-does not let an app signed with one key update an app signed with another, so an install from Play and an install from GitHub or F-Droid could not update each other. Moving from
-one to the other would mean uninstalling pock8s, which deletes its vault and your clusters. Until there is an export and
-import, which is planned after 1.0, you would add your clusters again. Credentials will be in the export only if you choose so, and
+The version on Google Play is signed with a different key: the project's release key is not handed to Google. Android
+does not let an app signed with one key update an app signed with another, so an install from Google Play and an install
+from GitHub or F-Droid cannot update each other. Moving from one to the other means uninstalling pock8s, which deletes
+its vault and your clusters. Until there is an export and import, which is planned after 1.0, you add your clusters again. Credentials will be in the export only if you choose so, and
 client certificate keys held by the Keystore cannot be exported: you import those certificates again.

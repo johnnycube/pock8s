@@ -54,8 +54,8 @@ app cannot learn which clusters you have, and no web page can start it.
 - Login uses the authorization code flow with PKCE (S256) in the browser; `state` and the ID token are checked.
 - The redirect listener binds the phone's loopback address only, on port 8000 or 18000.
 - A cluster can instead [sign in through the pock8s link](/docs/sign-in/#sign-in-through-the-pock8s-link), an Android
-  app link that only the release build opens, off until you turn it on. pock8s takes a login from it only while it
-  waits for one, and only with that login's `state` and issuer.
+  app link that Android opens only in a build whose signing certificate this website names, off until you turn it on.
+  pock8s takes a login from it only while it waits for one, and only with that login's `state` and issuer.
 - Before a login is sent to a server for the first time, pock8s asks you to allow that server.
 
 ## Clusters are read-only until you open a window
@@ -69,7 +69,19 @@ lock, until you open a window for it with your fingerprint or screen lock. The w
 only in memory, and closes when pock8s locks, has been in the background for about a second or the cluster is removed.
 Every write, shell and port-forward goes through one gate that checks the window and your confirmation again right
 before it sends, and into a local, append-only [action log](/docs/write-safety/#the-action-log) you can export. The
-command palette runs no writes. See [Write window and action log](/docs/write-safety/).
+[demo cluster](#the-demo-cluster) passes the same gate, but is not in the log. The command palette runs no
+writes. See [Write window and action log](/docs/write-safety/).
+
+## The demo cluster
+
+The [demo cluster](/docs/demo/) is in every build and comes only when you tap **Try the demo cluster**.
+
+- One fixed ID chooses it, never a name or an address, and no imported cluster gets that ID. So a real cluster is never
+  answered by the demo, and the demo never reaches a server.
+- It has no credential and cannot read the vault. It is behind the same app lock.
+- A change on it needs the write window and your confirmation, like any other. It changes only the app's memory and is
+  not written to the action log.
+- Its only socket is the listener of a port-forward, on `127.0.0.1`. pock8s answers there itself, with a fixed page.
 
 ## On the screen
 
@@ -115,13 +127,16 @@ command palette runs no writes. See [Write window and action log](/docs/write-sa
 ## No backend
 
 No account, no analytics, no crash upload, no relay server. The app talks only to the clusters and identity
-providers you configure. Release builds strip the app's log calls. See [Privacy](/privacy/).
+providers you configure. The demo cluster answers inside the app. Release builds strip the app's log calls. See
+[Privacy](/privacy/).
 
 ## Releases and supply chain
 
 - Releases after 0.4.0 are built from their tag by a workflow on GitHub, and the maintainer signs that very APK on their own
-  computer. The signing key is not on GitHub. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before
-  you install.
+  computer. The signing key is not on GitHub. Every APK on GitHub is signed with the same key; [check its
+  fingerprint](/docs/install/#verify-the-apk) before you install.
+- The version for Google Play comes from the bundle of the same workflow run. Google builds its APKs from it and signs
+  them with a key that Google generates; the project's release key is never given to Google.
 - Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
 - The app exports three components: its launcher activity; the activity behind the pock8s link, which takes only the
   address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing; and the entry through which [another
@@ -159,7 +174,8 @@ Problems in the Kubernetes client library, kube-kmp, belong to its own security 
 
 ### Supported versions
 
-Only the latest release receives security fixes. There are no long-term support branches.
+Only the latest release receives security fixes. There are no long-term support branches. A release can appear on
+Google Play later than on GitHub, because Google reviews it first.
 
 ### Scope
 

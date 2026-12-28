@@ -27,7 +27,8 @@ security policy. If you are unsure where a problem lives, report it here.
 
 ## Supported versions
 
-Only the latest release receives security fixes. There are no long-term support branches.
+Only the latest release receives security fixes. There are no long-term support branches. A release can appear on Google Play later
+than on GitHub, because Google reviews it first.
 
 ## Verifying a release
 
@@ -60,15 +61,15 @@ This is so after 0.4.0. Older releases have no SBOM and no attestation, not all 
 workflow, and the workflow signed some of them with a key kept in GitHub's secrets. They were made before the source was public; GitHub
 shows only 0.4.0 of them.
 
-There are two ways to check the APK. The first is the certificate. Every release is signed with the same key; its
-certificate's SHA-256 fingerprint is
+There are two ways to check the APK from GitHub. The first is the certificate. Every APK on GitHub is signed with the same key, the
+release key; its certificate's SHA-256 fingerprint is
 
 ```
 EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7
 ```
 
-Check it with `apksigner verify --print-certs pock8s-<version>.apk` before installing. An APK signed with
-another key is not from this project.
+Check it with `apksigner verify --print-certs pock8s-<version>.apk` before installing. An APK from GitHub that
+is signed with another key is not from this project.
 
 This is the check that counts. The second adds to it, a build of your own: [docs/RELEASING.md](docs/RELEASING.md), "Reproduce a
 release", says how to build the APK from its tag and compare the two, byte for byte but the signature.
@@ -83,6 +84,11 @@ gh attestation verify pock8s-<version>.cdx.json --repo johnnycube/pock8s \
 ```
 
 Without `--source-ref` it would also accept a file that the workflow made on some branch.
+
+An install from Google Play is signed by Google, with an app signing key that Google generates for pock8s, not with the release key. So
+it shows another certificate, and it cannot update an install from GitHub or be updated by one. Google builds it from the bundle of the
+same workflow run, which is signed for the upload with the upload key; no installed app carries that one.
+[docs/RELEASING.md](docs/RELEASING.md), "Verify a Play build", says how to compare the code of a Play install with the APK on GitHub.
 
 ## Scope
 

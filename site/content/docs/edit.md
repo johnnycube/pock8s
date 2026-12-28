@@ -8,7 +8,8 @@ weight: 9
 reaches the cluster until the server has answered a dry run of exactly your change, you have seen the diff, and you
 confirm it. The editor needs `update` on the object; without it, Edit YAML stays visible with the
 permission it needs, and in the detail with a lock. A kind whose API offers no `update` at all, as the server's
-discovery lists it, has no Edit YAML.
+discovery lists it, has no Edit YAML. The account of the [demo cluster](../demo/) has no `update`, so nothing can be edited
+there.
 
 Edit YAML changes one object as it is on the cluster. To create objects, or to apply YAML you keep elsewhere, such as a
 file from a repository, use [Apply a manifest](../apply/): it sets the fields the manifest names and leaves the

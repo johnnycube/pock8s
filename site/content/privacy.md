@@ -1,7 +1,10 @@
 ---
-title: Privacy
-description: "What pock8s and this website collect: the app nothing about you, the website's server a shortened IP address, kept for 30 days."
+title: Privacy policy
+description: "The privacy policy of pock8s and this website: the app collects nothing about you, the website's server keeps a shortened IP address for 30 days."
 ---
+
+This is the privacy policy of the Android app pock8s and of this website. pock8s is made by Johannes Küber. For
+questions about it, use the contact on the [imprint page](https://johanneskueber.com/imprint/).
 
 ## The app
 
@@ -10,7 +13,13 @@ pock8s collects nothing about you and sends nothing to the project.
 - There is no account, no analytics, no telemetry and no crash upload, and the app itself talks to no server of the
   project. Android, not the app, fetches one file from this website when you install or update pock8s: see [Logins
   through the pock8s link](#logins-through-the-pock8s-link).
-- The app connects only to the Kubernetes API servers and the OIDC identity providers that you configure.
+- The app connects only to the Kubernetes API servers and the OIDC identity providers that you configure. Connections are
+  encrypted with TLS, and the server's certificate is checked. There are two exceptions, both only outside production and
+  only when you choose them for a cluster: a cluster can skip the check of the certificate, or be reached over plain
+  `http://`, which is not encrypted. pock8s sends no credentials over plain `http://`.
+- The [demo cluster](/docs/demo/) is made up and answers inside the app. It has no credential, and nothing is sent for it.
+  A port-forward on it listens on `127.0.0.1` on your phone, where other apps on the phone can reach it. pock8s answers
+  with a fixed page, connects to nothing and keeps nothing of the request.
 - An OIDC login opens your browser in a Custom Tab. Your browser handles that page under its own privacy policy.
 - Unless you turn [Prometheus charts](/docs/prometheus/) off for a cluster, opening the overview of a node, a pod or a
   workload asks that cluster's API server for Services that are labelled as a Prometheus. When there is exactly one, or you
@@ -39,6 +48,10 @@ pock8s collects nothing about you and sends nothing to the project.
   write that was sent takes two. It leaves the phone only when you export it as CSV to a place you choose. The
   [security log](/docs/write-safety/#the-security-log) has events such as imports, removals, pinned CAs and shown
   Secrets. pock8s does not show or export it. The lines of both logs stay when you remove a cluster.
+- **The demo cluster,** while you have it, is one of your clusters in the same database, with what you chose on it, such as
+  the namespace, favourites and sort. Removing it deletes that. What you change on it is held in memory until Android ends
+  the app's process. The action log has nothing of it. The security log keeps a line when you show the values of one of its
+  Helm releases, when you change one of its settings so that it protects less, and when you remove it.
 - **Cluster data** (lists, objects, YAML, events, logs, CPU and memory, Prometheus charts, Helm releases, the output
   of a shell) is held in memory while you look at it and is not written to disk.
 - **A Secret's value you show** after a fresh verification is never written to disk or logged. pock8s drops it when the
@@ -59,9 +72,19 @@ pock8s collects nothing about you and sends nothing to the project.
   deletes it.
 - Android backup and device transfer are off, so none of this goes into a cloud backup.
 
-Removing a cluster deletes its settings and its credentials from the device; the lines about it in the two logs stay.
-**Reset local data**, which pock8s offers only when its database does not open, starts new logs and keeps the old file
-aside, encrypted, until the next reset. Uninstalling the app deletes everything.
+### Retention and deletion
+
+What pock8s stores is on your phone alone, and you decide how long it stays:
+
+- Removing a cluster deletes its settings and its credentials from the phone. The lines about it in the two logs stay.
+- The action log and the security log each keep their newest 5,000 lines and drop older ones.
+- **Reset vault**, which pock8s offers when its vault cannot be opened, deletes the stored credentials. Your clusters stay.
+- **Reset local data**, which pock8s offers only when its database does not open, starts new logs and keeps the old file
+  aside, encrypted, until the next reset.
+- Uninstalling pock8s, or clearing its storage in Android's settings, deletes everything.
+
+The project has none of this data, so it has nothing to hand out or delete. What the server of this website keeps, and for
+how long, is under [This website](#this-website).
 
 ### Permissions
 
@@ -83,6 +106,11 @@ anything; it keeps other apps from sending messages to parts of pock8s that are 
 
 The APKs are hosted on GitHub Releases. When you download a release, or when Obtainium checks for updates, GitHub
 serves the files under [GitHub's own privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+If you install pock8s from Google Play, Google handles the download, the updates and what it learns from them under [its own
+privacy policy](https://policies.google.com/privacy). If you let Android share usage and diagnostics data, Google also
+records crashes, freezes and similar measurements of apps and shows them to their developers in summary. pock8s adds
+nothing to this: the app contains no analytics, no advertising and no crash reporting of its own.
 
 ## This website
 
@@ -113,7 +141,7 @@ everything your identity provider put into the address: the login's code, its `s
 provider's own address and a session ID. The whole address stands in the server's log line, beside the shortened IP
 address, and is kept for 30 days like the rest of the log.
 
-What limits the harm:
+What else protects the login:
 
 - If your identity provider checks PKCE, as current ones do, the code alone logs nobody in: the provider also asks for
   a secret that pock8s made up for this one login. That secret is never in the address; pock8s keeps it in memory only
@@ -130,3 +158,8 @@ If you do not want this, leave the setting off.
 ### Links
 
 Links to other sites, such as GitHub, take you to sites with their own policies.
+
+## Changes to this policy
+
+This policy is about pock8s {{< version >}} and about this website as it is now. When either changes what it does with
+data, this page changes with it. Its earlier texts are in the history of the project's public repository.

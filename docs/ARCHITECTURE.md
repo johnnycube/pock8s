@@ -17,8 +17,9 @@ flowchart TD
     vault[data-vault]
     gateway[data-kube]
     channel["data-kube-writes: the write channel"]
+    demo["data-demo: the demo cluster, in memory"]
     lib[kube-kmp]
-    app --> features & descriptors & db & vault & gateway
+    app --> features & descriptors & db & vault & gateway & demo
     features --> kit & nav & domain
     features -- "feature-terminal" --> terminal
     kit --> domain
@@ -26,6 +27,7 @@ flowchart TD
     descriptors --> domain
     db --> domain
     vault --> domain
+    demo --> domain
     gateway --> domain & channel & lib
     channel --> domain & lib
     lib -- "HTTPS, WebSocket" --> api[API servers of the clusters]
@@ -41,8 +43,10 @@ Dependencies point inward. `checkModuleDependencies` fails the build for one tha
 - **`domain`** is pure Kotlin: what a cluster and an object are, the ports, one class per use case, and who may write when.
 - **`data-kube`** reads kubeconfigs, signs in, opens the sessions and turns every `KubeException` into a `KubeFailure`. Beside the write
   channel no other module knows kube-kmp.
-- **`data-kube-writes`** is the only code that sends a write, opens a shell or forwards a port. It alone may compile against the
-  library's writes.
+- **`data-kube-writes`** is the only code that sends a write, opens a shell or forwards a port to a cluster. It alone may compile against
+  the library's writes.
+- **`data-demo`** is the demo cluster. Its session factory stands in front of the gateway's and answers for the demo's fixed id alone, from
+  memory. It knows no client and no vault, and reaches no server ([decision 0010](decisions/0010-demo-cluster.md)).
 - **`data-vault`** keeps the credentials, sealed by a key in the Android Keystore that a fingerprint, a face or the PIN unlocks.
   **`data-db`** keeps the rest in SQLCipher: the clusters without their credentials, and the logs of what was written and shown.
 - **`data-helm`** and **`data-observability`** decode what the gateway read, Helm's releases, metrics-server's usage and
@@ -82,6 +86,7 @@ Dependencies point inward. `checkModuleDependencies` fails the build for one tha
   source (CONTRIBUTING.md, "Writes").
 - A credential is in the vault and in an open session only: in no database, log, message or saved state.
 - The app connects to the clusters and the identity providers that the user imported and to nothing else. The page of a login opens in the browser.
+  The demo cluster connects to nothing; a port-forward of it listens on the loopback address.
 - Three entries are open to other apps: the launcher, the return of a login, and the request to open a cluster by its address.
 - What the release APK is built from is listed in an SBOM (`./gradlew writeSbom`), and the licences screen is held against it.
 - Two builds of one commit give the same APK ([RELEASING.md](RELEASING.md), "Reproduce a release").

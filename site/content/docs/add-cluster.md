@@ -5,7 +5,8 @@ weight: 2
 ---
 
 You add clusters from a kubeconfig or by hand. Open **Add a cluster** from Home, from the cluster picker, or type
-`import` in the [command palette](../navigate/#command-palette).
+`import` in the [command palette](../navigate/#command-palette). No cluster at hand? The same screen offers **Try the
+demo cluster**: see [Demo cluster](../demo/).
 
 ## Four sources
 
@@ -32,7 +33,7 @@ screen says that it did not arrive. pock8s waits for at most two files at once: 
 arrived, it opens no more until they do, and says so. Paste the text instead, or close pock8s completely: stop a running
 port-forward, then swipe pock8s away from the recent apps, and open it again.
 
-{{< screenshot src="feature-clusters/add-choose/compact-dark.png" alt="Add a cluster: the four sources Open a kubeconfig file, Paste a kubeconfig, Scan a QR code and Enter by hand" caption="The four sources" >}}
+{{< screenshot src="feature-clusters/add-choose/compact-dark.png" alt="Add a cluster: the four sources Open a kubeconfig file, Paste a kubeconfig, Scan a QR code and Enter by hand, and below them the card No cluster at hand? with the button Try the demo cluster" caption="The four sources, and the demo cluster" >}}
 
 ## Scan a QR code
 
@@ -72,7 +73,7 @@ again after the unlock.
 
 A QR code that holds no kubeconfig, such as a link or a Wi-Fi code, is refused without showing what it holds.
 
-{{< screenshot src="feature-clusters/add-choose-camera-settings/compact-dark.png" alt="Add a cluster with the notice: Android no longer asks for camera access for pock8s. Allow the camera in the app's settings, or use another source. Below it Open settings" caption="After the second refusal" >}}
+{{< screenshot src="feature-clusters/add-choose-camera-settings/compact-dark.png" alt="Add a cluster with the notice: Android no longer asks for camera access for pock8s. Allow the camera in the app's settings, or use another source. Below it Open settings, beside it Dismiss. The four sources follow, then the card No cluster at hand?, cut off at the edge" caption="After the second refusal" >}}
 
 ## Review the import
 
@@ -159,6 +160,8 @@ login can also [sign in through the pock8s link](../sign-in/#sign-in-through-the
 address. **Confirming a write** says whether a write that asks you to hold its button asks for the
 [typed name](../write-safety/#hold-or-type) instead. **Prometheus charts** says where the [Prometheus charts](../prometheus/) of the cluster come from, and turns them
 off. To keep a read-only and an admin identity for one cluster, add it twice: see [Read-only and admin registrations](../registrations/).
+
+The [demo cluster](../demo/) keeps its name and code, and has no server, login or charts to set.
 
 Removing a cluster closes its [write window](../write-safety/) and deletes its settings and its credentials from this
 device. A write that has not been sent yet is refused. The lines about it in the [action

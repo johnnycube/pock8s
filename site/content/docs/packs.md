@@ -95,7 +95,7 @@ link to its requests: open **Certificate requests** and filter by the name.
 A cert-manager Certificate offers **Renew**, as `cmctl renew` does it: pock8s sets the certificate's Issuing
 condition, and cert-manager issues it again with a new certificate request. After a failed issuance cert-manager
 waits, up to 32 hours, before it tries again; **Renew** then makes it try at once. While a certificate is being
-issued, **Renew** is not offered.
+issued, **Renew** is not offered. The [demo cluster](../demo/) has two certificates to try it on.
 
 ## CloudNativePG
 

@@ -220,6 +220,10 @@ Yes, inside a [write window](../write-safety/): the [standard actions](../action
 object's detail, [Edit YAML](../edit/), [Apply a manifest](../apply/), a [shell in a container](../terminal/) and a
 [port-forward](../port-forward/). The command palette runs no write actions; its `apply` opens the apply screen.
 
+## Can I try pock8s without a cluster?
+
+Yes, with the [demo cluster](../demo/), a made-up cluster inside the app.
+
 ## Does pock8s send data anywhere?
 
 The app sends data only to the clusters and identity providers you configure. This website's server keeps a log with a

@@ -6,7 +6,8 @@ weight: 8
 
 pock8s shows the Helm releases of a cluster, read-only: their status and history, the manifest each revision applied, the
 diff between two revisions, and, after you verify again, the values. It reads what Helm keeps in the cluster, so it needs
-no helm binary and no chart repository. It sends nothing but reads, and no rollback.
+no helm binary and no chart repository. It sends nothing but reads, and no rollback. The [demo cluster](../demo/) has two
+releases to look at.
 
 pock8s reads releases kept by Helm's default storage, one Secret per revision (`sh.helm.release.v1.<release>.v<revision>`),
 of Helm 3 and Helm 4 alike. Releases kept by the ConfigMap or SQL driver are not shown.

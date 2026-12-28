@@ -130,10 +130,12 @@ params:
       pock8s is an Android app for phones and tablets, Android 11 or newer, for people who run Kubernetes clusters and know
       kubectl and k9s. It lists every kind the server serves, unknown custom resources included, and shows objects, their
       YAML, events and logs. Every cluster is read-only until the user opens a write window of 10 minutes; every write is
-      confirmed and recorded in an action log on the phone.
+      confirmed and recorded in an action log on the phone. A demo cluster inside the app shows it without a real cluster; it
+      is made up, and nothing is sent.
 
       It talks only to the clusters and identity providers the user configures. Each release is a signed APK on GitHub
-      Releases; the app is not in the Play Store or on F-Droid. It is licensed under the Apache License 2.0.
+      Releases, and from 1.0.0 the same version goes to Google Play; the app is not on F-Droid. It is licensed under the
+      Apache License 2.0.
 
   # The home page shows the app's dark goldens on the light page too, one look for all pictures. Since 0.1.4 the app
   # follows the system's theme; leave this out to show the light goldens on the light page.

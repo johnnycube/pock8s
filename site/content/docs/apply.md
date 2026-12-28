@@ -27,7 +27,8 @@ cluster before you confirm.
 - In the [command palette](../navigate/#command-palette), `apply` opens it on the cluster in view, with the dock's
   namespace.
 
-The screen is not on Home or on the detail of an object, and other apps cannot share a file to it.
+The screen is not on Home or on the detail of an object, and other apps cannot share a file to it. The [demo
+cluster](../demo/) does not apply manifests.
 
 ## Three ways in
 

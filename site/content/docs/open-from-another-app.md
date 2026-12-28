@@ -55,7 +55,7 @@ the request waits until you are back in pock8s, within the time under [Limits](#
   is not read, and pock8s only comes to the front. So is an address of the phone itself (`localhost`, `127.0.0.1`,
   `::1`) and no address (`0.0.0.0`, `::`). A missing port means 443, as kubectl reads it, and pock8s shows such an
   address without the port.
-- Clusters that use plain `http://` never match.
+- Clusters that use plain `http://` never match, and neither does the [demo cluster](../demo/).
 - pock8s keeps the request in memory only. If Android ends pock8s before you unlock it, the request is gone.
 
 ## For app developers

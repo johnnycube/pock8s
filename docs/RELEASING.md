@@ -4,14 +4,15 @@ A release is a `v<version>` tag in this repository, signed by the maintainer. Pu
 checks the tag, tests and builds the APK and the bundle for Google Play, and leaves both unsigned in a draft release. The maintainer signs
 those very files on their own computer and publishes them, both with `scripts/release.sh` ("The release script"). So the published APK is
 the one GitHub built plus a signature, and no signing key is on GitHub ([decision 0008](decisions/0008-releases-signed-locally.md),
-[decision 0009](decisions/0009-one-release-script.md)). Obtainium follows the public releases. Nothing is published to a store yet.
+[decision 0009](decisions/0009-one-release-script.md)). Obtainium follows the public releases. From 1.0.0 the bundle
+goes to Google Play ("Publish on Google Play").
 
 kube-kmp has its own versions. Releases after 0.4.0 take it from Maven Central, at the version in `gradle/libs.versions.toml`, and
 Gradle checks its files against the sums in `gradle/verification-metadata.xml`. So a kube-kmp release that the app needs is on Maven
 Central first. Releases up to 0.4.0 built it from `../kube-kmp`, at the tag named in `.github/kube-kmp-ref` of their commit: up to
 0.1.4 the tag of the same name, for 0.1.5 `v0.2.0`, for 0.2.0 `v0.3.1`, for 0.3.0 `v0.4.0` and for 0.4.0 `v0.5.0`.
 
-Google Play is next, with 1.0.0. It gets the bundle, signed with an upload key of its own ("The upload key", "Publish on Google Play").
+Google Play gets the bundle from 1.0.0 on, signed with an upload key of its own ("The upload key", "Publish on Google Play").
 Google builds the APKs from it and signs them with a key that Google generates; the release key below is never uploaded to Google. F-Droid
 is to follow later, without a date, and then carries the same signature as the GitHub releases, through reproducible builds
 (`docs/ROADMAP.md`, "Distribution and signing"). `docs/fdroid/` holds the draft of the app's file for fdroiddata,
@@ -735,6 +736,9 @@ adb logcat -c
 Then set up the lock, import the kubeconfig and walk the app: Home, a list, a detail with its YAML, logs, events, the
 palette, Settings and Licences, a write on the throwaway cluster, a lock and an unlock, and a process death (`adb shell am
 kill io.github.johnnycube.pock8s.minified` while the app is in the background) that must bring back the same screen.
+Then the demo cluster, with the network off: add it with **Try the demo cluster**, scale and restart a Deployment through the write
+window, open a shell, forward the Service `web` in `shop`, open its address in the browser, see the notification and stop the forward,
+remove the demo and add it again.
 `adb logcat` must show no crash. Afterwards:
 
 ```

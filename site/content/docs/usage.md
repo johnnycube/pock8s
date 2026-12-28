@@ -5,7 +5,8 @@ weight: 8
 ---
 
 pock8s shows how much CPU and memory nodes and pods use, as `kubectl top` does. It reads the values from metrics-server,
-which k3s and most managed clusters install. It reads only; it sends nothing to the cluster.
+which k3s and most managed clusters install. It reads only; it sends nothing to the cluster. The
+[demo cluster](../demo/) shows usage too, with made-up numbers.
 
 ## In the lists
 

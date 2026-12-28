@@ -54,8 +54,8 @@ https://pock8s.johanneskueber.com/oidc/callback
 
 Android opens this address in pock8s directly, so pock8s comes back to the front by itself when the login in the
 browser is done, and no port on the phone is used. It is off for every cluster until you turn it on. Android opens the
-link in pock8s only for an app installed from the project's releases: it checks the signing certificate the website
-names. Android does not verify the link for other builds. On such a build you can allow it by hand in Android's
+link in pock8s only when the app's signing certificate is one that this website names. It does not verify the link for
+other builds. On such a build you can allow it by hand in Android's
 settings: **Apps**, pock8s, **Open by default**, **Add link**, and tick `pock8s.johanneskueber.com`.
 
 1. Allow the redirect URI at your identity provider, for the client this cluster logs in with. The loopback

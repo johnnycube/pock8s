@@ -27,6 +27,10 @@ This is about pock8s {{< version >}}.
   question is open, nothing behind or beside it is read, and a sheet is read from its title each time it opens. A write that still waits to
   be sent can be cancelled beside a screen's own sheet, such as the actions of a row, by touch and with a screen reader.
   With a keyboard, or under a picker, the palette or a question, close that first.
+- **The demo cluster is named in words.** The word Demo stands beside its code or name, and a screen reader hears "Demo
+  cluster" first where it reads the cluster's chip. A line above its screens says "Demo: a made-up cluster. Nothing is
+  sent."; a screen reader reads it before the screen, and it is not announced. In a window as low as a phone held
+  sideways the line is left out, and the word stands in the dock.
 - **Each control is said once.** What a screen reader says of a button, a chip or a field you can press is not followed by the
   text written on it. Where pock8s adds words to a label, they follow the text of the label, so that Voice Access can find
   the control by it. Some controls are named by what they are first: the chips of the cluster, the namespace and the kind
@@ -145,6 +149,7 @@ The maintainer also checked the app on a tablet.
 - It went through the core flows. Which of the single points under "Built for" came up in it is not recorded. What a
   screen reader is told is also checked by tests, and confirmations, sheets, adding a cluster, lists, the YAML tab, Edit
   YAML, Apply, the terminal and a lost cluster were heard with TalkBack on an emulator.
+- The demo cluster is newer than the walk and was not part of it. What a screen reader is told there is checked by tests.
 - No check is recorded with TalkBack on a tablet, with a hardware keyboard on a device or in freeform windows.
 - Which build of the app was on the phone is not recorded. No check of the release build on a device is recorded.
 

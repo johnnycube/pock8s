@@ -47,6 +47,7 @@ ALLOW=(
   "github.com/johnnycube/"                      # the project, its releases, licence, kube-kmp, security advisories
   "github.com/ImranR98/Obtainium"               # install docs
   "docs.github.com/en/site-policy/"             # privacy page: GitHub's privacy statement
+  "policies.google.com/privacy"                 # privacy page: Google's privacy policy, for installs from Google Play
   "kubernetes.io/docs/"                         # links into the Kubernetes docs
   "www.w3.org/2000/svg"                         # SVG namespace in inline icons, never fetched
   "www.w3.org/1999/xhtml"                       # XHTML namespace in sitemap.xml

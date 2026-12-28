@@ -6,7 +6,8 @@ weight: 9
 
 The standard actions change one object: scale it, restart or undo a rollout, cordon a node, run a CronJob now, edit
 labels and annotations, or delete it. Every action asks before it changes the cluster, and on a cluster behind a
-[write window](../write-safety/), which today is every cluster, it first needs the window open.
+[write window](../write-safety/), which today is every cluster, it first needs the window open. To try them without a cluster
+of your own, use the Deployments and pods of the [demo cluster](../demo/).
 
 ## Where they are
 

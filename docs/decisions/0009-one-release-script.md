@@ -1,11 +1,11 @@
 # 0009: One script makes a release, and the key comes from a secret store
 
-Status: accepted (26 December 2026). It adds to [0008](0008-releases-signed-locally.md), and prepares Google Play, which is not part of 1.0.
+Status: accepted (26 December 2026). It adds to [0008](0008-releases-signed-locally.md), and prepares Google Play, which begins with 1.0.0.
 
 ## Context
 
 The maintainer's half of a release was a list of commands, and the release key lay on that computer all the time. The sibling app poctos
-is released to Google Play too, and there two procedures could drift apart. pock8s follows it to Google Play later.
+is released to Google Play too, and there two procedures could drift apart. pock8s follows it to Google Play with 1.0.0.
 
 ## Decision
 
@@ -16,9 +16,10 @@ is released to Google Play too, and there two procedures could drift apart. pock
 - The scripts and tools are those of poctos but for names, the half for Google Play included. One line, `NO_PLAY_BUNDLE` in
   `tools/sign-release.py`, can switch that half off: the script then says so and goes on with GitHub, and a bundle in the draft is refused.
   It was off until the build made a bundle.
-- When pock8s goes to Google Play, one release goes to both, from one tag and one build of GitHub's. Google Play comes first and GitHub
-  last, because Google can refuse an upload and a public release cannot be taken back. The upload may then use a service account of
-  Google's, for testing tracks unless the maintainer names production and confirms it. No workflow gets a key or that account.
+- From 1.0.0 one release goes to both, from one tag and one build of GitHub's. The upload to Google Play comes first and GitHub last,
+  because Google can refuse an upload and a public release cannot be taken back. GitHub waits for the upload only, not for Google's
+  review: the version is public on Google Play when Google has approved it. The upload may use a service account of Google's, for testing
+  tracks unless the maintainer names production and confirms it. No workflow gets a key or that account.
 
 ## Consequences
 

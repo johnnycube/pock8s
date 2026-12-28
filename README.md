@@ -53,6 +53,9 @@ What it does:
 - **Import clusters** from a kubeconfig file, pasted text, a QR code or manual entry. A review screen shows
   every context, its findings and what is kept before anything is saved or any network call is made. The
   server's certificate is pinned only after you compared its fingerprint; a changed CA blocks the connection.
+- **Demo cluster:** a made-up cluster inside the app, to look at pock8s without a cluster of your own. It needs no
+  credential and no network. It comes only when you tap **Try the demo cluster**, and its screens say that it is the
+  demo. What you change on it changes the app's memory only and is not written to the action log.
 - **Credentials:** bearer tokens, client certificates (the private key becomes a non-exportable Keystore key)
   and OIDC login with PKCE through a Custom Tab and a loopback redirect or, opt-in per cluster, an app link, with
   refresh.
@@ -126,8 +129,7 @@ What it does not do yet:
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
 - No iOS, desktop or web app yet. They are planned, but there is no date for them, and no promise of one. The shared modules
   are Kotlin Multiplatform and also compile for iOS, but there is no app for it.
-- No store listing. The APK is attached to each GitHub Release; Google Play is planned after 1.0, F-Droid is to
-  follow later.
+- No F-Droid listing. It is to follow later, without a date.
 
 The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md).
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says on one page how the app is put together, and [docs/spec.md](docs/spec.md)
@@ -140,9 +142,15 @@ refuse devices whose Keystore is software only, which includes the Android emula
 
 ## Install
 
-Download `pock8s-<version>.apk` from the [GitHub Releases](https://github.com/johnnycube/pock8s/releases) and
+**GitHub.** Download `pock8s-<version>.apk` from the [GitHub Releases](https://github.com/johnnycube/pock8s/releases) and
 check its signature before installing it; the certificate fingerprint is in [SECURITY.md](SECURITY.md). Obtainium can
 follow the releases and install updates; each release has exactly one APK.
+
+**Google Play.** From 1.0.0 the same version goes to Google Play as well. It appears there once Google has approved it,
+which can be later than the release on GitHub. Google signs that build with a key of its own.
+
+The two are signed with different keys, so Android does not let one update the other. To change from one to the other,
+uninstall pock8s first. That deletes its vault and your clusters, and there is no export yet.
 
 ## Build
 

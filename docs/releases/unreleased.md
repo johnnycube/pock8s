@@ -13,6 +13,8 @@ Kubernetes project.
 
 ## What it does
 
+- **A demo cluster** inside the app, to look around without a cluster of your own. It is made up, needs no credential and no network, and
+  comes only when you tap **Try the demo cluster**.
 - **Import clusters** from a kubeconfig file, pasted text, a QR code or by hand, and review them before anything is stored. Sign in with
   a token, a client certificate or OIDC.
 - **Home** lists what needs attention in all your clusters.
@@ -37,12 +39,31 @@ Kubernetes project.
 - No cloud logins (EKS, GKE, AKS) and no exec plugins but kubelogin's `oidc-login`, which pock8s replaces.
 - No drain, no attach, no Helm rollback and no new Secret values in **Edit YAML**.
 - No iOS, desktop or web app yet. They are planned, but there is no date for them, and no promise of one.
-- Not in the Play Store or on F-Droid. Google Play is planned after 1.0, F-Droid is to follow later.
+- Not on F-Droid. It is to follow later, without a date.
 
 Everything new since 0.4.0 is in the [notes of 0.9.0](https://github.com/johnnycube/pock8s/releases/tag/v0.9.0), the release before this
 one. "Known problems" is near the end, "Install and verify" is last.
 
 ## New since 0.9.0
+
+### The demo cluster
+
+- **Add it** with **Try the demo cluster**: on Home while you have no cluster, on the empty Clusters screen, or at the end of the first step
+  of **Add a cluster**. The word Demo stands beside its name or code, and a line above its screens says that nothing is sent.
+- **What works on it:** lists, details, events, logs, CPU and memory, two Helm releases, cert-manager with **Renew**, the standard actions of
+  a Deployment, deleting a pod, a shell that is a script, and a port-forward that pock8s answers itself. Changes ask what a production
+  cluster asks.
+- **What it does not have:** **Apply**, **Edit YAML**, Prometheus charts, Secrets to open, field descriptions and other kinds.
+- **What you change** on it lasts until Android ends the app's process, and is not written to the action log. The
+  [guide](https://pock8s.johanneskueber.com/docs/demo/) has the details.
+
+### Google Play
+
+- **pock8s goes to Google Play too.** The release workflow builds a bundle beside the APK, from the same tag and in the same run. Google
+  makes its APKs from that bundle and signs them with a key that Google generates; the release key stays with the maintainer. The version
+  appears on Google Play once Google has approved it, which can be later than this release on GitHub.
+- **An install from Google Play and one from GitHub cannot update each other,** because they are signed with different keys. To change from
+  one to the other, uninstall pock8s first. That deletes its vault and your clusters.
 
 ### Fixes
 
@@ -88,7 +109,8 @@ one. "Known problems" is near the end, "Install and verify" is last.
   sizes, split screen and rotation, and Voice Access. It was no formal audit. The maintainer also checked the app on a tablet.
   Which build was on the phone is not recorded. What was checked on an emulator was checked there with debug builds, on
   Android 17 (API level 37); the notes of 0.9.0 say for each point what was tried. No check on a device is recorded for the
-  release build, a hardware keyboard, freeform windows and the return from an OIDC sign-in.
+  release build, a hardware keyboard, freeform windows and the return from an OIDC sign-in. The demo cluster is newer than that walk
+  and was not part of it.
 
 ## Install and verify
 
@@ -103,7 +125,7 @@ apksigner verify --print-certs pock8s-1.0.0.apk
 The certificate SHA-256 digest must be `eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d5336005e7`
 (EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7), the same as every earlier release.
 `pock8s-1.0.0.apk.sha256` holds the checksum of the file, and `pock8s-1.0.0.cdx.json` lists what the app is built from, with versions and
-licences, in the format CycloneDX. The [installation guide](https://pock8s.johanneskueber.com/docs/install/) has every step.
+licences, in the format CycloneDX. On Google Play the app is signed by Google, with another certificate. The [installation guide](https://pock8s.johanneskueber.com/docs/install/) has every step.
 
 You can also build the APK yourself and compare it: `docs/RELEASING.md`, "Reproduce a release". Report security problems privately, see
 [SECURITY.md](https://github.com/johnnycube/pock8s/blob/main/SECURITY.md).

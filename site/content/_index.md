@@ -27,11 +27,11 @@ facts:
   - term: Runs on
     value: Android 11 and newer, phones and tablets
   - term: Needs
-    value: "A kubeconfig: a file, pasted text, a QR code, or one cluster typed by hand"
+    value: "A kubeconfig: a file, pasted text, a QR code, or one cluster typed by hand. The demo cluster needs none"
   - term: Talks to
     value: Only the clusters and identity providers you configure
   - term: Get it from
-    value: GitHub Releases, or with Obtainium
+    value: GitHub Releases or Obtainium, and Google Play once Google has approved the version
   - term: Licence
     value: Apache License 2.0
 
@@ -41,6 +41,13 @@ audience: >-
   around them.
 
 rows:
+  - state: works
+    name: Demo cluster
+    text: >-
+      A made-up cluster inside the app, to look around without a cluster of your own. It needs no credential and no
+      network, and its screens say that it is the demo.
+    link: docs/demo/
+    linkText: Demo cluster
   - state: works
     name: Navigation
     text: >-
@@ -135,18 +142,19 @@ rows:
     name: Cloud logins
     text: >-
       No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins other than kubelogin's `oidc-login`.
-    link: docs/roadmap/#not-planned-before-10
+    link: docs/roadmap/#after-10
     linkText: After 1.0
   - state: notyet
-    name: Store listing
-    text: No Play Store or F-Droid listing. The APK is attached to each GitHub Release. Google Play is planned after 1.0, F-Droid is to follow later.
+    name: F-Droid
+    text: No F-Droid listing. It is to follow later, without a date.
     link: docs/roadmap/#where-to-get-it
     linkText: Where to get pock8s
 
 screens:
   intro: >-
     The layout follows the window, not the device: two-line rows on a phone, the full table, a rail and a breadcrumb
-    on a tablet. The pictures come from the app's screenshot tests, with made-up clusters, in the app's dark theme.
+    on a tablet. The pictures come from the app's screenshot tests, with clusters made up for the tests, in the app's dark
+    theme.
   tablet:
     shot: feature-shell/home-mixed/expanded
     ratio: "1280/425"
@@ -206,8 +214,8 @@ security:
 
 install:
   needs: >-
-    pock8s needs Android 11 or newer, a screen lock, and a Keystore in secure hardware. It is not in the Play Store or
-    on F-Droid: each release is one signed APK.
+    pock8s needs Android 11 or newer, a screen lock, and a Keystore in secure hardware. Each release is one
+    signed APK on GitHub, and from 1.0.0 the same version goes to Google Play. It is not on F-Droid.
   steps:
     - title: Download the APK
       text: >-
@@ -216,13 +224,16 @@ install:
         which keeps the app up to date.
     - title: Check the signature
       text: >-
-        Every release is signed with the same key. Run `apksigner verify --print-certs pock8s-{version}.apk`; the
+        Every APK on GitHub is signed with the same key. Run `apksigner verify --print-certs pock8s-{version}.apk`; the
         line with `certificate SHA-256 digest:` must show this fingerprint.
       fingerprint: true
-      after: An APK signed with another key is not from this project. Do not install it.
+      after: An APK from GitHub that is signed with another key is not from this project. Do not install it.
     - title: Open it and add a cluster
       text: >-
         pock8s starts locked: unlock it with your fingerprint, with face unlock where the phone rates it as strong,
         or with the screen lock. Then
-        [add a cluster](/docs/add-cluster/).
+        [add a cluster](/docs/add-cluster/). No cluster at hand? Try the [demo cluster](/docs/demo/).
+  note: >-
+    On Google Play the app is signed by Google, with another key. An install from there and an APK from GitHub cannot
+    update each other: see [Changing between GitHub and Google Play](/docs/install/#changing-between-github-and-google-play).
 ---

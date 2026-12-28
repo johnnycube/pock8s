@@ -5,7 +5,8 @@ weight: 5
 ---
 
 Home shows all your clusters on one screen: what needs attention in any of them, and one row per cluster with its
-health. Open it with the house button in the dock or the rail, or type `home` in the palette.
+health. Open it with the house button in the dock or the rail, or type `home` in the palette. While you have no cluster, it
+offers to add one or to look around in the [demo cluster](../demo/).
 
 Next to the **Clusters** heading, **Manage** opens the list of clusters, **Add cluster** adds one, and the settings
 button (gear) before them opens the app's [settings](../settings/): the theme, the size of rows and keys, and the lock time. With very

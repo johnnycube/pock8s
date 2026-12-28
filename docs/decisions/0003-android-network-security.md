@@ -193,7 +193,7 @@ file. It adds `checkModuleDependencies` to every module and makes `check` depend
 without editing their build files. The rule reads declared dependencies from the declaration configurations
 (`*Api`, `*Implementation`, `*CompileOnly`, `*RuntimeOnly`) and ignores plugin tool configurations.
 
-The table is the rule as first decided. Modules that came later, such as `terminal-core`, `data-helm` and `data-kube-writes`, have
+The table is the rule as first decided. Modules that came later, such as `terminal-core`, `data-helm`, `data-kube-writes` and `data-demo`, have
 rows of their own in `ModuleDependencyRules.kt`, which is what the build checks.
 
 | Module | May depend on (production) |
