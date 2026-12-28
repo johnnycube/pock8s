@@ -96,9 +96,6 @@ to the latest guide where that has no such page; a page of the coming release sa
 | `versions/versions.json` | The versions, with the newest patch release of each and its date. `layouts/` reads the release number from here, also for the home page and for `{{< version >}}` |
 | `hugo.yaml`, between `versions:begin` and `end` and between `version-mounts:begin` and `end`; `config/production/` | Written by `shared/versions.py` from that list, never by hand |
 
-`versions/v0.4/` is the guide as it was at the tag v0.4.0, with a description added to each page, the words on warranty
-added to `licences.md` and `security.md`, and without the sentence that Obtainium needs a token. It goes with 1.0.0 (`docs/RELEASING.md`, "Release steps").
-
 `content/releases/` and `content/versions.md` are about all versions and are not copied. The home page, the security and
 the privacy page at the root are those of the newest release, from `versions/vX.Y/content/`.
 

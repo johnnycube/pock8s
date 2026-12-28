@@ -28,9 +28,10 @@ This is about pock8s {{< version >}}.
   be sent can be cancelled beside a screen's own sheet, such as the actions of a row, by touch and with a screen reader.
   With a keyboard, or under a picker, the palette or a question, close that first.
 - **The demo cluster is named in words.** The word Demo stands beside its code or name, and a screen reader hears "Demo
-  cluster" first where it reads the cluster's chip. A line above its screens says "Demo: a made-up cluster. Nothing is
-  sent."; a screen reader reads it before the screen, and it is not announced. In a window as low as a phone held
-  sideways the line is left out, and the word stands in the dock.
+  cluster" first where it reads the cluster's chip. A line above its screens says "Demo: a made-up cluster. Nothing
+  leaves this phone."; a screen reader reads it before the screen, and it is not announced. In the dock of a narrow phone
+  the word gives way to that line when there is no room. In a window as low as a phone held sideways the line is left out,
+  and the word stands in the dock.
 - **Each control is said once.** What a screen reader says of a button, a chip or a field you can press is not followed by the
   text written on it. Where pock8s adds words to a label, they follow the text of the label, so that Voice Access can find
   the control by it. Some controls are named by what they are first: the chips of the cluster, the namespace and the kind
@@ -73,7 +74,8 @@ This is about pock8s {{< version >}}.
   things hold output still: scrolling back keeps the view where it is, and the line a screen reader is on keeps its text.
 - **Logs.** **Follow** is a chip that pauses and follows. A line that the keyboard or a screen reader is on pauses the log
   and stays in place while new lines arrive. The log is one stop for the Tab key. A source that stopped, a log that failed
-  and the limit of sources are announced when they happen.
+  and the limit of sources are announced when they happen. While a picker or the command palette is open, such an
+  announcement can be missed.
 - **Confirming without holding.** Many writes on a production cluster, or behind a write window, ask you to hold a button for
   a second. In the settings of a cluster you can choose to [type the object's name](/docs/write-safety/#hold-or-type)
   instead. A screen reader's long press confirms a hold as before.

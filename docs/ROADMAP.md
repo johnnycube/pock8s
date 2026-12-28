@@ -1,6 +1,6 @@
 # Roadmap
 
-How pock8s grows from the read-only browser of 0.1 into version 1.0, and what may come after it. The versions are a sequence,
+How pock8s grew from the read-only browser of 0.1 into version 1.0, and what may come after it. The versions are a sequence,
 not dates. `docs/spec.md` says what each feature is and why. Where this file and the spec disagree about when something
 ships, this file is right and the spec is corrected.
 
@@ -17,11 +17,11 @@ with the guide for that version. `docs/RELEASING.md` has the steps for the tag a
 | 0.4 | Apply a manifest | Create or apply from a pasted or opened manifest with server-side apply: one object at a time, through the dry run, diff, receipt and confirmation of the YAML editor; `force` only as its own step, confirmed by the typed name, after a field-manager conflict; Secrets in a manifest sealed at entry. Showing a Secret's value after a fresh verification, one Secret and one value at a time, for two minutes. Open a cluster from another app by its API server's address, the receiving side of poctos's "Open in pock8s". The import's scanner and pickers brought up to poctos's | Released in 0.4.0. The terminal and port-forward, first planned here, came early in 0.2.0. The fixes of what the checks of 0.4.0 found came with 0.9.0; a 0.4.1 was prepared and never tagged |
 | 0.5 | CRDs with comfort | Descriptors in the UI: columns, health, relations and actions, with the generic view as fallback. The packs for Flux, Argo CD, CloudNativePG, cert-manager and Cilium; each action is one call, those that need more are left out. Cilium is checked against fixtures only and Argo CD live only in part. User descriptors from a file, view-only | Released in 0.9.0 |
 | 0.6 | More clusters, more signal | Cross-cluster search. metrics-server top with sparklines. Prometheus charts. Helm releases, read-only | Released in 0.9.0 |
-| 1.0 | Release | The accessibility, large font and tablet pass, with TalkBack, split screen and rotation: done by the maintainer on a phone, with a check on a tablet. A cold start under 1.5 seconds and a 5,000-row list that scrolls at 60 fps on a mid-range phone. The reproducible build: two independent builds give identical APKs. The release build checked on a real phone and on a tablet, before the release. The complete user and contributor documentation, with a guide that covers every feature. The demo cluster: one made-up cluster inside the app, added only on request, that sends nothing. A bundle for Google Play, from the same tag and the same build as the APK on GitHub. kube-kmp at 1.0 with a frozen API before the app's 1.0, and taken from Maven Central | Open |
+| 1.0 | Release | The accessibility, large font and tablet pass, with TalkBack, split screen and rotation: done by the maintainer on a phone, with a check on a tablet. A cold start under 1.5 seconds and a 5,000-row list that scrolls at 60 fps, both measured by the maintainer; the device is not recorded. The reproducible build: two independent builds give identical APKs. The complete user and contributor documentation, with a guide that covers every feature. The demo cluster: one made-up cluster inside the app, added only on request, that sends nothing. A bundle for Google Play, from the same tag and the same build as the APK on GitHub. kube-kmp at 1.0 with a frozen API before the app's 1.0, and taken from Maven Central | Released in 1.0.0. No check of the release build on a phone or a tablet is recorded |
 
 Releases are numbered for what they add, not by these rows. `docs/releases/` says what each release holds.
 
-**Also open**, without a version. 1.0 does not wait for them:
+**Also open**, without a version:
 
 - Logs: a filter by regular expression, sharing a log as a file, and Logs disabled ahead of time from RBAC.
 - The prompt for a re-authentication as a port that every feature can use.
@@ -95,6 +95,6 @@ links to it.
 
 ## The reviews before 1.0
 
-- Every step of the implementation gets a review of its own.
-- Before 1.0 the app gets a security review, a UX/UI review and an architecture review of what is built. There is no 1.0 before every
-  finding is decided: fixed, or accepted with a reason.
+- Every step of the implementation got a review of its own.
+- Before 1.0 the app got a security review, a UX/UI review and an architecture review of what was built. Every finding was decided:
+  fixed, or left for later with a reason.

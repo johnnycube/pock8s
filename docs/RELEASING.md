@@ -302,17 +302,8 @@ folder undo what loading them from OpenBao is for: once a release was signed wit
    ```
 
    Pushing the tag deploys it; without the cut the deployment stops. A patch release needs no cut: the website reads its
-   number and date from the tag. `site/README.md`, "Versions", has the details. 0.9.0 needs none either: the website is not deployed for a
-   `v0.*` tag, and goes on showing the guide of 0.4 until 1.0.0.
-
-   For 1.0.0 the same commit also sets, on the website:
-
-   - Before the cut, in `site/content`: `docs/roadmap.md` and its `description`, which speak of the way up to 1.0.
-   - After the cut, the guide of 0.4 goes:
-     1. Delete `site/versions/v0.4/` and its line in `site/versions/versions.json`, with the comma that is then left at the
-        end of the line before.
-     2. Run `site/shared/versions.py config`.
-     3. Run `A11Y=require site/check-offline.sh`, then `git add site`.
+   number and date from the tag. `site/README.md`, "Versions", has the details. When `site/content` changes between
+   the cut and the tag, `site/shared/versions.py cut 1.0.0 --docs` copies it again.
 
 3. **Run the minified check** on an emulator, on the commit to be tagged and without `-Pkubekmp.local`: the walk counts for the
    library the release is built with (see "The minified check").
@@ -722,9 +713,9 @@ minified build waits for R8 for release, so the two never share the build's memo
 order does not cover (a name AGP changed, a third R8 run) stops before its first task (`SerialR8`). Measured on 23 December
 2026 with CI's settings but a 3 GB daemon (Kotlin in the daemon, two workers, the daemon exits when out of memory), in a
 cgroup held at 7 GB: the two R8 runs took 194 and 181 s one after the other, the build's anonymous memory stayed at or
-below 6.25 GiB while they ran, without swap, and its peak, 6.91 GiB with 0.61 GiB swapped, came later, in the tests. A CI
-run on GitHub's runner is still to be done. The demo cluster does not use the client library, so this check needs a throwaway cluster and a kubeconfig that holds nothing else
-(`CONTRIBUTING.md`, "Live tests").
+below 6.25 GiB while they ran, without swap, and its peak, 6.91 GiB with 0.61 GiB swapped, came later, in the tests. GitHub's
+runner was not measured. The demo cluster does not use the client library, so this check needs a throwaway cluster and a
+kubeconfig that holds nothing else (`CONTRIBUTING.md`, "Live tests").
 
 ```
 ./gradlew :app-android:verifyMinifiedIsRelease
@@ -797,8 +788,8 @@ out after 0.4.0.
 Tried on 20 December 2026, on one computer, with the code after 0.4.0: two checkouts in different folders, built without the
 build cache, gave the same unsigned APK byte for byte, and the same SBOM. With Homebrew's JDK 27.0.1.1, which has zlib-ng, 52 of
 the 499 files differed from a build with Temurin: 50 in their compression and the two profiles. Unpacked all 52 are equal, and
-Temurin's content packed again with the other zlib gives the other APK's bytes. Not tried: a second computer, and a published
-APK against one built from its tag.
+Temurin's content packed again with the other zlib gives the other APK's bytes. The APK of 0.9.0 was the first published
+one that was compared with builds of its tag, on the maintainer's computer and on GitHub's runner: identical apart from the signature.
 
 `.github/workflows/verify-release.yml` does the same on a runner, started by hand with the name of a tag: it builds the
 unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
@@ -828,8 +819,8 @@ if the tag was pushed, a new version. A store may miss a version.
 
 0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes came with 0.9.0). 0.4.0 has
 `versionCode` 9 and 0.9.0 has 10. The build carried 10 from the preparation of 0.4.1 already, but no APK with it was
-published before 0.9.0. 11 is for a trial of 1.0.0 on Google Play's internal test before the tag ("Try a bundle before the tag"), so 1.0.0
-itself gets 12.
+published before 0.9.0. 1.0.0 is prepared with 11, the code of the bundle that goes to Google Play's internal test before the tag. That
+upload uses 11 up, so 1.0.0 is tagged with 12 ("Try a bundle before the tag").
 
 ## CI
 

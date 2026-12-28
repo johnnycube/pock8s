@@ -8,7 +8,8 @@ On a production cluster, and on every cluster behind a write window, a reversibl
 button for one second (spec, "Production guard rails"). A hold is there so that a stray touch sends nothing. Somebody who cannot
 keep a finger or a key still for a second cannot give it: a tremor ends it, a switch or a voice control has no hold at all. Only a
 screen reader had another way, its long press. The guard decides what a write needs, so another way to answer is a change of the
-guard's rules.
+guard's rules. `CONTRIBUTING.md` asks for an issue before such a change. The repository had no public issues when this one was made,
+so this record stands in for it.
 
 ## Decision
 

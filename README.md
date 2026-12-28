@@ -35,18 +35,19 @@ pock8s is an unofficial app. It is not affiliated with or endorsed by the Kubern
   </picture>
 </p>
 
-## Status: 0.9.0
+## Status: 1.0.0
 
-0.9.0 is the tenth release and the latest, the last one before 1.0.0. It changes a cluster inside a write window: with
+1.0.0 is the eleventh release and the latest. It adds a demo cluster inside the app, to look around without a cluster of
+your own, and it is the first version for Google Play (see "Install"). It changes a cluster inside a write window: with
 standard actions, which you confirm by holding a button or, for the riskiest, by typing the name after a dry run; with
 YAML editing and applying a manifest, both with a dry run and a diff; and with a shell in a container and port-forward,
-which outside production you can let start without the window. What changed is in `docs/releases/`; the notes of 0.9.0
-name the known problems. A 0.4.1 was prepared but never released; its fixes are in 0.9.0.
+which outside production you can let start without the window. What changed is in `docs/releases/`; the notes of 1.0.0
+name the known problems.
 
-The app was checked on an Android emulator. The maintainer has walked through it on a phone, with TalkBack, Voice
-Access, large font sizes, split screen and rotation, and found nothing to fix, and has also checked it on a tablet.
-Which build was on the phone is not recorded, and no check of the release build on a device is recorded. 0.9.0 itself was
-not checked on a real phone.
+The app was checked on an Android emulator, the demo cluster too. The maintainer has walked through it on a phone, with
+TalkBack, Voice Access, large font sizes, split screen and rotation, and found nothing to fix, and has also checked it
+on a tablet. Which build was on the phone is not recorded, and no check of the release build on a device is recorded.
+The demo cluster is newer than that walk and was not part of it.
 
 What it does:
 
@@ -131,7 +132,7 @@ What it does not do yet:
   are Kotlin Multiplatform and also compile for iOS, but there is no app for it.
 - No F-Droid listing. It is to follow later, without a date.
 
-The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md).
+The road to 1.0, version by version, and what may come after it are in [docs/ROADMAP.md](docs/ROADMAP.md).
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says on one page how the app is put together, and [docs/spec.md](docs/spec.md)
 holds the design in full.
 

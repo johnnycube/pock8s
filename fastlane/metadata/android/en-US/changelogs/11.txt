@@ -1,0 +1,3 @@
+pock8s is a Kubernetes admin app for a phone or a tablet. You read your clusters with it, and change them inside a write window.
+
+New in 1.0.0: a demo cluster inside the app, to look around without a cluster of your own. It is made up and needs no network. Settings has a link to the privacy policy. pock8s installs on devices without a camera. The YAML tab shows your change after a save, and a notice no longer covers the buttons of the next confirmation.
