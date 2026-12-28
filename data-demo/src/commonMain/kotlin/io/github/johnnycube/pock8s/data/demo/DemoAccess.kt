@@ -14,7 +14,8 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 /**
  * What the demo's account may do, the same in every namespace. The app greys out by itself whatever is not in here, with the
  * permission that is missing, so the demo explains its own limits as a real cluster would. It grants exactly what the demo can
- * show: reading its kinds and logs, changing Deployments and their scale, deleting pods, and a shell in a pod.
+ * show: reading its kinds, their usage and logs, changing Deployments and their scale, deleting pods, renewing certificates, and a
+ * shell in a pod. Of the Secrets it may list the names and read those of the demo's Helm releases, as Helm needs it, and no other.
  */
 internal class DemoAccess(private val isClosed: () -> Boolean) : AccessReviewPort {
     override suspend fun identity(): AccessIdentity = AccessIdentity(SUBJECT.username)
@@ -39,11 +40,16 @@ internal class DemoAccess(private val isClosed: () -> Boolean) : AccessReviewPor
                 rule(setOf("create"), "authentication.k8s.io", "selfsubjectreviews"),
                 rule(read, "", "configmaps", "events", "namespaces", "nodes", "pods", "services"),
                 rule(read, "apps", "deployments", "replicasets"),
+                rule(read, "cert-manager.io", "certificaterequests", "certificates", "clusterissuers", "issuers"),
+                rule(setOf("get", "list"), "metrics.k8s.io", "nodes", "pods"),
+                rule(setOf("list"), "", "secrets"),
+                ResourceRule(setOf("get"), setOf(""), setOf("secrets"), DemoHelm.SECRETS),
                 rule(setOf("get"), "", "pods/log"),
                 rule(setOf("get", "create"), "", "pods/exec"),
                 rule(setOf("delete"), "", "pods"),
                 rule(setOf("patch"), "apps", "deployments"),
                 rule(setOf("get", "patch"), "apps", "deployments/scale"),
+                rule(setOf("patch"), "cert-manager.io", "certificates/status"),
             ),
             nonResourceRules = listOf(
                 NonResourceRule(setOf("get"), setOf("/api", "/api/*", "/apis", "/apis/*", "/healthz", "/livez", "/readyz", "/version")),

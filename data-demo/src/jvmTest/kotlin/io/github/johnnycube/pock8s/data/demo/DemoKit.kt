@@ -69,7 +69,7 @@ internal class DemoKit(scope: TestScope) {
     val gateway = FakeClusterSessionFactory()
     val verifier = FakeReauthProofVerifier()
     val authority = TestWriteAuthority(time, verifier, clusters = clusters)
-    val factory = DemoSessionFactory(gateway, authority.guard, clock, time)
+    val factory = DemoSessionFactory(gateway, authority.guard, authority.secretReveals, clock, time)
     val sessions = DefaultClusterSessions(factory, clusters, FakeIdentityConsentStore(), vault, time, CheckLocalNetwork(network))
 
     /** What the app does a write with, on the demo's sessions. */

@@ -41,6 +41,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -215,9 +216,16 @@ class DemoSessionTest {
         val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
         val answers = session.resources.lookup(listOf(API, node, nowhere, secret))
         assertEquals(
-            listOf(LookupAnswer.Found, LookupAnswer.Found, LookupAnswer.Unreadable, LookupAnswer.NotFound),
-            listOf(API, node, nowhere, secret).map { answers[it] },
+            listOf(LookupAnswer.Found, LookupAnswer.Found, LookupAnswer.Unreadable),
+            listOf(API, node, nowhere).map { answers[it] },
         )
+        // Of the Secrets the account may read those of Helm's releases only, and is told so of every other.
+        val forbidden = assertIs<LookupAnswer.Forbidden>(answers[secret]).failure
+        assertEquals("get" to "secrets", forbidden.query.verb to forbidden.query.resource)
+        val stored = ObjectRef(GroupKind.SECRET, "shop", "sh.helm.release.v1.shop.v1")
+        val elsewhere = stored.copy(namespace = "default")
+        val helm = session.resources.lookup(listOf(stored, elsewhere))
+        assertEquals(mapOf(stored to LookupAnswer.Found, elsewhere to LookupAnswer.NotFound), helm)
         val page = session.names.names(GroupKind.POD, "shop", 2).value()
         assertEquals(Triple(2, 4L, true), Triple(page.refs.size, page.remaining, page.more))
         assertEquals(3, session.names.names(GroupKind.NODE, "shop", 10).value().refs.size, "a node is in no namespace")
@@ -251,6 +259,8 @@ class DemoSessionTest {
         val denied = assertIs<AccessAnswer.Denied>(session.accessCache.answer("shop", AccessQuery("update", "apps", "deployments")))
         assertEquals("demo-user", denied.missing.subject?.username)
         assertTrue(!allowed(AccessQuery("create", "", "pods", "eviction")) && !allowed(AccessQuery("get", "", "secrets")))
+        val renew = AccessQuery("patch", "cert-manager.io", "certificates", "status")
+        assertTrue(allowed(renew) && !allowed(AccessQuery("patch", "cert-manager.io", "certificaterequests", "status")))
     }
 
     /** The whole of the account's rules, so that a right more or less is a decision and never a side effect. */
@@ -264,15 +274,24 @@ class DemoSessionTest {
                 Triple(setOf("create"), setOf("authentication.k8s.io"), setOf("selfsubjectreviews")),
                 Triple(read, setOf(""), setOf("configmaps", "events", "namespaces", "nodes", "pods", "services")),
                 Triple(read, setOf("apps"), setOf("deployments", "replicasets")),
+                Triple(read, setOf("cert-manager.io"), setOf("certificaterequests", "certificates", "clusterissuers", "issuers")),
+                Triple(setOf("get", "list"), setOf("metrics.k8s.io"), setOf("nodes", "pods")),
+                Triple(setOf("list"), setOf(""), setOf("secrets")),
+                Triple(setOf("get"), setOf(""), setOf("secrets")),
                 Triple(setOf("get"), setOf(""), setOf("pods/log")),
                 Triple(setOf("get", "create"), setOf(""), setOf("pods/exec")),
                 Triple(setOf("delete"), setOf(""), setOf("pods")),
                 Triple(setOf("patch"), setOf("apps"), setOf("deployments")),
                 Triple(setOf("get", "patch"), setOf("apps"), setOf("deployments/scale")),
+                Triple(setOf("patch"), setOf("cert-manager.io"), setOf("certificates/status")),
             ),
             rules.rules.map { Triple(it.verbs, it.apiGroups, it.resources) },
         )
-        assertTrue(rules.rules.all { it.resourceNames.isEmpty() } && !rules.incomplete)
+        // Reading a Secret is limited to those the demo's Helm releases are kept in.
+        val named = rules.rules.filter { it.resourceNames.isNotEmpty() }
+        val stored = listOf("cluster-dns.v1", "shop.v1", "shop.v2", "shop.v3").map { "sh.helm.release.v1.$it" }.toSet()
+        assertEquals(listOf(setOf("get") to stored), named.map { it.verbs to it.resourceNames })
+        assertFalse(rules.incomplete)
     }
 
     /** The times of the pod that crashes follow the clock: it is always between two runs, however long the app has been open. */

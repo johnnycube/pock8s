@@ -23,6 +23,11 @@ kotlin {
             implementation(project(":domain-testing"))
             // The demo's row is stored in the app's own database, whose checks decide whether it is a valid cluster.
             implementation(project(":data-db"))
+            // What the app reads the demo's Helm releases, usage and cert-manager objects with, and the pack itself with its YAML reader.
+            implementation(project(":data-helm"))
+            implementation(project(":data-kube"))
+            implementation(project(":data-observability"))
+            implementation(project(":descriptors"))
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }

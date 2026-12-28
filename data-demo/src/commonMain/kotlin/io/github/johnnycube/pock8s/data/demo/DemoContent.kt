@@ -1,12 +1,13 @@
 package io.github.johnnycube.pock8s.data.demo
 
 import io.github.johnnycube.pock8s.domain.model.EventType
-import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObservedHealth
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.model.Usage
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.ContainerFacts
 import io.github.johnnycube.pock8s.domain.status.ContainerState
@@ -38,6 +39,9 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
         is DemoNode -> node(item)
         is DemoPod -> pod(item)
         is DemoDeployment -> deployment(item)
+        is DemoIssuer -> issuer(item)
+        is DemoCertificate -> certificate(item)
+        is DemoCertificateRequest -> certificateRequest(item)
         else -> emptyList()
     }
 
@@ -75,6 +79,11 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
         )
     }
 
+    /** `True`, `False`, or nothing when the object has no such condition; as a printed column shows it. */
+    fun conditionStatus(type: String): String = conditions.firstOrNull { it.type == type }?.view()?.status.orEmpty()
+
+    fun conditionMessage(type: String): String = conditions.firstOrNull { it.type == type }?.message.orEmpty()
+
     fun owners(): List<OwnerRef> = listOfNotNull(item.meta.owner?.let { OwnerRef(it, DemoMeta.uid(it), controller = true) })
 
     private fun annotations(): Map<String, String> = item.meta.annotations + when (item) {
@@ -95,6 +104,14 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
             is DemoService -> arrayOf("spec" to serviceSpec(item), "status" to fields("loadBalancer" to FieldNode.Fields.Empty))
             is DemoConfigMap -> arrayOf("data" to texts(item.data))
             is DemoEvent -> eventFields(item)
+            is DemoNodeMetrics -> measured(item) + ("usage" to usage(item.usage))
+            is DemoPodMetrics -> measured(item) + ("containers" to containerUsage(item))
+            is DemoIssuer -> arrayOf("spec" to issuerSpec(item), "status" to fields("conditions" to conditionItems()))
+            is DemoCertificate -> arrayOf("spec" to certificateSpec(item), "status" to certificateStatus(item))
+            is DemoCertificateRequest -> arrayOf(
+                "spec" to fields("issuerRef" to issuerRef(item.issuer), "username" to text(DemoCertificate.CONTROLLER)),
+                "status" to fields("conditions" to conditionItems()),
+            )
         }
         return fields("apiVersion" to text(gvk.apiVersion), "kind" to text(gvk.kind), "metadata" to metadata(), *body)
     }
@@ -256,6 +273,59 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
         )
     }
 
+    private fun measured(item: DemoObject): Array<Pair<String, FieldNode>> =
+        arrayOf("timestamp" to time(item.meta.createdAt), "window" to text(DemoUsage.EVERY.toString()))
+
+    private fun usage(usage: Usage) = fields("cpu" to text(DemoUsage.cpu(usage)), "memory" to text(DemoUsage.memory(usage)))
+
+    private fun containerUsage(pod: DemoPodMetrics) =
+        FieldNode.Items(pod.containers.map { (name, used) -> fields("name" to text(name), "usage" to usage(used)) })
+
+    private fun issuerSpec(issuer: DemoIssuer) =
+        issuer.caSecret?.let { fields("ca" to fields("secretName" to text(it))) } ?: fields("selfSigned" to FieldNode.Fields.Empty)
+
+    private fun issuerRef(issuer: ObjectRef) =
+        fields("group" to text(issuer.kind.group), "kind" to text(issuer.kind.kind), "name" to text(issuer.name))
+
+    private fun certificateSpec(certificate: DemoCertificate) = present(
+        "commonName" to text(certificate.commonName),
+        "dnsNames" to certificate.dnsNames.takeIf { it.isNotEmpty() }?.let { names -> FieldNode.Items(names.map(::text)) },
+        "duration" to text("${certificate.lasts.inWholeHours}h"),
+        "isCA" to FieldNode.Bool(true).takeIf { certificate.isCa },
+        "issuerRef" to issuerRef(certificate.issuer),
+        "secretName" to text(certificate.secret),
+    )
+
+    private fun certificateStatus(certificate: DemoCertificate) = fields(
+        "conditions" to conditionItems(),
+        "notAfter" to time(certificate.issuedAt + certificate.lasts),
+        "notBefore" to time(certificate.issuedAt),
+        "renewalTime" to time(certificate.issuedAt + certificate.lasts * 2 / 3),
+        "revision" to number(certificate.revision),
+    )
+
+    private fun issuer(issuer: DemoIssuer): List<Condition> {
+        val reason = if (issuer.caSecret == null) "IsReady" else "KeyPairVerified"
+        val message = if (issuer.caSecret == null) "" else "Signing CA verified"
+        return listOf(Condition("Ready", true, reason, message, issuer.meta.createdAt))
+    }
+
+    /** The certificate stays valid while the next one is made. */
+    private fun certificate(certificate: DemoCertificate): List<Condition> {
+        val ready = "Certificate is up to date and has not expired"
+        return listOf(Condition("Ready", true, "Ready", ready, certificate.meta.createdAt)) + listOfNotNull(
+            certificate.renewing?.let { Condition("Issuing", true, DemoRenewal.REASON, DemoRenewal.MESSAGE, it) },
+        )
+    }
+
+    private fun certificateRequest(request: DemoCertificateRequest): List<Condition> {
+        val at = request.meta.createdAt
+        return listOf(
+            Condition("Approved", true, "cert-manager.io", "Certificate request has been approved by cert-manager.io", at),
+            Condition("Ready", true, "Issued", "Certificate fetched from issuer successfully", at),
+        )
+    }
+
     private fun node(node: DemoNode): List<Condition> {
         val since = node.meta.createdAt
         return listOf(
@@ -340,22 +410,5 @@ internal class DemoContent(private val state: DemoState, private val item: DemoO
         const val BACK_OFF = "back-off 5m0s restarting failed container"
 
         fun typeOf(event: DemoEvent): String = if (event.type == EventType.WARNING) "Warning" else "Normal"
-
-        private fun fields(vararg entries: Pair<String, FieldNode>) = FieldNode.Fields(entries.map { (name, value) -> Field(name, value) })
-
-        /** The fields that have a value; a server leaves the others out. */
-        private fun present(vararg entries: Pair<String, FieldNode?>) =
-            FieldNode.Fields(entries.mapNotNull { (name, value) -> value?.let { Field(name, it) } })
-
-        private fun texts(map: Map<String, String>) =
-            FieldNode.Fields(map.entries.sortedBy { it.key }.map { Field(it.key, text(it.value)) })
-
-        private fun items(vararg values: FieldNode) = FieldNode.Items(values.toList())
-
-        private fun text(value: String) = FieldNode.Text(value)
-
-        private fun time(value: Instant) = FieldNode.Text(value.toString())
-
-        private fun number(value: Number) = FieldNode.Numeric(value.toString())
     }
 }

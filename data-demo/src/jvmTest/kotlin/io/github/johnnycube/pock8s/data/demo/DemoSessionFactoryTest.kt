@@ -118,5 +118,7 @@ class DemoSessionFactoryTest {
         assertFalse(kit.factory.standsBefore(FakeClusterSessionFactory()))
         assertTrue(kit.factory.takesOnlyTicketsOf(kit.authority.guard))
         assertFalse(kit.factory.takesOnlyTicketsOf(TestWriteAuthority().guard))
+        assertTrue(kit.factory.takesOnlyGrantsOf(kit.authority.secretReveals))
+        assertFalse(kit.factory.takesOnlyGrantsOf(TestWriteAuthority().secretReveals))
     }
 }

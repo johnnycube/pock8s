@@ -224,11 +224,14 @@ class ModuleDependencyRulesTest {
     }
 
     @Test
-    fun `the demo cluster's tests may use the database, its main code and the tests of others may not`() {
-        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-demo", listOf(project("jvmTestImplementation", ":data-db"))))
-        listOf("commonMainImplementation", "commonMainApi", "jvmMainImplementation", "jvmMainRuntimeOnly").forEach {
-            assertEquals(1, ModuleDependencyRules.violations(":data-demo", listOf(project(it, ":data-db"))).size, it)
+    fun `the demo cluster's tests may use the database and the app's readers, its main code and the tests of others may not`() {
+        listOf(":data-db", ":data-helm", ":data-kube", ":data-observability", ":descriptors").forEach { module ->
+            assertEquals(emptyList(), ModuleDependencyRules.violations(":data-demo", listOf(project("jvmTestImplementation", module))))
+            listOf("commonMainImplementation", "commonMainApi", "jvmMainImplementation", "jvmMainRuntimeOnly").forEach {
+                assertEquals(1, ModuleDependencyRules.violations(":data-demo", listOf(project(it, module))).size, "$it $module")
+            }
         }
+        assertEquals(1, ModuleDependencyRules.violations(":data-demo", listOf(project("jvmTestImplementation", ":data-kube-writes"))).size)
         assertEquals(1, ModuleDependencyRules.violations(":data-demo", listOf(project("jvmTestImplementation", ":data-vault"))).size)
         assertEquals(1, ModuleDependencyRules.violations(":data-helm", listOf(project("commonTestImplementation", ":data-db"))).size)
     }

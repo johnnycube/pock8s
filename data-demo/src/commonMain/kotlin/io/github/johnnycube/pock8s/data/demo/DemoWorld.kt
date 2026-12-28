@@ -21,14 +21,18 @@ import kotlin.time.Instant
  * The demo cluster's one state, in memory. Every session of the demo reads the same world: the screens' session, and the short ones
  * Home opens for itself. All times are counted back from the moment the world begins, so the demo never looks old.
  *
- * The world: three nodes, and in `shop` a web front, an api of which one pod crashes because its database is away, and a
- * worker. So one pod is in CrashLoopBackOff and one Deployment is short of a replica; everything else is well.
+ * The world: three nodes, and in `shop` a web front with its certificate, an api of which one pod crashes because its database is
+ * away, and a worker, all installed with Helm. So one pod is in CrashLoopBackOff and one Deployment is short of a replica;
+ * everything else is well.
  *
  * What takes time (a pod that starts, a container that crashes again) needs no one to carry it out: the state holds when things
  * began, and whoever looks sees what has become of them by then.
  */
 internal class DemoWorld(private val clock: Clock) {
     private val stored = MutableStateFlow(DemoStart(clock.now().wholeSeconds()).state())
+
+    /** Of the world as it began. */
+    val helm = DemoHelm(stored.value)
 
     fun now(): DemoState = stored.value.at(clock.now())
 
@@ -76,7 +80,8 @@ private class DemoStart(private val now: Instant) {
 
     fun state(): DemoState {
         val workloads = shop() + system()
-        return DemoState(namespaces() + nodeObjects() + workloads + services() + configMaps() + DemoEvents.of(DemoState(workloads), now))
+        val rest = services() + configMaps() + certificates()
+        return DemoState(namespaces() + nodeObjects() + workloads + rest + DemoEvents.of(DemoState(workloads), now))
     }
 
     private fun namespaces() = listOf("default", DemoWorld.SYSTEM, DemoWorld.SHOP).mapIndexed { index, name ->
@@ -160,6 +165,36 @@ private class DemoStart(private val now: Instant) {
 
     private fun configMap(namespace: String, name: String, age: Duration, data: Map<String, String>) =
         DemoConfigMap(DemoMeta(GroupKind.CONFIG_MAP, namespace, name, ago(age), version = 90), data)
+
+    /** The shop's own CA, which signs itself, and the certificate of the web front, which that CA signs. */
+    private fun certificates(): List<DemoObject> {
+        val meta = DemoMeta(DemoCatalog.CLUSTER_ISSUER, null, "self-signed", ago(30.days), version = 70, generation = 1)
+        val selfSigned = DemoIssuer(meta, caSecret = null)
+        val shopCa = DemoIssuer(shopMeta(DemoCatalog.ISSUER, "shop-ca"), caSecret = "shop-ca")
+        val ca = DemoCertificate(
+            shopMeta(DemoCatalog.CERTIFICATE, "shop-ca"),
+            commonName = "Shop CA",
+            dnsNames = emptyList(),
+            issuer = selfSigned.ref,
+            secret = "shop-ca",
+            isCa = true,
+            issuedAt = ago(14.days),
+            lasts = 365.days,
+        )
+        val front = "shop.demo.pock8s.invalid"
+        val web = DemoCertificate(
+            shopMeta(DemoCatalog.CERTIFICATE, "web"),
+            commonName = front,
+            dnsNames = listOf(front, "www.$front"),
+            issuer = shopCa.ref,
+            secret = "web-tls",
+            isCa = false,
+            issuedAt = ago(14.days),
+        )
+        return listOf(selfSigned, shopCa, ca, web)
+    }
+
+    private fun shopMeta(kind: GroupKind, name: String) = DemoMeta(kind, DemoWorld.SHOP, name, ago(14.days), version = 71, generation = 1)
 
     private fun ago(age: Duration): Instant = now - age
 

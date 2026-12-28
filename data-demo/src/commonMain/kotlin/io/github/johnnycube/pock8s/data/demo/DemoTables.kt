@@ -3,12 +3,14 @@ package io.github.johnnycube.pock8s.data.demo
 import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KeptFields
+import io.github.johnnycube.pock8s.domain.model.MetricsLimits
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.domain.model.Usage
 import io.github.johnnycube.pock8s.domain.time.ServerAge
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -106,6 +108,27 @@ internal class DemoTables(private val clock: Clock, private val timeSource: Time
             Column("Selector", wide = true) { text(it.of<DemoService>().app?.let { app -> "app=$app" } ?: NONE) },
         )
         GroupKind.CONFIG_MAP -> listOf(name, Column("Data", "integer") { number(it.of<DemoConfigMap>().data.size) }, age)
+        MetricsLimits.NODE_METRICS -> listOf(name) + usage { it.of<DemoNodeMetrics>().usage }
+        MetricsLimits.POD_METRICS -> listOf(name) + usage { it.of<DemoPodMetrics>().total }
+        DemoCatalog.CERTIFICATE -> listOf(
+            name,
+            ready,
+            Column("Secret") { text(it.of<DemoCertificate>().secret) },
+            Column("Issuer", wide = true) { text(it.of<DemoCertificate>().issuer.name) },
+            status,
+            age,
+        )
+        DemoCatalog.CERTIFICATE_REQUEST -> listOf(
+            name,
+            Column("Approved") { text(it.content.conditionStatus("Approved")) },
+            Column("Denied") { text(it.content.conditionStatus("Denied")) },
+            ready,
+            Column("Issuer") { text(it.of<DemoCertificateRequest>().issuer.name) },
+            Column("Requester") { text(DemoCertificate.CONTROLLER) },
+            status,
+            age,
+        )
+        DemoCatalog.ISSUER, DemoCatalog.CLUSTER_ISSUER -> listOf(name, ready, status, age)
         else -> listOf(
             Column("Last Seen") { it.age(it.of<DemoEvent>().lastSeen) },
             Column("Type") { text(DemoContent.typeOf(it.of())) },
@@ -120,6 +143,17 @@ internal class DemoTables(private val clock: Clock, private val timeSource: Time
         Column("Containers", wide = true) { row -> text(of(row).joinToString(",") { it.name }) },
         Column("Images", wide = true) { row -> text(of(row).joinToString(",") { it.image }) },
     )
+
+    /** metrics-server's own columns. */
+    private fun usage(of: (Shown) -> Usage) = listOf(
+        Column("Cpu") { text(DemoUsage.cpu(of(it))) },
+        Column("Memory") { text(DemoUsage.memory(of(it))) },
+        Column("Window") { text(DemoUsage.EVERY.toString()) },
+    )
+
+    /** What cert-manager prints of its Ready condition. */
+    private val ready = Column("Ready") { text(it.content.conditionStatus("Ready")) }
+    private val status = Column("Status", wide = true) { text(it.content.conditionMessage("Ready")) }
 
     private val name = Column("Name", format = "name") { text(it.item.meta.name) }
     private val age = Column("Age") { it.age(it.item.meta.createdAt) }

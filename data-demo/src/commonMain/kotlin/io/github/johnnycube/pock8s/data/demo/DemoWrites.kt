@@ -40,8 +40,9 @@ import kotlinx.coroutines.isActive
  * ticket once, so a used, expired or outdated one (the app locked, the window closed) does nothing, and one for another cluster
  * is spent and does nothing either. Right before the change the ticket is asked once more.
  *
- * The change is made in [world], from the ticket's typed change and never from a request's text. A dry run goes the same way up to
- * the change itself. Nothing is sent anywhere. What the demo's account may not do ([DemoAccess]) is refused as a server would.
+ * The change is made in [world], from the ticket's typed change and never from a request's text; the one patch the demo takes
+ * ([DemoRenewal]) is known by its text and changes what it stands for. A dry run goes the same way up to the change itself.
+ * Nothing is sent anywhere. What the demo's account may not do ([DemoAccess]) is refused as a server would.
  */
 internal class DemoWrites(
     private val cluster: ClusterId,
@@ -78,10 +79,11 @@ internal class DemoWrites(
         }
     }
 
-    /** One object, and a scale, a delete or a standard action. Nothing in the demo makes an object or patches one with a text. */
+    /** One object, and a scale, a delete, a standard action or Renew. Nothing in the demo makes an object or carries out a text. */
     private fun isSupported(request: ActionRequest): Boolean = request.names.size == 1 && when (request.verb) {
         ActionVerb.DELETE -> true
         ActionVerb.SCALE -> request.replicas != null && request.subresource == "scale"
+        ActionVerb.PATCH -> DemoRenewal.isAskedBy(request)
         else -> StandardActions.isReviewed(request.verb) && request.change != null && request.body == null
     }
 
@@ -97,6 +99,12 @@ internal class DemoWrites(
             is DemoDeployment -> request.replicas?.let { Outcome.Success(changes.scale(item, it)) }
                 ?: request.change?.let { changed(changes, item, it) }
                 ?: denied
+            // A second Issuing condition is refused by a server, too.
+            is DemoCertificate -> when {
+                !DemoRenewal.isAskedBy(request) -> denied
+                item.renewing == null -> Outcome.Success(changes.renew(item))
+                else -> Outcome.Failure(KubeFailure.Changed(ref))
+            }
             else -> denied
         }
     }

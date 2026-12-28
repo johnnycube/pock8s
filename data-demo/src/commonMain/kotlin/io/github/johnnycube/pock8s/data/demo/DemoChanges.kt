@@ -71,6 +71,14 @@ internal class DemoChanges(val state: DemoState, private val now: Instant) {
         return done(deployment.ref)
     }
 
+    /** The next certificate is issued a moment later ([DemoCertificate.due]); until then the one there is stays valid. */
+    fun renew(certificate: DemoCertificate): DemoState {
+        val asked = certificate.copy(meta = certificate.meta.copy(version = version), renewing = now)
+        put(asked)
+        tell(DemoEvents.issued(asked))
+        return done(null)
+    }
+
     private fun metadata(deployment: DemoDeployment, meta: DemoMeta): DemoState {
         if (meta == deployment.meta) return state
         put(deployment.copy(meta = meta.copy(version = version)))

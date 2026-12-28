@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.data.demo
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.Usage
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -168,6 +169,14 @@ internal data class DemoEvent(
     val source: String,
 ) : DemoObject
 
+/** What metrics-server measured of a node; [DemoUsage] works it out. */
+internal data class DemoNodeMetrics(override val meta: DemoMeta, val usage: Usage) : DemoObject
+
+/** What it measured of a pod on [node], by the name of the container. */
+internal data class DemoPodMetrics(override val meta: DemoMeta, val node: String, val containers: Map<String, Usage>) : DemoObject {
+    val total: Usage get() = containers.values.reduce(DemoUsage::sum)
+}
+
 /** Every object of the demo at one moment. */
 internal data class DemoState(
     val objects: List<DemoObject>,
@@ -201,7 +210,7 @@ internal data class DemoState(
 
     /**
      * What this state has become by [now] with nobody's doing: pods that started run, those a rollout replaced are gone, a crashing
-     * container ran again, and events older than a server keeps them are dropped.
+     * container ran again, a certificate that was asked for is issued, and events older than a server keeps them are dropped.
      */
     fun settled(now: Instant): DemoState {
         // Per ReplicaSet, the moments its pods started to run or went.
@@ -226,6 +235,7 @@ internal data class DemoState(
             when (item) {
                 is DemoPod -> settled(item)
                 is DemoEvent -> item.takeIf { now - it.lastSeen <= DemoEvents.KEPT }
+                is DemoCertificate -> item.at(now)
                 else -> item
             }
         }
@@ -252,15 +262,19 @@ internal data class DemoState(
         )
     }
 
-    /** This state as whoever looks at [now] sees it: [settled], with the events that are due and those of what crashes. */
+    /**
+     * This state as whoever looks at [now] sees it: [settled], with the events that are due and those of what crashes, the request
+     * behind each certificate, and what the pods and nodes use.
+     */
     fun at(now: Instant): DemoState {
         val settled = settled(now)
         val due = settled.objects.filterNot { it is DemoEvent && it.firstSeen > now }
         val crashing = settled.objects.filterIsInstance<DemoPod>().flatMap { DemoEvents.crashing(it, now) }
-        return settled.copy(objects = due + crashing)
+        val requests = settled.objects.filterIsInstance<DemoCertificate>().map(DemoCertificateRequest::of)
+        return settled.copy(objects = due + crashing + requests + DemoUsage.of(settled, now))
     }
 
-    /** When [at] says something else next, other than a count of events; null when nothing is on its way. */
+    /** When [at] says something else next, other than a count of events or a measurement; null when nothing is on its way. */
     fun nextChange(now: Instant): Instant? = settled(now).objects.mapNotNull { item ->
         when (item) {
             is DemoPod -> {
@@ -272,6 +286,7 @@ internal data class DemoState(
                 listOfNotNull(run, item.until).minOrNull()
             }
             is DemoEvent -> item.firstSeen.takeIf { it > now }
+            is DemoCertificate -> item.due
             else -> null
         }
     }.minOrNull()

@@ -141,9 +141,12 @@ object ModuleDependencyRules {
 
     /**
      * Modules, by name, that the tests of one kind may use besides [testOnlyKinds]. The demo cluster's tests store its row in
-     * the app's own database, whose checks decide whether the row is valid. Its main code may not use the database.
+     * the app's own database, whose checks decide whether the row is valid, and read its Helm releases, its usage and the objects
+     * of a pack with the app's own decoders and the pack itself, whose YAML the gateway's module reads. Its main code may use none
+     * of them.
      */
-    private val testOnlyModules = mapOf(ModuleKind.DATA_DEMO to setOf("data-db"))
+    private val testOnlyModules =
+        mapOf(ModuleKind.DATA_DEMO to setOf("data-db", "data-helm", "data-kube", "data-observability", "descriptors"))
 
     /**
      * External libraries the pure Kotlin modules may use in production code. The domain uses coroutines and the

@@ -37,6 +37,7 @@ class DemoSourcesTest {
             // Kotlin knows the names of java.lang without an import.
             .plus(listOf("Class.forName(a)", "ClassLoader.getSystemClassLoader()", "Thread { }.start()", "ModuleLayer.boot()"))
             .plus(listOf("ProcessBuilder(a).start()", "ProcessHandle.current()", "Runtime.getRuntime().exec(a)", "System.getenv(a)"))
+            .plus(listOf("kotlin.io.encoding.x()", "kotlin.io.path.Path(a)"))
             .plus(listOf("x.javaClass", "kotlin.io.println(1)", "println(1)", "expect fun open()", "external fun open()"))
             .forEach { assertTrue(REACHES_OUT.containsMatchIn(it), it) }
     }
@@ -54,7 +55,7 @@ class DemoSourcesTest {
         assertEquals(emptyList(), ipv4)
         assertEquals(emptyList(), found(Regex("""\b20[0-9a-f]{2}:[0-9a-f]+""")) { it == "2001:db8" })
         assertEquals(emptyList(), found(Regex("""\b([0-9a-f]{2}:){5}""")) { it == "00:00:5e:00:53:" })
-        assertEquals(emptyList(), found(Regex("""[\w-]+\.(com|org|net|io|dev|local|lan|home|example|test)\b""")) { it in KUBERNETES_NAMES })
+        assertEquals(emptyList(), found(Regex("""[\w-]+\.(com|org|net|io|dev|local|lan|home|example|test)\b""")) { it in NO_HOSTS })
         assertTrue(texts.values.any { ".pock8s.invalid" in it })
     }
 
@@ -64,12 +65,20 @@ class DemoSourcesTest {
     }
 
     private companion object {
-        /** Kubernetes' own label prefix and API groups, and the domain every cluster gives its services. None of them is a server. */
-        val KUBERNETES_NAMES = setOf("kubernetes.io", "k8s.io", "cluster.local")
+        /**
+         * Kubernetes' own label prefix and API groups, that of cert-manager, and the domain every cluster gives its services. None of
+         * them is a server.
+         */
+        val KUBERNETES_NAMES = setOf("kubernetes.io", "k8s.io", "cert-manager.io", "cluster.local")
+
+        /** And the package of the one import from it ([ALLOWED]). */
+        val NO_HOSTS = KUBERNETES_NAMES + "kotlin.io"
         val IMPORT = Regex("""(?m)^import (\S+)""")
-        val ALLOWED = listOf("io.github.johnnycube.pock8s.domain.", "kotlin.time.", "kotlinx.coroutines.")
+
+        /** Base64 is the one thing of `kotlin.io` that reads and writes nothing: Helm keeps a release in it. */
+        val ALLOWED = listOf("io.github.johnnycube.pock8s.domain.", "kotlin.time.", "kotlinx.coroutines.", "kotlin.io.encoding.Base64")
         val REACHES_OUT = Regex(
-            """(?<![\w.])(java|javax|android|androidx|sun|jdk|kotlin\.io|kotlin\.jvm)\.|\.java\b|\bjavaClass\b|""" +
+            """(?<![\w.])(java|javax|android|androidx|sun|jdk|kotlin\.io(?!\.encoding\.Base64\b)|kotlin\.jvm)\.|\.java\b|\bjavaClass\b|""" +
                 """(?<![\w.])(Class|ClassLoader|ModuleLayer|Process(Builder|Handle)?|Runtime|System|Thread)\b|""" +
                 """\bprintln\(|\b(expect|external)\s+fun\b""",
         )

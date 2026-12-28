@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.data.demo
 
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
@@ -19,17 +20,22 @@ class DemoSessionFactory(
     private val gateway: ClusterSessionFactory,
     /** The app's one write authority, from its graph: a ticket another guard issued changes nothing here. */
     private val guard: ActionGuard,
+    /** The app's one reveal authority, from its graph: the values of a Helm release are shown on its grants alone. */
+    private val reveals: SecretReveals,
     private val clock: Clock,
     private val timeSource: TimeSource.WithComparableMarks,
 ) : ClusterSessionFactory {
     private val world by lazy { DemoWorld(clock) }
 
     override suspend fun create(config: ClusterConfig): ManagedClusterSession =
-        if (config.id.isDemo) DemoSession(config.id, world, guard, clock, timeSource) else gateway.create(config)
+        if (config.id.isDemo) DemoSession(config.id, world, guard, reveals, clock, timeSource) else gateway.create(config)
 
     /** Whether real clusters go to [gateway]; for the app's graph test. */
     fun standsBefore(gateway: ClusterSessionFactory): Boolean = this.gateway === gateway
 
     /** Whether the demo takes tickets of [guard] and of no other; for the app's graph test. */
     fun takesOnlyTicketsOf(guard: ActionGuard): Boolean = this.guard === guard
+
+    /** Whether the demo takes grants of [reveals] and of no other; for the app's graph test. */
+    fun takesOnlyGrantsOf(reveals: SecretReveals): Boolean = this.reveals === reveals
 }

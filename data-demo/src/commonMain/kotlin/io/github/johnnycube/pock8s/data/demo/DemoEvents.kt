@@ -62,6 +62,16 @@ internal object DemoEvents {
         }
     }
 
+    /** What cert-manager says of the certificate [certificate] waits for, once it is there. */
+    fun issued(certificate: DemoCertificate): List<DemoEvent> {
+        val at = certificate.due ?: return emptyList()
+        val request = "Created new CertificateRequest resource \"${certificate.meta.name}-${certificate.revision + 1}\""
+        return listOf(
+            event(certificate.ref, "Requested", request, "cert-manager-certificates-request-manager", at),
+            event(certificate.ref, "Issuing", "The certificate has been successfully issued", "cert-manager-certificates-issuing", at),
+        )
+    }
+
     /** What is said of [pod] again and again while it crashes, as often as it was by [now]; nothing of a pod that does not. */
     fun crashing(pod: DemoPod, now: Instant): List<DemoEvent> {
         val run = pod.run as? DemoRun.Crashing ?: return emptyList()

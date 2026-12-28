@@ -9,19 +9,26 @@ import io.github.johnnycube.pock8s.domain.model.ExecRequests
 import io.github.johnnycube.pock8s.domain.model.ExecTarget
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.HelmValuesRead
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LogRequest
 import io.github.johnnycube.pock8s.domain.model.LogSource
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
+import io.github.johnnycube.pock8s.domain.model.MetricsLimits
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
+import io.github.johnnycube.pock8s.domain.model.PrometheusEndpoint
+import io.github.johnnycube.pock8s.domain.model.PrometheusLimits
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
+import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
+import io.github.johnnycube.pock8s.domain.usecase.helm.HelmRevisionDiff
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -62,7 +69,10 @@ class DemoOpensNoSocketTest {
         )
     }
 
-    /** All that a visit to the demo can do: add it, every read of every object, the logs, the permissions, every change, a shell, a close. */
+    /**
+     * All that a visit to the demo can do: add it, every read of every object, the logs, the permissions, every change, a shell, Helm's
+     * releases, the usage, a certificate renewed, a close.
+     */
     @Test
     fun aWholeVisitToTheDemoTouchesNoNetwork() = runTest {
         val kit = DemoKit(this)
@@ -95,8 +105,34 @@ class DemoOpensNoSocketTest {
         session.access.canI("shop", ActionPermissions.LOGS)
         session.names.cached(KINDS.map { it.groupKind }.toSet())
         everyChange(kit, session)
+        everyExtra(kit, session)
         kit.sessions.disposeAll()
         assertEquals(emptyList(), NetworkTrap.touched)
+    }
+
+    /** Helm's releases with their values, what is used, the search for a Prometheus, and Renew; each port the app's steps leave out. */
+    private suspend fun TestScope.everyExtra(kit: DemoKit, session: ClusterSession) {
+        val helm = DemoHelmRig(kit)
+        for (found in helm.list(ClusterId.DEMO, null).value().releases) {
+            helm.history(ClusterId.DEMO, found.namespace, found.name).value()
+            val release = helm.release(found.latest.revision, found.namespace, found.name)
+            assertIs<HelmValuesRead.Shown>(helm.values(release))
+        }
+        assertIs<HelmRevisionDiff.Shown>(helm.diff(ClusterId.DEMO, "shop", "shop", 1, 3))
+        assertIs<ManifestSealing.Refused>(kit.authority.sealManifest(kit.sessions)(ClusterId.DEMO, "kind: Secret\n").value())
+        val usage = DemoUsageRig(kit, backgroundScope)
+        val targets = listOf(UsageTarget.Nodes, UsageTarget.Node("demo-node-1"), UsageTarget.Pods(null))
+        for (target in targets + UsageTarget.Pod("shop", HEALTHY_API_POD.name) + UsageTarget.Workload(API, "app=api")) usage.of(target)
+        session.metrics.apiService()
+        session.resources.refresh(typeOf(MetricsLimits.POD_METRICS), SHOP)
+        val endpoint = PrometheusEndpoint("shop", "web", "80")
+        session.prometheus.services(PrometheusLimits.SELECTORS.first()).value()
+        session.prometheus.probe(endpoint, atSeconds = 0)
+        session.prometheus.query(endpoint, PrometheusLimits.QUERY_PATH, emptyList())
+        val pack = DemoPackRig(kit)
+        pack.table(WEB_CERTIFICATE.kind)
+        pack.detail(WEB_CERTIFICATE)
+        assertEquals(ACCEPTED, pack.renew(WEB_CERTIFICATE))
     }
 
     private suspend fun TestScope.everyChange(kit: DemoKit, session: ClusterSession) {

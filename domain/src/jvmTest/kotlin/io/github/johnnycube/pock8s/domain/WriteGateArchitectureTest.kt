@@ -208,8 +208,8 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * Outside `domain`, only the read gateway receives the domain's factory of revealed values and implements the unmasked
-     * read, and `domain-testing` stands in for it in tests. A feature names neither.
+     * Outside `domain`, only the read gateway and the demo cluster receive the domain's factory of revealed values and implement
+     * the unmasked read, and `domain-testing` stands in for them in tests. A feature names neither.
      */
     @Test
     fun onlyTheGatewayReceivesARevealFactory() {
@@ -1872,8 +1872,13 @@ class WriteGateArchitectureTest {
         /** The session's unmasked read by name; its declaration (`val secretValues`) does not count. */
         val SECRET_VALUES = Regex("""(?<!val )\bsecretValues\b""")
 
-        /** The files outside `domain` that name the factory of revealed values or the unmasked read: the gateway, its sessions and the fake. */
+        /**
+         * The files outside `domain` that name the factory of revealed values or the unmasked read: the gateway, its sessions and the
+         * fake, and the demo cluster, which stands where the gateway stands and has only the values of its own Helm releases.
+         */
         val REVEAL_FACTORY_HOLDERS = setOf(
+            "data-demo/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/demo/DemoHelm.kt",
+            "data-demo/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/demo/DemoSession.kt",
             "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/SecretValues.kt",
             "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt",
             "domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/RevealFakes.kt",
