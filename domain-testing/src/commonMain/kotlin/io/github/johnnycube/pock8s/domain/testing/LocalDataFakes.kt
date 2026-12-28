@@ -17,6 +17,9 @@ class FakeLocalDatabase(
 ) : LocalDatabase {
     val opens: ArrayDeque<Boolean> = ArrayDeque()
     var failingMoveAside: Boolean = false
+
+    /** The device has no secure hardware for the key: every [open] fails for it. */
+    var softwareKeys: Boolean = false
     var openCount: Int = 0
         private set
     var movedAside: Int = 0
@@ -40,10 +43,12 @@ class FakeLocalDatabase(
     override suspend fun open() {
         if (mutableState.value == DatabaseState.Open) return
         openCount++
-        val previous = mutableState.value as? DatabaseState.Failed
-        mutableState.value = when (val lasting = opens.removeFirstOrNull()) {
-            null -> DatabaseState.Open.also { mutableOpenings.value++ }
-            else -> DatabaseState.Failed(mayPass = !lasting, inARow = (previous?.inARow ?: 0) + 1)
+        val inARow = ((mutableState.value as? DatabaseState.Failed)?.inARow ?: 0) + 1
+        val lasting = opens.removeFirstOrNull()
+        mutableState.value = when {
+            softwareKeys -> DatabaseState.Failed(mayPass = false, inARow = inARow, softwareKeys = true)
+            lasting == null -> DatabaseState.Open.also { mutableOpenings.value++ }
+            else -> DatabaseState.Failed(mayPass = !lasting, inARow = inARow)
         }
         steps += "open"
     }

@@ -6,8 +6,10 @@ import android.os.Build
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.domain.model.DatabaseState
@@ -36,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /** A database that does not open after the unlock gets a screen with a way on, not a crash. */
 @RunWith(RobolectricTestRunner::class)
@@ -198,6 +201,30 @@ class DatabaseGateTest {
         gate()
         compose.onNodeWithTag(DatabaseTags.TRY_AGAIN).assertExists()
         compose.onNodeWithTag(DatabaseTags.RESET).assertDoesNotExist()
+    }
+
+    /** The one failure that nothing on the phone can change: no try, no reset, and nothing goes. */
+    @Test
+    fun `software keys only are told without a button, and nothing is reset or moved`() {
+        database.softwareKeys = true
+        gate()
+        compose.onNodeWithText("pock8s cannot run on this device").assertExists()
+        compose.onNodeWithText("Nothing was deleted.").assertExists()
+        compose.onNode(hasClickAction()).assertDoesNotExist()
+        compose.onNodeWithTag(SHELL).assertDoesNotExist()
+        assertEquals(1, database.openCount)
+        assertEquals(0, resets)
+        assertEquals(0, database.movedAside)
+    }
+
+    @Test
+    fun `software keys come before an unfinished reset and close the question`() {
+        val failed = DatabaseState.Failed(mayPass = false, inARow = 9, softwareKeys = true)
+        LocalDataReset.State.entries.forEach { reset ->
+            val shown = databaseScreenState(failed, failed, reset, asking = true, listLost = false)
+            assertEquals(DatabaseFailure.SOFTWARE_KEYS, shown.failure, "$reset")
+            assertFalse(shown.asking, "$reset")
+        }
     }
 
     @Test

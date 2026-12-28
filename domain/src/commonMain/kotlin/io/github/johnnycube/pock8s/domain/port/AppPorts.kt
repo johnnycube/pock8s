@@ -157,7 +157,8 @@ interface CredentialVault {
     /**
      * Shows the biometric or device credential prompt. Fails with `AuthenticationCancelled`; with `VaultKeyInvalidated` or
      * `VaultDamaged` when what is stored is lost; with `KeystoreUnavailable`, `VaultFileUnavailable` or `Unexpected` when
-     * it may work the next time. It deletes nothing, whatever the failure.
+     * it may work the next time. `SoftwareKeysOnly` is a device without secure hardware, where no try works. It deletes
+     * nothing, whatever the failure.
      */
     suspend fun unlock(): Outcome<Unit>
 

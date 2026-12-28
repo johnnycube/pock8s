@@ -37,6 +37,7 @@ object FailureSamples {
         KubeFailure.KeystoreUnavailable,
         KubeFailure.ClientKeyNeedsAuthentication,
         KubeFailure.CredentialMissing,
+        KubeFailure.SoftwareKeysOnly,
         KubeFailure.NoScreenLock,
         KubeFailure.TooManyTries,
         KubeFailure.PromptClosed,
@@ -81,7 +82,7 @@ object FailureSamples {
         is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig, KubeFailure.SessionClosed,
         is KubeFailure.Changed, is KubeFailure.Conflict, is KubeFailure.Invalid, is KubeFailure.AdmissionDenied,
         is KubeFailure.LocalData, is KubeFailure.Unexpected, is KubeFailure.NotAllowed,
-        KubeFailure.ClientKeyNeedsAuthentication, KubeFailure.CredentialMissing,
+        KubeFailure.ClientKeyNeedsAuthentication, KubeFailure.CredentialMissing, KubeFailure.SoftwareKeysOnly,
         -> true
     }
 }

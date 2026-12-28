@@ -2,6 +2,9 @@ package io.github.johnnycube.pock8s.app.lock
 
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.model.VaultRef
+import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
@@ -21,6 +24,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Reset vault on the lock screen runs in the app lock's scope, through `ResetVault`, and unlocks afterwards. */
@@ -161,6 +165,26 @@ class AppLockResetTest {
             LockState.Locked(KubeFailure.VaultFileUnavailable, inARow = LockFailure.FILE_TRIES_BEFORE_RESET, deviceLocks = 1),
             lock.state.value,
         )
+    }
+
+    /** A release build on an emulator: a reset would delete the credentials and change nothing. */
+    @Test
+    fun `software keys only never offer the reset, however often they fail, and nothing is deleted`() = runTest {
+        val lock = appLock()
+        vault.entries[VaultRef("cluster/lab/token")] = VaultSecret.BearerToken(SecretValue("t"))
+        vault.unlockResult = Outcome.Failure(KubeFailure.SoftwareKeysOnly)
+        repeat(5) {
+            lock.unlock()
+            runCurrent()
+            val shown = lockScreenState(lock.state.value, softwareKeys = false)
+            assertEquals(LockFailure.SOFTWARE_KEYS, shown.failure)
+            assertEquals(false, shown.failure?.offersReset)
+            assertFalse(shown.offersUnlock)
+            lock.lockNow()
+            runCurrent()
+        }
+        assertEquals(0, resets)
+        assertEquals(setOf(VaultRef("cluster/lab/token")), vault.entries.keys)
     }
 
     @Test

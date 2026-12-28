@@ -76,6 +76,9 @@ one. "Known problems" is near the end, "Install and verify" is last.
 - **The YAML tab after a change.** After a save in **Edit YAML**, an action or a change by someone else, the YAML tab of
   the detail kept the old text and `resourceVersion` until you closed the detail and opened it again. It now shows the
   new text. The editor was not affected: it always read the object anew.
+- **A device without secure hardware.** A release build refuses a device that keeps keys in software only, such as an
+  emulator. It said "Unlock failed" and offered **Reset vault**, which cannot help there. It now says that pock8s cannot
+  run on this device and why, and offers no reset.
 
 ## Known problems
 

@@ -340,7 +340,7 @@ class KeystoreCredentialVault internal constructor(
         // The wrapped content key was sealed by another key, or changed since.
         is AEADBadTagException -> KubeFailure.VaultDamaged
         is NoScreenLockException -> KubeFailure.NoScreenLock
-        is InsecureKeystoreException -> KubeFailure.Unexpected("this device has no hardware-backed keystore")
+        is InsecureKeystoreException -> KubeFailure.SoftwareKeysOnly
         else -> KubeFailure.KeystoreUnavailable
     }
 }

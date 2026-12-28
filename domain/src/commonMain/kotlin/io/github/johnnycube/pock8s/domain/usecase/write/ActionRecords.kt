@@ -199,6 +199,7 @@ internal class ActionRecord(
             KubeFailure.KeystoreUnavailable -> "KEYSTORE_UNAVAILABLE"
             KubeFailure.ClientKeyNeedsAuthentication -> "CLIENT_KEY_NEEDS_AUTHENTICATION"
             KubeFailure.CredentialMissing -> "CREDENTIAL_MISSING"
+            KubeFailure.SoftwareKeysOnly -> "SOFTWARE_KEYS_ONLY"
             KubeFailure.NoScreenLock -> "NO_SCREEN_LOCK"
             KubeFailure.TooManyTries -> "TOO_MANY_TRIES"
             KubeFailure.PromptClosed -> "PROMPT_CLOSED"

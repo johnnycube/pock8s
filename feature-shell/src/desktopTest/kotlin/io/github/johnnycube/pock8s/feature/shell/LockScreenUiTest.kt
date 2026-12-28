@@ -1,13 +1,16 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,6 +18,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseFailure
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreen
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreenState
 import io.github.johnnycube.pock8s.feature.shell.lock.LockFailure
 import io.github.johnnycube.pock8s.feature.shell.lock.LockIntent
 import io.github.johnnycube.pock8s.feature.shell.lock.LockScreen
@@ -95,6 +101,42 @@ class LockScreenUiTest {
         }
     }
 
+    /** No try and no reset gives the device secure hardware: the reason alone, and nothing to press or to hope for. */
+    @Test
+    fun `a device with software keys is told so and offered nothing`() {
+        val state = LockScreenState(failure = LockFailure.SOFTWARE_KEYS, obscured = true)
+        for ((width, height, scale) in listOf(Triple(400, 860, 1f), Triple(320, 640, 2f), Triple(780, 360, 2f))) {
+            ScreenshotMatrix.renderWindow(width, height, fontScale = scale, content = { LockScreen(state, {}) }) {
+                onNodeWithText(SOFTWARE_KEYS).assertExists()
+                onNodeWithText("pock8s cannot run on this device").assertExists()
+                onNodeWithText("lock", substring = true).assertDoesNotExist()
+                onNode(hasClickAction()).assertDoesNotExist()
+                onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).assertDoesNotExist()
+            }
+        }
+    }
+
+    /** Held sideways with large text the reason is longer than the window, and there is no button whose focus would scroll to it. */
+    @Test
+    fun `a keyboard reads the reason on the lock screen to its end`() =
+        assertAKeyboardReadsTheReason(SOFTWARE_KEYS) { LockScreen(LockScreenState(failure = LockFailure.SOFTWARE_KEYS), {}) }
+
+    @Test
+    fun `a keyboard reads the reason on the database's screen to its end`() =
+        assertAKeyboardReadsTheReason("Nothing was deleted.") {
+            DatabaseScreen(DatabaseScreenState(failure = DatabaseFailure.SOFTWARE_KEYS), {})
+        }
+
+    private fun assertAKeyboardReadsTheReason(last: String, screen: @Composable () -> Unit) =
+        ScreenshotMatrix.renderWindow(780, 360, fontScale = 2f, content = screen) {
+            fun end() = onNodeWithText(last).fetchSemanticsNode().run { positionInRoot.y + size.height }
+            assertTrue(end() > 360, "cut at first")
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            repeat(4) { onRoot().performKeyInput { pressKey(Key.PageDown) } }
+            waitForIdle()
+            assertTrue(end() <= 360 - 16, "${end()}")
+        }
+
     /** A reset that did not finish says so in its own words, not as an unlock that failed. */
     @Test
     fun `each failure says its own words`() {
@@ -124,5 +166,11 @@ class LockScreenUiTest {
             waitForIdle()
             onNodeWithTag(LockTags.UNLOCK).assertIsFocused()
         }
+    }
+
+    internal companion object {
+        const val SOFTWARE_KEYS =
+            "This device keeps keys in software, not in secure hardware, which is typical for emulators. " +
+                "pock8s needs secure hardware to protect your credentials, so it cannot run here."
     }
 }

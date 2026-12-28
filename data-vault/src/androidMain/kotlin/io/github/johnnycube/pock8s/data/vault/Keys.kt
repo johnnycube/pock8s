@@ -87,7 +87,10 @@ interface WrappingKey {
  */
 class WrappingKeyInvalidatedException(message: String, cause: Throwable? = null) : GeneralSecurityException(message, cause)
 
-/** The device offers only software-backed keys, which the vault refuses unless [SoftwareKeyPolicy] allows them. */
+/**
+ * The device offers only software-backed keys, which the vault refuses unless [SoftwareKeyPolicy] allows them. The vault
+ * reports `SoftwareKeysOnly`, for which nothing is offered: no try and no reset gives the device secure hardware.
+ */
 class InsecureKeystoreException(message: String) : GeneralSecurityException(message)
 
 /** A key that needs user authentication cannot exist without a secure screen lock. */

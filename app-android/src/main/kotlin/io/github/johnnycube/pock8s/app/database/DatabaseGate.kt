@@ -106,6 +106,8 @@ internal fun databaseScreenState(
 ): DatabaseScreenState {
     val failed = state as? DatabaseState.Failed ?: lastFailure.takeIf { state != DatabaseState.Open }
     val failure = when {
+        // Before an unfinished reset: another one would not help here either.
+        failed?.softwareKeys == true -> DatabaseFailure.SOFTWARE_KEYS
         reset == LocalDataReset.State.INCOMPLETE -> DatabaseFailure.RESET_INCOMPLETE
         else -> failed?.let(DatabaseFailure::of)
     }

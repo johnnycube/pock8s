@@ -20,6 +20,7 @@ class LockFailureTest {
             KubeFailure.VaultDamaged to LockFailure.DAMAGED,
             KubeFailure.ResetIncomplete to LockFailure.RESET_INCOMPLETE,
             KubeFailure.KeystoreUnavailable to LockFailure.KEYSTORE_SILENT,
+            KubeFailure.SoftwareKeysOnly to LockFailure.SOFTWARE_KEYS,
             KubeFailure.Unexpected("hardware") to LockFailure.FAILED,
             KubeFailure.VaultLocked to LockFailure.FAILED,
         )
@@ -54,6 +55,13 @@ class LockFailureTest {
             ),
             offering,
         )
+    }
+
+    /** Another try is offered for every failure but the one that no try can get over, and that one never offers a reset. */
+    @Test
+    fun `only software keys offer neither unlock nor reset however often they fail`() {
+        assertEquals(listOf(LockFailure.SOFTWARE_KEYS), LockFailure.entries.filterNot { it.offersUnlock })
+        assertEquals(LockFailure.SOFTWARE_KEYS, LockFailure.of(KubeFailure.SoftwareKeysOnly, inARow = 100, deviceLocks = 100))
     }
 
     /** A file broken for good (a storage fault) must not be a dead end that only clearing the app's data ends. */

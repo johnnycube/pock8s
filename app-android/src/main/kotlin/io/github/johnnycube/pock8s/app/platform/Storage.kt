@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.data.db.SqlCipherDatabases
 import io.github.johnnycube.pock8s.data.db.SqlLocalDatabase
 import io.github.johnnycube.pock8s.data.vault.AtomicFiles
 import io.github.johnnycube.pock8s.data.vault.DatabaseKeyStore
+import io.github.johnnycube.pock8s.data.vault.InsecureKeystoreException
 import io.github.johnnycube.pock8s.data.vault.KeystoreUnavailableException
 import io.github.johnnycube.pock8s.data.vault.KeystoreWrappingKey
 import io.github.johnnycube.pock8s.data.vault.SoftwareKeyPolicy
@@ -126,6 +127,8 @@ internal class KeyedDatabaseFiles(
     }
 
     override fun keyWithheld(error: Throwable): Boolean = error is KeystoreUnavailableException
+
+    override fun softwareKeysOnly(error: Throwable): Boolean = error is InsecureKeystoreException
 }
 
 /**

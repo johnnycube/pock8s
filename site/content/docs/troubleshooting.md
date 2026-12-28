@@ -123,11 +123,14 @@ keeps crashing opens this window after every crash, so the previous log is reada
 pock8s believes a denial for one minute and then asks the cluster again. To ask at once, tap **Refresh** in
 [My access](../browse/#my-access). A kind with a lock also asks when you open it.
 
-## The app stops at "Unlock failed" on the emulator
+## "pock8s cannot run on this device"
 
-Release builds refuse a Keystore that lives in software instead of secure hardware, and the Android emulator only
-has such a Keystore. Use a real device. Builds from source in debug mode accept the emulator and warn about it on
-the lock screen.
+pock8s protects your credentials with a key in the secure hardware of the phone, and this device keeps keys in software
+only. A release of pock8s cannot run there. Neither another try nor a reset helps, so pock8s offers neither. Nothing was
+deleted. Use another device.
+
+The Android emulator is such a device. Builds from source in debug mode accept it and warn about it on the lock
+screen.
 
 ## pock8s does not work without a screen lock
 

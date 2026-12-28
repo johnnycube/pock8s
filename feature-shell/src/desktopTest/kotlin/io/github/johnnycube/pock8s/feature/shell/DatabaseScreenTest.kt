@@ -7,8 +7,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -44,6 +47,29 @@ class DatabaseScreenTest {
 
     @Test fun `a key the Keystore still does not give`() =
         capture("keystore-again", DatabaseScreenState(failure = DatabaseFailure.KEYSTORE_STILL_SILENT))
+
+    @Test fun `a device with software keys only`() =
+        capture("software-keys", DatabaseScreenState(failure = DatabaseFailure.SOFTWARE_KEYS))
+
+    /** The text of a lost list sends the user to the home screen, which never comes here; the note of it stays. */
+    @Test
+    fun `software keys offer nothing, not even by a question that was open`() {
+        val failed = DatabaseState.Failed(mayPass = false, inARow = 9, softwareKeys = true)
+        assertEquals(DatabaseFailure.SOFTWARE_KEYS, DatabaseFailure.of(failed))
+        for (lost in listOf(false, true)) {
+            val state = DatabaseScreenState(failure = DatabaseFailure.of(failed), asking = true, listLost = lost)
+            ScreenshotMatrix.render(
+                ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+                content = { DatabaseScreen(state, onIntent = {}) },
+            ) {
+                onNodeWithText("pock8s cannot run on this device").assertExists()
+                onNodeWithText(LockScreenUiTest.SOFTWARE_KEYS).assertExists()
+                onAllNodesWithText("Nothing was deleted.").assertCountEquals(if (lost) 0 else 1)
+                onNodeWithText("home screen", substring = true).assertDoesNotExist()
+                onNode(hasClickAction()).assertDoesNotExist()
+            }
+        }
+    }
 
     /** The reset waits for three tries and a lock of the phone. */
     @Test

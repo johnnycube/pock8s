@@ -206,6 +206,8 @@
 
     <!-- Lock screen. Shows nothing about clusters. -->
     <string name="lock_title">pock8s is locked</string>
+    <!-- In place of the title before and the text after it, on a device without secure hardware: nothing unlocks pock8s there. -->
+    <string name="lock_cannot_run_title">pock8s cannot run on this device</string>
     <string name="lock_body">Unlock with your fingerprint, face or screen lock. Nothing about your clusters is shown until then.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_unlocking">Waiting for the system prompt</string>
@@ -232,6 +234,7 @@
     <string name="database_failed_passing_again">pock8s still cannot read its local database. Try again first. If it never passes, Reset local data starts over with an empty cluster list.</string>
     <string name="database_failed_lasting">The local database cannot be read. It is damaged, or it was written by a newer version of pock8s. Nothing was deleted. Try again, or reset the local data to start over.</string>
     <string name="database_failed_reset">The reset did not finish, because something could not be moved or deleted. Reset the local data again.</string>
+    <string name="database_nothing_deleted">Nothing was deleted.</string>
     <string name="database_try_again">Try again</string>
     <string name="database_reset">Reset local data</string>
     <string name="database_reset_title">Reset local data?</string>

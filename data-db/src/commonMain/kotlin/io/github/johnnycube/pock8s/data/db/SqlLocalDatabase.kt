@@ -34,6 +34,9 @@ interface DatabaseFiles {
 
     /** Whether [error] is the Keystore's, which did not give the database's key and proved no loss. */
     fun keyWithheld(error: Throwable): Boolean = false
+
+    /** Whether [error] says that the device has no secure hardware for the key. Then nothing in the app can help. */
+    fun softwareKeysOnly(error: Throwable): Boolean
 }
 
 /**
@@ -88,7 +91,13 @@ class SqlLocalDatabase(private val files: DatabaseFiles, private val context: Co
     private fun failedAgain(before: DatabaseState.Failed?, error: Throwable): DatabaseState.Failed {
         val locked = before != null && (before.acrossDeviceLock || lockedSinceFailure)
         lockedSinceFailure = false
-        return DatabaseState.Failed(files.mayPass(error), (before?.inARow ?: 0) + 1, files.keyWithheld(error), locked)
+        return DatabaseState.Failed(
+            mayPass = files.mayPass(error),
+            inARow = (before?.inARow ?: 0) + 1,
+            keystore = files.keyWithheld(error),
+            acrossDeviceLock = locked,
+            softwareKeys = files.softwareKeysOnly(error),
+        )
     }
 
     override suspend fun acknowledgeLoss() = mutex.withLock {

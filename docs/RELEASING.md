@@ -669,7 +669,7 @@ aapt2 dump badging pock8s-0.1.0.apk | head -1
   the v2 signature is there and valid.
 - `aapt2`: `package: name='io.github.johnnycube.pock8s' versionCode='1' versionName='0.1.0'`.
 - Install it on a real device, unlock, import a cluster and browse it. The emulator is not enough: release builds
-  refuse its software-only Keystore, so the app stops at the lock screen there ("Unlock failed"). "The minified check"
+  refuse its software-only Keystore, so the app stops at the lock screen there ("pock8s cannot run on this device"). "The minified check"
   runs the same code on an emulator; the real device is the part only it can answer.
 
 ### The permissions

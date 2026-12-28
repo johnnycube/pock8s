@@ -958,7 +958,14 @@ second. The rules are the same in poctos:
   (`AuthenticationCancelled`), Android's lockout after wrong fingers (`TooManyTries`), a prompt that ran out of time or
   had no screen to show on (`PromptClosed`) and a device without a screen lock (`NoScreenLock`). Anyone who holds the
   phone can bring the first three about, so none of them may lead to a reset.
-- The lock screen keeps **Unlock** as its first button after every failure. **Reset vault** comes below it after a lost
+- **No secure hardware.** A new key that Android reports as software backed is deleted and refused
+  (`InsecureKeystoreException`), for the vault's key and the database's; only a debuggable build keeps it. That is neither
+  a loss nor "no answer": no try and no reset gives the device secure hardware, and a reset would only delete what is
+  there. So it is a failure of its own, `SoftwareKeysOnly` for the vault and `DatabaseState.Failed.softwareKeys` for the
+  database, and both screens say the same: "pock8s cannot run on this device", why, and nothing to press. Nothing is
+  deleted. Where the text is longer than the window it is one stop of the keyboard, and Page up and Page down scroll it; that stop, the only one on the screen, shows no focus ring.
+  The lock still asks once after every lock, so a fresh start tries again by itself.
+- The lock screen keeps **Unlock** as its first button after every other failure. **Reset vault** comes below it after a lost
   key, a damaged file, a reset that did not finish, a file that gave no answer three unlocks in a row (a storage fault
   must not be a dead end that only clearing the app's data ends), and any other failure that may never pass. A Keystore that does not give the key says to lock the phone and
   unlock it with PIN, pattern, password or fingerprint, and offers the reset only when it still does not give the key
@@ -1508,6 +1515,8 @@ deletes it. The rules are the same in poctos:
   cannot convert), **Reset local data** comes below it. When it was the Keystore, the screen says to lock and unlock the
   phone, and the reset also waits for a lock of the phone since the first of the three. Each unlock after a failure tries again by itself. Damage in a page
   that the first statement does not read still shows later, in the screen that reads it.
+- On a device that keeps keys in software only, the screen offers neither **Try again** nor **Reset local data** ("Security
+  model", "No secure hardware"). A list lost before that is told once a database opens; the note of it stays.
 - A lost list is told on the same screen, once the empty database is open, until the user taps **Continue**; a later
   process tells it again until then.
 - **Reset local data** asks first, in a sheet that says what goes. It runs `ResetLocalData` in the app's scope, and nothing

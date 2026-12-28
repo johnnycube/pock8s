@@ -47,6 +47,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_server
 import io.github.johnnycube.pock8s.ui.resources.failure_server_no_words
 import io.github.johnnycube.pock8s.ui.resources.failure_session_closed
 import io.github.johnnycube.pock8s.ui.resources.failure_sign_in_renewed
+import io.github.johnnycube.pock8s.ui.resources.failure_software_keys
 import io.github.johnnycube.pock8s.ui.resources.failure_timeout
 import io.github.johnnycube.pock8s.ui.resources.failure_timeout_advice
 import io.github.johnnycube.pock8s.ui.resources.failure_tls
@@ -83,6 +84,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.KeystoreUnavailable -> stringResource(Res.string.failure_keystore)
     KubeFailure.ClientKeyNeedsAuthentication -> stringResource(Res.string.failure_client_key)
     KubeFailure.CredentialMissing -> stringResource(Res.string.failure_credential_missing)
+    KubeFailure.SoftwareKeysOnly -> stringResource(Res.string.failure_software_keys)
     KubeFailure.NoScreenLock -> stringResource(Res.string.failure_no_screen_lock)
     KubeFailure.TooManyTries -> stringResource(Res.string.failure_too_many_tries)
     KubeFailure.PromptClosed -> stringResource(Res.string.failure_prompt_closed)
@@ -180,7 +182,8 @@ fun KubeFailure.saysTheServersWords(): Boolean = when (this) {
     KubeFailure.Unauthorized, KubeFailure.SignInRenewed, is KubeFailure.TooManyRequests, is KubeFailure.LoginRequired,
     KubeFailure.VaultLocked, KubeFailure.AuthenticationCancelled, is KubeFailure.LoginFailed, KubeFailure.ClientKeyNeedsAuthentication,
     KubeFailure.CredentialMissing, KubeFailure.VaultKeyInvalidated, KubeFailure.VaultDamaged, KubeFailure.VaultFileUnavailable,
-    KubeFailure.KeystoreUnavailable, KubeFailure.NoScreenLock, KubeFailure.TooManyTries, KubeFailure.PromptClosed,
+    KubeFailure.KeystoreUnavailable, KubeFailure.SoftwareKeysOnly, KubeFailure.NoScreenLock, KubeFailure.TooManyTries,
+    KubeFailure.PromptClosed,
     KubeFailure.ResetIncomplete, is KubeFailure.NotFound, is KubeFailure.Unreachable, KubeFailure.Timeout, is KubeFailure.TlsUntrusted,
     is KubeFailure.CaChanged, is KubeFailure.ConsentRequired, is KubeFailure.CredentialUnsupported, is KubeFailure.UnknownCluster,
     is KubeFailure.PolicyViolation, KubeFailure.SessionClosed, is KubeFailure.Conflict, is KubeFailure.Invalid,

@@ -35,7 +35,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.DatabaseState
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.shell.readByKeys
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_keystore
 import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_keystore_again
@@ -47,14 +49,17 @@ import io.github.johnnycube.pock8s.feature.shell.resources.database_failed_title
 import io.github.johnnycube.pock8s.feature.shell.resources.database_list_lost_body
 import io.github.johnnycube.pock8s.feature.shell.resources.database_list_lost_continue
 import io.github.johnnycube.pock8s.feature.shell.resources.database_list_lost_title
+import io.github.johnnycube.pock8s.feature.shell.resources.database_nothing_deleted
 import io.github.johnnycube.pock8s.feature.shell.resources.database_opening
 import io.github.johnnycube.pock8s.feature.shell.resources.database_reset
 import io.github.johnnycube.pock8s.feature.shell.resources.database_reset_body
 import io.github.johnnycube.pock8s.feature.shell.resources.database_reset_keep
 import io.github.johnnycube.pock8s.feature.shell.resources.database_reset_title
 import io.github.johnnycube.pock8s.feature.shell.resources.database_try_again
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_cannot_run_title
 import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -69,7 +74,7 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /** Why the local database did not open, as the screen tells it. */
-enum class DatabaseFailure(val offersReset: Boolean) {
+enum class DatabaseFailure(val offersReset: Boolean, val offersTry: Boolean = true) {
     /** The storage gave no answer. Nothing points at the file. */
     PASSING(offersReset = false),
 
@@ -82,6 +87,9 @@ enum class DatabaseFailure(val offersReset: Boolean) {
     /** The same, as often as [PASSING_AGAIN] and across a lock of the phone. */
     KEYSTORE_STILL_SILENT(offersReset = true),
 
+    /** The device has no secure hardware for the key: neither another try nor a new database gets any, so nothing is offered. */
+    SOFTWARE_KEYS(offersReset = false, offersTry = false),
+
     /** The file is damaged, belongs to another key, or this version cannot convert it. */
     LASTING(offersReset = true),
 
@@ -91,6 +99,7 @@ enum class DatabaseFailure(val offersReset: Boolean) {
 
     companion object {
         fun of(failed: DatabaseState.Failed): DatabaseFailure = when {
+            failed.softwareKeys -> SOFTWARE_KEYS
             !failed.mayPass -> LASTING
             failed.keystore -> if (failed.offersReset) KEYSTORE_STILL_SILENT else KEYSTORE_SILENT
             failed.offersReset -> PASSING_AGAIN
@@ -137,8 +146,9 @@ object DatabaseTags {
 
 /**
  * Between the unlock and the shell (spec, "Persistence"), stateless: while the encrypted database opens, when it does
- * not, and once after its key was lost. It shows nothing that came from a cluster. Try again is always first; Reset
- * local data comes below it only for a failure that [DatabaseFailure.offersReset], and asks before it does anything.
+ * not, and once after its key was lost. It shows nothing that came from a cluster. Try again is first for every failure that
+ * [DatabaseFailure.offersTry]; Reset local data comes below it only for one that [DatabaseFailure.offersReset], and asks
+ * before it does anything.
  */
 @Composable
 fun DatabaseScreen(state: DatabaseScreenState, onIntent: (DatabaseIntent) -> Unit, modifier: Modifier = Modifier) {
@@ -154,11 +164,13 @@ fun DatabaseScreen(state: DatabaseScreenState, onIntent: (DatabaseIntent) -> Uni
 @Composable
 private fun Content(state: DatabaseScreenState, onIntent: (DatabaseIntent) -> Unit) {
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        val scroll = rememberScrollState()
         Column(
             Modifier
                 .widthIn(max = 400.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
+                .then(if (state.failure?.offersTry == false) Modifier.readByKeys(scroll) else Modifier)
                 .padding(horizontal = 32.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -189,25 +201,31 @@ private fun Opening() {
 private fun Failed(failure: DatabaseFailure, state: DatabaseScreenState, onIntent: (DatabaseIntent) -> Unit) {
     val colors = Pock8sTheme.colors
     Text(
-        stringResource(Res.string.database_failed_title),
+        stringResource(if (failure.offersTry) Res.string.database_failed_title else Res.string.lock_cannot_run_title),
         style = MaterialTheme.typography.headlineSmall,
         modifier = Modifier.semantics { heading() },
     )
     Text(
-        stringResource(
-            when (failure) {
-                DatabaseFailure.PASSING -> Res.string.database_failed_passing
-                DatabaseFailure.PASSING_AGAIN -> Res.string.database_failed_passing_again
-                DatabaseFailure.KEYSTORE_SILENT -> Res.string.database_failed_keystore
-                DatabaseFailure.KEYSTORE_STILL_SILENT -> Res.string.database_failed_keystore_again
-                DatabaseFailure.LASTING -> Res.string.database_failed_lasting
-                DatabaseFailure.RESET_INCOMPLETE -> Res.string.database_failed_reset
-            },
-        ),
+        when (failure) {
+            DatabaseFailure.PASSING -> stringResource(Res.string.database_failed_passing)
+            DatabaseFailure.PASSING_AGAIN -> stringResource(Res.string.database_failed_passing_again)
+            DatabaseFailure.KEYSTORE_SILENT -> stringResource(Res.string.database_failed_keystore)
+            DatabaseFailure.KEYSTORE_STILL_SILENT -> stringResource(Res.string.database_failed_keystore_again)
+            DatabaseFailure.SOFTWARE_KEYS -> failureText(KubeFailure.SoftwareKeysOnly)
+            DatabaseFailure.LASTING -> stringResource(Res.string.database_failed_lasting)
+            DatabaseFailure.RESET_INCOMPLETE -> stringResource(Res.string.database_failed_reset)
+        },
         style = MaterialTheme.typography.bodyMedium,
         color = if (failure in CURABLE) colors.text else colors.status(HealthState.FAILED),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+    if (!failure.offersTry) {
+        // A list that was lost before is told once a database opens: its text sends the user to the home screen.
+        if (!state.listLost) {
+            Text(stringResource(Res.string.database_nothing_deleted), style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
     if (state.listLost) {
         Text(stringResource(Res.string.database_list_lost_body), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
     }

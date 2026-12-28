@@ -224,8 +224,21 @@ class ShellScreenshotTest {
         LockScreen(LockScreenState(failure = LockFailure.KEY_INVALIDATED), onIntent = {})
     }
 
-    @Test fun `lock in a debug build with software keys`() = ScreenshotMatrix.capture("lock-software-keys") {
+    @Test fun `lock in a debug build with software keys`() = ScreenshotMatrix.capture("lock-debug-build") {
         LockScreen(LockScreenState(failure = LockFailure.CANCELLED, softwareKeys = true, obscured = true), onIntent = {})
+    }
+
+    /** What a release build says there. Nothing more can be done after it, so it has to be readable for everybody. */
+    @Test fun `lock on a device with software keys only`() {
+        ScreenshotMatrix.capture("lock-software-keys") {
+            LockScreen(LockScreenState(failure = LockFailure.SOFTWARE_KEYS), onIntent = {})
+        }
+        ScreenshotMatrix.captureLargeFont("lock-software-keys", height = 1300) {
+            LockScreen(LockScreenState(failure = LockFailure.SOFTWARE_KEYS), onIntent = {})
+        }
+        ScreenshotMatrix.captureSideways("lock-software-keys") {
+            LockScreen(LockScreenState(failure = LockFailure.SOFTWARE_KEYS), onIntent = {})
+        }
     }
 
     /** The way out is a strong unlock of the phone; the reset comes only once that did not help. */

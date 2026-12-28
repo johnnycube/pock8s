@@ -194,6 +194,8 @@ class DatabaseOrderTest {
         override fun forgetLoss() = Unit
 
         override fun mayPass(error: Throwable): Boolean = false
+
+        override fun softwareKeysOnly(error: Throwable): Boolean = false
     }
 
     /** A database without a row; [read] runs before every statement. */

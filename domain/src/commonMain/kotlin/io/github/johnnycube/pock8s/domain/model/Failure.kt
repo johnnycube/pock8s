@@ -93,6 +93,12 @@ sealed interface KubeFailure {
      */
     data object KeystoreUnavailable : KubeFailure
 
+    /**
+     * The device keeps keys in software only, as an emulator does, and a release build refuses them. Nothing is lost, and neither
+     * another try nor a reset gives the device secure hardware: the app cannot run there, and the screens offer neither.
+     */
+    data object SoftwareKeysOnly : KubeFailure
+
     /** The vault key needs a PIN, pattern or password, and the device has none. It says nothing about the vault. */
     data object NoScreenLock : KubeFailure
 

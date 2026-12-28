@@ -182,6 +182,9 @@ fingers, when the prompt ran out of time, when the phone has no screen lock, whe
 read just now, or when the keystore did not give the key the first times. None of these says anything about the vault,
 and anyone holding your phone could bring the first ones about.
 
+On a device that keeps keys in software only, such as the Android emulator, pock8s says that it cannot run there and why.
+That screen has no button: neither another try nor a reset would change it.
+
 ### Add a credential again
 
 After a reset, open the cluster. pock8s says "This phone no longer holds this cluster's credential" and offers **Add

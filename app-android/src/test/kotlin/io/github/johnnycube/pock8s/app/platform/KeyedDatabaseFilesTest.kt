@@ -7,6 +7,7 @@ import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import io.github.johnnycube.pock8s.data.vault.DatabaseKeyStore
+import io.github.johnnycube.pock8s.data.vault.InsecureKeystoreException
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
 import io.github.johnnycube.pock8s.data.vault.KeystoreUnavailableException
 import io.github.johnnycube.pock8s.data.vault.WrappingKey
@@ -61,6 +62,36 @@ class KeyedDatabaseFilesTest {
 
         files.open()
         assertEquals(listOf("lab", "prod"), database.rows)
+    }
+
+    /** A release build on an emulator: the key that a first start makes is refused. */
+    @Test
+    fun `software keys only are told apart, and nothing is written or moved`() {
+        wrapping.createFailures += InsecureKeystoreException("software")
+        val files = files()
+        val error = assertFailsWith<InsecureKeystoreException> { files.open() }
+        assertTrue(files.softwareKeysOnly(error))
+        assertFalse(files.mayPass(error))
+        assertFalse(files.keyWithheld(error))
+        assertEquals(emptyList(), folder.root.list()!!.toList())
+
+        givenAListOfClusters()
+        wrapping.failures += InsecureKeystoreException("software")
+        assertTrue(files.softwareKeysOnly(assertFailsWith<InsecureKeystoreException> { files.open() }))
+        assertFalse(database.asideFile.exists(), "nothing moved aside")
+        assertFalse(note.exists())
+        files.open()
+        assertEquals(listOf("lab", "prod"), database.rows)
+    }
+
+    @Test
+    fun `every other failure is no matter of software keys`() {
+        listOf(
+            KeystoreUnavailableException("busy"),
+            WrappingKeyInvalidatedException("gone"),
+            IOException("disk"),
+            IllegalStateException("?"),
+        ).forEach { assertFalse(files().softwareKeysOnly(it), "$it") }
     }
 
     @Test

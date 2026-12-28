@@ -34,8 +34,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.shell.readByKeys
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_body
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_cannot_run_title
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_cancelled
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_damaged
@@ -55,6 +57,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.lock_title
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_unlock
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_unlocking
 import io.github.johnnycube.pock8s.ui.activity.ActivitySpinner
+import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.guard.HoldToConfirmButton
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
@@ -64,13 +67,14 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Why the last unlock did not open the vault. Each has its own message, because each needs a different next step. Unlock is
- * the first button for all of them; [offersReset] adds Reset vault below it, which is held to confirm, never tapped.
+ * the first button for all of them that another try can get over ([offersUnlock]); [offersReset] adds Reset vault below it,
+ * which is held to confirm, never tapped.
  *
  * Reset is offered only where the vault itself may be lost or a reset is the only way on. A cancel, a lockout after wrong
  * fingers, a prompt that timed out and a missing screen lock say nothing about the vault, and anyone who holds the phone can
  * bring them about: they never offer it.
  */
-enum class LockFailure(val offersReset: Boolean) {
+enum class LockFailure(val offersReset: Boolean, val offersUnlock: Boolean = true) {
     CANCELLED(offersReset = false),
     NO_SCREEN_LOCK(offersReset = false),
     TOO_MANY_TRIES(offersReset = false),
@@ -96,6 +100,12 @@ enum class LockFailure(val offersReset: Boolean) {
      * whether the phone was unlocked in a strong way, so the text still asks for that first.
      */
     KEYSTORE_STILL_SILENT(offersReset = true),
+
+    /**
+     * The device has no secure hardware for keys, and neither a try nor a reset gives it any. So the screen says why and offers
+     * nothing. The lock still asks once each time it comes to the front, as after every lock.
+     */
+    SOFTWARE_KEYS(offersReset = false, offersUnlock = false),
     KEY_INVALIDATED(offersReset = true),
     DAMAGED(offersReset = true),
     RESET_INCOMPLETE(offersReset = true),
@@ -126,6 +136,7 @@ enum class LockFailure(val offersReset: Boolean) {
             KubeFailure.VaultFileUnavailable -> if (inARow >= FILE_TRIES_BEFORE_RESET) FILE_STILL_UNAVAILABLE else FILE_UNAVAILABLE
             KubeFailure.KeystoreUnavailable ->
                 if (deviceLocks >= DEVICE_LOCKS_BEFORE_RESET) KEYSTORE_STILL_SILENT else KEYSTORE_SILENT
+            KubeFailure.SoftwareKeysOnly -> SOFTWARE_KEYS
             KubeFailure.VaultKeyInvalidated -> KEY_INVALIDATED
             KubeFailure.VaultDamaged -> DAMAGED
             KubeFailure.ResetIncomplete -> RESET_INCOMPLETE
@@ -145,7 +156,9 @@ data class LockScreenState(
     val failure: LockFailure? = null,
     val softwareKeys: Boolean = false,
     val obscured: Boolean = false,
-)
+) {
+    val offersUnlock: Boolean get() = failure?.offersUnlock != false
+}
 
 sealed interface LockIntent {
     data object Unlock : LockIntent
@@ -180,8 +193,14 @@ fun LockScreen(
         modifier.fillMaxSize().background(colors.canvas).safeDrawingPadding().testTag(LockTags.SCREEN),
         contentAlignment = Alignment.Center,
     ) {
+        val scroll = rememberScrollState()
         Column(
-            Modifier.widthIn(max = 400.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp),
+            Modifier
+                .widthIn(max = 400.dp)
+                .fillMaxWidth()
+                .verticalScroll(scroll)
+                .then(if (state.offersUnlock) Modifier else Modifier.readByKeys(scroll))
+                .padding(horizontal = 32.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.Start,
         ) {
@@ -191,35 +210,37 @@ fun LockScreen(
                 }
             }
             Text(
-                stringResource(Res.string.lock_title),
+                stringResource(if (state.offersUnlock) Res.string.lock_title else Res.string.lock_cannot_run_title),
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(stringResource(Res.string.lock_body), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+            // How to unlock, unless nothing unlocks here.
+            if (state.offersUnlock) {
+                Text(stringResource(Res.string.lock_body), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+            }
             state.failure?.let { failure ->
                 Text(
-                    stringResource(
-                        when (failure) {
-                            LockFailure.CANCELLED -> Res.string.lock_failed_cancelled
-                            LockFailure.NO_SCREEN_LOCK -> Res.string.lock_failed_no_screen_lock
-                            LockFailure.TOO_MANY_TRIES -> Res.string.lock_failed_tries
-                            LockFailure.PROMPT_CLOSED -> Res.string.lock_failed_prompt_closed
-                            LockFailure.FILE_UNAVAILABLE -> Res.string.lock_failed_file
-                            LockFailure.FILE_STILL_UNAVAILABLE -> Res.string.lock_failed_file_again
-                            LockFailure.KEYSTORE_SILENT -> Res.string.lock_failed_keystore
-                            LockFailure.KEYSTORE_STILL_SILENT -> Res.string.lock_failed_keystore_again
-                            LockFailure.KEY_INVALIDATED -> Res.string.lock_failed_invalidated
-                            LockFailure.DAMAGED -> Res.string.lock_failed_damaged
-                            LockFailure.RESET_INCOMPLETE -> Res.string.lock_failed_reset
-                            LockFailure.FAILED -> Res.string.lock_failed
-                        },
-                    ),
+                    when (failure) {
+                        LockFailure.CANCELLED -> stringResource(Res.string.lock_failed_cancelled)
+                        LockFailure.NO_SCREEN_LOCK -> stringResource(Res.string.lock_failed_no_screen_lock)
+                        LockFailure.TOO_MANY_TRIES -> stringResource(Res.string.lock_failed_tries)
+                        LockFailure.PROMPT_CLOSED -> stringResource(Res.string.lock_failed_prompt_closed)
+                        LockFailure.FILE_UNAVAILABLE -> stringResource(Res.string.lock_failed_file)
+                        LockFailure.FILE_STILL_UNAVAILABLE -> stringResource(Res.string.lock_failed_file_again)
+                        LockFailure.KEYSTORE_SILENT -> stringResource(Res.string.lock_failed_keystore)
+                        LockFailure.KEYSTORE_STILL_SILENT -> stringResource(Res.string.lock_failed_keystore_again)
+                        LockFailure.SOFTWARE_KEYS -> failureText(KubeFailure.SoftwareKeysOnly)
+                        LockFailure.KEY_INVALIDATED -> stringResource(Res.string.lock_failed_invalidated)
+                        LockFailure.DAMAGED -> stringResource(Res.string.lock_failed_damaged)
+                        LockFailure.RESET_INCOMPLETE -> stringResource(Res.string.lock_failed_reset)
+                        LockFailure.FAILED -> stringResource(Res.string.lock_failed)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (failure == LockFailure.CANCELLED) colors.text else colors.status(HealthState.FAILED),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            if (state.obscured) {
+            if (state.obscured && state.offersUnlock) {
                 Text(
                     stringResource(Res.string.lock_obscured),
                     style = MaterialTheme.typography.bodyMedium,
@@ -227,10 +248,10 @@ fun LockScreen(
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            // Unlock stays first after every failure: a Keystore that did not answer, or a damage that was not, may pass on
-            // the next try. Reset vault comes second, below it, and is held to confirm: it deletes what may still be intact,
-            // and one stray tap must not. Gone while the prompt is up, as no failure shows then.
-            UnlockButton(state.unlocking, onIntent, actionModifier)
+            // Unlock stays first after every failure that a try can get over: a Keystore that did not answer, or a damage that
+            // was not, may pass on the next one. Reset vault comes second, below it, and is held to confirm: it deletes what
+            // may still be intact, and one stray tap must not. Gone while the prompt is up, as no failure shows then.
+            if (state.offersUnlock) UnlockButton(state.unlocking, onIntent, actionModifier)
             if (state.failure?.offersReset == true && !state.unlocking) {
                 HoldToConfirmButton(
                     label = stringResource(Res.string.lock_reset_vault),

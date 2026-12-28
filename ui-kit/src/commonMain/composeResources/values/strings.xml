@@ -81,6 +81,7 @@
     <string name="failure_keystore">Android’s keystore did not answer. Lock the phone and unlock it with PIN, pattern, password or fingerprint, then try again.</string>
     <string name="failure_client_key">The phone must confirm that it is you before pock8s can use this cluster’s certificate key again. Confirm it is you, then try again.</string>
     <string name="failure_credential_missing">This phone no longer holds this cluster’s credential. Add it again.</string>
+    <string name="failure_software_keys">This device keeps keys in software, not in secure hardware, which is typical for emulators. pock8s needs secure hardware to protect your credentials, so it cannot run here.</string>
     <string name="failure_no_screen_lock">The vault needs a screen lock on this phone. Set a PIN, a pattern or a password in Android's settings, then try again.</string>
     <string name="failure_too_many_tries">Too many tries. Wait a minute, or lock the phone and unlock it with your PIN, pattern or password. Then try again.</string>
     <string name="failure_prompt_closed">Android closed its prompt or could not show it. Try again.</string>

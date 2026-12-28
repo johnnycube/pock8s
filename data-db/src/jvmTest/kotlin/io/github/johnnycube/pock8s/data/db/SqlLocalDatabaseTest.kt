@@ -74,6 +74,8 @@ class SqlLocalDatabaseTest {
         override fun forgetLoss() = Unit
 
         override fun mayPass(error: Throwable) = error is IOException
+
+        override fun softwareKeysOnly(error: Throwable) = error is SecurityException
     }
 
     private fun SqlDriver.version(): Long = executeQuery(
@@ -94,6 +96,23 @@ class SqlLocalDatabaseTest {
         assertEquals(DatabaseState.Failed(mayPass = false), local.state.value)
         assertContentEquals(garbage, file.readBytes(), "nothing deleted or rewritten")
         assertTrue(local.state.value.let { it is DatabaseState.Failed && it.offersReset })
+    }
+
+    /** No try and no reset gives the device secure hardware, so neither is offered, however often it fails. */
+    @Test
+    fun `software keys only are a failure of their own that never offers the reset, and the file stays`() = runTest {
+        val content = ByteArray(64) { it.toByte() }
+        file.writeBytes(content)
+        val local = SqlLocalDatabase(PlainFiles(failure = SecurityException("software")), EmptyCoroutineContext)
+        local.open()
+        assertEquals(DatabaseState.Failed(mayPass = false, softwareKeys = true), local.state.value)
+        repeat(DatabaseState.Failed.TRIES_BEFORE_RESET) {
+            local.deviceLocked()
+            local.open()
+            assertFalse((local.state.value as DatabaseState.Failed).offersReset)
+        }
+        assertContentEquals(content, file.readBytes())
+        assertFalse(aside.exists())
     }
 
     /** The Keystore gives the key again after a lock of the phone, so a reset is not offered before one. */

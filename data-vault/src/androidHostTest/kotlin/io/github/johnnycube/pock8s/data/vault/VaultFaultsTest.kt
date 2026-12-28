@@ -17,6 +17,7 @@ import java.security.ProviderException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -96,6 +97,26 @@ class VaultFaultsTest {
         assertEquals(prompts, authenticator.prompts.size, "no prompt for a key that gave no answer")
         assertTrue(file.exists(), "nothing deleted")
         val vault = vault()
+        assertEquals(Outcome.Success(Unit), vault.unlock())
+        assertIs<Outcome.Success<VaultSecret>>(vault.get(token))
+    }
+
+    /** An emulator. No reset can help there, so the reason has a name of its own and is no failure that may pass. */
+    @Test
+    fun `a device with software keys only is told so, and nothing is written, asked or deleted`() = runTest {
+        key.failures += InsecureKeystoreException("software")
+        assertEquals(Outcome.Failure(KubeFailure.SoftwareKeysOnly), vault().unlock())
+        assertTrue(authenticator.prompts.isEmpty())
+        assertFalse(file.exists())
+
+        // The same for a vault that is there: its file, its key and the client keys stay as they were.
+        storedVault()
+        val before = file.readBytes()
+        key.failures += InsecureKeystoreException("software")
+        val vault = vault()
+        assertEquals(Outcome.Failure(KubeFailure.SoftwareKeysOnly), vault.unlock())
+        assertEquals(VaultState.Locked, vault.state.value)
+        assertContentEquals(before, file.readBytes())
         assertEquals(Outcome.Success(Unit), vault.unlock())
         assertIs<Outcome.Success<VaultSecret>>(vault.get(token))
     }
