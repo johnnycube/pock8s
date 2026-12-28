@@ -15,6 +15,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -88,6 +90,19 @@ class LogsScreenTest {
             onNodeWithTag(ACTIVITY_BAR_TAG).assertDoesNotExist()
             onNodeWithText("Waiting for the container to start").assertIsDisplayed()
         }
+    }
+
+    /** A container that never restarted is no failure, and asking again finds the same: a note, and nothing to tap. */
+    @Test
+    fun aContainerWithoutAPreviousLogIsANoteWithoutRetry() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { LogsScreen(LogsFixtures.noPreviousBesideLines(), onIntent = {}) } }
+        val label = LogsFixtures.noPreviousBesideLines().withoutPrevious.single().label
+        onNodeWithText("No previous log of $label: it has not restarted, or its node no longer has the old container.").assertIsDisplayed()
+        onNodeWithText("Retry").assertDoesNotExist()
+        onNode(hasText("stopped", substring = true)).assertDoesNotExist()
+        val chip = hasTestTag(sourceTag(LogsFixtures.b))
+        onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag(SOURCES_BUTTON_TAG))).performScrollToIndex(3)
+        onNode(chip).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "No previous log"))
     }
 
     /** The bar stays for its minimum time over the answer, and must not say then what the placeholders said before. */

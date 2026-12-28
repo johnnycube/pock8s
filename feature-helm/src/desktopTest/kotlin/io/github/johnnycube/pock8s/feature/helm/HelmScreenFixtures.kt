@@ -142,6 +142,9 @@ internal object HelmScreens {
         readAt = now - 12.minutes,
     )
 
+    /** The revision before the newest one, with the command that rolls back to it. */
+    fun earlier(): HelmReleaseState = state(HelmTab.OVERVIEW, release().copy(entry = history[1], uid = "uid-grafana-6")).copy(revision = 6)
+
     fun withheld(): HelmReleaseState = state(HelmTab.MANIFEST, release(HelmManifest.Withheld(ManifestProblem.Kind.TOO_LARGE), owner = null))
 
     fun diff(): HelmReleaseState {

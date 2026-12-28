@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.cells_left_out
 import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
 import io.github.johnnycube.pock8s.ui.speech.spokenCell
 import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_MAX_LENGTH
+import io.github.johnnycube.pock8s.ui.text.UntrustedParts
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.drawnWords
 import org.jetbrains.compose.resources.pluralStringResource
@@ -47,7 +48,8 @@ internal object RunningAges {
 internal val LocalListClock = staticCompositionLocalOf<(() -> Instant)?> { null }
 
 /**
- * The words [parts] makes of the time, one after the other after a [prefix], drawn as the cluster's text. [parts] gets
+ * The words [parts] makes of the time, one after the other after a [prefix], drawn as the cluster's text; on one line each
+ * is whole or left out, but for a long name ([UntrustedParts]). [parts] gets
  * null where there is no clock or nothing [runs]; it may change from one composition to the next, as any parameter does.
  * [columns] are the columns the parts come from, for what a screen reader says of `17 (5m ago)` or `0/1`. While it is on the
  * [row], a tag, the drawn age goes on and the said one stays.
@@ -76,13 +78,18 @@ internal fun RunningText(
     }
     // Each value is cut by itself: a long one leaves the words of those after it.
     val words = if (named.all { it == null }) null else said.mapIndexed { index, part -> named[index] ?: drawnWords(part) }
+    val instead = words?.joinToString(SEPARATOR)?.let { if (it.length > EXPANDABLE_MAX_LENGTH) wholeCells(words) else it }
+    if (maxLines == 1 && (shown.size > 1 || prefix.isNotEmpty())) {
+        UntrustedParts(shown, modifier, style, color, prefix, instead)
+        return
+    }
     UntrustedText(
         shown.joinToString(prefix = prefix, separator = " · "),
         modifier = modifier,
         style = style,
         color = color,
         maxLines = maxLines,
-        spoken = words?.joinToString(SEPARATOR)?.let { if (it.length > EXPANDABLE_MAX_LENGTH) wholeCells(words) else it },
+        spoken = instead,
     )
 }
 

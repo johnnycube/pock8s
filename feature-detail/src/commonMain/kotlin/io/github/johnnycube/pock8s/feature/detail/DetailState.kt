@@ -247,7 +247,10 @@ data class DetailActions(
     val shell: ShellActionModel? = null,
     /** A port-forward to a pod, or through a service to its ready pod; null for every other kind. */
     val forwarding: PortForwardActionModel? = null,
-)
+) {
+    /** What is left of them once the object is gone: the way to what belonged to it, which may outlive it. */
+    internal fun ofADeletedObject(): DetailActions = DetailActions(drill = drill.takeIf { it != DrillWord.NAMESPACE })
+}
 
 /**
  * Port-forward, enabled unless RBAC is known to deny it on the pod; then it stays visible with the missing permission.
@@ -314,7 +317,10 @@ sealed interface DetailMessage {
  * is the app's name of it (`flux pack`); labels are the pack's.
  */
 @Immutable
-data class PackActionsModel(val pack: String? = null, val actions: List<PackActionModel> = emptyList())
+data class PackActionsModel(val pack: String? = null, val actions: List<PackActionModel> = emptyList()) {
+    internal fun isOffered(start: PackEvent.Start): Boolean =
+        actions.any { it.id == start.id && it.label == start.label && it.enabled }
+}
 
 @Immutable
 data class PackActionModel(val id: String, val label: String, val blocked: ActionBlock? = null) {

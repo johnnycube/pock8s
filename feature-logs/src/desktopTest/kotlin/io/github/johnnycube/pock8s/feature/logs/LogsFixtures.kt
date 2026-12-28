@@ -229,10 +229,18 @@ internal object LogsFixtures {
     }
 
     fun noPrevious(): LogsScreenState = empty(
-        sources = singleSource(SourceCondition.FAILED, LogFailure.NoPreviousContainer),
+        sources = singleSource(SourceCondition.NO_PREVIOUS, LogFailure.NoPreviousContainer),
         target = container,
         previous = true,
     )
+
+    /** The previous logs of a pod: one of its containers crashed, another one never did. */
+    fun noPreviousBesideLines(): LogsScreenState {
+        val sources = sources(b = SourceCondition.NO_PREVIOUS, failure = LogFailure.NoPreviousContainer)
+            .map { if (it.source == b) it else it.copy(condition = SourceCondition.COMPLETE) }
+        val rows = rows(sources = sources).filter { it is LogRow.Line && it.line.source != b }
+        return lines(rows = rows, sources = sources).copy(previous = true)
+    }
 
     /** Right after a crash: the follow still asks for the previous log on its own, or [retrying] false after its bound. */
     fun previousNotYet(retrying: Boolean = true): LogsScreenState = empty(

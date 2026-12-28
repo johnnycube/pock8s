@@ -144,7 +144,7 @@ fun drawnWords(value: String, maxLength: Int = UntrustedString.DEFAULT_MAX_LENGT
 }
 
 @Composable
-private fun omittedText(value: UntrustedString): String? =
+internal fun omittedText(value: UntrustedString): String? =
     if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
 
 @Composable

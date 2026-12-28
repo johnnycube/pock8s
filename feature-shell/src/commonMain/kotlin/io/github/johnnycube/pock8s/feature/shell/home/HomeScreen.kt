@@ -173,9 +173,12 @@ import io.github.johnnycube.pock8s.ui.speech.spokenLatency
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.stateBeside
 import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.NAME_LINES
+import io.github.johnnycube.pock8s.ui.text.UntrustedParts
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.foldButton
+import io.github.johnnycube.pock8s.ui.text.largeFont
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.EarlierContent
@@ -448,20 +451,18 @@ private fun FeedLine(
                     maxLines = 2,
                 )
             } else {
+                // A line of large text holds too little to tell two objects apart, so there everything wraps.
+                val large = largeFont()
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(item.ref.label, style = Pock8sTheme.type.code)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        UntrustedText(reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
-                        val tail = listOfNotNull(item.ref.namespace, since)
-                        if (tail.isNotEmpty()) {
-                            UntrustedText(
-                                tail.joinToString(" · ", prefix = "· "),
-                                spoken = listOfNotNull(item.ref.namespace, spokenSince).joinToString(", "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = muted,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
+                    UntrustedText(item.ref.label, style = Pock8sTheme.type.code, maxLines = if (large) NAME_LINES else 1)
+                    val small = MaterialTheme.typography.bodySmall
+                    if (large) {
+                        UntrustedText(reason, style = small, maxLines = 2)
+                        item.ref.namespace?.let { UntrustedText(it, style = small, color = muted, maxLines = 2) }
+                        since?.let { Text(it, Modifier.spokenAs(spokenSince), style = small, color = muted) }
+                        ClusterCode(badge)
+                    } else {
+                        ReasonAndSince(reason, listOfNotNull(item.ref.namespace, since), listOfNotNull(item.ref.namespace, spokenSince))
                     }
                     // On a line of its own: at the end of the one above, the age of old news was what got cut.
                     if (asOf != null) {
@@ -473,8 +474,27 @@ private fun FeedLine(
                         )
                     }
                 }
-                ClusterCode(badge)
+                if (!large) ClusterCode(badge)
             }
+        }
+    }
+}
+
+/** The [reason], then the [tail], its namespace and age: the state is cut at its end at most, the age not at all. */
+@Composable
+private fun ReasonAndSince(reason: String, tail: List<String>, spokenTail: List<String>) {
+    val small = MaterialTheme.typography.bodySmall
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        UntrustedText(reason, style = small, modifier = Modifier.weight(1f, fill = false), overflow = TextOverflow.Ellipsis)
+        if (tail.isNotEmpty()) {
+            UntrustedParts(
+                tail,
+                prefix = "· ",
+                spoken = spokenTail.joinToString(", "),
+                style = small,
+                color = Pock8sTheme.colors.textMuted,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
     }
 }
@@ -641,7 +661,8 @@ private fun ClusterLine(
                 } else {
                     NameLine(badge, pinned, row.active)
                 }
-                if (table || health.word == HealthWord.NotChecked) {
+                // The demo has no server, so its row names none.
+                if (!badge.demo && (table || health.word == HealthWord.NotChecked)) {
                     UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
                 }
                 if (!table) {
@@ -1083,7 +1104,7 @@ private fun EmptyHomeContent(demoFailed: Boolean, onIntent: (ShellIntent) -> Uni
                 Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp.scaledLikeText()))
                 Text(stringResource(Res.string.home_import), modifier = Modifier.padding(start = 8.dp))
             }
-            TryDemo(demoFailed, onDemo)
+            TryDemo(demoFailed, onDemo, explained = true)
         }
     }
 }

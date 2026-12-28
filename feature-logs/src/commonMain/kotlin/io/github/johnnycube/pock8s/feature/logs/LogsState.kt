@@ -54,6 +54,9 @@ data class LogsScreenState(
 
     val failed: List<SourceItem> get() = sources.filter { it.condition == SourceCondition.FAILED }
 
+    /** The sources without a previous log, which is no failure: there is nothing to read, and nothing a retry could change. */
+    val withoutPrevious: List<SourceItem> get() = sources.filter { it.condition == SourceCondition.NO_PREVIOUS }
+
     val content: LogsContent
         get() {
             val phase = phase
@@ -65,9 +68,10 @@ data class LogsScreenState(
             if (active.isEmpty()) {
                 return if (sources.any { it.condition == SourceCondition.HIDDEN }) LogsContent.ALL_HIDDEN else LogsContent.NO_SOURCES
             }
-            // An ended log has nothing more to say, so what the others wait for or failed with decides.
-            val pending = active.filter { it.condition != SourceCondition.COMPLETE }
+            // An ended log and one that never was have nothing more to say, so what the others wait for or failed with decides.
+            val pending = active.filter { it.condition != SourceCondition.COMPLETE && it.condition != SourceCondition.NO_PREVIOUS }
             return when {
+                pending.isEmpty() && withoutPrevious.isNotEmpty() -> LogsContent.NO_PREVIOUS
                 pending.isEmpty() -> LogsContent.EMPTY_LOG
                 // Before "no lines": a previous log that is still to come says why it is missing.
                 pending.any { it.condition == SourceCondition.NOT_YET } -> LogsContent.PREVIOUS_NOT_YET
@@ -93,7 +97,8 @@ data class LogsScreenState(
 
     /** The failure the content shows: the target's, or the first stopped source's when every source stopped. */
     val failure: LogFailure?
-        get() = (phase as? LogPhase.Failed)?.failure ?: sources.firstOrNull { it.followed && it.failure != null }?.failure
+        get() = (phase as? LogPhase.Failed)?.failure
+            ?: sources.firstOrNull { it.followed && it.condition != SourceCondition.NO_PREVIOUS && it.failure != null }?.failure
 
     /**
      * The failure on screen that only the user can resolve ([KubeFailure.resolution]): an expired login or a changed
@@ -170,7 +175,19 @@ data class SourceItem(
     val checked: Boolean get() = condition != SourceCondition.HIDDEN && condition != SourceCondition.OVER_CAP
 }
 
-enum class SourceCondition { CONNECTING, STREAMING, RECONNECTING, WAITING, NOT_YET, COMPLETE, REMOVED, FAILED, HIDDEN, OVER_CAP }
+enum class SourceCondition {
+    CONNECTING,
+    STREAMING,
+    RECONNECTING,
+    WAITING,
+    NOT_YET,
+    NO_PREVIOUS,
+    COMPLETE,
+    REMOVED,
+    FAILED,
+    HIDDEN,
+    OVER_CAP,
+}
 
 /** One row of the log: a line of a container, or a marker the follow added. [key] is the buffer position. */
 @Immutable

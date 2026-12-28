@@ -17,7 +17,7 @@ pock8s collects nothing about you and sends nothing to the project.
   encrypted with TLS, and the server's certificate is checked. There are two exceptions, both only outside production and
   only when you choose them for a cluster: a cluster can skip the check of the certificate, or be reached over plain
   `http://`, which is not encrypted. pock8s sends no credentials over plain `http://`.
-- The [demo cluster](/docs/demo/) is made up and answers inside the app. It has no credential, and nothing is sent for it.
+- The [demo cluster](/docs/demo/) is made up and answers inside the app. It has no credential, and nothing leaves your phone for it.
   A port-forward on it listens on `127.0.0.1` on your phone, where other apps on the phone can reach it. pock8s answers
   with a fixed page, connects to nothing and keeps nothing of the request.
 - An OIDC login opens your browser in a Custom Tab. Your browser handles that page under its own privacy policy.

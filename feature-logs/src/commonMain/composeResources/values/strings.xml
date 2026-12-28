@@ -27,6 +27,7 @@
     <string name="source_reconnecting">Reconnecting</string>
     <string name="source_waiting">Waiting to start</string>
     <string name="source_not_yet">Not available yet</string>
+    <string name="source_no_previous">No previous log</string>
     <string name="source_complete">Read to the end</string>
     <string name="source_removed">Pod gone</string>
     <string name="source_failed">Stopped</string>
@@ -52,7 +53,7 @@
     <string name="forbidden_title">No permission to read these logs</string>
     <string name="forbidden_counter">No permission: %1$s.</string>
     <string name="no_previous_title">No previous container</string>
-    <string name="no_previous_body">The container has not restarted, so there is no earlier log to read.</string>
+    <string name="no_previous_body">The container has not restarted, or its node no longer has the old one. There is no earlier log to read.</string>
     <string name="show_current">Show the current log</string>
     <string name="previous_not_yet_title">Previous log not available yet</string>
     <string name="previous_not_yet_body">The container crashed moments ago. Its previous log can be read once the restart back-off is over, at most about a minute and a half after the crash. Until it restarts, the current log is the one that crashed: Show the current log to read it now.</string>
@@ -77,6 +78,11 @@
     <plurals name="banner_stopped_more">
         <item quantity="one">%1$s and %2$d more stopped: %3$s</item>
         <item quantity="other">%1$s and %2$d more stopped: %3$s</item>
+    </plurals>
+    <string name="banner_no_previous">No previous log of %1$s: it has not restarted, or its node no longer has the old container.</string>
+    <plurals name="banner_no_previous_more">
+        <item quantity="one">No previous log of %1$s and %2$d more: they have not restarted, or their nodes no longer have the old containers.</item>
+        <item quantity="other">No previous log of %1$s and %2$d more: they have not restarted, or their nodes no longer have the old containers.</item>
     </plurals>
     <!-- Said once by a screen reader when a banner appears: names only, never the server's words. -->
     <string name="banner_failed_said">The log stopped.</string>

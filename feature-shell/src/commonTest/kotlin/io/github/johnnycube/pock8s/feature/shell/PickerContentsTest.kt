@@ -79,4 +79,17 @@ class PickerContentsTest {
             content.sections.single { it.kind == SectionKind.ALL }.rows.map { it.label },
         )
     }
+
+    /** The address in the demo's configuration is none anybody could reach, so neither the row nor its words name it. */
+    @Test
+    fun `the demo cluster names no server`() {
+        val content = PickerContents.clusters(listOf(ShellHarness.DEMO, ShellHarness.LAB), active = null, previous = ShellHarness.DEMO.id)
+        val (demo, real) = content.rows.partition { it.cluster?.demo == true }
+        assertEquals(listOf(null, null), demo.map { it.detail }, "under Previous and in the full list")
+        assertEquals(ShellHarness.LAB.endpoint.origin.toString(), real.single().detail)
+    }
+
+    @Test
+    fun `without a cluster the picker has no section and no heading`() =
+        assertEquals(emptyList(), PickerContents.clusters(emptyList(), active = null, previous = null).sections)
 }

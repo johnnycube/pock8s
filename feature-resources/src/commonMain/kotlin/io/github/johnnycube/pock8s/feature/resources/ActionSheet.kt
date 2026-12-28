@@ -76,6 +76,8 @@ internal const val ACTION_SHEET_TAG = "action-sheet"
 @Composable
 internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent: (ListIntent) -> Unit) {
     val copy = rememberCopyText()
+    // The demo cluster has no admin to ask and nothing kubectl could reach.
+    val copyCheck = copy.takeUnless { sheet.demo }
     val key = sheet.row.key
     val ref = sheet.row.ref
     // Sheets rise from the thumb on phones and small tablets; a row's actions are a centred dialog on wide windows,
@@ -131,7 +133,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
             SheetItem(Res.string.details) { onIntent(ListIntent.Read(key, ReadAction.DETAILS)) }
             if (sheet.drill) SheetItem(drillWords(ref.kind).first) { onIntent(ListIntent.Read(key, ReadAction.DRILL)) }
-            sheet.logs?.let { logs -> LogsItem(logs, copy) { onIntent(ListIntent.Read(key, ReadAction.LOGS)) } }
+            sheet.logs?.let { logs -> LogsItem(logs, copyCheck) { onIntent(ListIntent.Read(key, ReadAction.LOGS)) } }
             SheetItem(Res.string.action_yaml) { onIntent(ListIntent.Read(key, ReadAction.YAML)) }
             SheetItem(Res.string.action_events) { onIntent(ListIntent.Read(key, ReadAction.EVENTS)) }
             // Opens the apply screen in this namespace; the apply itself goes through its own review.
@@ -160,10 +162,10 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             // Off production a reversible action goes out with its tap, without a sheet after it.
             ObscuredTouchGuard(reasonPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
                 Column {
-                    sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }
+                    sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copyCheck, act) }
                     sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {
                         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
-                        WriteItem(it, copy, act)
+                        WriteItem(it, copyCheck, act)
                     }
                 }
             }
@@ -207,7 +209,7 @@ private fun UnavailableItem(label: StringResource, reason: StringResource) {
 
 /** Logs: a read like Details, or, when it is known to be denied, visible and disabled with the missing permission. */
 @Composable
-private fun LogsItem(logs: LogsActionModel, copy: (String) -> Boolean, onClick: () -> Unit) {
+private fun LogsItem(logs: LogsActionModel, copy: ((String) -> Boolean)?, onClick: () -> Unit) {
     val permission = logs.missing ?: return SheetItem(Res.string.action_logs, onClick)
     val missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(permission))
     val label = stringResource(Res.string.action_logs)
@@ -236,9 +238,10 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Boolean, onClick: 
     }
 }
 
-/** Beside the line it copies the check of, and in large text under it: beside it, the line would break within its words. */
+/** Beside the line it copies the check of, and in large text under it: beside it, the line would break within its words. None without [copy]. */
 @Composable
-private fun CopyCheck(missing: MissingPermission?, of: String, copy: (String) -> Boolean) {
+private fun CopyCheck(missing: MissingPermission?, of: String, copy: ((String) -> Boolean)?) {
+    if (copy == null) return
     missing?.kubectl()?.let { command -> RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true, of = of) } }
 }
 
@@ -247,7 +250,7 @@ private fun CopyCheck(missing: MissingPermission?, of: String, copy: (String) ->
  * one it denies. Delete is in the colour of failure.
  */
 @Composable
-private fun WriteItem(action: WriteActionModel, copy: (String) -> Boolean, onAct: (StandardAction?) -> Unit) {
+private fun WriteItem(action: WriteActionModel, copy: ((String) -> Boolean)?, onAct: (StandardAction?) -> Unit) {
     val standard = action.action
     val label = if (standard == null) stringResource(Res.string.action_edit) else standardActionTitle(standard)
     val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }

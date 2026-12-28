@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +32,7 @@ import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_activity
 import io.github.johnnycube.pock8s.ui.resources.context_command
 import io.github.johnnycube.pock8s.ui.resources.context_home
+import io.github.johnnycube.pock8s.ui.text.LARGE_FONT_SCALE
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.pluralStringResource
@@ -41,9 +43,14 @@ import org.jetbrains.compose.resources.stringResource
  * the command button, at the bottom where the thumb is, with the environment band along its top edge. Kind comes before
  * namespace so the dock reads like the `:` command and k9s (`:deploy shop`). It keeps this place and shape on every
  * screen, so each switch is two taps from anywhere.
+ *
+ * [demoSaid]: something else on the screen already says in words that this is the demo cluster. The word Demo then gives way here
+ * when the dock would not stay on one line.
  */
 @Composable
-fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Modifier = Modifier) {
+fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Modifier = Modifier, demoSaid: Boolean = false) {
+    // Large text has its own way: the word goes under the code, and kind and namespace get their second line.
+    val markYields = demoSaid && state.cluster?.demo == true && LocalDensity.current.fontScale < LARGE_FONT_SCALE
     val colors = Pock8sTheme.colors
     Surface(color = colors.raised, contentColor = colors.text, modifier = modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
         Column(Modifier.clearOfEdges(WindowInsetsSides.Bottom)) {
@@ -61,7 +68,7 @@ fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Mo
                         actions.onHome,
                         Modifier.testTag(ContextTags.HOME),
                     )
-                    ClusterChip(cluster, state, actions, Modifier.testTag(ContextTags.CLUSTER))
+                    ClusterChip(cluster, state, actions, Modifier.testTag(ContextTags.CLUSTER), markYields = markYields)
                 },
                 kind = { if (cluster != null) KindChip(state, actions, Modifier.testTag(ContextTags.KIND)) },
                 namespace = {
@@ -71,6 +78,7 @@ fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Mo
                     if (state.activityCount > 0) ActivityButton(state.activityCount, actions.onActivity)
                     CommandButton(stringResource(Res.string.context_command), actions.onCommand, Modifier.testTag(ContextTags.COMMAND))
                 },
+                startYields = markYields,
                 modifier = Modifier.fillMaxWidth().clearOfEdges(WindowInsetsSides.Horizontal).padding(horizontal = 4.dp),
             )
         }
@@ -88,9 +96,10 @@ internal fun ActivityButton(count: Int, onClick: () -> Unit) {
 
 /**
  * The dock's places. On one line the namespace takes what the others leave and shrinks first, with a middle ellipsis; the
- * command button stays at the end, where the thumb expects it. When that would leave the namespace less than a few
- * characters (large text on a narrow phone, a long kind), kind and namespace get a line of their own under the others:
- * which namespace an action runs in is never left out.
+ * command button stays at the end, where the thumb expects it. At the normal text size more gives way before the line breaks:
+ * first what the start can do without ([startYields], down to its least width), then the kind, at its end; the gaps get
+ * narrower last. When that would leave the namespace less than a few characters (large text on a narrow phone, a long chip of
+ * the cluster), kind and namespace get a line of their own under the others: which namespace an action runs in is never left out.
  */
 @Composable
 private fun DockLayout(
@@ -98,6 +107,7 @@ private fun DockLayout(
     kind: @Composable () -> Unit,
     namespace: @Composable () -> Unit,
     end: @Composable () -> Unit,
+    startYields: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val spacing = Arrangement.spacedBy(Gap)
@@ -111,16 +121,30 @@ private fun DockLayout(
         modifier = modifier,
     ) { (startPart, kindPart, namespacePart, endPart), constraints ->
         val width = constraints.maxWidth
-        val gap = Gap.roundToPx()
+        val wide = Gap.roundToPx()
         val dock = Dimensions.DockHeight.roundToPx()
         val endPlaced = endPart.first().measure(Constraints(maxWidth = width))
-        val startPlaced = startPart.first().measure(Constraints(maxWidth = (width - endPlaced.width - gap).coerceAtLeast(0)))
         val kindWidth = kindPart.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
         val shortest = NamespaceText.roundToPx() + ChipPadding.roundToPx()
         val namespaceWidth = minOf(namespacePart.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0, shortest)
-        val left = startPlaced.width + gap
-        val between = width - left - endPlaced.width - gap
-        val oneLine = kindWidth + gap + namespaceWidth <= between
+        // At the normal text size the kind and the gaps give way, so that a phone's dock keeps its one line.
+        val normal = fontScale < LARGE_FONT_SCALE
+        val kindLeast = if (normal) minOf(kindWidth, Dimensions.MinTouchTarget.roundToPx()) else kindWidth
+        val tight = if (normal) TightGap.roundToPx() else wide
+        val start = startPart.first()
+        val startLeast = if (startYields) start.minIntrinsicWidth(Constraints.Infinity) else 0
+
+        // What is left for the three gaps with the start and the kind as narrow as they get.
+        fun gaps(start: Int, kind: Int) = width - start - kind - namespaceWidth - endPlaced.width
+        // Only where that saves the line: on two lines the start has room for all it has.
+        val shortStart = startYields && gaps(start.maxIntrinsicWidth(Constraints.Infinity), kindWidth) < 3 * wide &&
+            gaps(startLeast, kindLeast) >= 3 * tight
+        val startRoom = if (shortStart) startLeast else (width - endPlaced.width - wide).coerceAtLeast(0)
+        val startPlaced = start.measure(Constraints(maxWidth = startRoom))
+        val left = gaps(startPlaced.width, kindLeast) / 3
+        val oneLine = left >= tight
+        val gap = if (oneLine) minOf(left, wide) else wide
+        val between = width - startPlaced.width - endPlaced.width - 2 * gap
         val room = if (oneLine) between else width
         val kindPlaced = kindPart.firstOrNull()?.measure(Constraints(maxWidth = (room - gap - namespaceWidth).coerceAtLeast(0)))
         val rest = room - gap - (kindPlaced?.width ?: 0)
@@ -129,7 +153,7 @@ private fun DockLayout(
         val first = maxOf(dock, startPlaced.height, endPlaced.height, if (oneLine) chips else 0)
         layout(width, if (oneLine) first else first + chips + SecondLineBottom.roundToPx()) {
             fun centred(height: Int, line: Int) = (line - height) / 2
-            val x = if (oneLine) left else 0
+            val x = if (oneLine) startPlaced.width + gap else 0
             val y = if (oneLine) 0 else first
             val line = if (oneLine) first else chips
             startPlaced.placeRelative(0, centred(startPlaced.height, first))
@@ -142,8 +166,11 @@ private fun DockLayout(
 
 private val Gap = 2.dp
 
+/** The least [Gap] between the parts that keeps one line: the chips' outlines still stand apart. */
+private val TightGap = 0.5.dp
+
 /** About five characters of the namespace, scaled with the text. */
-private val NamespaceText = 42.sp
+private val NamespaceText = 40.sp
 
 /** What a [ContextChip] adds to its text. */
 private val ChipPadding = 20.dp

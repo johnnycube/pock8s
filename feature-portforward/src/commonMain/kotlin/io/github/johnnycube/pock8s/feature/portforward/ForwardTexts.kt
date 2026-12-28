@@ -33,7 +33,6 @@ import io.github.johnnycube.pock8s.feature.portforward.generated.stop_locked
 import io.github.johnnycube.pock8s.feature.portforward.generated.stop_max_duration
 import io.github.johnnycube.pock8s.feature.portforward.generated.stop_not_visible
 import io.github.johnnycube.pock8s.feature.portforward.generated.stop_session
-import io.github.johnnycube.pock8s.feature.portforward.generated.stop_user
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_active
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_connecting
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_failed
@@ -85,10 +84,11 @@ internal fun resolveFailureText(reason: PortForwardChoices.Reason): String = whe
     PortForwardChoices.Reason.NotForwardable -> stringResource(Res.string.resolve_not_forwardable)
 }
 
+/** Why a forward stopped, or null when the user stopped it: [stateWord] says that it did, and there is no more to say. */
 @Composable
-internal fun stopText(reason: PortForwardStopReason): String = stringResource(
+internal fun stopText(reason: PortForwardStopReason): String? = stringResource(
     when (reason) {
-        PortForwardStopReason.USER -> Res.string.stop_user
+        PortForwardStopReason.USER -> return null
         PortForwardStopReason.LOCKED -> Res.string.stop_locked
         PortForwardStopReason.MAX_DURATION -> Res.string.stop_max_duration
         PortForwardStopReason.CLUSTER_REMOVED -> Res.string.stop_cluster_removed
@@ -122,7 +122,7 @@ internal fun stateWord(state: PortForwardState): String = when (state) {
     is PortForwardState.Stopped -> stringResource(Res.string.tray_stopped)
 }
 
-/** Why it ended, or null while it runs. */
+/** Why it ended, or null while it runs and when the user stopped it. */
 @Composable
 internal fun endText(state: PortForwardState): String? = when (state) {
     is PortForwardState.Failed -> forwardFailureText(state.failure)

@@ -70,6 +70,16 @@ class ShellScreenshotTest {
         ShellScreen(ShellSamples.demoShown, onIntent = {}, routeContent = { ListRows() })
     }
 
+    /** Something runs, on the narrowest phone and with a write window open: the dock keeps its line, and the band still says Demo. */
+    @Test
+    fun `the dock of the demo cluster on a phone while something runs`() {
+        for ((width, state) in listOf(360 to ShellSamples.demoShown, 384 to ShellSamples.demoWindow)) {
+            ScreenshotMatrix.captureWindow("shell-demo", "running-$width", width, 640) {
+                ShellScreen(state.copy(bar = state.bar.copy(activityCount = 1)), onIntent = {}, routeContent = { ListRows() })
+            }
+        }
+    }
+
     @Test
     fun `list of the demo cluster at twice the font`() = ScreenshotMatrix.captureLargeFont("shell-demo", height = 900) {
         ShellScreen(ShellSamples.demoWindow, onIntent = {}, routeContent = { ListRows() })

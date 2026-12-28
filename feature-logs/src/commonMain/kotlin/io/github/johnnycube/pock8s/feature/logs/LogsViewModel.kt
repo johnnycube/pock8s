@@ -298,7 +298,8 @@ class LogsViewModel(
                 else -> SourceCondition.RECONNECTING
             }
             LogSourceState.Complete -> SourceCondition.COMPLETE
-            is LogSourceState.Failed -> SourceCondition.FAILED
+            is LogSourceState.Failed ->
+                if (state.failure == LogFailure.NoPreviousContainer) SourceCondition.NO_PREVIOUS else SourceCondition.FAILED
             LogSourceState.Removed -> SourceCondition.REMOVED
         }
     }

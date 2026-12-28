@@ -121,6 +121,17 @@ class LogsAccessibilityTest {
         assertEquals(listOf("$label stopped."), said(LogsFixtures.lines(), stopped, stopped.copy(newLines = 1)))
     }
 
+    /** A container without a previous log is no failure, and is said once like one, beside the lines of the others. */
+    @Test
+    fun aSourceWithoutAPreviousLogIsSaidOnce() {
+        val beside = LogsFixtures.noPreviousBesideLines()
+        val label = beside.withoutPrevious.single().label
+        assertEquals(
+            listOf("No previous log of $label: it has not restarted, or its node no longer has the old container."),
+            said(LogsFixtures.lines(), beside, beside.copy(newLines = 1)),
+        )
+    }
+
     @Test
     fun moreStoppedSourcesAreCounted() {
         val one = LogsFixtures.stopped()

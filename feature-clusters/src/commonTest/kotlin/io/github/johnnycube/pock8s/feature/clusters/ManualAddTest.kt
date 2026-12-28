@@ -86,6 +86,21 @@ class ManualAddTest {
     }
 
     @Test
+    fun `the name and the code of the demo are errors of their fields`() = manualTest { harness, viewModel ->
+        viewModel.type(ManualField.NAME, "Demo")
+        viewModel.type(ManualField.CODE, "demo")
+        viewModel.type(ManualField.SERVER, "https://north.example.com:6443")
+        viewModel.onIntent(AddClusterIntent.EditSecret(SecretField.TOKEN, "typed-token"))
+        viewModel.onIntent(AddClusterIntent.SubmitManual)
+        assertEquals(setOf(ManualError.NAME_DEMO, ManualError.CODE_DEMO), viewModel.state.value.manualErrors)
+        assertTrue(harness.clusters.clusters.value.isEmpty())
+
+        viewModel.type(ManualField.NAME, "my demo")
+        viewModel.type(ManualField.CODE, "DEM")
+        assertTrue(viewModel.state.value.manualErrors.isEmpty())
+    }
+
+    @Test
     fun `plain http is for anonymous homelab clusters only and needs the acknowledgement`() = manualTest { harness, viewModel ->
         viewModel.type(ManualField.NAME, "pi")
         viewModel.type(ManualField.SERVER, "http://10.0.0.5:8001")

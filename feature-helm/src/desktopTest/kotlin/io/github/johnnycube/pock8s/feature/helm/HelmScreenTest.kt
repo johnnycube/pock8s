@@ -106,7 +106,7 @@ class HelmScreenTest {
         val copied = mutableListOf<String>()
         setContent {
             Themed(mediumLight) {
-                HelmReleaseScreen(HelmScreens.state(HelmTab.OVERVIEW), onIntent = { intents += it }, onCopy = { copied += it })
+                HelmReleaseScreen(HelmScreens.earlier(), onIntent = { intents += it }, onCopy = { copied += it })
             }
         }
         onNodeWithTag(HELM_RELEASE_TAG).assertIsDisplayed()
@@ -115,7 +115,20 @@ class HelmScreenTest {
         onNodeWithTag(helmTabTag(HelmTab.DIFF)).performClick()
 
         assertEquals(listOf(HelmReleaseIntent.OpenOwner, HelmReleaseIntent.SelectTab(HelmTab.DIFF)), intents)
-        assertEquals(listOf("helm rollback 'grafana' 7 --namespace 'monitoring'"), copied, "the command, quoted; nothing is sent")
+        assertEquals(listOf("helm rollback 'grafana' 6 --namespace 'monitoring'"), copied, "the command, quoted; nothing is sent")
+    }
+
+    /** To the newest revision there is nothing to roll back. While the history is not known, any may be an earlier one. */
+    @Test
+    fun theNewestRevisionOffersNoRollbackCommand() {
+        val newest = HelmScreens.state(HelmTab.OVERVIEW)
+        for ((state, offered) in listOf(newest to false, newest.copy(history = HelmHistoryState.Loading) to true)) {
+            uiTest(mediumLight) {
+                setContent { Themed(mediumLight) { HelmReleaseScreen(state, onIntent = {}) } }
+                onNodeWithTag(HELM_ROLLBACK_TAG).run { if (offered) assertExists() else assertDoesNotExist() }
+                onNodeWithText("Roll back to this revision").assertDoesNotExist()
+            }
+        }
     }
 
     @Test

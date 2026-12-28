@@ -97,6 +97,7 @@ fun PackActionHost(
     onEvent: (PackEvent) -> Unit,
     modifier: Modifier = Modifier,
     keyboard: WindowInsets = WindowInsets.ime,
+    room: NoticeRoom? = null,
 ) {
     Box(modifier.fillMaxSize()) {
         val step = state.step
@@ -118,12 +119,13 @@ fun PackActionHost(
                 Column(Modifier.verticalScroll(rememberScrollState())) { PackStepContent(step, onEvent) }
             }
         }
-        // Under an open sheet they stay where they are: the sheet's fields are what stands above the keyboard.
-        val lifted = if (state.step == null || state.step is PackStep.Counting) Modifier.aboveKeyboard(keyboard) else Modifier
+        val sheet = step != null && step !is PackStep.Counting
+        // Over a sheet a notice would hide the buttons at its bottom, so it waits until the sheet is closed.
+        val waits = sheet || sheetIsOpen()
         val stopped = rememberStoppedCountdown { state.trace }
         PackOutcomes(state, onEvent, onStop = {
             stopped.pressed(it, state.trace)
-        }, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
+        }, Modifier.align(Alignment.BottomCenter).aboveKeyboard(keyboard).takesRoom(room).noticeMargin(), waits = waits)
     }
 }
 
@@ -137,9 +139,10 @@ internal fun PackOutcomes(
     onCheck: (() -> Unit)? = null,
     takesFocus: Boolean = true,
     canCheck: Boolean = true,
+    waits: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (rememberActivityShown(state.sending.isNotEmpty()) && state.sending.isNotEmpty()) {
+        if (rememberActivityShown(state.sending.isNotEmpty()) && state.sending.isNotEmpty() && !waits) {
             SendingSnackbar(
                 state.sending.map { sent ->
                     val words = if (sent.sent) Res.string.pack_action_sending else Res.string.pack_action_connecting
@@ -167,7 +170,7 @@ internal fun PackOutcomes(
                 modifier = bottom,
                 takesFocus = takesFocus,
             )
-        } else {
+        } else if (!waits) {
             state.notice?.let { notice ->
                 LaunchedEffect(notice) { onEvent(PackEvent.NoticeShown) }
                 PackNoticeContent(notice, WritePlace(notice.ref, state.cluster), onEvent, bottom, onCheck, canCheck)

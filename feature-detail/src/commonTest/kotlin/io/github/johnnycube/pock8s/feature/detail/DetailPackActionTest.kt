@@ -332,4 +332,35 @@ class DetailPackActionTest {
         viewModel.onIntent(DetailIntent.Pack(PackEvent.OpenWindow))
         assertEquals(PackDryRun.Accepted, viewModel.confirm().dryRun)
     }
+
+    /** The last known state of an object that is gone offers no action of its pack, and a late tap starts none. */
+    @Test
+    fun aDeletedObjectOffersNoPackAction() = runTest(dispatcher) {
+        rig()
+        val viewModel = detail()
+        assertTrue(viewModel.state.value.packActions.actions.isNotEmpty())
+        harness.obj(widget).value = ObjectState.Deleted(null)
+        assertEquals(PackActionsModel(), viewModel.state.value.packActions)
+        viewModel.start()
+        assertEquals(null, viewModel.state.value.packAction.step)
+    }
+
+    /**
+     * A tap that was on its way when the object went: its last known state still reads as one the pack can act on. Nothing is asked of
+     * the cluster, so there is no outcome to say either.
+     */
+    @Test
+    fun aLateTapOnADeletedObjectStartsNoPackAction() = runTest(dispatcher) {
+        rig()
+        val viewModel = detail()
+        val last = (harness.obj(widget).value as ObjectState.Ready).detail
+        harness.obj(widget).value = ObjectState.Deleted(last)
+        viewModel.start()
+        assertEquals(null, viewModel.state.value.packAction.step)
+        assertEquals(null, viewModel.state.value.packAction.notice)
+
+        harness.obj(widget).value = ObjectState.Ready(last)
+        viewModel.start()
+        assertIs<PackStep.Confirm>(viewModel.state.value.packAction.step)
+    }
 }

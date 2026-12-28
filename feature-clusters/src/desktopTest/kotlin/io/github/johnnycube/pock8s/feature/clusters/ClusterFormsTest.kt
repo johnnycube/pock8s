@@ -36,7 +36,9 @@ import io.github.johnnycube.pock8s.domain.model.PrometheusMode
 import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddTags
+import io.github.johnnycube.pock8s.feature.clusters.add.ChoiceError
 import io.github.johnnycube.pock8s.feature.clusters.add.MAX_SECRET
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualAuth
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
@@ -106,6 +108,27 @@ class ClusterFormsTest {
         for (tag in listOf(ClusterTags.environment(Environment.LAB), "add-tls-verified", "add-auth-token")) {
             val parent = onNodeWithTag(tag).fetchSemanticsNode().parent
             assertNotNull(parent?.config?.getOrNull(SemanticsProperties.SelectableGroup), tag)
+        }
+    }
+
+    /** Said at the fields of both forms, and not only by the import that refuses them. */
+    @Test
+    fun `the name and the code of the demo are refused at their fields`() {
+        byHand(height = 3000) { onIntent ->
+            onIntent(AddClusterIntent.EditManual(ManualField.NAME, "demo"))
+            onIntent(AddClusterIntent.EditManual(ManualField.CODE, "DEMO"))
+            onIntent(AddClusterIntent.SubmitManual)
+            waitForIdle()
+            onNodeWithText("This name belongs to the demo cluster.", useUnmergedTree = true).assertIsDisplayed()
+            onNodeWithText("This code belongs to the demo cluster.", useUnmergedTree = true).assertIsDisplayed()
+        }
+        val state = ClustersSamples.addReviewOf(Fixtures.tokenContext("lab"))
+        val rows = state.review!!.rows.map {
+            it.copy(errors = setOf(ChoiceError.DEMO_NAME, ChoiceError.DEMO_CODE, ChoiceError.DUPLICATE_NAME))
+        }
+        live(height = 2000, content = { AddClusterScreen(state.copy(review = state.review!!.copy(rows = rows)), onIntent = {}) }) {
+            onNodeWithText("This name belongs to the demo cluster.", useUnmergedTree = true).assertIsDisplayed()
+            onNodeWithText("This code belongs to the demo cluster.", useUnmergedTree = true).assertIsDisplayed()
         }
     }
 

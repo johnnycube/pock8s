@@ -523,8 +523,8 @@ class ActionFlow(
     private suspend fun begin(ref: ObjectRef, action: StandardAction, again: Boolean = false) {
         pending = null
         prepared = null
-        // A success's notice makes room; a failure or an unknown outcome stays until the user dismissed it.
-        if (mutable.value.notice is ActionNotice.Done) notices.next()
+        // An unknown outcome stays until it is dismissed: nothing else says that the object has to be checked.
+        notices.makeRoom { it is ActionNotice.Unknown }
         if (!again && warned(ref, action, input = null)) return
         setStep(ActionStep.Working(ref, action))
         steps.profile(cluster)?.let(::setCluster)

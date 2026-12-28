@@ -70,7 +70,6 @@
     <string name="notifications_settings">Open settings</string>
 
     <!-- Why a forward stopped -->
-    <string name="stop_user">Stopped.</string>
     <string name="stop_locked">Stopped when the app locked.</string>
     <string name="stop_max_duration">Stopped after 30 minutes, the longest a forward runs.</string>
     <string name="stop_cluster_removed">Stopped when the cluster was removed.</string>

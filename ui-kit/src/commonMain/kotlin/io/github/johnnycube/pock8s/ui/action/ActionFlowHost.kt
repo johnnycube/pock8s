@@ -234,7 +234,7 @@ fun standardActionTitle(action: StandardAction): String = stringResource(
  * The steps and the outcome of [ActionFlow] over a screen: input and confirmation in the screen's sheet placement (a
  * bottom sheet on phones, a card on wider windows), the delete's countdown and the outcome below it. Every name from
  * the cluster is drawn as untrusted text. The countdown stays above the [keyboard], as the shell's does; [keyboard] is the
- * platform's by default.
+ * platform's by default. What the screen shows under them ends above the notices with their [room].
  */
 @Composable
 fun ActionFlowHost(
@@ -243,6 +243,7 @@ fun ActionFlowHost(
     onEvent: (ActionEvent) -> Unit,
     modifier: Modifier = Modifier,
     keyboard: WindowInsets = WindowInsets.ime,
+    room: NoticeRoom? = null,
 ) {
     Box(modifier.fillMaxSize()) {
         val step = state.step
@@ -264,12 +265,13 @@ fun ActionFlowHost(
                 Column(Modifier.verticalScroll(rememberScrollState())) { StepContent(step, state.typed, onEvent) }
             }
         }
-        // Under an open sheet they stay where they are: the sheet's fields are what stands above the keyboard.
-        val lifted = if (state.step == null || state.step is ActionStep.Counting) Modifier.aboveKeyboard(keyboard) else Modifier
+        val sheet = step != null && step !is ActionStep.Counting
+        // Over a sheet a notice would hide the buttons at its bottom, so it waits until the sheet is closed.
+        val waits = sheet || sheetIsOpen()
         val stopped = rememberStoppedCountdown { state.trace }
         ActionOutcomes(state, onEvent, onStop = {
             stopped.pressed(it, state.trace)
-        }, Modifier.align(Alignment.BottomCenter).then(lifted).padding(12.dp))
+        }, Modifier.align(Alignment.BottomCenter).aboveKeyboard(keyboard).takesRoom(room).noticeMargin(), waits = waits)
     }
 }
 
@@ -277,7 +279,7 @@ fun ActionFlowHost(
  * What the actions of one screen say below it: those on their way, and the countdown or how the last one ended. The shell
  * shows the same for the writes of screens that are not on the display ([LeftWritesHost]), where a countdown does not take
  * the keyboard's focus ([takesFocus]) and an object may not be opened ([canCheck]). [onStop] gets what to say once a countdown
- * was stopped ([StoppedCountdown]).
+ * was stopped ([StoppedCountdown]). While a sheet is open all of it [waits] but the countdown, which can still be cancelled.
  */
 @Composable
 internal fun ActionOutcomes(
@@ -287,9 +289,10 @@ internal fun ActionOutcomes(
     modifier: Modifier = Modifier,
     takesFocus: Boolean = true,
     canCheck: Boolean = true,
+    waits: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (rememberActivityShown(state.sending.isNotEmpty()) && state.sending.isNotEmpty()) {
+        if (rememberActivityShown(state.sending.isNotEmpty()) && state.sending.isNotEmpty() && !waits) {
             SendingSnackbar(
                 state.sending.map { sent ->
                     val words = if (sent.sent) Res.string.std_sending else Res.string.std_connecting
@@ -326,7 +329,7 @@ internal fun ActionOutcomes(
                 modifier = bottom,
                 takesFocus = takesFocus,
             )
-        } else {
+        } else if (!waits) {
             state.notice?.let { notice ->
                 LaunchedEffect(notice) { onEvent(ActionEvent.NoticeShown) }
                 NoticeContent(notice, WritePlace(notice.ref, state.cluster), onEvent, bottom, canCheck)

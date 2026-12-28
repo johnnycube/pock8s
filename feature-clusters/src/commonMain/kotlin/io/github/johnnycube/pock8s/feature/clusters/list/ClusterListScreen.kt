@@ -73,7 +73,9 @@ fun ClusterListScreen(state: ClusterListState, onIntent: (ClusterListIntent) -> 
             onClick = { onIntent(ClusterListIntent.Add) },
             modifier = Modifier.testTag(ListTags.ADD),
         )
-        if (state.loaded && state.clusters.isEmpty()) TryDemo(state.demoFailed, { onIntent(ClusterListIntent.TryDemo) })
+        if (state.loaded && state.clusters.isEmpty()) {
+            TryDemo(state.demoFailed, { onIntent(ClusterListIntent.TryDemo) }, explained = true)
+        }
     }
 }
 

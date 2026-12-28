@@ -60,7 +60,7 @@
     <string name="hooks_title">Hooks</string>
     <string name="hooks_body">Listed without their manifests: a hook can hold a Secret, which Helm keeps unsealed.</string>
     <string name="hook_row">%1$s · %2$s</string>
-    <string name="rollback_title">Roll back to this revision</string>
+    <string name="rollback_title">Rollback command</string>
     <string name="rollback_body">pock8s sends no rollback. Copy the command and run it where helm is set up.</string>
     <string name="rollback_copy">Copy command</string>
 

@@ -256,7 +256,7 @@ fun ShellScreen(
                         NoticeBar(state.notice, onIntent)
                         OpenedByRequestBar(state.openedByRequest, onIntent)
                     }
-                    ContextDock(state.bar, actions, Modifier.outOfReachUnderSheets())
+                    ContextDock(state.bar, actions, Modifier.outOfReachUnderSheets(), demoSaid = demoBand)
                 }
             }
             state.picker?.let { PickerOverlay(it, layoutClass, onIntent, with(LocalDensity.current) { breadcrumb.toDp() }, keyboard) }

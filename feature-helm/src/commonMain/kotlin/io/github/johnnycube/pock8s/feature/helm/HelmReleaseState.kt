@@ -103,6 +103,9 @@ data class HelmReleaseState(
     /** The entries of the history, or none while it loads or failed. */
     val entries: List<HelmRevisionEntry> get() = (history as? HelmHistoryState.Ready)?.entries.orEmpty()
 
+    /** The history says that no revision comes after the one shown; false while it is not known. */
+    val isNewest: Boolean get() = entries.isNotEmpty() && entries.maxOf { it.revision } == shown?.entry?.revision
+
     /** The revision before [revision] in the history: what Diff compares it with by default. */
     fun previous(of: Int?): Int? = of?.let { revision -> entries.map { it.revision }.filter { it < revision }.maxOrNull() }
 

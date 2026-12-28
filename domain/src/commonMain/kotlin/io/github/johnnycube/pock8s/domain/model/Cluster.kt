@@ -187,7 +187,12 @@ object ClusterRules {
     /** Why a cluster other than the demo cannot be called [name] with [code]; null when it can. */
     fun takenByTheDemo(name: String, code: String): KubeFailure? =
         KubeFailure.Unexpected("The name demo and the code DEMO belong to the demo cluster")
-            .takeIf { name.trim().equals(DEMO_NAME, ignoreCase = true) || code.trim() == DEMO_CODE }
+            .takeIf { isDemoName(name) || isDemoCode(code) }
+
+    /** The two halves of [takenByTheDemo], for a form that says at each field what is wrong with it. */
+    fun isDemoName(name: String): Boolean = name.trim().equals(DEMO_NAME, ignoreCase = true)
+
+    fun isDemoCode(code: String): Boolean = code.trim() == DEMO_CODE
 
     fun violations(config: ClusterConfig): List<ClusterViolation> = buildList {
         val profile = config.profile

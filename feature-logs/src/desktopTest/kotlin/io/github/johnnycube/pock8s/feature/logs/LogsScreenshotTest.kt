@@ -107,6 +107,9 @@ class LogsScreenshotTest {
     fun noPrevious() = capture("logs-no-previous", LogsFixtures.noPrevious())
 
     @Test
+    fun noPreviousBesideLines() = capture("logs-no-previous-beside", LogsFixtures.noPreviousBesideLines())
+
+    @Test
     fun previousNotYet() = capture("logs-previous-not-yet", LogsFixtures.previousNotYet())
 
     /** The longest of the log states, at the font size WCAG asks text to survive. */

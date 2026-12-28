@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class DemoUiTest {
     private val variants = ScreenshotSize.entries.map { ScreenshotVariant(it, ScreenshotTheme.DARK) }
-    private val band = "Demo: a made-up cluster. Nothing is sent."
+    private val band = "Demo: a made-up cluster. Nothing leaves this phone."
 
     private fun shell(
         state: ShellState,
@@ -81,6 +81,15 @@ class DemoUiTest {
             .assertTextEquals("The demo cluster could not be added. Try again.")
     }
 
+    /** A user who has never heard of the demo reads what it is before the button, and so does a screen reader. */
+    @Test
+    fun `an empty Home says what the demo is before its button`() = emptyHome(HomeState(), fontScale = 2f) {
+        val hint = onNodeWithTag(DemoTags.HINT).performScrollTo().assertIsDisplayed()
+            .assertTextEquals("The demo is a made-up cluster inside the app. It needs no credential and no network.")
+            .fetchSemanticsNode().positionInRoot.y
+        assertTrue(hint < onNodeWithTag(DemoTags.TRY).fetchSemanticsNode().positionInRoot.y)
+    }
+
     @Test
     fun `Home with a cluster does not offer it`() = ScreenshotMatrix.render(variants.first(), content = {
         HomeScreen(HomeSamples.shell(null).clusters, true, onIntent = {}, home = HomeSamples.healthy)
@@ -114,6 +123,25 @@ class DemoUiTest {
         }
     }
 
+    /** In the dock of a phone the word gives way to the rest, but only under the band: Home has none, so there it stays. */
+    @Test
+    fun `the word in the dock gives way only where the band says it`() {
+        fun chip(state: ShellState, width: Int): Float {
+            var chip = 0f
+            val busy = state.copy(bar = state.bar.copy(activityCount = 1))
+            ScreenshotMatrix.renderWindow(width, 720, content = {
+                ShellScreen(busy, onIntent = {}, routeContent = { Box(Modifier.fillMaxSize()) })
+            }) {
+                chip = onNodeWithTag(ContextTags.CLUSTER).fetchSemanticsNode().boundsInRoot.width
+                assertSaysDemo(ContextTags.CLUSTER)
+            }
+            return chip
+        }
+        val whole = chip(ShellSamples.demoShown, 590)
+        assertTrue(chip(ShellSamples.demoShown, 360) < whole)
+        assertEquals(whole, chip(ShellSamples.demoHome, 360))
+    }
+
     @Test
     fun `a phone held sideways has no band and still says Demo`() = ScreenshotMatrix.renderSideways(ScreenshotTheme.DARK, {
         ShellScreen(ShellSamples.demoShown, onIntent = {}, routeContent = { Box(Modifier.fillMaxSize()) })
@@ -142,6 +170,21 @@ class DemoUiTest {
             ScreenshotMatrix.render(variant, content = { HomeScreen(home.clusters, true, onIntent = {}, home = HomeSamples.withDemo) }) {
                 assertTrue("Demo" in words(HomeTags.cluster("DEMO")), "${words(HomeTags.cluster("DEMO"))}")
                 assertTrue("Demo" !in words(HomeTags.cluster("LAB")))
+            }
+        }
+    }
+
+    /** The demo has no server: its row names none, also not where the row of a real cluster does. */
+    @Test
+    fun `the row of the demo on Home names no server`() {
+        val clusters = ShellSamples.demoHome.clusters
+        for (variant in variants) {
+            for (home in listOf(HomeSamples.withDemo, HomeState())) {
+                ScreenshotMatrix.render(variant, content = { HomeScreen(clusters, true, onIntent = {}, home = home) }) {
+                    assertTrue(words(HomeTags.cluster("DEMO")).none { "://" in it }, "$variant: ${words(HomeTags.cluster("DEMO"))}")
+                    // Not checked yet, a real cluster says which server it is.
+                    if (home == HomeState()) assertTrue(words(HomeTags.cluster("LAB")).any { "://" in it })
+                }
             }
         }
     }

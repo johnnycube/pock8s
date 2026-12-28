@@ -159,6 +159,15 @@ internal class NoticeQueue<N : Any>(private val show: (N?) -> Unit) {
         show(current?.notice)
     }
 
+    /**
+     * The user starts another action: the notice they have seen goes, unless it [stays]. One nobody has seen yet is said after
+     * the action.
+     */
+    fun makeRoom(stays: (N) -> Boolean) {
+        val first = current ?: return
+        if (first.seen && !stays(first.notice)) next()
+    }
+
     fun seen() {
         current?.seen = true
     }

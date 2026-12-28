@@ -56,6 +56,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_app_link_
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_app_link_uri
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_code
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_credential
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_demo_production
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_environment
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_environment_hint
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_exec_counts
@@ -238,17 +239,24 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
     }
 }
 
-/** Which cluster the page is of: any other shows its name in the fields. */
+/** Which cluster the page is of, and why it asks so much: any other shows its name in the fields. */
 @Composable
 private fun DemoTitle(cluster: ClusterSummary) {
-    FlowRow(
-        Modifier.semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(cluster.code, style = Pock8sTheme.type.code)
-        UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium)
-        DemoMark()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            Modifier.semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(cluster.code, style = Pock8sTheme.type.code)
+            UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium)
+            DemoMark()
+        }
+        Text(
+            stringResource(Res.string.settings_demo_production),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Pock8sTheme.colors.textMuted,
+        )
     }
 }
 

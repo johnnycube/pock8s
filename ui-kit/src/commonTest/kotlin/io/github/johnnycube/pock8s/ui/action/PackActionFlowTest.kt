@@ -196,7 +196,12 @@ class PackActionFlowTest {
         runCurrent()
         assertEquals(PackNotice.Done(blue, "Suspend", pending = false), flow.state.value.notice)
         assertEquals(listOf(body), session.writes.sent.map { it.body })
-        // A new start clears a success's notice.
+        // A new start clears a success's notice, but none that was not on screen yet, as while another sheet was open.
+        flow.start()
+        runCurrent()
+        assertIs<PackNotice.Done>(flow.state.value.notice)
+        flow.onEvent(PackEvent.Cancel)
+        flow.onEvent(PackEvent.NoticeShown)
         flow.start()
         runCurrent()
         assertNull(flow.state.value.notice)

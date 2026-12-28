@@ -22,6 +22,9 @@ import kotlin.time.Instant
 internal object RowModels {
     private val skippedForLines = setOf("name", "namespace", "status")
 
+    /** Columns whose number names one of a row of things and counts none. */
+    private val numbered = setOf("revision", "generation")
+
     /**
      * The table's columns for the screen. A descriptor column whose name a server column it does not replace has too gets
      * a suffix, so the two are told apart (a clash is never dropped); its marker says where it comes from. A column
@@ -83,7 +86,9 @@ internal object RowModels {
             val number = value is CellValue.Integer || value is CellValue.Decimal || value is CellValue.LargeInteger
             if (number && !column.name.equals("age", ignoreCase = true)) {
                 secondaryColumns += Unnamed
-                secondary += "${value.display} ${column.name.lowercase()}"
+                val name = column.name.lowercase()
+                // "3 desired" counts; "revision 3" is the third, and "3 revision" was neither.
+                secondary += if (name in numbered) "$name ${value.display}" else "${value.display} $name"
             } else {
                 secondaryColumns += column.forCells
                 secondary += value.display

@@ -220,6 +220,24 @@ class AddClusterViewModelTest {
         assertTrue(harness.clusters.clusters.value.values.none { it.profile.isProduction && it.insecure })
     }
 
+    /** The import refuses both, so the review says it at the field, also when a cluster has the name already. */
+    @Test
+    fun `the name and the code of the demo wait for others`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"))
+        viewModel.load()
+        viewModel.onIntent(AddClusterIntent.Rename("a", " Demo "))
+        viewModel.onIntent(AddClusterIntent.Recode("b", "DEMO"))
+        assertEquals(setOf(ChoiceError.DEMO_NAME), viewModel.row("a").errors)
+        assertEquals(setOf(ChoiceError.DEMO_CODE), viewModel.row("b").errors)
+        assertFalse(viewModel.state.value.review!!.canImport)
+        viewModel.onIntent(AddClusterIntent.Import)
+        assertTrue(harness.clusters.clusters.value.isEmpty())
+
+        viewModel.onIntent(AddClusterIntent.Rename("a", "demo-2"))
+        viewModel.onIntent(AddClusterIntent.Recode("b", "DEM"))
+        assertTrue(viewModel.state.value.review!!.canImport)
+    }
+
     @Test
     fun `duplicate names wait for a rename`() = addTest { harness, viewModel ->
         harness.clusters.save(Fixtures.cluster(name = "lab"))

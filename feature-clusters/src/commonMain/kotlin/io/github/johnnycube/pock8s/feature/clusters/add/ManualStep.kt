@@ -32,12 +32,14 @@ import io.github.johnnycube.pock8s.feature.clusters.common.optInBlockText
 import io.github.johnnycube.pock8s.feature.clusters.resources.Res
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_certificate_missing
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_client_id_missing
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_code_demo
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_code_invalid
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_homelab_ack
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_http_needs_opt_in
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_issuer_not_https
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_key_missing
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_name_blank
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_name_demo
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_pin_invalid
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_secret_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.error_server_invalid
@@ -149,7 +151,7 @@ internal fun ManualStep(form: ManualForm, typed: Int, errors: Set<ManualError>, 
     Columns(
         first = {
             Section(stringResource(Res.string.manual_section_cluster)) {
-                field(ManualField.NAME, Res.string.manual_name, shown(ManualError.NAME_BLANK), false)
+                field(ManualField.NAME, Res.string.manual_name, shown(ManualError.NAME_BLANK) ?: shown(ManualError.NAME_DEMO), false)
                 FormField(
                     value = form[ManualField.CODE],
                     typed = typed,
@@ -157,12 +159,12 @@ internal fun ManualStep(form: ManualForm, typed: Int, errors: Set<ManualError>, 
                     clean = ManualField.CODE::clean,
                     label = stringResource(Res.string.manual_code),
                     tag = AddTags.manual(ManualField.CODE),
-                    error = shown(ManualError.CODE_INVALID),
+                    error = shown(ManualError.CODE_INVALID) ?: shown(ManualError.CODE_DEMO),
                     hint = stringResource(Res.string.manual_code_hint),
                     mono = true,
                     enabled = !busy,
                     capitalization = KeyboardCapitalization.Characters,
-                    modifier = place(listOf(ManualError.CODE_INVALID)),
+                    modifier = place(listOf(ManualError.CODE_INVALID, ManualError.CODE_DEMO)),
                 )
                 Text(stringResource(Res.string.manual_environment), style = MaterialTheme.typography.labelLarge)
                 EnvironmentChoice(form.environment, { onIntent(AddClusterIntent.ManualEnvironment(it)) }, enabled = !busy)
@@ -307,7 +309,9 @@ private fun authLabel(auth: ManualAuth): String = stringResource(
 private fun errorText(error: ManualError): String = stringResource(
     when (error) {
         ManualError.NAME_BLANK -> Res.string.error_name_blank
+        ManualError.NAME_DEMO -> Res.string.error_name_demo
         ManualError.CODE_INVALID -> Res.string.error_code_invalid
+        ManualError.CODE_DEMO -> Res.string.error_code_demo
         ManualError.SERVER_INVALID -> Res.string.error_server_invalid
         ManualError.SERVER_NEEDS_HTTP -> Res.string.error_server_needs_http
         ManualError.HTTP_NEEDS_OPT_IN -> Res.string.error_http_needs_opt_in
@@ -324,7 +328,7 @@ private fun errorText(error: ManualError): String = stringResource(
 
 /** Which errors a plain field shows; the code and the pin have fields of their own, as the secrets do. */
 private val ERRORS_AT: Map<ManualField, List<ManualError>> = mapOf(
-    ManualField.NAME to listOf(ManualError.NAME_BLANK),
+    ManualField.NAME to listOf(ManualError.NAME_BLANK, ManualError.NAME_DEMO),
     ManualField.SERVER to listOf(ManualError.SERVER_INVALID, ManualError.SERVER_NEEDS_HTTP, ManualError.HTTP_NEEDS_OPT_IN),
     ManualField.CA_PEM to listOf(ManualError.CA_TOO_LARGE),
     ManualField.CERTIFICATE_PEM to listOf(ManualError.CERTIFICATE_TOO_LARGE, ManualError.CERTIFICATE_MISSING),

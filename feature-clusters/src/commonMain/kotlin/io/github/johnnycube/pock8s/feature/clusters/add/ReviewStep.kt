@@ -39,6 +39,8 @@ import io.github.johnnycube.pock8s.feature.clusters.common.optInText
 import io.github.johnnycube.pock8s.feature.clusters.common.tlsPreviewText
 import io.github.johnnycube.pock8s.feature.clusters.common.wideLayout
 import io.github.johnnycube.pock8s.feature.clusters.resources.Res
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_code_demo
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_name_demo
 import io.github.johnnycube.pock8s.feature.clusters.resources.homelab_warning
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_blocked
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_choice_blank_name
@@ -196,6 +198,8 @@ private fun Choices(row: ReviewRow, typed: Int, busy: Boolean, onIntent: (AddClu
             modifier = Modifier.weight(1f),
             error = when {
                 ChoiceError.BLANK_NAME in row.errors -> stringResource(Res.string.review_choice_blank_name)
+                // Before the duplicate: a cluster called demo may be there, and removing it would not free the name.
+                ChoiceError.DEMO_NAME in row.errors -> stringResource(Res.string.error_name_demo)
                 ChoiceError.DUPLICATE_NAME in row.errors -> stringResource(Res.string.review_choice_duplicate)
                 else -> null
             },
@@ -209,7 +213,11 @@ private fun Choices(row: ReviewRow, typed: Int, busy: Boolean, onIntent: (AddClu
             stringResource(Res.string.review_code),
             AddTags.code(context),
             modifier = Modifier.width(if (wideLayout()) 120.dp else 96.dp),
-            error = if (ChoiceError.INVALID_CODE in row.errors) stringResource(Res.string.review_choice_code) else null,
+            error = when {
+                ChoiceError.INVALID_CODE in row.errors -> stringResource(Res.string.review_choice_code)
+                ChoiceError.DEMO_CODE in row.errors -> stringResource(Res.string.error_code_demo)
+                else -> null
+            },
             enabled = !busy,
             clean = ManualField.CODE::clean,
             mono = true,

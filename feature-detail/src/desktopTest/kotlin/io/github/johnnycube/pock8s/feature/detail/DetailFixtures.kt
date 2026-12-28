@@ -415,9 +415,16 @@ object DetailFixtures {
         obj(DetailHarness.secret).value = ObjectState.Forbidden(KubeFailure.Forbidden(AccessQuery("get", "", "secrets"), "shop"))
     }
 
+    /** Nothing is known of it: it is gone, or was never there. */
     fun deleted(): DetailState = state(deployment) {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
         obj(deployment).value = ObjectState.Deleted(null)
+    }
+
+    /** Deleted while its page was open, which keeps the last known state. */
+    fun deletedLastKnown(): DetailState = state(deployment) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        obj(deployment).value = ObjectState.Deleted(deploymentDetail)
     }
 
     @Composable

@@ -27,6 +27,8 @@
     <string name="context_demo">Demo</string>
     <string name="context_demo_description">Demo cluster %1$s, %2$s</string>
     <string name="demo_try">Try the demo cluster</string>
+    <!-- Above the button, where the screen does not say it already. -->
+    <string name="demo_try_hint">The demo is a made-up cluster inside the app. It needs no credential and no network.</string>
     <string name="demo_not_added">The demo cluster could not be added. Try again.</string>
     <string name="context_cluster_read_only">read-only</string>
     <string name="context_cluster_insecure">TLS not verified</string>

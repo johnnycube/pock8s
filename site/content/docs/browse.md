@@ -61,7 +61,8 @@ the descriptors could not be loaded at all, a note there says so too, and lists 
 
 On a phone the **Sort** control above the list sorts by name, age or status, and by a descriptor's main columns; the
 menu marks the current one. A new sort shows the top of the list. Sort, the text filter and the **Failing**
-and **Warnings** chips are kept per kind and cluster, also after a restart.
+and **Warnings** chips are kept per kind and cluster, also after a restart. A list that a link opens, such as the pods of a
+Deployment, starts without the text filter.
 
 ### Filter
 
@@ -242,7 +243,8 @@ more lines, as in the header with large text, "…" ends the last line.
 Secret values read "hidden" with their length. On a Secret's overview, **Show** beside a value shows it after you
 verify again with your fingerprint or screen lock, see [Show a Secret's value](../secret-values/).
 
-If the object is deleted while you look at it, the detail says so and keeps the last known state.
+If the object is deleted while you look at it, the detail says so and keeps the last known state. Its header then reads
+**Deleted**, and it offers no actions, logs, shell or port-forward.
 
 ### Descriptor sections and relations
 

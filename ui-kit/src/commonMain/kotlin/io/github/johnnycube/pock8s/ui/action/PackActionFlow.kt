@@ -306,8 +306,8 @@ class PackActionFlow(
         when (event) {
             is PackEvent.Start -> {
                 replaceCountdown()
-                // A success's notice makes room; a failure stays until the user dismissed it.
-                if (mutable.value.notice is PackNotice.Done) notices.next()
+                // An unknown outcome stays until it is dismissed.
+                notices.makeRoom { it is PackNotice.Unknown }
                 actionId = event.id
                 launch {
                     preview = null

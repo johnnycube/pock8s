@@ -5,7 +5,7 @@ weight: 2
 ---
 
 The demo cluster is a made-up cluster inside pock8s. It lets you look around without a cluster of your own. It needs no
-credential and no network, and nothing is sent.
+credential and no network, and nothing leaves your phone.
 
 ## Add it
 
@@ -23,9 +23,9 @@ pock8s needs the same for the demo as for any cluster: a screen lock and a Keyst
 ## How you know it is the demo
 
 - The word **Demo** stands beside the cluster's code or name, for example in the dock, the rail, the pickers, on Home and
-  in the list of clusters.
-- Above its screens stands **Demo: a made-up cluster. Nothing is sent.** A phone held sideways has no room for this line;
-  the word stays in the dock.
+  in the list of clusters. In the dock of a narrow phone it gives way when there is no room; the line above the screen says it.
+- Above its screens stands **Demo: a made-up cluster. Nothing leaves this phone.** A phone held sideways has no
+  room for this line; the word stays in the dock.
 
 Its name is `demo` and its code `DEMO`. Neither can be changed, and no other cluster can get them.
 
@@ -53,7 +53,7 @@ Certificates, CertificateRequests, Issuers and ClusterIssuers, and the metrics o
 | [Port-forward](../port-forward/) | pock8s answers itself, see below |
 
 The demo starts as a production cluster, so you see pock8s at its most careful: it is read-only until you open the [write
-window](../write-safety/), and every change asks for your confirmation.
+window](../write-safety/) with your fingerprint or screen lock, and every change asks for your confirmation.
 
 A **port-forward** listens on `127.0.0.1` on the phone, like any other. Forward the Service `web` in `shop` and open the
 address in the phone's browser: a fixed page says that it comes from the demo cluster. Other apps on the phone can open it
@@ -63,7 +63,7 @@ too while the forward runs. The pods of `cluster-dns` answer nothing.
 
 - **Apply a manifest.** pock8s says "The demo cluster does not apply manifests."
 - **Edit YAML,** and every action not named above, such as **Cordon** or the deletion of a Deployment. They are shown
-  disabled with the missing permission, as on a cluster where your role is narrow.
+  disabled with the missing permission, as on a cluster where your role is narrow, but without **Copy check**.
 - **Prometheus charts.** The demo has no Prometheus.
 - **Secrets.** There is none to open. The values of a Helm release are the only hidden values you can show.
 - **Field descriptions.** The demo has no schema.
@@ -91,7 +91,8 @@ change one of its settings so that it protects less, and when you remove it. See
 On Home tap **Manage**, then the demo. Its settings hold the environment, whether exec and port-forward count as writes,
 **Confirming a write** and **Remove cluster**.
 
-Removing the demo deletes its entry, its settings and what you chose on it from the phone. You can add it again at any
-time. What you changed on it may still be there then.
+Removing the demo deletes its entry, its settings and what you chose on it from the phone. You can add it again
+under **Add a cluster**. What you changed on it stays until Android ends pock8s, and is there if you add the demo again
+before that.
 
-{{< screenshot src="feature-clusters/cluster-settings-demo-remove/compact-dark.png" alt="The question Remove demo? over the demo's settings: it removes the demo cluster from this device, you can add it again at any time, and what you changed on it may still be there; Keep and Remove demo" caption="Removing the demo" >}}
+{{< screenshot src="feature-clusters/cluster-settings-demo-remove/compact-dark.png" alt="The question Remove demo? over the demo's settings: it removes the demo cluster from this device, you can add it again under Add a cluster, and what you changed on it stays until Android ends pock8s; Keep and Remove demo" caption="Removing the demo" >}}

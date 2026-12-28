@@ -49,8 +49,9 @@ one. "Known problems" is near the end, "Install and verify" is last.
 ### The demo cluster
 
 - **Add it** with **Try the demo cluster**: on Home while you have no cluster, on the empty Clusters screen, or at the end of the first step
-  of **Add a cluster**. The word Demo stands beside its name or code, and a line above its screens says that nothing is sent.
-  The name `demo` and the code `DEMO` are the demo's alone: another cluster cannot get them.
+  of **Add a cluster**. The word Demo stands beside its name or code, and a line above its screens says that nothing leaves the phone.
+  The name `demo` and the code `DEMO` are the demo's alone: another cluster cannot get them, and the import review and the form say so
+  at the field.
 - **What works on it:** lists, details, events, logs, CPU and memory, two Helm releases, cert-manager with **Renew**, the standard actions of
   a Deployment, deleting a pod, a shell that is a script, and a port-forward that pock8s answers itself. Changes ask what a production
   cluster asks.
@@ -74,6 +75,14 @@ one. "Known problems" is near the end, "Install and verify" is last.
 
 ### Fixes
 
+- **The outcome of an action** no longer covers the buttons of the next confirmation or the last rows of a list or detail.
+- **A deleted object.** The header of its page says **Deleted** in place of its last health, and offers no actions any more.
+- **Lists opened by a link,** such as the pods of a Deployment, start without the text filter you last typed for that kind.
+- **Rows.** A time or a count is no longer cut in its middle: it is shown whole or left out, and restarts without their time before that. On Home, long names wrap at large font sizes.
+- **Previous logs.** A container that has not restarted has no previous log. pock8s showed that as a failure with **Retry** when other
+  containers of the pod had one. It is now a plain note.
+- **Helm.** **Roll back to this revision** only ever copied a command. It is now called **Rollback command**, and the newest revision, to
+  which there is nothing to roll back, does not have it.
 - **The YAML tab after a change.** After a save in **Edit YAML**, an action or a change by someone else, the YAML tab of
   the detail kept the old text and `resourceVersion` until you closed the detail and opened it again. It now shows the
   new text. The editor was not affected: it always read the object anew.

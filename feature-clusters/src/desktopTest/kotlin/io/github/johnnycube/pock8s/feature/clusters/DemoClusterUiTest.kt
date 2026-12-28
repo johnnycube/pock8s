@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,8 +33,8 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class DemoClusterUiTest {
     private val variants = ScreenshotSize.entries.map { ScreenshotVariant(it, ScreenshotTheme.DARK) }
-    private val removal = "Removes the demo cluster from this device. You can add it again at any time. " +
-        "What you changed on it may still be there when you add it again."
+    private val removal = "Removes the demo cluster from this device. You can add it again under Add a cluster. " +
+        "What you changed on it stays until Android ends pock8s, and is there if you add the demo again before that."
 
     @Test
     fun `adding a cluster ends with the demo while it is not there`() {
@@ -45,6 +46,9 @@ class DemoClusterUiTest {
         assertEquals(listOf<AddClusterIntent>(AddClusterIntent.TryDemo), intents)
         ScreenshotMatrix.render(variants.first(), content = { AddClusterScreen(state.copy(busy = true), onIntent = {}) }) {
             onNodeWithTag(DemoTags.TRY).performScrollTo().assertIsNotEnabled()
+            // The section has its own sentence, which also says why the demo asks for a fingerprint.
+            onNodeWithTag(DemoTags.HINT).assertDoesNotExist()
+            onNode(hasText("It is set up as a production cluster, so pock8s asks for your fingerprint", substring = true)).assertExists()
         }
         for (other in listOf(state.copy(demoOffered = false), ClustersSamples.addPaste())) {
             ScreenshotMatrix.render(variants.first(), content = { AddClusterScreen(other, onIntent = {}) }) {
@@ -59,6 +63,8 @@ class DemoClusterUiTest {
         val empty = ClustersSamples.emptyList(demoFailed = true)
         ScreenshotMatrix.render(variants.first(), content = { ClusterListScreen(empty, onIntent = intents::add, onBack = {}) }) {
             onNodeWithTag(DemoTags.NOT_ADDED).assertIsDisplayed()
+            onNodeWithTag(DemoTags.HINT)
+                .assertTextEquals("The demo is a made-up cluster inside the app. It needs no credential and no network.")
             onNodeWithTag(DemoTags.TRY).performClick()
         }
         assertEquals(listOf<ClusterListIntent>(ClusterListIntent.TryDemo), intents)
@@ -113,11 +119,23 @@ class DemoClusterUiTest {
                 }
                 onNode(hasText("Demo") and hasText("DEMO") and hasText("demo")).assertIsDisplayed()
                 onNodeWithText("Environment").assertExists()
+                onNodeWithText("The demo starts as a production cluster, so that you see every safeguard.").assertExists()
                 onNodeWithText(removal).assertExists()
                 onNode(hasText("credential", substring = true)).assertDoesNotExist()
             }
         }
     }
+
+    @Test
+    fun `the switch for exec and port-forward says plainly what it does`() =
+        ScreenshotMatrix.render(variants.first(), height = 2600, content = {
+            ClusterSettingsScreen(ClustersSamples.demoSettings(), onIntent = {})
+        }) {
+            onNodeWithText(
+                "They then need an open write window. Turning this off asks for your fingerprint or screen lock. " +
+                    "It does not apply to a production cluster: there they always count as writes.",
+            ).assertExists()
+        }
 
     @Test
     fun `the removal of the demo has words of its own`() = ScreenshotMatrix.render(variants.first(), content = {

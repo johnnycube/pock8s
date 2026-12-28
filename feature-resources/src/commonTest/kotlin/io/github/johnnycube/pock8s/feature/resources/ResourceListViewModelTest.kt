@@ -1307,4 +1307,36 @@ class ResourceListViewModelTest {
         runCurrent()
         assertEquals(start + 3.seconds, viewModel.now.value, "nothing ticks behind a screen that is not shown")
     }
+
+    /**
+     * A link opens the pods of one Deployment, the pods of a node or the jobs of a CronJob: all of them, whatever text the
+     * kind's list was last filtered by. That text stays saved for the list it was typed on, until the user types another.
+     */
+    @Test
+    fun aListOpenedByALinkStartsWithoutTheSavedText() = runTest(dispatcher) {
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
+        listOf().onIntent(ListIntent.FilterChanged("worker"))
+        val saved = harness.store.prefsOf(harness.cluster, GroupKind.POD)
+        assertEquals(ListFilter.Text("worker"), saved.value.text)
+
+        val plain = ResourceListArgs(harness.cluster, GroupKind.POD, ListHarness.shop)
+        val links = listOf(
+            plain.copy(filter = ListFilter.Label("app=api")),
+            plain.copy(fieldSelector = "spec.nodeName=node-1"),
+            plain.copy(ownerUid = "uid-1"),
+        )
+        for (args in links) {
+            val filter = listOf(args = args).state.value.filter
+            assertEquals("" to null, filter.draft to filter.text, "$args")
+        }
+        assertEquals(ListFilter.Text("worker"), saved.value.text, "opening a link saves nothing")
+        assertEquals("worker", listOf(args = plain).state.value.filter.text, "the kind's own list keeps it")
+
+        harness.table(GroupKind.POD, selectors = Selectors(labels = "app=api")).value = harness.table(GroupKind.POD).value
+        val linked = listOf(args = links.first())
+        assertEquals(2, linked.state.value.rows.size)
+        linked.onIntent(ListIntent.FilterChanged("api"))
+        assertEquals(listOf("api-1"), linked.state.value.rows.map { it.ref.name })
+        assertEquals(ListFilter.Text("api"), saved.value.text)
+    }
 }

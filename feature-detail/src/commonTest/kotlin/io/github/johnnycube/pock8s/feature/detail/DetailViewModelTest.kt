@@ -808,4 +808,31 @@ class DetailViewModelTest {
 
         fun names(actions: List<StandardAction?>): Set<String> = actions.map(::nameOf).toSet()
     }
+
+    /**
+     * Once the object is gone the page shows its last known state: nothing on it asks the cluster for the object any more, a
+     * late tap neither, and what belonged to it is still a tap away. Made again under its name, it has its actions back.
+     */
+    @Test
+    fun aDeletedObjectOffersNoActionsUntilItIsBack() = runTest(dispatcher) {
+        val podView = detailOf(pod)
+        harness.obj(pod).value = ObjectState.Ready(podDetail)
+        val before = podView.state.value.actions
+        assertTrue(before.writes.isNotEmpty() && before.shell != null && before.forwarding != null && before.logs != null)
+
+        harness.obj(pod).value = ObjectState.Deleted(null)
+        assertEquals(DetailActions(drill = DrillWord.CONTAINERS), podView.state.value.actions)
+        listOf(
+            DetailIntent.OpenLogs(),
+            DetailIntent.OpenShell("api"),
+            DetailIntent.OpenPortForward,
+            DetailIntent.Edit,
+            DetailIntent.Act(StandardAction.DELETE),
+        ).forEach(podView::onIntent)
+        assertTrue(harness.navigator.drilled.isEmpty(), "${harness.navigator.drilled}")
+        assertNull(podView.state.value.action.step)
+
+        harness.obj(pod).value = ObjectState.Ready(podDetail)
+        assertEquals(before, podView.state.value.actions)
+    }
 }

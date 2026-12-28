@@ -464,7 +464,11 @@ class DetailViewModel(
             timed,
         ->
         val tab = shown.tab
-        val hint = timed.hinted?.let { hintOf(it, extras.actions, timed.packActions) }
+        // The last known state of an object that is gone: nothing that asks the cluster for the object is offered on it.
+        val gone = core.phase == DetailPhase.Deleted
+        val actions = if (gone) extras.actions.ofADeletedObject() else extras.actions
+        val packActions = if (gone) PackActionsModel() else timed.packActions
+        val hint = timed.hinted?.let { hintOf(it, actions, packActions) }
         // Allowed now or gone: the tap is forgotten, so a later denial does not bring back a card nobody asked for.
         if (hint == null && timed.hinted != null) hinted.compareAndSet(timed.hinted, null)
         DetailState(
@@ -477,10 +481,10 @@ class DetailViewModel(
             containers = core.containers,
             events = extras.events,
             yaml = extras.yaml,
-            actions = extras.actions,
+            actions = actions,
             action = timed.action,
             now = timed.now,
-            packActions = timed.packActions,
+            packActions = packActions,
             packAction = timed.pack,
             hint = hint,
             message = extras.message,
@@ -537,6 +541,9 @@ class DetailViewModel(
         reveal?.end()
     }
 
+    /** The page shows the last known state of an object that is gone; a late tap then opens and starts nothing either. */
+    private val deleted: Boolean get() = state.value.phase == DetailPhase.Deleted
+
     fun onIntent(intent: DetailIntent) {
         when (intent) {
             is DetailIntent.SelectTab -> {
@@ -551,9 +558,11 @@ class DetailViewModel(
             is DetailIntent.OpenRelation -> if (relationFound(intent.ref)) {
                 navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref)))
             }
-            is DetailIntent.OpenLogs -> LogTarget.of(ref, intent.container)?.let { navigator.drill(Route.Logs(args.cluster, it)) }
+            is DetailIntent.OpenLogs -> if (!deleted) {
+                LogTarget.of(ref, intent.container)?.let { navigator.drill(Route.Logs(args.cluster, it)) }
+            }
             is DetailIntent.OpenShell -> openShell(intent.container)
-            DetailIntent.OpenPortForward -> if (actions.value.forwarding?.enabled == true) {
+            DetailIntent.OpenPortForward -> if (!deleted && actions.value.forwarding?.enabled == true) {
                 navigator.drill(Route.PortForward(args.cluster, ref))
             }
             DetailIntent.Copied -> message.value = DetailMessage.Copied
@@ -576,7 +585,7 @@ class DetailViewModel(
             }
             // A start only for what the detail offers now: allowed by the cluster, its `when` holding on the object.
             is DetailIntent.Pack -> when (val event = intent.event) {
-                is PackEvent.Start -> if (packOffered.value.actions.any { it.id == event.id && it.label == event.label && it.enabled }) {
+                is PackEvent.Start -> if (!deleted && packOffered.value.isOffered(event)) {
                     hinted.value = null
                     packFlow?.onEvent(event)
                 }
@@ -586,7 +595,7 @@ class DetailViewModel(
                 hinted.value = intent.action
             }
             DetailIntent.DismissHint -> hinted.value = null
-            DetailIntent.Edit -> navigator.drill(Route.Edit(args.cluster, ref))
+            DetailIntent.Edit -> if (!deleted) navigator.drill(Route.Edit(args.cluster, ref))
             is DetailIntent.ShowValue -> showValue(intent.path)
             DetailIntent.HideValues -> endReveal()
             is DetailIntent.ToggleBase64 -> reveal?.toggleBase64(intent.path)
@@ -875,7 +884,7 @@ class DetailViewModel(
      * terminal asks the guard before anything goes out, so this only navigates.
      */
     private fun openShell(container: String?) {
-        if (actions.value.shell?.enabled != true) return
+        if (deleted || actions.value.shell?.enabled != true) return
         val name = container ?: state.value.containers.filter { it.kind == ContainerKind.MAIN }.singleOrNull()?.name
         if (name != null) {
             navigator.drill(Route.Terminal(args.cluster, ref, name))

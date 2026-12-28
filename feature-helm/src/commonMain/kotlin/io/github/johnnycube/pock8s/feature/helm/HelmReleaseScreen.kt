@@ -260,7 +260,7 @@ fun HelmReleaseScreen(
                         )
                     }
                     is HelmReadState.Read -> when (state.tab) {
-                        HelmTab.OVERVIEW -> overview(read.release, onIntent, onCopy)
+                        HelmTab.OVERVIEW -> overview(read.release, state.isNewest, onIntent, onCopy)
                         HelmTab.MANIFEST -> manifest(read.release.manifest)
                         HelmTab.VALUES -> values(read.release, state.reveal, onIntent)
                     }
@@ -369,10 +369,16 @@ private fun Block(state: HealthState?, title: String, body: String, modifier: Mo
 
 // Overview
 
-private fun LazyListScope.overview(release: HelmRelease, onIntent: (HelmReleaseIntent) -> Unit, onCopy: (String) -> Unit) {
+private fun LazyListScope.overview(
+    release: HelmRelease,
+    newest: Boolean,
+    onIntent: (HelmReleaseIntent) -> Unit,
+    onCopy: (String) -> Unit,
+) {
     item(key = "fields") { Fields(release) }
     release.owner?.let { owner -> item(key = "owner") { Owner(owner, onIntent) } }
-    item(key = "rollback") { Rollback(release, onCopy) }
+    // To the newest revision there is nothing to roll back.
+    if (!newest) item(key = "rollback") { Rollback(release, onCopy) }
     if (release.hooks.isNotEmpty()) {
         item(key = "hooks") {
             Text(

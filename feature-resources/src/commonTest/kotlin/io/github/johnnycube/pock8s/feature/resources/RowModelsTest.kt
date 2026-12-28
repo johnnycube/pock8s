@@ -108,4 +108,17 @@ class RowModelsTest {
         assertEquals("a‹U+0007›b", spokenName("a\u0007b"))
         assertEquals("x".repeat(40) + "…", spokenName("x".repeat(100)))
     }
+
+    /** "2 revision" is no plural and no name: a revision has a number, restarts have a count. */
+    @Test
+    fun aRevisionIsNamedAndRestartsAreCounted() {
+        val base = Fixtures.podTable(Fixtures.podRow("web"))
+        val table = base.copy(
+            columns = listOf("Name", "Ready", "Revision", "Restarts").map { base.columns.first().copy(name = it, priority = 0) },
+            rows = base.rows.map {
+                it.copy(cells = listOf(CellValue.Text("web"), CellValue.Text("True"), CellValue.Integer(2), CellValue.Integer(2)))
+            },
+        )
+        assertEquals(listOf("revision 2", "2 restarts"), RowModels.build(table, table.rows).single().secondary)
+    }
 }

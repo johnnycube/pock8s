@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
@@ -38,6 +39,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectState
@@ -49,6 +51,9 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
+import io.github.johnnycube.pock8s.ui.action.ACTION_NOTICE_TAG
+import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import io.github.johnnycube.pock8s.ui.action.ActionNotice
 import io.github.johnnycube.pock8s.ui.action.PackEvent
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
@@ -95,6 +100,58 @@ class DetailInteractionTest {
         waitForIdle()
         assertTrue(message.fetchSemanticsNode().layoutInfo.height > folded, "the message did not open")
         onNodeWithText("Show less").assertIsDisplayed()
+    }
+
+    /** The header said "Available" over a page that says the object is gone. */
+    @Test
+    fun theHeaderOfADeletedObjectSaysDeletedAndNotItsLastHealth() = listOf(compactLight, mediumLight).forEach { variant ->
+        uiTest(variant) {
+            setContent { Themed(variant) { DetailFixtures.Screen(DetailFixtures.deletedLastKnown(), variant.size) } }
+            onNodeWithTag(DELETED_TAG, useUnmergedTree = true).assertIsDisplayed()
+            onNodeWithText("Deleted", useUnmergedTree = true).assertIsDisplayed()
+            onNodeWithTag(WRITE_ACTIONS_TAG).assertDoesNotExist()
+            onNodeWithText("Copy name").assertExists()
+        }
+    }
+
+    /** A link to an object that was never there: the app cannot know that somebody deleted it. */
+    @Test
+    fun thePageOfAnObjectThatWasNeverThereDoesNotSayDeleted() = listOf(compactLight, mediumLight).forEach { variant ->
+        uiTest(variant) {
+            setContent { Themed(variant) { DetailFixtures.Screen(DetailFixtures.deleted(), variant.size) } }
+            onNodeWithText("This object does not exist.").assertIsDisplayed()
+            onNodeWithTag(DELETED_TAG, useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    /** The demo cluster has no admin who could run a check; a real cluster's page keeps it. */
+    @Test
+    fun theDemoNamesAMissingPermissionWithoutACheckToCopy() {
+        val state = DetailFixtures.deploymentOverview()
+        for ((cluster, checks) in listOf(state.clusterId to true, ClusterId.DEMO to false)) {
+            uiTest(compactLight) {
+                setContent { Themed(compactLight) { DetailFixtures.Screen(state.copy(clusterId = cluster), ScreenshotSize.COMPACT) } }
+                onAllNodes(hasTestTag(MISSING_PERMISSION_TAG))[0].assertExists()
+                val copies = onAllNodes(hasText("Copy check")).fetchSemanticsNodes().size
+                assertEquals(checks, copies > 0, "$cluster: $copies")
+            }
+        }
+    }
+
+    /** The outcome of an action stands over the page's bottom: the page ends above it, so its last row can be read. */
+    @Test
+    fun thePageEndsAboveANotice() = uiTest(compactLight) {
+        val failed = ActionNotice.Failed(DetailHarness.deployment, StandardAction.RESTART, KubeFailure.Timeout)
+        var state by mutableStateOf(DetailFixtures.deploymentOverview())
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+        val whole = onNodeWithTag(OVERVIEW_TAG).getUnclippedBoundsInRoot().bottom
+        state = state.copy(action = ActionFlowState(notice = failed))
+        waitForIdle()
+        val notice = onNodeWithTag(ACTION_NOTICE_TAG).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        assertTrue(onNodeWithTag(OVERVIEW_TAG).getUnclippedBoundsInRoot().bottom <= notice)
+        state = state.copy(action = ActionFlowState())
+        waitForIdle()
+        assertEquals(whole, onNodeWithTag(OVERVIEW_TAG).getUnclippedBoundsInRoot().bottom, "and takes the room back")
     }
 
     /** Product rule: forbidden actions stay visible and disabled, and say why; an allowed one starts its action. */

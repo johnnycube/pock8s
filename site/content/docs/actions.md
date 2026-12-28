@@ -127,9 +127,10 @@ action on the same screen during the countdown also stops the delete, with a mes
 Each message names the action, the object and the cluster. **Waiting for the cluster's answer…** stays while a request
 is on its way.
 
-A failure and an unknown outcome stay until you dismiss them. Once a request has gone out, starting another action
-does not stop it, and its outcome shows when the one on screen is dismissed. If you start the same action on the same
-object while the first one has no answer yet, pock8s warns you that it may run twice.
+A failure stays until you dismiss it or start another action. An unknown outcome stays until you dismiss it. While a
+sheet is open, a message waits and shows when the sheet closes. Once a request has gone out, starting another action
+does not stop it, and its outcome shows when the one on screen is gone. If you start the same action on the same object
+while the first one has no answer yet, pock8s warns you that it may run twice.
 
 Only an action that ran at once, without a question, offers **Undo**. On a cluster behind a write window, which today is
 every cluster, each action asks first, so none does.

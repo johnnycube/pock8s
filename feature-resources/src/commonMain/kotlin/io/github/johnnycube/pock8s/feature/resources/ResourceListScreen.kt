@@ -112,6 +112,9 @@ import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
 import io.github.johnnycube.pock8s.ui.action.ActionStep
+import io.github.johnnycube.pock8s.ui.action.NoticeRoom
+import io.github.johnnycube.pock8s.ui.action.endsAbove
+import io.github.johnnycube.pock8s.ui.action.takesRoom
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
@@ -247,6 +250,7 @@ fun ResourceListScreen(
         )
     }
     WishForWidth(state, previous, layout)
+    val room = remember { NoticeRoom() }
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val arrangement = arrange(state, previous, layout, paneAvailable, paneOpen, constraints.maxWidth)
@@ -261,7 +265,7 @@ fun ResourceListScreen(
                         callbacks = callbacks,
                         listState = listState,
                         headerPlace = header,
-                        modifier = Modifier.testTag(LIST_PANE_TAG),
+                        modifier = Modifier.testTag(LIST_PANE_TAG).endsAbove(room),
                         previous = previous,
                     )
                 }
@@ -278,9 +282,9 @@ fun ResourceListScreen(
                 }
             }
         }
-        state.message?.let { MessageBar(it, onIntent, Modifier.align(Alignment.BottomCenter).outOfReachUnderSheets()) }
+        state.message?.let { MessageBar(it, onIntent, Modifier.align(Alignment.BottomCenter).takesRoom(room).outOfReachUnderSheets()) }
         state.sheet?.let { ActionSheet(it, layout, onIntent) }
-        ActionFlowHost(state.action, layout, onEvent = { onIntent(ListIntent.Action(it)) })
+        ActionFlowHost(state.action, layout, onEvent = { onIntent(ListIntent.Action(it)) }, room = room)
         // Also under a sheet of the detail beside the list.
         StaysInReach(state.action.step is ActionStep.Counting)
     }

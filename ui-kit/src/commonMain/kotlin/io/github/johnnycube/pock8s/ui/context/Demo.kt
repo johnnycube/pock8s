@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_demo
 import io.github.johnnycube.pock8s.ui.resources.demo_not_added
 import io.github.johnnycube.pock8s.ui.resources.demo_try
+import io.github.johnnycube.pock8s.ui.resources.demo_try_hint
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -29,6 +30,7 @@ import org.jetbrains.compose.resources.stringResource
 /** Test tags of [TryDemo], the same on every screen that offers it. */
 object DemoTags {
     const val TRY = "demo-try"
+    const val HINT = "demo-try-hint"
     const val NOT_ADDED = "demo-not-added"
 }
 
@@ -50,17 +52,33 @@ fun DemoMark(modifier: Modifier = Modifier, autoSize: TextAutoSize? = null) {
         maxLines = 1,
         softWrap = false,
         autoSize = autoSize,
-        modifier = modifier.border(1.dp, colors.outline, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+        modifier = modifier.border(1.dp, colors.outline, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
     )
 }
 
 /**
  * The way to the demo cluster, on the screens a user without a cluster comes to and only while the demo is not there. Never the
- * main action of its screen. [failed] says under it that the demo could not be added.
+ * main action of its screen. [explained] says above it what the demo is, for a screen that has no sentence of its own about it;
+ * [failed] says under it that the demo could not be added.
  */
 @Composable
-fun TryDemo(failed: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun TryDemo(
+    failed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    explained: Boolean = false,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Before the button, so a screen reader says what the demo is before it offers it.
+        if (explained) {
+            Text(
+                stringResource(Res.string.demo_try_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Pock8sTheme.colors.textMuted,
+                modifier = Modifier.testTag(DemoTags.HINT),
+            )
+        }
         OutlinedButton(
             onClick = onClick,
             enabled = enabled,

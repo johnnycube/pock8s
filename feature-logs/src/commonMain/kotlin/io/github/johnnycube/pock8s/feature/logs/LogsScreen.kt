@@ -58,6 +58,8 @@ import io.github.johnnycube.pock8s.feature.logs.generated.banner_cap_reached
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_choose
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_dismiss
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_failed_said
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_no_previous
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_no_previous_more
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_over_cap
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped_more
@@ -393,6 +395,10 @@ private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane
         }
         Banner(HealthState.FAILED, text, horizontal) { BannerAction(first.failure, onIntent) }
     }
+    if (readable && state.withoutPrevious.isNotEmpty()) {
+        // Nothing went wrong and a retry finds the same, so there is no action.
+        Banner(HealthState.UNKNOWN, noPreviousText(state.withoutPrevious), horizontal) {}
+    }
     if (state.overCap > 0) {
         Banner(HealthState.SUSPENDED, stringResource(Res.string.banner_over_cap, state.followed, state.sources.size), horizontal) {
             if (!pane) TextAction(onClick = { onIntent(LogsIntent.OpenSources) }) { Text(stringResource(Res.string.banner_choose)) }
@@ -402,6 +408,18 @@ private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane
         Banner(HealthState.WARNING, stringResource(Res.string.banner_cap_reached, state.maxSources), horizontal) {
             IconAction(Pock8sIcons.Close, stringResource(Res.string.banner_dismiss), { onIntent(LogsIntent.DismissNotice) })
         }
+    }
+}
+
+/** Which of the sources beside those with lines have no previous log, and why. */
+@Composable
+private fun noPreviousText(sources: List<SourceItem>): String {
+    val name = sources.firstOrNull()?.let { UntrustedString.of(it.label).visibleText }.orEmpty()
+    val more = sources.size - 1
+    return if (more > 0) {
+        pluralStringResource(Res.plurals.banner_no_previous_more, more, name, more)
+    } else {
+        stringResource(Res.string.banner_no_previous, name)
     }
 }
 
@@ -434,12 +452,16 @@ private fun BannerSpeech(state: LogsScreenState, announcer: Announcer) {
     val ended = stringResource(Res.string.banner_failed_said)
     val streamFailed = state.readable && state.phase is LogPhase.Failed
 
-    val shown = ShownBanners(streamFailed, sources, over, refused)
+    val without = if (state.readable) state.withoutPrevious else emptyList()
+    val noPrevious = noPreviousText(without)
+
+    val shown = ShownBanners(streamFailed, sources, over, refused, without.map { it.source }.toSet())
     var known by remember { mutableStateOf(ShownBanners()) }
     LaunchedEffect(shown) {
         val news = listOfNotNull(
             ended.takeIf { shown.streamFailed && !known.streamFailed },
             stopped.takeIf { (shown.stopped - known.stopped).isNotEmpty() },
+            noPrevious.takeIf { (shown.noPrevious - known.noPrevious).isNotEmpty() },
             overCap.takeIf { shown.overCap && !known.overCap },
             capReached.takeIf { shown.refused && !known.refused },
         )
@@ -454,6 +476,7 @@ private data class ShownBanners(
     val stopped: Set<LogSource> = emptySet(),
     val overCap: Boolean = false,
     val refused: Boolean = false,
+    val noPrevious: Set<LogSource> = emptySet(),
 )
 
 @Composable

@@ -250,6 +250,7 @@ class LogsViewModelTest {
         port.latest(source()).fail(LogFailure.NoPreviousContainer)
         settle()
         assertEquals(LogsContent.NO_PREVIOUS, viewModel.state.value.content)
+        assertEquals(SourceCondition.NO_PREVIOUS, viewModel.state.value.sources.single().condition)
     }
 
     /** An expired login stops the stream; the screen opens the login once and offers it again after Back. */

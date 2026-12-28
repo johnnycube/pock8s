@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -242,7 +243,7 @@ class SpokenListTest {
         now += 5.minutes
         waitForIdle()
         assertTrue("age 63 minutes" in words(tag), words(tag))
-        onNode(hasText("68m", substring = true), useUnmergedTree = true).assertExists("the drawn age goes on")
+        onAllNodes(hasText("68m", substring = true), useUnmergedTree = true).onFirst().assertExists("the drawn age goes on")
         reader.goTo(null)
         waitForIdle()
         assertTrue("age 68 minutes" in words(tag), words(tag))

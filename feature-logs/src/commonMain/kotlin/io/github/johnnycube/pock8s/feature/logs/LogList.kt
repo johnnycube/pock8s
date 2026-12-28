@@ -90,6 +90,7 @@ import io.github.johnnycube.pock8s.feature.logs.generated.source_complete
 import io.github.johnnycube.pock8s.feature.logs.generated.source_connecting
 import io.github.johnnycube.pock8s.feature.logs.generated.source_failed
 import io.github.johnnycube.pock8s.feature.logs.generated.source_hidden
+import io.github.johnnycube.pock8s.feature.logs.generated.source_no_previous
 import io.github.johnnycube.pock8s.feature.logs.generated.source_not_yet
 import io.github.johnnycube.pock8s.feature.logs.generated.source_over_cap
 import io.github.johnnycube.pock8s.feature.logs.generated.source_reconnecting
@@ -518,7 +519,7 @@ internal fun SourceCondition.health(): HealthState = when (this) {
     SourceCondition.STREAMING -> HealthState.HEALTHY
     SourceCondition.CONNECTING, SourceCondition.RECONNECTING, SourceCondition.WAITING, SourceCondition.NOT_YET -> HealthState.PROGRESSING
     SourceCondition.COMPLETE, SourceCondition.HIDDEN, SourceCondition.OVER_CAP -> HealthState.SUSPENDED
-    SourceCondition.REMOVED -> HealthState.UNKNOWN
+    SourceCondition.REMOVED, SourceCondition.NO_PREVIOUS -> HealthState.UNKNOWN
     SourceCondition.FAILED -> HealthState.FAILED
 }
 
@@ -530,6 +531,7 @@ internal fun SourceCondition.word(): String = stringResource(
         SourceCondition.RECONNECTING -> Res.string.source_reconnecting
         SourceCondition.WAITING -> Res.string.source_waiting
         SourceCondition.NOT_YET -> Res.string.source_not_yet
+        SourceCondition.NO_PREVIOUS -> Res.string.source_no_previous
         SourceCondition.COMPLETE -> Res.string.source_complete
         SourceCondition.REMOVED -> Res.string.source_removed
         SourceCondition.FAILED -> Res.string.source_failed

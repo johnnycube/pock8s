@@ -105,6 +105,9 @@ data class ResourceListArgs(
     /** A label selector the user filtered the list by ([Route.ResourceList.labelFilter]). */
     val labelFilter: LabelSelector? = null,
 ) {
+    /** A link opened the list for what belongs to one object: a workload's pods, a node's pods, a CronJob's jobs. */
+    val ofOneObject: Boolean get() = filter is ListFilter.Label || fieldSelector != null || ownerUid != null
+
     /** The route this list is shown for, to find it on the stack. */
     val route: Route.ResourceList get() = Route.ResourceList(cluster, kind, scope, filter, fieldSelector, ownerUid, labelFilter)
 
@@ -177,8 +180,16 @@ class ResourceListViewModel(
     private val prefs: StateFlow<ListPrefs?> =
         observeListPrefs(args.cluster, args.kind).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** A text filter that came with the route (palette `po /crash`). It is not saved until the user edits the filter. */
-    private val routeText = MutableStateFlow(args.filter as? ListFilter.Text)
+    /** The text filter the route opened the list with, in place of the saved one; without a [text] it has none. */
+    private class RouteText(val text: ListFilter.Text?)
+
+    /**
+     * A text filter that came with the route (palette `po /crash`), or none for a list that a link opened for what belongs to
+     * one object: the text saved for the kind would hide some of it. Neither is saved until the user edits the filter.
+     */
+    private val routeText = MutableStateFlow(
+        (args.filter as? ListFilter.Text)?.let(::RouteText) ?: RouteText(null).takeIf { args.ofOneObject },
+    )
     private val hold = MutableStateFlow(false)
     private val retries = MutableStateFlow(0)
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -452,7 +463,7 @@ class ResourceListViewModel(
     private fun build(
         described: DescribedList,
         prefs: ListPrefs,
-        routeText: ListFilter.Text?,
+        routeText: RouteText?,
         held: Boolean,
         usage: UsageState?,
     ): ResourceListState {
@@ -474,7 +485,7 @@ class ResourceListViewModel(
             is ListState.Syncing, is ListState.Unreachable -> refreshEvery
             is ListState.Forbidden, is ListState.Failed -> null
         }
-        val text = routeText ?: prefs.text
+        val text = if (routeText != null) routeText.text else prefs.text
         // A saved sort by a column this table lacks sorts by name and says so. Judged on any table shown, a syncing or
         // stale one too, so the order and the note do not flicker while the list reconnects; only once the descriptors
         // are loaded, so a column that is only late is not called lost.

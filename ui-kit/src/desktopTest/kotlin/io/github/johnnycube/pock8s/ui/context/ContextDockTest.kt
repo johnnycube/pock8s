@@ -5,12 +5,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -29,6 +32,8 @@ import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** The dock names cluster, kind and namespace at every font size: at 200 % on a narrow phone the namespace was not drawn. */
 @OptIn(ExperimentalTestApi::class)
@@ -37,18 +42,23 @@ class ContextDockTest {
     private val deployments = KindBadge(GroupKind.DEPLOYMENT, "deploy", "deployments")
     private val state = ContextBarState(prod, NamespaceScope.Named("payments"), deployments)
 
-    private fun dock(width: Int, fontScale: Float, state: ContextBarState = this.state, check: DesktopComposeUiTest.() -> Unit) =
-        runDesktopComposeUiTest(width = width, height = 400, testTimeout = ScreenshotMatrix.TEST_TIMEOUT) {
-            setContent {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    Themed(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)) {
-                        Box { ContextDock(state, ContextBarActions(), Modifier.testTag("dock")) }
-                    }
+    private fun dock(
+        width: Int,
+        fontScale: Float,
+        state: ContextBarState = this.state,
+        demoSaid: Boolean = false,
+        check: DesktopComposeUiTest.() -> Unit,
+    ) = runDesktopComposeUiTest(width = width, height = 400, testTimeout = ScreenshotMatrix.TEST_TIMEOUT) {
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                Themed(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)) {
+                    Box { ContextDock(state, ContextBarActions(), Modifier.testTag("dock"), demoSaid) }
                 }
             }
-            waitForIdle()
-            check()
         }
+        waitForIdle()
+        check()
+    }
 
     private fun DesktopComposeUiTest.bounds(tag: String): DpRect = onNodeWithTag(tag).getUnclippedBoundsInRoot()
 
@@ -91,5 +101,98 @@ class ContextDockTest {
             }
         }
         assertEquals(32.dp, bounds("glyph").height)
+    }
+
+    private val demo = prod.copy(id = ClusterId.DEMO, code = "DEMO", name = "demo", demo = true)
+
+    private val phones = listOf(360, 384, 393, 411)
+
+    /** What stands in the dock of a phone beside the chips. */
+    private enum class Busy(
+        val window: Boolean,
+        val activities: Int,
+    ) {
+        LOCKED(false, 0),
+        ACTIVITY(false, 1),
+        WINDOW(true, 0),
+        BOTH(true, 1),
+    }
+
+    private fun busy(cluster: ClusterBadge, busy: Busy, kind: KindBadge = deployments) = ContextBarState(
+        if (busy.window) cluster.copy(readOnly = false, writeWindowLeft = 4.minutes + 59.seconds) else cluster,
+        NamespaceScope.Named("shop"),
+        kind,
+        activityCount = busy.activities,
+    )
+
+    /**
+     * On which phones the dock has one line at the normal font size. On the demo cluster the word Demo gives way, as the band above
+     * the screen says it, then the kind at its end. The narrowest phone with a write window open and something running has no room
+     * for all of it: the time left is never cut, and each control keeps its 48 dp.
+     */
+    @Test
+    fun aPhonesDockKeepsItsOneLineWhateverItShows() {
+        val request = KindBadge(GroupKind("cert-manager.io", "CertificateRequest"), "certificaterequest", "certificaterequests")
+        val pods = KindBadge(GroupKind.POD, "po", "pods")
+        for (cluster in listOf(prod, demo)) {
+            for (width in phones) {
+                for (busy in Busy.entries) {
+                    val lines = if (width == 360 && busy == Busy.BOTH) 2 else 1
+                    for (kind in listOf(pods, deployments, request)) {
+                        val cell = "${cluster.code}, $width dp, $busy, ${kind.shortName}"
+                        val state = busy(cluster, busy, kind)
+                        // Without the word Demo a chip is as wide as that of a real cluster with this code.
+                        var least = 0.dp
+                        dock(900, 1f, state.copy(cluster = state.cluster?.copy(demo = false))) { least = bounds(ContextTags.CLUSTER).width }
+                        dock(width, 1f, state, demoSaid = true) {
+                            assertEquals(if (lines == 1) 68.dp else 122.dp, bounds("dock").height, cell)
+                            assertTrue(
+                                bounds(ContextTags.CLUSTER).width >= least - 2.dp,
+                                "$cell: the code, the lock and the time left are whole",
+                            )
+                            assertTrue(bounds(ContextTags.KIND).width >= 48.dp, "$cell: the kind can be tapped")
+                            assertTrue(bounds(ContextTags.NAMESPACE).left > bounds(ContextTags.KIND).right, "$cell: chips apart")
+                            if (lines == 2) return@dock
+                            assertTrue(bounds(ContextTags.KIND).left > bounds(ContextTags.CLUSTER).right, "$cell: chips apart")
+                            assertTrue(bounds(ContextTags.NAMESPACE).right <= bounds(ContextTags.COMMAND).left, cell)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The word Demo is there while it has room, and wherever nothing else on the screen says it, as on Home. */
+    @Test
+    fun theWordDemoGivesWayOnlyWhereTheScreenSaysIt() {
+        fun width(window: Int, busy: Busy, said: Boolean, fontScale: Float = 1f): Dp {
+            var width = 0.dp
+            dock(window, fontScale, busy(demo, busy), demoSaid = said) {
+                width = bounds(ContextTags.CLUSTER).width
+                val words = onNodeWithTag(ContextTags.CLUSTER).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+                assertTrue(words.startsWith("Demo cluster DEMO"), "a screen reader hears it either way: $words")
+            }
+            return width
+        }
+        for (busy in Busy.entries) {
+            val whole = width(900, busy, said = false)
+            assertEquals(whole, width(900, busy, said = true), "$busy: it has room")
+            for (phone in phones) {
+                assertEquals(whole, width(phone, busy, said = false), "$busy, $phone: nothing else says it")
+            }
+        }
+        assertTrue(width(360, Busy.LOCKED, said = true) < width(360, Busy.LOCKED, said = false) - 30.dp, "the word, not a part of it")
+        // The width alone does not say whether the word is drawn: drawn without room, it would lie over the lock.
+        fun drawn(said: Boolean): Int {
+            var words = 0
+            dock(360, 1f, busy(demo, Busy.LOCKED), demoSaid = said) {
+                words = onAllNodesWithText("Demo", useUnmergedTree = true).fetchSemanticsNodes().count { it.layoutInfo.isPlaced }
+            }
+            return words
+        }
+        assertEquals(0, drawn(said = true), "the word is not drawn where it gave way")
+        assertEquals(1, drawn(said = false), "and is drawn where it stays")
+        assertEquals(width(360, Busy.BOTH, said = false), width(360, Busy.BOTH, said = true), "on two lines it has room again")
+        assertEquals(width(320, Busy.WINDOW, false, fontScale = 2f), width(320, Busy.WINDOW, true, fontScale = 2f), "large text")
     }
 }

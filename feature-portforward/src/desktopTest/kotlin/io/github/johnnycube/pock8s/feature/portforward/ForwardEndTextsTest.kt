@@ -29,4 +29,12 @@ class ForwardEndTextsTest {
         setContent { Text(endText(PortForwardState.Stopped(PortForwardStopReason.LOCKED, 40211)).orEmpty()) }
         onNodeWithText("Stopped when the app locked.").assertExists()
     }
+
+    /** The line above says "Stopped" already; "Stopped." under it said nothing more. */
+    @Test
+    fun aForwardTheUserStoppedSaysSoOnce() = runComposeUiTest(testTimeout = 5.minutes) {
+        val stopped = PortForwardState.Stopped(PortForwardStopReason.USER, 40211)
+        setContent { Text(listOfNotNull(stateWord(stopped), endText(stopped)).joinToString(" / ")) }
+        onNodeWithText("Stopped").assertExists()
+    }
 }

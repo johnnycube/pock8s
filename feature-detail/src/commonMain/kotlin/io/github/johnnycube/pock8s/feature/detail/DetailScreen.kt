@@ -83,6 +83,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PrometheusState
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.action_checking
@@ -113,6 +114,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.container_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.copied
 import io.github.johnnycube.pock8s.feature.detail.generated.copied_sensitive
 import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
+import io.github.johnnycube.pock8s.feature.detail.generated.deleted
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_gone
 import io.github.johnnycube.pock8s.feature.detail.generated.dismiss
@@ -191,9 +193,11 @@ import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
 import io.github.johnnycube.pock8s.ui.action.ActionStep
+import io.github.johnnycube.pock8s.ui.action.NoticeRoom
 import io.github.johnnycube.pock8s.ui.action.PackActionHost
 import io.github.johnnycube.pock8s.ui.action.PackEvent
 import io.github.johnnycube.pock8s.ui.action.PackStep
+import io.github.johnnycube.pock8s.ui.action.endsAbove
 import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
@@ -273,6 +277,7 @@ internal fun treeLineTag(id: String): String = "tree:$id"
 
 internal fun containerTag(name: String): String = "container:$name"
 
+internal const val DELETED_TAG = "detail-deleted"
 internal const val LOGS_ACTION_TAG = "detail-logs"
 internal const val SHELL_ACTION_TAG = "detail-shell"
 internal const val PORT_FORWARD_ACTION_TAG = "detail-port-forward"
@@ -329,15 +334,16 @@ fun DetailScreen(
     // The row a description was opened from has the focus again when it closes, so the keyboard goes on from there.
     val origin = remember { FieldOrigin() }
     LaunchedEffect(open) { if (!open) origin.restore() }
+    val room = remember { NoticeRoom() }
     Box(modifier.fillMaxSize().testTag(DETAIL_TAG).then(closesField)) {
-        SheetRegion {
+        SheetRegion(Modifier.endsAbove(room)) {
             CompositionLocalProvider(LocalFieldOrigin provides origin) {
                 DetailContent(state, onIntent, onCopy, onCopySensitive, onCopySecret, onBack, onClose, view)
             }
         }
         state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
-        ActionFlowHost(state.action, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Action(it)) })
-        PackActionHost(state.packAction, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Pack(it)) })
+        ActionFlowHost(state.action, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Action(it)) }, room = room)
+        PackActionHost(state.packAction, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Pack(it)) }, room = room)
         // Also under a sheet of the list beside the detail.
         StaysInReach(state.action.step is ActionStep.Counting || state.packAction.step is PackStep.Counting)
     }
@@ -468,8 +474,14 @@ private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Un
         // phone. The header keeps its two lines, so the YAML tab's first line stays in view on a small phone.
         val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
         val badge: @Composable () -> Unit = {
-            state.overview?.let { overview ->
-                overview.health?.let { StatusBadge(it, reason = overview.reason, style = MaterialTheme.typography.labelLarge) }
+            // The last known health of an object that is gone would read as the one it has. Without a last known state it may
+            // never have been there, and the page says that it does not exist.
+            if (state.phase == DetailPhase.Deleted && state.overview != null) {
+                DeletedBadge()
+            } else {
+                state.overview?.let { overview ->
+                    overview.health?.let { StatusBadge(it, reason = overview.reason, style = MaterialTheme.typography.labelLarge) }
+                }
             }
         }
         Column(Modifier.weight(1f)) {
@@ -491,6 +503,19 @@ private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Un
         }
         if (!stacked) badge()
         if (onClose != null) IconAction(Pock8sIcons.Close, stringResource(Res.string.close), onClose, tint = Pock8sTheme.colors.textMuted)
+    }
+}
+
+/** In place of the health of an object that is gone; the glyph is that of the line under the header. */
+@Composable
+private fun DeletedBadge() {
+    Row(
+        Modifier.testTag(DELETED_TAG),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusGlyph(HealthState.SUSPENDED)
+        Text(stringResource(Res.string.deleted), style = MaterialTheme.typography.labelLarge, color = Pock8sTheme.colors.text)
     }
 }
 
@@ -1126,6 +1151,8 @@ private fun TreeLineRow(
  */
 @Composable
 private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Boolean) {
+    // The demo cluster has no admin to ask and nothing kubectl could reach.
+    val check = { missing: MissingPermission -> missing.kubectl().takeUnless { state.clusterId.isDemo } }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.actions.drill?.let { drill ->
@@ -1169,7 +1196,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
             MissingPermission(
                 actions = stringResource(Res.string.action_logs),
                 missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
-                command = missing.kubectl(),
+                command = check(missing),
                 onCopy = onCopy,
             )
         }
@@ -1177,7 +1204,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
             MissingPermission(
                 actions = stringResource(Res.string.action_shell),
                 missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
-                command = missing.kubectl(),
+                command = check(missing),
                 onCopy = onCopy,
             )
         }
@@ -1185,7 +1212,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
             MissingPermission(
                 actions = stringResource(Res.string.action_port_forward),
                 missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
-                command = missing.kubectl(),
+                command = check(missing),
                 onCopy = onCopy,
             )
         }
@@ -1209,14 +1236,14 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                     MissingPermission(
                         actions = writes.map { writeTitle(it.action) }.joinToString(", "),
                         missing = stringResource(Res.string.action_missing_permission, missingPermissionText(missing)),
-                        command = missing.kubectl(),
+                        command = check(missing),
                         onCopy = onCopy,
                     )
                 }
             }
         }
         PackActions(state.packActions, onIntent)
-        state.hint?.let { hint -> Hint(hint, state.packActions.pack, onIntent, onCopy) }
+        state.hint?.let { hint -> Hint(hint, state.packActions.pack, check(hint.block.permission), onIntent, onCopy) }
         HorizontalDivider(Modifier.padding(top = 8.dp), color = Pock8sTheme.colors.line)
     }
 }
@@ -1331,7 +1358,13 @@ private fun blockText(block: ActionBlock): String = if (block.checked) {
  * announced as it opens. Nothing starts from here.
  */
 @Composable
-private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Boolean) {
+private fun Hint(
+    hint: ActionHint,
+    pack: String?,
+    command: String?,
+    onIntent: (DetailIntent) -> Unit,
+    onCopy: (String) -> Boolean,
+) {
     val action = when (val target = hint.action) {
         is HintedAction.Write -> writeTitle(target.action)
         HintedAction.Logs -> stringResource(Res.string.action_logs)
@@ -1343,7 +1376,6 @@ private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Un
         } ?: target.label
     }
     val title = stringResource(if (hint.block.checked) Res.string.hint_not_allowed else Res.string.hint_not_checked, action)
-    val command = hint.block.permission.kubectl()
     Surface(
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, Pock8sTheme.colors.line),

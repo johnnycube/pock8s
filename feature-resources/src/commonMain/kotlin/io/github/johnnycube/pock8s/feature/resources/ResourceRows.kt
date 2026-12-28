@@ -265,6 +265,8 @@ private fun StatusLine(health: HealthState, reason: String?, selected: Boolean, 
         // On the tint of the selected row a status colour falls under 4.5:1; the glyph beside it keeps the colour.
         color = if (selected) Pock8sTheme.colors.text else Pock8sTheme.colors.status(health),
         maxLines = maxLines,
+        // Never within: `Crash…BackOff` could be another state.
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

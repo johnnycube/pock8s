@@ -45,7 +45,7 @@ that looks like Helm's but makes no revision is counted below the list, never hi
 Tap a release. Its page has five tabs:
 
 - **Overview**: status, chart and version, app version, revision, description, when it was first and last deployed,
-  whether Helm 4 applied it client-side or server-side, its hooks by name and events, and the rollback command (below).
+  whether Helm 4 applied it client-side or server-side, its hooks by name and events, and on an earlier revision the rollback command (below).
   When Flux or Argo CD applies the release, **Applied by** names its HelmRelease or Application; a Flux HelmRelease
   opens its detail.
 - **History**: every revision, newest first, with its status and age. **Open** shows that revision in the other tabs;
@@ -62,7 +62,7 @@ Tap a release. Its page has five tabs:
 
 Opening a release reads one Secret, the storage Secret of the revision you look at; it needs `get` on that Secret.
 
-{{< screenshot src="feature-helm/helm-release/compact-dark.png" alt="The release grafana: deployed, chart grafana 8.5.2, app version 11.3.0, revision 7, applied by a Flux HelmRelease, and the helm rollback command with Copy command" caption="One release" >}}
+{{< screenshot src="feature-helm/helm-release/compact-dark.png" alt="The release grafana: deployed, chart grafana 8.5.2, app version 11.3.0, revision 7, applied by a Flux HelmRelease" caption="One release" >}}
 
 ### A withheld manifest
 
@@ -90,11 +90,14 @@ million characters are not shown; defaults that long are left out with a sentenc
 
 ## Roll back
 
-pock8s sends no rollback. **Copy command** on the overview copies the command for the revision you look at, for example:
+pock8s sends no rollback, it gives you the command. Open an earlier revision under **History**; **Copy command** in
+**Rollback command** on its overview copies the command for that revision, for example:
 
 ```
 helm rollback 'grafana' 6 --namespace 'monitoring'
 ```
+
+{{< screenshot src="feature-helm/helm-release-earlier/compact-dark.png" alt="The release grafana at its earlier revision 6, failed, and at the end of its overview Rollback command: pock8s sends no rollback, the command helm rollback 'grafana' 6 --namespace 'monitoring', and Copy command" caption="An earlier revision, with its rollback command" >}}
 
 Run it where helm is set up for the cluster. When Flux or Argo CD applies the release, roll back in Git or in that tool
 instead: a helm rollback would be undone at their next reconcile.

@@ -103,6 +103,15 @@ class HomeScreenshotTest {
         }
     }
 
+    /** The rows of the feed at twice the font on a 320 dp phone: names, states and ages wrap, and none is cut. */
+    @Test
+    fun `what needs attention at twice the font on a narrow phone`() {
+        val shell = HomeSamples.shell()
+        ScreenshotMatrix.captureLargeFont("home-attention", height = 2000) {
+            HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.mixed)
+        }
+    }
+
     @Test fun `long hostile names`() = home("hostile", HomeSamples.hostile, HomeSamples.hostileRows)
 
     /** The title actions at twice the font on a 320 dp phone: the gear and Manage on one line, Add whole below. */

@@ -113,7 +113,8 @@ internal object PickerContents {
         fun row(config: ClusterConfig) = PickerRow(
             value = PickerValue.Cluster(config.id),
             label = config.name,
-            detail = config.endpoint.origin.toString(),
+            // The demo has no server: the address its configuration carries is none anybody could reach.
+            detail = config.endpoint.origin.toString().takeUnless { config.id.isDemo },
             selected = config.id == active,
             favourite = config.pinned,
             cluster = ShellBadges.cluster(config, windows[config.id]),
@@ -126,7 +127,9 @@ internal object PickerContents {
             sections = listOfNotNull(
                 previous?.let(byId::get)?.let { PickerSection(SectionKind.PREVIOUS, listOf(row(it))) },
                 clusters.filter { it.pinned }.takeIf { it.isNotEmpty() }?.let { PickerSection(SectionKind.FAVOURITES, it.map(::row)) },
-                PickerSection(SectionKind.ALL, clusters.sortedBy { it.name.lowercase() }.map(::row)),
+                // Without a cluster there is nothing for a heading to stand over.
+                clusters.takeIf { it.isNotEmpty() }
+                    ?.let { PickerSection(SectionKind.ALL, it.sortedBy { config -> config.name.lowercase() }.map(::row)) },
             ),
         )
     }

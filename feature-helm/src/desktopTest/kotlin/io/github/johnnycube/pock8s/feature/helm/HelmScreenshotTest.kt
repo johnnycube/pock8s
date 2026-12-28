@@ -44,6 +44,12 @@ class HelmScreenshotTest {
     @Test
     fun overview() = ScreenshotMatrix.capture("helm-release") { HelmReleaseScreen(HelmScreens.state(HelmTab.OVERVIEW), onIntent = {}) }
 
+    /** An earlier revision, with the command that rolls back to it. */
+    @Test
+    fun overviewOfAnEarlierRevision() = ScreenshotMatrix.capture("helm-release-earlier", sizes = listOf(ScreenshotSize.COMPACT)) {
+        HelmReleaseScreen(HelmScreens.earlier(), onIntent = {})
+    }
+
     @Test
     fun overviewLargeFont() = ScreenshotMatrix.captureLargeFont("helm-release", height = 3000) {
         HelmReleaseScreen(HelmScreens.state(HelmTab.OVERVIEW), onIntent = {})

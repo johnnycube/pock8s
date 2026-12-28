@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.clusters.add
 import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.ClusterRules
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityReuse
 import io.github.johnnycube.pock8s.domain.model.ImportCandidate
@@ -54,7 +55,7 @@ data class ContextChoice(
 }
 
 /** A problem with what the user typed or chose for a context. Shown next to the field; the import waits for it. */
-enum class ChoiceError { BLANK_NAME, DUPLICATE_NAME, INVALID_CODE, OPT_IN_MISSING }
+enum class ChoiceError { BLANK_NAME, DUPLICATE_NAME, DEMO_NAME, INVALID_CODE, DEMO_CODE, OPT_IN_MISSING }
 
 /**
  * One context of the review, without any secret: the credential stays in the domain's review, the row only says what kind
@@ -114,7 +115,9 @@ object ReviewRows {
                 if (name.isEmpty()) add(ChoiceError.BLANK_NAME)
                 val duplicate = name.lowercase() in existingNames || (names[name.lowercase()] ?: 0) > 1
                 if (name.isNotEmpty() && duplicate) add(ChoiceError.DUPLICATE_NAME)
+                if (ClusterRules.isDemoName(name)) add(ChoiceError.DEMO_NAME)
                 if (!ClusterProfile.isValidCode(choice.code.trim())) add(ChoiceError.INVALID_CODE)
+                if (ClusterRules.isDemoCode(choice.code)) add(ChoiceError.DEMO_CODE)
                 if (!choice.optIns.containsAll(candidate.requiredOptIns)) add(ChoiceError.OPT_IN_MISSING)
             }
             ReviewRow(

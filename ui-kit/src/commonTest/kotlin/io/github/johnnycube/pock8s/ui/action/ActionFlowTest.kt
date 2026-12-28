@@ -1156,6 +1156,7 @@ class ActionFlowTest {
         assertNull(assertIs<ActionNotice.Done>(left().single().notice).undo)
         flow.onScreen(true)
         assertNotNull(assertIs<ActionNotice.Done>(flow.state.value.notice).undo)
+        flow.onEvent(ActionEvent.NoticeShown)
 
         steps.plans += plan(cordon, Friction.ConfirmSheet(holdToConfirm = true))
         flow.start(node, StandardAction.CORDON)
@@ -1370,5 +1371,29 @@ class ActionFlowTest {
         runCurrent()
         assertFalse(sent)
         assertEquals<List<ActionStep?>>(listOf(null), seen.distinct())
+    }
+
+    /** What the user has read makes room for the next action's sheet; an unknown outcome waits for them, as nobody else says it. */
+    @Test
+    fun aSeenFailureGoesWhenAnotherActionStartsAndAnUnknownOutcomeStays() = runTest(timeout = 10.seconds) {
+        val steps = fakeSteps()
+        steps.preparation = { action, _ -> ready(cordon, action) }
+        val flow = flowOf(steps)
+        val failed = WriteResult.Failed(KubeFailure.Timeout)
+        for ((result, stays) in listOf(failed to false, WriteResult.Unknown(UnknownReason.CONNECTION_LOST) to true)) {
+            steps.plans += plan(cordon, Friction.UndoSnackbar)
+            steps.progress = finished(result)
+            flow.start(node, StandardAction.CORDON)
+            runCurrent()
+            assertTrue(flow.state.value.notice != null, "$result")
+            flow.onEvent(ActionEvent.NoticeShown)
+
+            steps.objectState = ObjectState.Ready(detail(web))
+            flow.start(web, StandardAction.SCALE)
+            runCurrent()
+            assertIs<ActionStep.ScaleInput>(flow.state.value.step)
+            assertEquals(stays, flow.state.value.notice != null, "$result")
+            flow.onEvent(ActionEvent.Cancel)
+        }
     }
 }

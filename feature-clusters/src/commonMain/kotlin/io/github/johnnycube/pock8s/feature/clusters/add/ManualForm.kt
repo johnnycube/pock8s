@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterDraft
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.ClusterRules
 import io.github.johnnycube.pock8s.domain.model.DraftCredential
 import io.github.johnnycube.pock8s.domain.model.DraftTls
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -91,7 +92,9 @@ data class ManualSecrets(
 /** A problem the form shows next to its field before anything is sent to the domain. */
 enum class ManualError {
     NAME_BLANK,
+    NAME_DEMO,
     CODE_INVALID,
+    CODE_DEMO,
     SERVER_INVALID,
     SERVER_NEEDS_HTTP,
     HTTP_NEEDS_OPT_IN,
@@ -158,7 +161,9 @@ data class ManualForm(
 
     fun errors(): Set<ManualError> = buildSet {
         if (this@ManualForm[ManualField.NAME].isBlank()) add(ManualError.NAME_BLANK)
+        if (ClusterRules.isDemoName(this@ManualForm[ManualField.NAME])) add(ManualError.NAME_DEMO)
         if (!ClusterProfile.isValidCode(this@ManualForm[ManualField.CODE].trim())) add(ManualError.CODE_INVALID)
+        if (ClusterRules.isDemoCode(this@ManualForm[ManualField.CODE])) add(ManualError.CODE_DEMO)
         when (val parsed = ServerAddress.parse(this@ManualForm[ManualField.SERVER])) {
             is ServerAddress.Parsed.Invalid -> add(ManualError.SERVER_INVALID)
             is ServerAddress.Parsed.Valid -> {

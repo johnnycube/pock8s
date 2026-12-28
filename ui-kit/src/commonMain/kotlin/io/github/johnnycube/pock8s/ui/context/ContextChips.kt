@@ -10,6 +10,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -40,6 +52,7 @@ object ContextTags {
 /**
  * Cluster chip: environment swatch, code, the word Demo on the demo cluster, lock while read-only, warning while TLS is not
  * verified, countdown while a write window is open. The border takes the environment colour; the swatch and the description name it.
+ * With [markYields] the word Demo is left out where the chip gets less than its whole width; its description still says it.
  */
 @Composable
 fun ClusterChip(
@@ -48,6 +61,7 @@ fun ClusterChip(
     actions: ContextBarActions,
     modifier: Modifier = Modifier,
     showName: Boolean = false,
+    markYields: Boolean = false,
 ) {
     val colors = Pock8sTheme.colors
     if (cluster == null) {
@@ -79,12 +93,14 @@ fun ClusterChip(
                 softWrap = false,
             )
         }
-        if ((window != null || cluster.demo) && !showName) {
+        if (cluster.demo && markYields && !showName) {
+            YieldingMark(code, mark = { DemoMark() }, after = { if (window != null) timeLeft(window) }, Modifier.weight(1f, fill = false))
+        } else if ((window != null || cluster.demo) && !showName) {
             // Large text on a narrow phone: the mark and the time left go under the code, whole, and are never broken inside.
             FlowRow(
                 // The outline of the mark keeps clear of the chip's own.
                 modifier = Modifier.weight(1f, fill = false).padding(vertical = if (cluster.demo) 4.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (cluster.demo) 4.dp else 6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 code()
@@ -114,6 +130,44 @@ fun ClusterChip(
             )
         }
     }
+}
+
+/**
+ * [code], [mark] and [after] on one line. Its least width is that without the mark, and with any width under the whole one the mark
+ * is not drawn: never a part of it.
+ */
+@Composable
+private fun YieldingMark(
+    code: @Composable () -> Unit,
+    mark: @Composable () -> Unit,
+    after: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) = Layout(contents = listOf(code, mark, after), modifier = modifier, measurePolicy = YieldingMarkPolicy)
+
+private object YieldingMarkPolicy : MultiContentMeasurePolicy {
+    private val gap = 4.dp
+
+    override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
+        val (code, mark, after) = measurables
+        val whole = width(measurables.flatten().map { it.maxIntrinsicWidth(Constraints.Infinity) })
+        val drawn = (if (whole <= constraints.maxWidth) code + mark + after else code + after).map { it.measure(Constraints()) }
+        val height = drawn.maxOf { it.height }
+        return layout(constraints.constrainWidth(width(drawn.map { it.width })), constraints.constrainHeight(height)) {
+            var x = 0
+            drawn.forEach {
+                it.placeRelative(x, (height - it.height) / 2)
+                x += it.width + gap.roundToPx()
+            }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<List<IntrinsicMeasurable>>, height: Int): Int =
+        width((measurables.first() + measurables.last()).map { it.maxIntrinsicWidth(height) })
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<List<IntrinsicMeasurable>>, height: Int): Int =
+        width(measurables.flatten().map { it.maxIntrinsicWidth(height) })
+
+    private fun Density.width(parts: List<Int>): Int = parts.sum() + gap.roundToPx() * (parts.size - 1)
 }
 
 @Composable
@@ -167,6 +221,8 @@ fun KindChip(state: ContextBarState, actions: ContextBarActions, modifier: Modif
             kind?.shortName ?: "–",
             style = Pock8sTheme.type.code,
             maxLength = KIND_NAME_LIMIT,
+            // Its start says the most: `certifi…`.
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
         if (showPlural && kind != null && kind.plural != kind.shortName) {

@@ -235,6 +235,13 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.deleted(), it.size)
     }
 
+    /** Deleted while its page was open: the last known state stays, and offers no actions. */
+    @Test
+    fun deletedLastKnown() = ScreenshotMatrix.capture(
+        "detail-deleted-last-known",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+    ) { DetailFixtures.Screen(DetailFixtures.deletedLastKnown(), it.size) }
+
     /**
      * Field descriptions: the sheet over the overview, from the bottom on a narrow detail and as a dialog on a wide
      * one. A simple field first.
