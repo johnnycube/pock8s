@@ -3,9 +3,12 @@ package io.github.johnnycube.pock8s.feature.clusters
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.guard.AuthorizeSecuritySettings
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
@@ -14,8 +17,11 @@ import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
+import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TlsPreview
 import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
+import io.github.johnnycube.pock8s.domain.model.TrustRoots
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
@@ -44,6 +50,7 @@ import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
@@ -55,6 +62,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
@@ -174,6 +182,8 @@ class ClustersHarness(
         changeLoginRedirect = ChangeLoginRedirect(clusters, log, time),
         confirmIdentity = ConfirmIdentity(prompt, sessions),
         restoreCredential = RestoreCredential(clusters, reader, store, sessions, time, log),
+        addDemoCluster = AddDemoCluster(storedClusters, { DEMO.copy(addedAt = it) }, time),
+        openDemoCluster = OpenDemoCluster(storedClusters, navigation),
         prometheus = PrometheusSettingUseCases(
             ObserveClusterSettings(clusterSettings),
             ObservePrometheusDetection(detections),
@@ -224,6 +234,21 @@ class ClustersHarness(
     companion object {
         /** Text handed to the reader. The fake ignores it; the size and character checks do not. */
         val FILE_TEXT: SecretValue = SecretValue("apiVersion: v1\nkind: Config\n")
+
+        /** The demo cluster's row as the app adds it. */
+        val DEMO: ClusterConfig = Fixtures.cluster(
+            id = ClusterId.DEMO.value,
+            name = "demo",
+            code = "DEMO",
+            environment = Environment.PRODUCTION,
+            writePolicy = WritePolicy.WRITE_WINDOW,
+            endpoint = Fixtures.endpoint(
+                "https://demo.pock8s.invalid:6443",
+                TlsMode.Verified(TrustRoots.System, pin = CaFingerprint("de".repeat(32))),
+            ),
+            auth = AuthRef.Anonymous,
+            defaultNamespace = "shop",
+        )
 
         /** One context of every kind the import knows: token, client certificate, OIDC, skip-verify and anonymous http. */
         val fiveContexts: List<ContextPreview> = listOf(

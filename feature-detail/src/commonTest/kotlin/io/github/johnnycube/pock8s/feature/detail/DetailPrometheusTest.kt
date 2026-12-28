@@ -33,6 +33,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
@@ -69,10 +70,10 @@ class DetailPrometheusTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.open(ref: ObjectRef) = harness.viewModel(
+    private fun TestScope.open(ref: ObjectRef, cluster: ClusterId = harness.cluster) = harness.viewModel(
         ref,
         dispatcher,
-        DetailArgs(harness.cluster, ref, DetailTab.OVERVIEW),
+        DetailArgs(cluster, ref, DetailTab.OVERVIEW),
     ).also { viewModel ->
         backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
     }
@@ -131,6 +132,18 @@ class DetailPrometheusTest {
         val service = Fixtures.serviceDetail()
         val viewModel = open(service.ref)
         harness.obj(service.ref).value = ObjectState.Ready(service)
+        assertNull(viewModel.state.value.prometheus)
+        assertEquals(emptyList(), targets)
+    }
+
+    /** The demo cluster has no Prometheus: nothing is read for one, and there is no warning and no section that promises charts. */
+    @Test
+    fun theDemoClusterHasNoSectionAndNoReads() = runTest(dispatcher) {
+        reads.value = notInstalled
+        val viewModel = open(pod, ClusterId.DEMO)
+        harness.sessions.session(ClusterId.DEMO).resources.obj(pod).value = ObjectState.Ready(podDetail)
+        assertEquals(DetailPhase.Ready, viewModel.state.value.phase)
+        assertNotNull(viewModel.state.value.overview)
         assertNull(viewModel.state.value.prometheus)
         assertEquals(emptyList(), targets)
     }

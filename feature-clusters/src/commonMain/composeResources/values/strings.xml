@@ -57,6 +57,9 @@
     <!-- Add: choose -->
     <string name="add_title">Add a cluster</string>
     <string name="add_body">Load a kubeconfig or enter one cluster by hand. A file is read once and never copied; credentials go to the vault.</string>
+    <!-- The end of the first step, while the demo cluster is not there. -->
+    <string name="add_demo_title">No cluster at hand?</string>
+    <string name="add_demo_body">The demo cluster shows pock8s on a made-up cluster inside the app. It needs no credential and no network.</string>
     <string name="source_file">Open a kubeconfig file</string>
     <string name="source_file_body">Choose the file in the system picker. pock8s reads it once and keeps no copy.</string>
     <string name="source_paste">Paste a kubeconfig</string>
@@ -364,6 +367,7 @@
     <string name="settings_credential">Credential</string>
     <string name="settings_remove">Remove cluster</string>
     <string name="settings_remove_body">Removes the cluster, its settings and its credentials from this device. Its lines in the action log and the security log stay. Nothing changes on the cluster itself.</string>
+    <string name="settings_remove_demo_body">Removes the demo cluster from this device. You can add it again at any time. What you changed on it may still be there when you add it again.</string>
     <string name="settings_remove_title">Remove %1$s?</string>
     <string name="settings_remove_confirm">Remove %1$s</string>
     <string name="settings_remove_keep">Keep</string>

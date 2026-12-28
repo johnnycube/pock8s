@@ -145,6 +145,7 @@ import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.chips.TokenKey
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
+import io.github.johnnycube.pock8s.ui.context.DemoMark
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
@@ -674,6 +675,7 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     above = if (large) code else null,
                     below = { EnvironmentWord(row.cluster.environment) },
                 ) {
+                    if (row.cluster.demo) DemoMark()
                     if (row.cluster.readOnly) {
                         val size = Modifier.size(16.dp.scaledLikeText())
                         Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.textMuted, modifier = size)
@@ -727,7 +729,10 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 if (!large) ClusterCode(AnnotatedString(row.cluster.code))
                 Column(Modifier.weight(1f)) {
                     if (large) ClusterCode(AnnotatedString(row.cluster.code))
-                    UntrustedText(row.cluster.name, style = type.mono, maxLines = lines)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        UntrustedText(row.cluster.name, style = type.mono, maxLines = lines)
+                        if (row.cluster.demo) DemoMark()
+                    }
                     EnvironmentWord(row.cluster.environment)
                     Text(resultText(row), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
                 }

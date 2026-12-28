@@ -60,6 +60,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class DesignSystemScreenshotTest {
@@ -149,6 +150,36 @@ class DesignSystemScreenshotTest {
     fun contextDockLargeFont() = ScreenshotMatrix.captureLargeFont("context-dock", height = 1000) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             bars.forEach { ContextDock(it, ContextBarActions()) }
+        }
+    }
+
+    private val demo = ClusterBadge(ClusterId.DEMO, "DEMO", "demo", Environment.PRODUCTION, readOnly = true, demo = true)
+    private val demoBars = listOf(demo, demo.copy(readOnly = false, writeWindowLeft = 4.minutes))
+        .map { ContextBarState(it, NamespaceScope.Named("shop"), deployments, hasPrevious = all) }
+
+    @Composable
+    private fun DemoChrome() = Row(Modifier.fillMaxSize()) {
+        ContextRail(demoBars[0], RailState(listOf(demo, prod, lab), listOf(pods, deployments)), ContextBarActions())
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            demoBars.forEach { ContextBreadcrumb(it, ContextBarActions()) }
+        }
+    }
+
+    /** The demo cluster in the dock, the breadcrumb and the rail: the word beside its code, also with a write window open. */
+    @Test
+    fun contextChromeDemo() = ScreenshotMatrix.capture("context-chrome-demo", height = 420) { variant ->
+        if (variant.layoutClass == LayoutClass.EXPANDED) {
+            DemoChrome()
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { demoBars.forEach { ContextDock(it, ContextBarActions()) } }
+        }
+    }
+
+    @Test
+    fun contextChromeDemoLargeFont() {
+        ScreenshotMatrix.captureWindow("context-chrome-demo", "large-font-expanded", 1280, 640, fontScale = 2f) { DemoChrome() }
+        ScreenshotMatrix.captureLargeFont("context-chrome-demo", height = 640) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { demoBars.forEach { ContextDock(it, ContextBarActions()) } }
         }
     }
 

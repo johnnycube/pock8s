@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.ui.context
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +38,8 @@ object ContextTags {
 }
 
 /**
- * Cluster chip: environment swatch, code, lock while read-only, warning while TLS is not verified, countdown while a
- * write window is open. The border takes the environment colour; the swatch and the description name it.
+ * Cluster chip: environment swatch, code, the word Demo on the demo cluster, lock while read-only, warning while TLS is not
+ * verified, countdown while a write window is open. The border takes the environment colour; the swatch and the description name it.
  */
 @Composable
 fun ClusterChip(
@@ -78,18 +79,21 @@ fun ClusterChip(
                 softWrap = false,
             )
         }
-        if (window != null && !showName) {
-            // Large text on a narrow phone: the time left goes under the code, whole, and is never broken inside the number.
+        if ((window != null || cluster.demo) && !showName) {
+            // Large text on a narrow phone: the mark and the time left go under the code, whole, and are never broken inside.
             FlowRow(
-                modifier = Modifier.weight(1f, fill = false),
+                // The outline of the mark keeps clear of the chip's own.
+                modifier = Modifier.weight(1f, fill = false).padding(vertical = if (cluster.demo) 4.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 code()
-                timeLeft(window)
+                if (cluster.demo) DemoMark()
+                if (window != null) timeLeft(window)
             }
         } else {
             code()
+            if (cluster.demo) DemoMark()
         }
         if (showName) UntrustedText(cluster.name, style = MaterialTheme.typography.labelLarge, color = colors.textMuted, maxLength = 40)
         when {

@@ -68,6 +68,9 @@ enum class Unavailable {
 
     /** The verb acts on an object and none is selected. */
     NEEDS_SELECTION,
+
+    /** The demo cluster applies no manifests, so the apply screen does not open on it. */
+    NOT_IN_DEMO,
 }
 
 /** What one palette line does. The shell applies it; nothing here has side effects. */
@@ -95,6 +98,9 @@ sealed interface PaletteResolution {
 
     /** Shown in the palette with the reason; nothing runs. */
     data class NotAvailable(val verb: PaletteVerb, val reason: Unavailable) : PaletteResolution
+
+    /** A place the active cluster has no use for: the word is explained in the palette, and nothing opens. */
+    data class NotOffered(val destination: Destination, val reason: Unavailable) : PaletteResolution
 
     /** RBAC is known to deny the verb on the selected object. Shown with the missing permission; nothing runs. */
     data class Denied(val verb: PaletteVerb, val missing: MissingPermission) : PaletteResolution
@@ -203,6 +209,7 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
             ?: PaletteResolution.Invalid(input, "No cluster to show access for")
         // Only navigates: the screen reads and checks the manifest, and nothing writes from the palette line.
         Destination.APPLY -> context.browse?.let { browse ->
+            if (browse.cluster.id.isDemo) return PaletteResolution.NotOffered(destination, Unavailable.NOT_IN_DEMO)
             PaletteResolution.Navigate(NavTarget.Apply(browse.cluster.id, (browse.namespace as? NamespaceScope.Named)?.name))
         } ?: PaletteResolution.Invalid(input, "No cluster to apply a manifest to")
         // The Helm releases of the namespace browsed, or of all; read-only.

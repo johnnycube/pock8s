@@ -7,8 +7,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -155,6 +159,27 @@ class OpenClusterScreenshotTest {
             onNodeWithTag(OpenClusterTags.choice("PRA")).performScrollTo().assertIsDisplayed().performClick()
         }
         assertEquals(listOf<ShellIntent>(ShellIntent.OpenRequestedCluster(ClusterId("prod-admin"))), sent.withoutLifecycle())
+    }
+
+    /** The word stands on the demo's card, in the question and in the chooser, and on no other card. */
+    @Test
+    fun `the card of the demo cluster says Demo`() {
+        val demo = choice(ShellHarness.DEMO, CredentialKind.NONE)
+        val lab = choice(ShellHarness.LAB, CredentialKind.TOKEN)
+        val prompts = listOf(
+            OpenClusterPrompt.Question(demo, closesWork = false),
+            OpenClusterPrompt.Chooser(listOf(demo.server), listOf(demo, lab), closesWork = false),
+        )
+        val compact = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)
+        for (prompt in prompts) {
+            val state = ShellSamples.home.copy(openCluster = prompt)
+            ScreenshotMatrix.render(compact, content = { ShellScreen(state, onIntent = {}) }) {
+                // One node says it, and that node is the card with the demo's code.
+                onNode(hasText("Demo") and hasAnyAncestor(hasTestTag(OpenClusterTags.OVERLAY)))
+                    .assertIsDisplayed()
+                    .assert(hasText("DEMO"))
+            }
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -35,8 +36,8 @@ class ApplyEntryTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.list(kind: GroupKind, scope: NamespaceScope): ResourceListViewModel {
-        val viewModel = harness.viewModel(computation = dispatcher, args = ResourceListArgs(harness.cluster, kind, scope))
+    private fun TestScope.list(kind: GroupKind, scope: NamespaceScope, cluster: ClusterId = harness.cluster): ResourceListViewModel {
+        val viewModel = harness.viewModel(computation = dispatcher, args = ResourceListArgs(cluster, kind, scope))
         backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
         return viewModel
     }
@@ -89,6 +90,26 @@ class ApplyEntryTest {
         viewModel.onIntent(ListIntent.ShowActions(key))
         assertEquals(false, viewModel.state.value.sheet!!.applyHere)
 
+        viewModel.onIntent(ListIntent.ApplyHere(key))
+
+        assertTrue(harness.navigator.drilled.isEmpty())
+    }
+
+    /** The demo cluster applies no manifests: the list says so, and the row's action is disabled and opens nothing. */
+    @Test
+    fun theDemoClusterOffersNeither() = runTest(dispatcher) {
+        val session = harness.sessions.session(ClusterId.DEMO)
+        session.discovery.ready(Fixtures.catalog)
+        val viewModel = list(GroupKind.NAMESPACE, NamespaceScope.ClusterWide, ClusterId.DEMO)
+        session.resources.table(GroupKind.NAMESPACE, NamespaceScope.ClusterWide).value = ListState.Ready(Fixtures.namespaceTable("shop"))
+
+        viewModel.onIntent(ListIntent.ApplyYaml)
+        assertEquals(ListMessage.NoApplyInDemo, viewModel.state.value.message)
+
+        val key = viewModel.state.value.rows.single().key
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        val sheet = viewModel.state.value.sheet!!
+        assertTrue(sheet.applyHere && !sheet.applyHereEnabled, "kept in its place, disabled")
         viewModel.onIntent(ListIntent.ApplyHere(key))
 
         assertTrue(harness.navigator.drilled.isEmpty())

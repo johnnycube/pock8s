@@ -524,6 +524,43 @@ class WriteGateArchitectureTest {
     }
 
     /**
+     * The demo cluster comes only on request: the use case that adds it is named by the graph, which makes it, and by the two
+     * places behind the button **Try the demo cluster**, with the holders that hand it to them. Nothing that runs when the app
+     * starts may add it, so a new name in this list needs a user's tap behind it. The same holds for the button and the
+     * intents it sends: only the button's own file and the three screens that show it name them.
+     */
+    @Test
+    fun theDemoClusterComesOnlyOnRequest() {
+        val repository = module.canonicalFile.parentFile
+        val sources = mainSources(repository, except = emptySet()).toList()
+        fun naming(name: Regex) = sources
+            .filter { name.containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .toSet()
+        assertEquals(DEMO_ADDERS, naming(ADDS_DEMO))
+        assertEquals(DEMO_ASKERS, naming(TRIES_DEMO))
+        listOf(
+            "class A(private val add: AddDemoCluster)",
+            "suspend fun a() = useCases.addDemoCluster()",
+            "suspend fun a() = graph.`addDemoCluster`.invoke()",
+            "fun a() = ::AddDemoCluster",
+            "import io.github.johnnycube.$APP.domain.usecase.cluster.AddDemoCluster as Add",
+            "val a = \"\${useCases.addDemoCluster}\"",
+        ).forEach { assertTrue(ADDS_DEMO.containsMatchIn(code(it)), it) }
+        listOf("// AddDemoCluster", "val a = \"addDemoCluster\"", "class OpenDemoCluster")
+            .forEach { assertFalse(ADDS_DEMO.containsMatchIn(code(it)), it) }
+        listOf(
+            "init { home.onIntent(HomeIntent.TryDemo) }",
+            "fun a() = clusters.onIntent(ClusterListIntent.`TryDemo`)",
+            "val a = AddClusterIntent::TryDemo",
+            "import io.github.johnnycube.$APP.feature.shell.home.HomeIntent.TryDemo as Start",
+            "val a = \"\${send(HomeIntent.TryDemo)}\"",
+        ).forEach { assertTrue(TRIES_DEMO.containsMatchIn(code(it)), it) }
+        listOf("// HomeIntent.TryDemo", "val a = \"TryDemo\"", "fun tryDemo() = Unit")
+            .forEach { assertFalse(TRIES_DEMO.containsMatchIn(code(it)), it) }
+    }
+
+    /**
      * A login that waits holds off the app lock, for as long as `PendingLogins` gives it. The graph hands the holder out
      * for the lock and for its own test, so this keeps the one use that starts such a wait: the login itself.
      */
@@ -1962,6 +1999,30 @@ class WriteGateArchitectureTest {
 
         /** The demo cluster by any name. */
         val DEMO = Regex("(?i)demo")
+
+        /** The use case that adds the demo cluster, or a property that holds it ([theDemoClusterComesOnlyOnRequest]). */
+        val ADDS_DEMO = Regex("""\b[aA]ddDemoCluster\b""")
+        val DEMO_ADDERS = setOf(
+            "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/AppGraph.kt",
+            "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/usecase/cluster/AddDemoCluster.kt",
+            "feature-clusters/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/clusters/ClustersUseCases.kt",
+            "feature-clusters/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/clusters/common/DemoEntry.kt",
+            "feature-shell/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/shell/home/HomeViewModel.kt",
+        )
+
+        /** The button **Try the demo cluster**, or an intent it sends ([theDemoClusterComesOnlyOnRequest]). */
+        val TRIES_DEMO = Regex("""\bTryDemo\b""")
+        val DEMO_ASKERS = setOf(
+            "feature-clusters/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/clusters/add/AddClusterScreen.kt",
+            "feature-clusters/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/clusters/add/AddClusterState.kt",
+            "feature-clusters/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/clusters/add/AddClusterViewModel.kt",
+            "feature-clusters/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/clusters/list/ClusterListScreen.kt",
+            "feature-clusters/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/clusters/list/ClusterListViewModel.kt",
+            "feature-shell/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/shell/home/HomeScreen.kt",
+            "feature-shell/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/shell/home/HomeState.kt",
+            "feature-shell/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/shell/home/HomeViewModel.kt",
+            "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/context/Demo.kt",
+        )
 
         /** `PendingLogins.during` declared, called or referenced, in any form. */
         val LOGIN_WAIT = Regex("""\bduring\b""")

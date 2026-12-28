@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.clusters
 
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ConfirmIdentity
@@ -11,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
@@ -52,6 +54,8 @@ class ClustersUseCases(
     val changeLoginRedirect: ChangeLoginRedirect,
     val confirmIdentity: ConfirmIdentity,
     val restoreCredential: RestoreCredential,
+    val addDemoCluster: AddDemoCluster,
+    val openDemoCluster: OpenDemoCluster,
     /** Where the Prometheus charts come from; null where none is wired, and then no section shows. */
     val prometheus: PrometheusSettingUseCases? = null,
     /** How a hold is answered on a cluster; null where nothing confirms writes, and then no section shows. */

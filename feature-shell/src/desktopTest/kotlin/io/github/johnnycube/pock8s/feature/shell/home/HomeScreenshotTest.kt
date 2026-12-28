@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.shell.home
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,6 +37,31 @@ class HomeScreenshotTest {
     @Test fun `a cluster never pinned is not trusted yet`() = home("not-trusted-yet", HomeSamples.notTrustedYet)
 
     @Test fun `a partial summary under RBAC and a sampled large cluster`() = home("partial", HomeSamples.partial)
+
+    private fun demoHome(): @Composable () -> Unit = {
+        val shell = ShellSamples.demoHome
+        ShellScreen(shell, onIntent = {}, routeContent = { route ->
+            if (route == Route.Home) HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.withDemo)
+        })
+    }
+
+    @Test fun `the demo cluster among the others`() = demoHome().let { home -> ScreenshotMatrix.capture("home-demo") { home() } }
+
+    @Test
+    fun `the demo cluster among the others at twice the font`() =
+        demoHome().let { home -> ScreenshotMatrix.captureLargeFont("home-demo", height = 2000) { home() } }
+
+    @Test
+    fun `no clusters and a demo that could not be added`() =
+        ScreenshotMatrix.capture("home-empty-demo-failed", sizes = listOf(ScreenshotSize.COMPACT)) {
+            HomeScreen(emptyList(), true, onIntent = {}, home = HomeState(demoFailed = true))
+        }
+
+    @Test
+    fun `no clusters and a demo that could not be added at twice the font`() =
+        ScreenshotMatrix.captureLargeFont("home-empty-demo-failed", height = 1100) {
+            HomeScreen(emptyList(), true, onIntent = {}, home = HomeState(demoFailed = true))
+        }
 
     /** The guide's picture: a delete whose screen the user left counts down on Home, with its Cancel. */
     @Test

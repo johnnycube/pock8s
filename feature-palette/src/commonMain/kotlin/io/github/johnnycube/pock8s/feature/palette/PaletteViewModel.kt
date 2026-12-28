@@ -361,6 +361,7 @@ class PaletteViewModel(
             // These explain themselves in the preview; nothing runs.
             PaletteResolution.Empty,
             is PaletteResolution.NotAvailable,
+            is PaletteResolution.NotOffered,
             is PaletteResolution.Denied,
             is PaletteResolution.ChooseKind,
             -> false

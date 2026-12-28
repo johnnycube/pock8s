@@ -28,6 +28,8 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_needs_selec
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_here
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_in_demo
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_in_demo_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_access
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_activity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_add_cluster
@@ -146,6 +148,7 @@ internal object PreviewText {
                 -> Res.string.palette_not_here
                 Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection
                 Unavailable.NO_LOGS -> Res.string.palette_no_logs
+                Unavailable.NOT_IN_DEMO -> Res.string.palette_not_in_demo
             },
             preview.verb,
         )
@@ -165,6 +168,7 @@ internal object PreviewText {
                 Unavailable.CRON_JOBS_AND_FLUX -> Res.string.palette_suspend_where_body
                 Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection_body
                 Unavailable.NO_LOGS -> Res.string.palette_no_logs_body
+                Unavailable.NOT_IN_DEMO -> Res.string.palette_not_in_demo_body
             },
         )
         is Preview.GoTo -> if (preview.restricted) stringResource(Res.string.palette_restricted_body) else null

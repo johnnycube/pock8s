@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.ui.resources.context_cluster_description
 import io.github.johnnycube.pock8s.ui.resources.context_cluster_insecure
 import io.github.johnnycube.pock8s.ui.resources.context_cluster_read_only
 import io.github.johnnycube.pock8s.ui.resources.context_cluster_write_window
+import io.github.johnnycube.pock8s.ui.resources.context_demo_description
 import io.github.johnnycube.pock8s.ui.resources.context_kind_description
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_all
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_all_description
@@ -41,6 +42,8 @@ data class ClusterBadge(
     val insecure: Boolean = false,
     /** Time left in an open write window, shown as a countdown in the chip. */
     val writeWindowLeft: Duration? = null,
+    /** The demo cluster: everything on it is made up. Shows the word ([DemoMark]). */
+    val demo: Boolean = false,
 )
 
 /** A kind as the chrome shows it: the short name in the dock (`po`, `deploy`, `hr`), the plural where there is room. */
@@ -117,7 +120,8 @@ internal fun clusterDescription(cluster: ClusterBadge): String {
         }
         if (cluster.insecure) add(stringResource(Res.string.context_cluster_insecure))
     }
-    return stringResource(Res.string.context_cluster_description, "${cluster.code} ${cluster.name}", parts.joinToString(", "))
+    val words = if (cluster.demo) Res.string.context_demo_description else Res.string.context_cluster_description
+    return stringResource(words, "${cluster.code} ${cluster.name}", parts.joinToString(", "))
 }
 
 @Composable

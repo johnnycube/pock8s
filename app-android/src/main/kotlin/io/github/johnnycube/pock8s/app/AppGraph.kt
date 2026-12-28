@@ -159,6 +159,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterOpens
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveSessionRenewals
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenRequestedCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
@@ -462,8 +463,11 @@ interface AppGraph {
         observeLastKnown: ObserveLastKnownSummaries,
         observeLiveClusters: ObserveLiveClusters,
         refresh: RefreshClusterSummaries,
+        addDemoCluster: AddDemoCluster,
+        openDemoCluster: OpenDemoCluster,
         timeSource: TimeSource.WithComparableMarks,
-    ): HomeUseCases = HomeUseCases(observeClusters, observeLastKnown, observeLiveClusters, refresh, timeSource)
+    ): HomeUseCases =
+        HomeUseCases(observeClusters, observeLastKnown, observeLiveClusters, refresh, addDemoCluster, openDemoCluster, timeSource)
 
     /**
      * One for the app: what the user confirmed is carried out in the app's scope, so it goes on when its screen is gone,
@@ -518,6 +522,8 @@ interface AppGraph {
         changeLoginRedirect: ChangeLoginRedirect,
         confirmIdentity: ConfirmIdentity,
         restoreCredential: RestoreCredential,
+        addDemoCluster: AddDemoCluster,
+        openDemoCluster: OpenDemoCluster,
         observeClusterSettings: ObserveClusterSettings,
         observePrometheusDetection: ObservePrometheusDetection,
         changePrometheusMode: ChangePrometheusMode,
@@ -529,7 +535,7 @@ interface AppGraph {
         observeClusters, previewKubeconfig, importKubeconfig, addCluster, probeServer, pinServerCa, acceptCaChange,
         observeClusterIdentity, grantServerConsent, loginIdentity, renameCluster, changeClusterSafety, reauthenticate,
         removeCluster, observeVaultState, requestLocalNetworkAccess, changeLoginRedirect,
-        confirmIdentity, restoreCredential,
+        confirmIdentity, restoreCredential, addDemoCluster, openDemoCluster,
         prometheus = PrometheusSettingUseCases(
             observeClusterSettings,
             observePrometheusDetection,

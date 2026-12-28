@@ -28,6 +28,8 @@ data class ClusterSummary(
     val auth: AuthKind,
     /** Exec and port-forward go through the write guard like any write; off only after re-authentication. */
     val execCountsAsWrite: Boolean = true,
+    /** The demo cluster: it has no server, no login and no Prometheus of its own, and its name is fixed. */
+    val demo: Boolean = false,
 ) {
     val insecure: Boolean get() = tls == TlsKind.SKIP_VERIFY || tls == TlsKind.PLAIN_HTTP
 
@@ -50,6 +52,7 @@ data class ClusterSummary(
                 pin = config.endpoint.pin,
                 auth = AuthKind.of(config.auth),
                 execCountsAsWrite = config.profile.execCountsAsWrite,
+                demo = config.id.isDemo,
             )
         }
     }

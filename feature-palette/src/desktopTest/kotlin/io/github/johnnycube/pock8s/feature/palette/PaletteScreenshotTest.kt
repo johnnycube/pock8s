@@ -19,11 +19,13 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterHits
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
@@ -56,6 +58,9 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.SuggestionRequest
 import io.github.johnnycube.pock8s.ui.layout.LocalScreenEdges
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.TextRoom
 import io.github.johnnycube.pock8s.ui.testing.standsOnOneLine
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -117,6 +122,7 @@ class PaletteScreenshotTest {
         hits: List<ClusterHits> = emptyList(),
         clusters: List<ClusterConfig> = this.clusters,
         history: PickerHistory = this.history,
+        browse: BrowseContext = this.browse,
     ): PaletteState {
         // What `CheckPaletteVerb` and `ObserveKinds` make of the role's rules review in the namespace in view.
         val denied = if (role != null && selection != null && line == "logs") {
@@ -172,6 +178,46 @@ class PaletteScreenshotTest {
     )
 
     @Test fun `write verb not available`() = palette("not-available", state("restart"))
+
+    private val demo = Fixtures.cluster(
+        id = ClusterId.DEMO.value,
+        name = "demo",
+        code = "DEMO",
+        environment = Environment.PRODUCTION,
+        writePolicy = WritePolicy.WRITE_WINDOW,
+        defaultNamespace = "shop",
+    )
+
+    @Test fun `apply on the demo cluster`() =
+        palette("not-in-demo", state("apply", clusters = clusters + demo, browse = browse.copy(cluster = demo)))
+
+    /** The demo cluster among the others says so in a word, in the cluster rows and in the rows of a search. */
+    @Test fun `the demo cluster among the clusters`() = palette("contexts-demo", state("po @", clusters = clusters + demo))
+
+    @Test
+    fun `the demo cluster among the clusters in large text`() =
+        ScreenshotMatrix.captureLargeFont("palette-contexts-demo", height = 1300) {
+            PaletteScreen(state("po @", clusters = clusters + demo), onIntent = {})
+        }
+
+    @Test
+    fun `the demo cluster is said in words`() {
+        val hits = listOf(ClusterHits(demo.id, SearchStatus.DONE, emptyList()))
+        val states = listOf(
+            state("po @", clusters = clusters + demo),
+            state("api", scope = SearchScope.ALL_CLUSTERS, hits = hits, clusters = clusters + demo),
+        )
+        val variant = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)
+        for (state in states) {
+            ScreenshotMatrix.render(variant, content = { PaletteScreen(state, onIntent = {}) }) {
+                onNodeWithText("Demo", useUnmergedTree = true).assertExists()
+            }
+        }
+        val row = state("apply", clusters = listOf(demo), browse = browse.copy(cluster = demo))
+        ScreenshotMatrix.render(variant, content = { PaletteScreen(row, onIntent = {}) }) {
+            onNodeWithText("The demo cluster does not apply manifests.", substring = true, useUnmergedTree = true).assertExists()
+        }
+    }
 
     @Test fun `object search`() = palette("objects", state("api", objects = pods))
 

@@ -287,6 +287,15 @@ object ListFixtures {
         now = now,
     )
 
+    /** The namespaces of the demo cluster. */
+    fun demoNamespaces(): ResourceListState = ready(Fixtures.namespaceTable("default", "kube-system", "monitoring", "shop"), drills = false)
+        .copy(clusterId = ClusterId.DEMO, scope = NamespaceScope.ClusterWide)
+
+    /** The sheet of a namespace on the demo cluster, where "Apply YAML here" is disabled. */
+    fun demoNamespaceSheet(): ResourceListState = demoNamespaces().let { state ->
+        state.copy(sheet = ActionSheetModel(row = state.rows.last(), cluster = "DEMO", drill = false, writes = emptyList(), demo = true))
+    }
+
     fun withSheet(state: ResourceListState = deployments(), logs: LogsActionModel = LogsActionModel()): ResourceListState = state.copy(
         sheet = ActionSheetModel(
             row = state.rows.first(),

@@ -4,9 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -16,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ContextRailTest {
@@ -51,5 +55,24 @@ class ContextRailTest {
         kinds = kinds.drop(1)
         waitForIdle()
         deploy.assertIsFocused()
+    }
+
+    /** The mark is a word a screen reader hears first; a cluster that is not the demo has neither. */
+    @Test
+    fun theDemoClusterIsSaidInWords() = runDesktopComposeUiTest(width = 200, height = 800) {
+        setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                ContextRail(
+                    ContextBarState(),
+                    RailState(listOf(badge("DEMO").copy(demo = true), badge("LAB")), emptyList()),
+                    ContextBarActions(),
+                )
+            }
+        }
+        fun said(code: String) =
+            onNodeWithTag(ContextTags.railCluster(code)).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        assertTrue(said("DEMO").startsWith("Demo cluster DEMO "), said("DEMO"))
+        assertTrue(said("LAB").startsWith("Cluster LAB "), said("LAB"))
+        onAllNodesWithText("Demo", useUnmergedTree = true).assertCountEquals(1)
     }
 }

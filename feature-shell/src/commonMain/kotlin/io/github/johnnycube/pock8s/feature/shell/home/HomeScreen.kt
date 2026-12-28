@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -150,6 +152,8 @@ import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.shapedIndication
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
+import io.github.johnnycube.pock8s.ui.context.DemoMark
+import io.github.johnnycube.pock8s.ui.context.TryDemo
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.failure.failureText
@@ -222,7 +226,7 @@ fun HomeScreen(
     listState: LazyListState = rememberLazyListState(),
 ) {
     if (ready && clusters.isEmpty()) {
-        EmptyHome(onIntent, modifier)
+        EmptyHome(home.demoFailed, onIntent, { onHomeIntent(HomeIntent.TryDemo) }, modifier)
         return
     }
     val layout = LocalLayoutClass.current
@@ -632,10 +636,10 @@ private fun ClusterLine(
             Column(Modifier.weight(1f)) {
                 if (stacked) {
                     // The star and Active go beside the code, so the name has the whole line.
-                    CodeMark(badge) { Marks(pinned, row.active) }
+                    CodeMark(badge) { Marks(badge.demo, pinned, row.active) }
                     UntrustedText(badge.name, style = MaterialTheme.typography.titleMedium)
                 } else {
-                    NameLine(badge.name, pinned, row.active)
+                    NameLine(badge, pinned, row.active)
                 }
                 if (table || health.word == HealthWord.NotChecked) {
                     UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
@@ -736,22 +740,23 @@ private fun CodeMark(badge: ClusterBadge, named: Boolean = true, after: (@Compos
 /** From this font scale on, a phone's row puts the code above the name ([CodeMark]). */
 private const val STACKED_FONT_SCALE = 1.5f
 
-/** A flow, so the star and Active go under a name they do not fit beside, instead of leaving it a few letters. */
+/** A flow, so the word Demo, the star and Active go under a name they do not fit beside, instead of leaving it a few letters. */
 @Composable
-private fun NameLine(name: String, pinned: Boolean, active: Boolean) {
+private fun NameLine(badge: ClusterBadge, pinned: Boolean, active: Boolean) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        UntrustedText(name, style = MaterialTheme.typography.titleMedium)
-        if (pinned || active) {
+        UntrustedText(badge.name, style = MaterialTheme.typography.titleMedium)
+        if (badge.demo || pinned || active) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Marks(pinned, active)
+                Marks(badge.demo, pinned, active)
             }
         }
     }
 }
 
-/** The star of a pinned cluster and the word Active. */
+/** The word Demo on the demo cluster, the star of a pinned cluster and the word Active. */
 @Composable
-private fun Marks(pinned: Boolean, active: Boolean) {
+private fun Marks(demo: Boolean, pinned: Boolean, active: Boolean) {
+    if (demo) DemoMark()
     if (pinned) PinMark()
     if (active) {
         Text(stringResource(Res.string.home_active), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
@@ -1026,7 +1031,7 @@ private fun AccessMarks(row: ClusterRow, iconsOnly: Boolean = false) {
 }
 
 @Composable
-private fun EmptyHome(onIntent: (ShellIntent) -> Unit, modifier: Modifier) {
+private fun EmptyHome(demoFailed: Boolean, onIntent: (ShellIntent) -> Unit, onDemo: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxSize()) {
         // Settings before the first cluster: a new user chooses the theme and the lock time here. A strip of its own
         // above the content, so the button never sits beside or over Import, in the text colour of the rail's button
@@ -1034,19 +1039,19 @@ private fun EmptyHome(onIntent: (ShellIntent) -> Unit, modifier: Modifier) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp), horizontalArrangement = Arrangement.End) {
             SettingsGear(onClick = { onIntent(ShellIntent.Navigate(Route.Settings)) }, tint = Pock8sTheme.colors.text)
         }
-        EmptyHomeContent(onIntent, Modifier.weight(1f))
+        EmptyHomeContent(demoFailed, onIntent, onDemo, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier) {
-    Column(
-        modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.Start,
-    ) {
+private fun EmptyHomeContent(demoFailed: Boolean, onIntent: (ShellIntent) -> Unit, onDemo: () -> Unit, modifier: Modifier) {
+    // In the middle, and scrolling where large text or a low window leaves too little room for both buttons.
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = Dimensions.ProseMaxWidth).align(Alignment.CenterHorizontally),
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
+                .widthIn(max = Dimensions.ProseMaxWidth),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
@@ -1058,7 +1063,8 @@ private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier
             Text(
                 stringResource(Res.string.home_empty_title),
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { heading() },
+                // Where the focus goes when the last cluster was removed.
+                modifier = Modifier.screenTitle(),
             )
             Text(
                 stringResource(Res.string.home_empty_body),
@@ -1077,6 +1083,7 @@ private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier
                 Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp.scaledLikeText()))
                 Text(stringResource(Res.string.home_import), modifier = Modifier.padding(start = 8.dp))
             }
+            TryDemo(demoFailed, onDemo)
         }
     }
 }

@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.feature.clusters.PickFailure
 import io.github.johnnycube.pock8s.feature.clusters.PickResult
 import io.github.johnnycube.pock8s.feature.clusters.SecretText
 import io.github.johnnycube.pock8s.feature.clusters.SingleFlight
+import io.github.johnnycube.pock8s.feature.clusters.common.DemoEntry
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
@@ -87,13 +88,26 @@ class AddClusterViewModel(
     /** The file pick and the QR scan: a second tap while one runs starts nothing. */
     private val sources = SingleFlight()
 
+    private val demo = DemoEntry(useCases, scope)
+
     /** The vault's last state, as this ViewModel heard it. */
     private var vaultLocked = false
 
     /** Only for the hint that a name is taken. A database that cannot be read must not end the app: the import reports it. */
     private val clusters = useCases.observeClusters().catch { emit(emptyList()) }
 
-    val state: StateFlow<AddClusterState> = combine(model, clusters.onStart { emit(emptyList()) }) { model, clusters ->
+    /** The clusters were read and the demo is not one of them. */
+    private val demoMissing = useCases.observeClusters()
+        .map { all -> all.none { it.id.isDemo } }
+        .catch { emit(false) }
+        .onStart { emit(false) }
+
+    val state: StateFlow<AddClusterState> = combine(
+        model,
+        clusters.onStart { emit(emptyList()) },
+        demoMissing,
+        demo.failed,
+    ) { model, clusters, demoOffered, demoFailed ->
         AddClusterState(
             step = model.step,
             source = model.source,
@@ -106,6 +120,8 @@ class AddClusterViewModel(
             result = resultRows(model, clusters),
             dropped = model.dropped,
             typed = model.typed,
+            demoOffered = demoOffered,
+            demoFailed = demoFailed,
         )
     }.stateIn(
         scope,
@@ -133,6 +149,7 @@ class AddClusterViewModel(
     fun onIntent(intent: AddClusterIntent) {
         when (intent) {
             is AddClusterIntent.Choose -> choose(intent.source)
+            AddClusterIntent.TryDemo -> demo.tapped()
             is AddClusterIntent.Picked -> picked(intent.source, intent.result)
             is AddClusterIntent.Paste -> {
                 val paste = PasteState.of(intent.text)
@@ -361,6 +378,7 @@ class AddClusterViewModel(
 
     /** Back to the first step with nothing kept, in memory or in the saved state. */
     private fun reset() {
+        demo.forget()
         savedState.keys().filter { it.startsWith(PREFIX) }.forEach { savedState.remove<Any>(it) }
         model.value = Model(step = AddStep.CHOOSE, source = null, manual = ManualForm(), typed = model.value.typed)
     }

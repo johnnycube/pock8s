@@ -64,6 +64,52 @@ class ShellScreenshotTest {
 
     @Test fun list() = shell("list", ShellSamples.listShown)
 
+    /** The demo cluster: the band above its screens, the word in the chip, the breadcrumb and the rail. */
+    @Test
+    fun `list of the demo cluster`() = ScreenshotMatrix.capture("shell-demo") {
+        ShellScreen(ShellSamples.demoShown, onIntent = {}, routeContent = { ListRows() })
+    }
+
+    @Test
+    fun `list of the demo cluster at twice the font`() = ScreenshotMatrix.captureLargeFont("shell-demo", height = 900) {
+        ShellScreen(ShellSamples.demoWindow, onIntent = {}, routeContent = { ListRows() })
+    }
+
+    @Test
+    fun `list of the demo cluster at twice the font on a tablet`() =
+        ScreenshotMatrix.captureWindow("shell-demo", "large-font-expanded", 1280, 800, fontScale = 2f) {
+            ShellScreen(ShellSamples.demoWindow, onIntent = {}, routeContent = { ListRows() })
+        }
+
+    /** The keyboard, drawn as a plain box, covers the dock and its chip; the band above the list still says Demo. */
+    @Test
+    fun `list of the demo cluster above the keyboard`() =
+        ScreenshotMatrix.capture("shell-demo-keyboard", sizes = listOf(ScreenshotSize.COMPACT)) {
+            ShellScreen(
+                ShellSamples.demoShown,
+                onIntent = {},
+                keyboard = WindowInsets(bottom = 320.dp),
+                routeContent = { ListRows() },
+            )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().height(320.dp).background(Color.Gray))
+            }
+        }
+
+    /** A low window keeps its height for the list; the word in the dock stays. */
+    @Test
+    fun `list of the demo cluster on a phone held sideways`() = ScreenshotMatrix.captureSideways("shell-demo") {
+        ShellScreen(ShellSamples.demoShown, onIntent = {}, routeContent = { ListRows() })
+    }
+
+    @Test fun `cluster picker with the demo cluster`() = shell("picker-cluster-demo", ShellSamples.demoPicker)
+
+    @Test
+    fun `cluster picker with the demo cluster at twice the font`() =
+        ScreenshotMatrix.captureLargeFont("shell-picker-cluster-demo", height = 1100) {
+            ShellScreen(ShellSamples.demoPicker, onIntent = {})
+        }
+
     @Test fun `list and detail`() = shell("list-detail", ShellSamples.detailShown)
 
     @Test fun `write window and notice`() = shell("write-window", ShellSamples.writeWindow)

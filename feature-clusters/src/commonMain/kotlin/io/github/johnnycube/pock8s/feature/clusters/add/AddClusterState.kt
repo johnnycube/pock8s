@@ -118,6 +118,10 @@ data class AddClusterState(
     val dropped: Int = 0,
     /** The last change of any text field that this state knows of (`rememberFieldText`). */
     val typed: Int = 0,
+    /** The demo cluster is not there, so the first step offers it. False until the clusters are read. */
+    val demoOffered: Boolean = false,
+    /** The user asked for the demo cluster and it could not be added. */
+    val demoFailed: Boolean = false,
 ) {
     /** True on the steps where system Back goes to the previous step; on the first step and the result it leaves. */
     val backStaysInFlow: Boolean get() = step == AddStep.PASTE || step == AddStep.MANUAL || step == AddStep.REVIEW
@@ -125,6 +129,9 @@ data class AddClusterState(
 
 sealed interface AddClusterIntent {
     data class Choose(val source: SourceKind) : AddClusterIntent
+
+    /** Adds the demo cluster and opens it. */
+    data object TryDemo : AddClusterIntent
 
     /** The platform picker or scanner returned. Sent by the ViewModel itself after [Choose]; public for tests. */
     data class Picked(val source: SourceKind, val result: PickResult) : AddClusterIntent

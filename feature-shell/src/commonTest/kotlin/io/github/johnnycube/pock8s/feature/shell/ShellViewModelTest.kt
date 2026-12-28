@@ -17,10 +17,13 @@ import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.actAs
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.portforward.PortForwardStart
 import io.github.johnnycube.pock8s.domain.usecase.portforward.StartPortForward
 import io.github.johnnycube.pock8s.domain.usecase.portforward.StopPortForward
@@ -559,5 +562,35 @@ class ShellViewModelTest {
         assertEquals(ShellNotice.COPY_REFUSED, viewModel.state.value.notice)
         viewModel.onIntent(ShellIntent.DismissNotice)
         assertNull(viewModel.state.value.notice)
+    }
+
+    /** From an empty Home or the add-cluster screen: once the demo is added and active, the shell shows its Deployments in shop. */
+    @Test
+    fun `the demo cluster opens on its deployments`() = runTest(UnconfinedTestDispatcher()) {
+        for (from in listOf(Route.Home, Route.ImportCluster, Route.Clusters)) {
+            val empty = ShellHarness(clusters = emptyList(), active = null)
+            val viewModel = empty.viewModel(backgroundScope)
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.onIntent(ShellIntent.Navigate(from))
+            assertEquals(from, viewModel.state.value.stack.top)
+            assertTrue(empty.repository.clusters.value.isEmpty(), "nothing is added before the user asks")
+
+            AddDemoCluster(empty.repository, { ShellHarness.DEMO.copy(addedAt = it) }, TestTime())()
+            OpenDemoCluster(empty.repository, empty.navigation)()
+
+            val shown = viewModel.state.value
+            val deployments = Route.ResourceList(ClusterId.DEMO, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"))
+            assertEquals(DrillStack(deployments), shown.stack, "from $from")
+            assertEquals(true, shown.bar.cluster?.demo)
+            assertEquals(listOf(true), shown.rail.clusters.map { it.demo })
+        }
+    }
+
+    /** Only its id makes a cluster the demo, not its name, its code or its server. */
+    @Test
+    fun `a cluster that only looks like the demo has no mark`() {
+        assertTrue(ShellBadges.cluster(ShellHarness.DEMO).demo)
+        val alike = Fixtures.cluster(id = "c1", name = "demo", code = "DEMO", endpoint = ShellHarness.DEMO.endpoint)
+        assertFalse(ShellBadges.cluster(alike).demo)
     }
 }

@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.clusters.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
@@ -70,6 +72,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_pin_none
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_confirm
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_demo_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_keep
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_save_name
@@ -79,6 +82,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_tls
 import io.github.johnnycube.pock8s.navigation.ClusterSettingsSection
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.context.DemoMark
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
@@ -155,41 +159,45 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
             if (state.loaded) Text(stringResource(Res.string.cluster_gone))
             return@ClusterPage
         }
+        if (cluster.demo) DemoTitle(cluster)
         Columns(
             first = {
-                Section(title = null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FormField(
-                            state.nameDraft,
-                            state.typed,
-                            { text, edit -> onIntent(ClusterSettingsIntent.EditName(text, edit)) },
-                            stringResource(Res.string.settings_name),
-                            SettingsTags.NAME,
-                            modifier = Modifier.weight(1f),
-                            error = state.nameErrors.firstOrNull { it != ClusterViolation.INVALID_CODE }?.let { violationText(it) },
-                            clean = ManualField.NAME::clean,
-                        )
-                        FormField(
-                            state.codeDraft,
-                            state.typed,
-                            { text, edit -> onIntent(ClusterSettingsIntent.EditCode(text, edit)) },
-                            stringResource(Res.string.settings_code),
-                            SettingsTags.CODE,
-                            modifier = Modifier.width(110.dp),
-                            error = ClusterViolation.INVALID_CODE.takeIf { it in state.nameErrors }?.let { violationText(it) },
-                            clean = ManualField.CODE::clean,
-                            mono = true,
-                            capitalization = KeyboardCapitalization.Characters,
-                        )
+                // The demo keeps its name.
+                if (!cluster.demo) {
+                    Section(title = null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FormField(
+                                state.nameDraft,
+                                state.typed,
+                                { text, edit -> onIntent(ClusterSettingsIntent.EditName(text, edit)) },
+                                stringResource(Res.string.settings_name),
+                                SettingsTags.NAME,
+                                modifier = Modifier.weight(1f),
+                                error = state.nameErrors.firstOrNull { it != ClusterViolation.INVALID_CODE }?.let { violationText(it) },
+                                clean = ManualField.NAME::clean,
+                            )
+                            FormField(
+                                state.codeDraft,
+                                state.typed,
+                                { text, edit -> onIntent(ClusterSettingsIntent.EditCode(text, edit)) },
+                                stringResource(Res.string.settings_code),
+                                SettingsTags.CODE,
+                                modifier = Modifier.width(110.dp),
+                                error = ClusterViolation.INVALID_CODE.takeIf { it in state.nameErrors }?.let { violationText(it) },
+                                clean = ManualField.CODE::clean,
+                                mono = true,
+                                capitalization = KeyboardCapitalization.Characters,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onIntent(ClusterSettingsIntent.SaveName) },
+                            enabled = state.nameChanged && !state.busy,
+                            modifier = Modifier
+                                .focusBackAfter(state.busy)
+                                .heightIn(min = Dimensions.MinTouchTarget)
+                                .testTag(SettingsTags.SAVE_NAME),
+                        ) { Text(stringResource(Res.string.settings_save_name)) }
                     }
-                    OutlinedButton(
-                        onClick = { onIntent(ClusterSettingsIntent.SaveName) },
-                        enabled = state.nameChanged && !state.busy,
-                        modifier = Modifier
-                            .focusBackAfter(state.busy)
-                            .heightIn(min = Dimensions.MinTouchTarget)
-                            .testTag(SettingsTags.SAVE_NAME),
-                    ) { Text(stringResource(Res.string.settings_save_name)) }
                 }
                 Section(stringResource(Res.string.settings_environment)) {
                     EnvironmentChoice(cluster.environment, { onIntent(ClusterSettingsIntent.SetEnvironment(it)) }, enabled = !state.busy)
@@ -212,16 +220,35 @@ private fun SettingsPage(state: ClusterSettingsState, section: ClusterSettingsSe
                         color = Pock8sTheme.colors.textMuted,
                     )
                 }
-                state.confirmation?.let { ConfirmationSection(it, state.busy, onIntent) }
+                if (!cluster.demo) state.confirmation?.let { ConfirmationSection(it, state.busy, onIntent) }
             },
             second = {
-                ServerSection(cluster, onIntent)
-                if (cluster.auth == AuthKind.OIDC) IdentitySection(state, onIntent)
-                state.charts?.let { ChartsSection(it, state.typed, state.busy, section, onIntent) }
+                // The demo has no server, no login and no Prometheus, so what it has fills both columns.
+                if (cluster.demo) {
+                    state.confirmation?.let { ConfirmationSection(it, state.busy, onIntent) }
+                } else {
+                    ServerSection(cluster, onIntent)
+                    if (cluster.auth == AuthKind.OIDC) IdentitySection(state, onIntent)
+                    state.charts?.let { ChartsSection(it, state.typed, state.busy, section, onIntent) }
+                }
             },
         )
         // Last on the page, below both columns: nobody passes it on the way to a setting.
-        RemoveSection(onIntent)
+        RemoveSection(cluster, onIntent)
+    }
+}
+
+/** Which cluster the page is of: any other shows its name in the fields. */
+@Composable
+private fun DemoTitle(cluster: ClusterSummary) {
+    FlowRow(
+        Modifier.semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(cluster.code, style = Pock8sTheme.type.code)
+        UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium)
+        DemoMark()
     }
 }
 
@@ -287,11 +314,11 @@ private fun IdentitySection(state: ClusterSettingsState, onIntent: (ClusterSetti
 }
 
 @Composable
-private fun RemoveSection(onIntent: (ClusterSettingsIntent) -> Unit) {
+private fun RemoveSection(cluster: ClusterSummary, onIntent: (ClusterSettingsIntent) -> Unit) {
     val danger = Pock8sTheme.colors.status(HealthState.FAILED)
     Section(stringResource(Res.string.settings_remove)) {
         Text(
-            stringResource(Res.string.settings_remove_body),
+            removeBody(cluster),
             style = MaterialTheme.typography.bodyMedium,
             color = Pock8sTheme.colors.textMuted,
         )
@@ -302,6 +329,11 @@ private fun RemoveSection(onIntent: (ClusterSettingsIntent) -> Unit) {
         ) { Text(stringResource(Res.string.settings_remove)) }
     }
 }
+
+/** What the removal does. The demo's own words: it has no credentials, and its made-up objects live as long as the app's process. */
+@Composable
+private fun removeBody(cluster: ClusterSummary): String =
+    stringResource(if (cluster.demo) Res.string.settings_remove_demo_body else Res.string.settings_remove_body)
 
 /**
  * The removal confirmation, drawn in the window like every overlay (a bottom sheet on phones, a dialog on wider windows).
@@ -324,12 +356,14 @@ private fun RemoveConfirmation(cluster: ClusterSummary, busy: Boolean, onIntent:
                 maxLines = 2,
                 modifier = Modifier.sheetTitle(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(cluster.code, style = Pock8sTheme.type.code)
                 EnvironmentTag(cluster.environment)
+                if (cluster.demo) DemoMark()
             }
-            Text(stringResource(Res.string.settings_remove_body), style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Text(removeBody(cluster), style = MaterialTheme.typography.bodyMedium)
+            // In large text the button that names the cluster takes a line of its own.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextAction(
                     onClick = { onIntent(ClusterSettingsIntent.CancelRemove) },
                     modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.KEEP),

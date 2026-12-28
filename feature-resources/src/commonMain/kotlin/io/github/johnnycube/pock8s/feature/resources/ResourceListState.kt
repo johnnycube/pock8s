@@ -259,9 +259,13 @@ data class ActionSheetModel(
     val logs: LogsActionModel? = null,
     /** True while the access review of the write actions runs. */
     val checking: Boolean = false,
+    /** A row of the demo cluster, which applies no manifests: "Apply YAML here" is then disabled and says so. */
+    val demo: Boolean = false,
 ) {
     /** A Namespace row offers "Apply YAML here", which opens the apply screen in it. */
     val applyHere: Boolean get() = row.ref.kind == GroupKind.NAMESPACE
+
+    val applyHereEnabled: Boolean get() = applyHere && !demo
 
     /**
      * `kubectl get pod api-1 -n shop`, for people who continue in a terminal. Null when the name or the namespace is not
@@ -295,6 +299,9 @@ sealed interface ListMessage {
     data class DrillFailed(val failure: KubeFailure) : ListMessage
 
     data object NameCopied : ListMessage
+
+    /** "Apply YAML" on the demo cluster: it applies no manifests, so nothing opened. */
+    data object NoApplyInDemo : ListMessage
 
     /** The saved sort's column is not in this list (a descriptor gone or changed): sorted by name, said once. */
     data class SortLost(val column: String) : ListMessage

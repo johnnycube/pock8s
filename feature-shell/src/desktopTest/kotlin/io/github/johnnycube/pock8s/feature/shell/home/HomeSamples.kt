@@ -82,6 +82,11 @@ internal object HomeSamples {
         ),
     )
 
+    /** The demo cluster among the others: a word says what it is. */
+    val withDemo: HomeState = state(
+        healthy.clusters + (ClusterId.DEMO to ClusterStatus(summary = summary("v1.35.0", NodeCount(3, 3), latency = 2))),
+    )
+
     private val prodProblems = listOf(
         item(PROD, GroupKind.POD, "payments", "api-7d9f8-9mzt1", HealthState.FAILED, "CrashLoopBackOff", 3.hours),
         item(PROD, GroupKind.DEPLOYMENT, "payments", "api", HealthState.PROGRESSING, "1/2 ready", 3.hours),

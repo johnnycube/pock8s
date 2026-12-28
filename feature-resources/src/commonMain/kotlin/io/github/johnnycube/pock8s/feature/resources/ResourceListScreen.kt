@@ -67,6 +67,7 @@ import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
+import io.github.johnnycube.pock8s.feature.resources.generated.apply_not_in_demo
 import io.github.johnnycube.pock8s.feature.resources.generated.descriptor_unread
 import io.github.johnnycube.pock8s.feature.resources.generated.descriptors_not_loaded
 import io.github.johnnycube.pock8s.feature.resources.generated.detail_nothing_to_open_empty
@@ -143,6 +144,7 @@ import io.github.johnnycube.pock8s.ui.speech.ConnectionAnnouncer
 import io.github.johnnycube.pock8s.ui.speech.spokenAge
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.speech.spokenInRow
+import io.github.johnnycube.pock8s.ui.speech.withoutFullStop
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -165,6 +167,7 @@ internal const val RETRY_TAG = "list-retry"
 internal const val POLLED_NOTE_TAG = "list-polled-note"
 internal const val POLLED_REFRESH_TAG = "list-polled-refresh"
 internal const val APPLY_YAML_TAG = "list-apply-yaml"
+internal const val NO_APPLY_TAG = "list-no-apply"
 
 /** The pane beside the list while no object is open. */
 internal const val DETAIL_PLACEHOLDER_TAG = "detail-placeholder"
@@ -539,11 +542,14 @@ private fun ListHeader(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showSortMenu) SortMenu(state, onIntent)
                 // The list has no menu of its own: one action at the header's end, as small as the sort's.
+                val apply = stringResource(Res.string.list_apply_yaml)
                 IconAction(
                     Pock8sIcons.Add,
-                    stringResource(Res.string.list_apply_yaml),
+                    if (state.clusterId.isDemo) "$apply. ${stringResource(Res.string.apply_not_in_demo).withoutFullStop()}" else apply,
                     onClick = { onIntent(ListIntent.ApplyYaml) },
                     modifier = Modifier.testTag(APPLY_YAML_TAG),
+                    // Muted on the demo cluster, where its description and a tap say why it opens nothing.
+                    tint = if (state.clusterId.isDemo) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.text,
                 )
             }
         },
@@ -984,6 +990,10 @@ private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, mod
                 ListMessage.NameCopied -> Text(
                     stringResource(Res.string.name_copied),
                     Modifier.weight(1f).padding(vertical = 12.dp).then(announced),
+                )
+                ListMessage.NoApplyInDemo -> Text(
+                    stringResource(Res.string.apply_not_in_demo),
+                    Modifier.weight(1f).padding(vertical = 12.dp).testTag(NO_APPLY_TAG).then(announced),
                 )
                 ListMessage.DescriptorsNotLoaded -> Text(
                     stringResource(Res.string.descriptors_not_loaded),

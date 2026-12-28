@@ -52,9 +52,9 @@ export ANDROID_HOME=<Android SDK>            # or a file local.properties here w
 The numbers of the two packages are those in `gradle/libs.versions.toml`. `sdkmanager` comes with the SDK's command line tools, and
 asks you to accept their licences once. The debug APK is in `app-android/build/outputs/apk/debug`. It starts empty,
 and no build has a fake in it. The demo cluster (`data-demo`) is in every build, in front of the gateway: it answers from memory and
-opens no connection. The app does not offer it yet; tests add it with `AddDemoCluster`. Debug builds before it added three demo
-clusters by themselves (`prod-eu-1`, `staging`, `homelab`). If your phone or emulator still lists them, they can no longer be reached:
-remove them, or clear the app's data.
+opens no connection. It comes only on request, with **Try the demo cluster** on the empty Home or on the screen that adds a cluster;
+tests add it with `AddDemoCluster`. Debug builds before it added three demo clusters by themselves (`prod-eu-1`, `staging`,
+`homelab`). If your phone or emulator still lists them, they can no longer be reached: remove them, or clear the app's data.
 
 ### Working on kube-kmp at the same time
 

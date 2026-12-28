@@ -187,6 +187,7 @@ internal object PaletteRows {
             }
             is PaletteResolution.Search -> Preview.Search(resolution.text)
             is PaletteResolution.NotAvailable -> Preview.NotAvailable(firstWord(line), resolution.reason)
+            is PaletteResolution.NotOffered -> Preview.NotAvailable(firstWord(line), resolution.reason)
             is PaletteResolution.Denied -> Preview.Denied(firstWord(line), resolution.missing)
             is PaletteResolution.ChooseKind -> Preview.Choose(resolution.word)
             is PaletteResolution.Invalid -> Preview.Invalid(line)
@@ -206,6 +207,7 @@ internal object PaletteRows {
         environment = config.profile.environment,
         readOnly = config.profile.writePolicy == WritePolicy.WRITE_WINDOW,
         insecure = config.insecure,
+        demo = config.id.isDemo,
     )
 
     private fun firstWord(line: String): String = line.removePrefix(":").trim().substringBefore(' ')

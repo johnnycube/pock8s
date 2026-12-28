@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -97,7 +98,8 @@ class ClusterSettingsViewModel(
             .onStart { emit(null to false) },
         combine(
             useCases.observeClusterIdentity(cluster).onStart { emit(null) },
-            useCases.prometheus?.let { combine(it.observeSettings(cluster), it.observeDetection(cluster), ::Charts) } ?: flowOf(null),
+            useCases.prometheus?.takeUnless { cluster.isDemo }
+                ?.let { combine(it.observeSettings(cluster), it.observeDetection(cluster), ::Charts) } ?: flowOf(null),
             useCases.confirmation?.observeSettings?.invoke(cluster) ?: flowOf(null),
             ::Triple,
         ),
@@ -353,7 +355,9 @@ class ClusterSettingsViewModel(
                     PrometheusEndpointField.entries.forEach { savedState.remove<Any>(key(it)) }
                     confirmRemove.value = false
                     local.update { it.copy(busy = false) }
-                    navigator.navigate(Route.Clusters)
+                    // Who only had a look at the demo is back where it began: at the empty Home.
+                    val none = cluster.isDemo && useCases.observeClusters().first().isEmpty()
+                    navigator.navigate(if (none) Route.Home else Route.Clusters)
                 }
                 is Outcome.Failure -> {
                     confirmRemove.value = false

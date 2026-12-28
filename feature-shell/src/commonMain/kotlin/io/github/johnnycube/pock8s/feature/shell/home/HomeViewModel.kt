@@ -9,7 +9,9 @@ import io.github.johnnycube.pock8s.domain.model.ClusterSummary
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LastKnownSummary
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.home.AttentionRules
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
@@ -45,6 +47,8 @@ class HomeUseCases(
     val observeLastKnown: ObserveLastKnownSummaries,
     val observeLiveClusters: ObserveLiveClusters,
     val refresh: RefreshClusterSummaries,
+    val addDemoCluster: AddDemoCluster,
+    val openDemoCluster: OpenDemoCluster,
     /** Monotonic, for "asked a moment ago": it must not follow a changed system clock. */
     val timeSource: TimeSource.WithComparableMarks,
 ) {
@@ -95,6 +99,10 @@ class HomeViewModel(
      */
     private val cutShort = MutableStateFlow<Set<ClusterId>>(emptySet())
     private val asked = MutableStateFlow(false)
+
+    /** Adding the demo cluster: a second tap while it runs starts nothing. */
+    private var addingDemo: Job? = null
+    private val demoFailed = MutableStateFlow(false)
     private val expanded = MutableStateFlow(savedState.get<Boolean>(KEY_EXPANDED) ?: false)
 
     val state: StateFlow<HomeState> = combine(
@@ -104,8 +112,8 @@ class HomeViewModel(
         expanded,
         ages.onStart { emit(clock.now()) },
         ::stateOf,
-    ).combine(asked) { state, byUser ->
-        state.copy(asked = byUser)
+    ).combine(combine(asked, demoFailed, ::Pair)) { state, (byUser, noDemo) ->
+        state.copy(asked = byUser, demoFailed = noDemo)
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), HomeState(feedExpanded = expanded.value, now = clock.now()))
 
     fun onIntent(intent: HomeIntent) {
@@ -132,8 +140,22 @@ class HomeViewModel(
                 expanded.value = intent.expanded
                 savedState[KEY_EXPANDED] = intent.expanded
             }
+            HomeIntent.TryDemo -> tryDemo()
             // A cancelled check is not an answer: the rows keep what they had, and the next opening asks again.
-            HomeIntent.Left -> checks.cancelChildren()
+            HomeIntent.Left -> {
+                checks.cancelChildren()
+                demoFailed.value = false
+            }
+        }
+    }
+
+    /** The one place on Home that adds the demo, on the user's tap. The shell follows the new context to its list. */
+    private fun tryDemo() {
+        if (addingDemo?.isActive == true) return
+        demoFailed.value = false
+        addingDemo = viewModelScope.launch {
+            val opened = useCases.addDemoCluster() is Outcome.Success && useCases.openDemoCluster() is Outcome.Success
+            demoFailed.value = !opened
         }
     }
 

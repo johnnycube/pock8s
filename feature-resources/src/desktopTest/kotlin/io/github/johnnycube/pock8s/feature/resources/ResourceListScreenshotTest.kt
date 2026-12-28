@@ -180,6 +180,23 @@ class ResourceListScreenshotTest {
         ScreenshotMatrix.capture("list-sheet-$name") { ListFixtures.Screen(ListFixtures.withSheetOf(role), withPane = false) }
     }
 
+    /** The demo cluster applies no manifests: "Apply YAML here" keeps its place, disabled, with the reason. */
+    @Test
+    fun sheetOfTheDemoCluster() = ScreenshotMatrix.capture("list-sheet-demo") {
+        ListFixtures.Screen(ListFixtures.demoNamespaceSheet(), withPane = false)
+    }
+
+    @Test
+    fun sheetOfTheDemoClusterLargeFont() = ScreenshotMatrix.captureLargeFont("list-sheet-demo", height = 1300) {
+        ListFixtures.Screen(ListFixtures.demoNamespaceSheet(), withPane = false)
+    }
+
+    /** "Apply YAML" of the list was tapped there: its sign is muted, and the bar says why nothing opened. */
+    @Test
+    fun applyOnTheDemoCluster() = ScreenshotMatrix.capture("list-demo-no-apply") {
+        ListFixtures.Screen(ListFixtures.demoNamespaces().copy(message = ListMessage.NoApplyInDemo), withPane = false)
+    }
+
     @Test
     fun sheetWhileTheAccessReviewRuns() = ScreenshotMatrix.capture("list-sheet-checking", sizes = listOf(ScreenshotSize.COMPACT)) {
         val state = ListFixtures.withSheet()

@@ -126,6 +126,7 @@ object ShellTags {
     const val SECONDARY_PANE = "shell-secondary-pane"
     const val ACTIVITY_PANEL = "shell-activity-panel"
     const val NOTICE = "shell-notice"
+    const val DEMO_BAND = "shell-demo-band"
 }
 
 /**
@@ -141,6 +142,8 @@ object ShellTags {
  * [writes] are the confirmed writes whose screen is not on the display. They show below every screen, so a delete that counts
  * down can be cancelled wherever the user went, also while the [keyboard] is open: they then stand on it, and the screen
  * above them does not pad itself for it once more. [keyboard] is the platform's by default; a test hands in its own.
+ *
+ * Above every screen of the demo cluster a band says that it is the demo ([DemoBand]).
  *
  * The k9s keys work while no text field holds focus and no sheet is open: `:` and Ctrl or Cmd with K open the palette, `/`
  * opens it for a filter, Esc goes back, `0` selects all namespaces.
@@ -175,6 +178,7 @@ fun ShellScreen(
     var breadcrumb by remember { mutableIntStateOf(0) }
     // With the bar of the writes on top of the keyboard, the keyboard covers nothing of the screen above the bar.
     val aboveWrites = if (writes.isEmpty()) Modifier else Modifier.consumeWindowInsets(keyboard)
+    val demoBand = showsDemoBand(state.stack.top)
     // Another app's request is taken only while the shell is on the screen: not behind the QR scanner, a login's browser
     // tab or another app.
     val currentOnIntent by rememberUpdatedState(onIntent)
@@ -222,6 +226,7 @@ fun ShellScreen(
                             actions,
                             Modifier.onSizeChanged { breadcrumb = it.height }.clearOfEdges(WindowInsetsSides.Top).outOfReachUnderSheets(),
                         )
+                        if (demoBand) DemoBand()
                         NoticeBar(state.notice, onIntent, Modifier.readBeforePanes())
                         OpenedByRequestBar(state.openedByRequest, onIntent, Modifier.readBeforePanes())
                         PaneArea(state, layoutClass, titles, { focusInside }, routeContent, Modifier.weight(1f).then(aboveWrites))
@@ -234,13 +239,16 @@ fun ShellScreen(
                     // On a phone held sideways the camera lies over the left or the right edge. The dock keeps clear of it by
                     // itself, so that its ground and the environment's band reach the edge.
                     val beside = Modifier.clearOfEdges(WindowInsetsSides.Horizontal)
+                    // The upper edge is the band's where there is one: its ground goes up to it, behind the clock.
+                    val top = Modifier.clearOfEdges(WindowInsetsSides.Top)
+                    if (demoBand) DemoBand(beside.then(top))
                     PaneArea(
                         state,
                         layoutClass,
                         titles,
                         { focusInside },
                         routeContent,
-                        Modifier.weight(1f).then(beside).clearOfEdges(WindowInsetsSides.Top).then(aboveWrites),
+                        Modifier.weight(1f).then(beside).then(if (demoBand) Modifier else top).then(aboveWrites),
                     )
                     // Empty, it lies over the dock's edge: a screen reader hears nothing from what something else covers.
                     Column(if (writes.isEmpty()) beside.zIndex(1f) else beside) {

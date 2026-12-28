@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.shell
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindsState
@@ -74,6 +75,38 @@ internal object ShellSamples {
     val detailShown = home.copy(
         stack = DrillStack(list).push(detail),
         bar = bar.copy(crumbs = listOf(Crumb("deploy/checkout-api")), activityCount = 2),
+    )
+
+    private val demoBadge = ShellBadges.cluster(ShellHarness.DEMO)
+    private val demoList = Route.ResourceList(ClusterId.DEMO, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"))
+    private val withDemo = clusters.map { it.copy(active = false) } +
+        ClusterRow(demoBadge, ShellHarness.DEMO.endpoint.origin.toString(), active = true)
+
+    /** The demo cluster is active, among three real ones; Home is shown. */
+    val demoHome = home.copy(
+        bar = bar.copy(cluster = demoBadge, namespace = NamespaceScope.Named("shop")),
+        rail = RailState(withDemo.map { it.badge }, kinds),
+        clusters = withDemo,
+    )
+
+    /** Its Deployments, as it opens. */
+    val demoShown = demoHome.copy(stack = DrillStack(demoList))
+
+    val demoDetail = demoShown.copy(
+        stack = DrillStack(demoList).push(Route.Detail(ClusterId.DEMO, ObjectRef(GroupKind.DEPLOYMENT, "shop", "checkout"))),
+        bar = demoShown.bar.copy(crumbs = listOf(Crumb("deploy/checkout"))),
+    )
+
+    /** With a write window open: the longest content of its chip. */
+    val demoWindow = demoBadge.copy(readOnly = false, writeWindowLeft = 4.minutes).let { open ->
+        demoShown.copy(
+            bar = demoShown.bar.copy(cluster = open),
+            rail = demoShown.rail.copy(clusters = demoShown.rail.clusters.map { if (it.demo) open else it }),
+        )
+    }
+
+    val demoPicker = demoShown.copy(
+        picker = PickerContents.clusters(configs + ShellHarness.DEMO, active = ClusterId.DEMO, previous = prod.id),
     )
 
     /** A write window open on the lab cluster, with the TLS warning: the chrome's busiest state. */

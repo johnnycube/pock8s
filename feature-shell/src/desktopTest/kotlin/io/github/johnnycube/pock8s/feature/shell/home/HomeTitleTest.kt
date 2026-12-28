@@ -10,4 +10,8 @@ class HomeTitleTest {
         val shell = HomeSamples.shell(null)
         assertShowsItsOwnTitle("Needs attention · 7") { HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.mixed) }
     }
+
+    /** Where the focus goes when the last cluster was removed. */
+    @Test
+    fun anEmptyHomeShowsItsOwnTitle() = assertShowsItsOwnTitle("No clusters yet") { HomeScreen(emptyList(), true, onIntent = {}) }
 }

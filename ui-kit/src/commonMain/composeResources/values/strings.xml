@@ -23,6 +23,11 @@
     <string name="context_no_cluster">No cluster</string>
     <string name="context_no_cluster_hint">Add a cluster</string>
     <string name="context_cluster_description">Cluster %1$s, %2$s</string>
+    <!-- The demo cluster, a made-up cluster inside the app. The word stands beside its code, and first in its spoken name. -->
+    <string name="context_demo">Demo</string>
+    <string name="context_demo_description">Demo cluster %1$s, %2$s</string>
+    <string name="demo_try">Try the demo cluster</string>
+    <string name="demo_not_added">The demo cluster could not be added. Try again.</string>
     <string name="context_cluster_read_only">read-only</string>
     <string name="context_cluster_insecure">TLS not verified</string>
     <string name="context_cluster_write_window">write window open, %1$s left</string>

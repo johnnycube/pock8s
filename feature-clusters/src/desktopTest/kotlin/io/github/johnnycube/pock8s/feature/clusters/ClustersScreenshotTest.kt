@@ -47,7 +47,7 @@ class ClustersScreenshotTest {
     fun addChoose() = add("add-choose", ClustersSamples.addChoose())
 
     @Test
-    fun addChooseLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose", height = 1900) {
+    fun addChooseLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose", height = 2400) {
         AddClusterScreen(ClustersSamples.addChoose(), onIntent = {})
     }
 
@@ -55,7 +55,7 @@ class ClustersScreenshotTest {
     fun addChooseCameraSettings() = add("add-choose-camera-settings", ClustersSamples.addChooseCameraSettings())
 
     @Test
-    fun addChooseCameraSettingsLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose-camera-settings", height = 2500) {
+    fun addChooseCameraSettingsLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose-camera-settings", height = 3000) {
         AddClusterScreen(ClustersSamples.addChooseCameraSettings(), onIntent = {})
     }
 
@@ -63,7 +63,7 @@ class ClustersScreenshotTest {
     fun addChooseScanTooLarge() = add("add-choose-scan-too-large", ClustersSamples.addChooseScanTooLarge())
 
     @Test
-    fun addChooseScanTooLargeLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose-scan-too-large", height = 2600) {
+    fun addChooseScanTooLargeLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose-scan-too-large", height = 3200) {
         AddClusterScreen(ClustersSamples.addChooseScanTooLarge(), onIntent = {})
     }
 
@@ -392,6 +392,45 @@ class ClustersScreenshotTest {
     fun settingsRemove() {
         val state = ClustersSamples.settings(confirmRemove = true)
         ScreenshotMatrix.capture("cluster-settings-remove") { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** The demo cluster: no name to change, no server, no login, no charts; and what its removal does. */
+    @Test
+    fun settingsDemo() {
+        val state = ClustersSamples.demoSettings()
+        ScreenshotMatrix.capture("cluster-settings-demo", height = 1700) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun settingsDemoLargeFont() {
+        val state = ClustersSamples.demoSettings()
+        ScreenshotMatrix.captureLargeFont("cluster-settings-demo", height = 3600) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun settingsDemoRemove() {
+        val state = ClustersSamples.demoSettings(confirmRemove = true)
+        ScreenshotMatrix.capture("cluster-settings-demo-remove") { ClusterSettingsScreen(state, onIntent = {}) }
+        ScreenshotMatrix.captureLargeFont("cluster-settings-demo-remove", height = 1200) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun listEmpty() {
+        val state = ClustersSamples.emptyList()
+        ScreenshotMatrix.capture("cluster-list-empty") { ClusterListScreen(state, onIntent = {}, onBack = {}) }
+    }
+
+    @Test
+    fun listEmptyLargeFont() {
+        val state = ClustersSamples.emptyList(demoFailed = true)
+        ScreenshotMatrix.captureLargeFont("cluster-list-empty", height = 900) { ClusterListScreen(state, onIntent = {}, onBack = {}) }
+    }
+
+    @Test
+    fun listWithDemo() {
+        val state = ClustersSamples.listWithDemo()
+        ScreenshotMatrix.capture("cluster-list-demo") { ClusterListScreen(state, onIntent = {}, onBack = {}) }
+        ScreenshotMatrix.captureLargeFont("cluster-list-demo", height = 1100) { ClusterListScreen(state, onIntent = {}, onBack = {}) }
     }
 
     @Test

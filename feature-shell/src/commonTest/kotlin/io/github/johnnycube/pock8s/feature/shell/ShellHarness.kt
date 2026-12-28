@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.shell
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ListState
@@ -127,6 +128,17 @@ class ShellHarness(
             environment = Environment.STAGING,
             writePolicy = WritePolicy.OPEN,
             endpoint = Fixtures.endpoint("https://staging.example.com:6443"),
+        )
+
+        /** The demo cluster's row as the app adds it. */
+        val DEMO = Fixtures.cluster(
+            id = ClusterId.DEMO.value,
+            name = "demo",
+            code = "DEMO",
+            environment = Environment.PRODUCTION,
+            writePolicy = WritePolicy.WRITE_WINDOW,
+            endpoint = Fixtures.endpoint("https://demo.pock8s.invalid:6443"),
+            defaultNamespace = "shop",
         )
         val LAB = Fixtures.cluster(writePolicy = WritePolicy.OPEN, defaultNamespace = "default")
     }

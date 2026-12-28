@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.browse
 
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -215,5 +216,16 @@ class ResolvePaletteCommandTest {
             PaletteResolution.NotAvailable(PaletteVerb.LOGS, Unavailable.NO_LOGS),
             resolve("logs", context.copy(selection = configMap)),
         )
+    }
+
+    /** The demo cluster applies no manifests: `apply` says so there, also with an object open, and works on every other cluster. */
+    @Test
+    fun applyIsNotOfferedOnTheDemoCluster() {
+        val demo = Fixtures.cluster(id = ClusterId.DEMO.value, name = "demo", code = "DEMO")
+        val there = context.copy(browse = context.browse?.copy(cluster = demo), clusters = listOf(lab, demo))
+        val resolved = assertIs<PaletteResolution.NotOffered>(resolve("apply", there))
+        assertEquals(Unavailable.NOT_IN_DEMO, resolved.reason)
+        assertIs<PaletteResolution.Navigate>(resolve("access", there))
+        assertIs<PaletteResolution.Navigate>(resolve("apply", there.copy(browse = context.browse)))
     }
 }

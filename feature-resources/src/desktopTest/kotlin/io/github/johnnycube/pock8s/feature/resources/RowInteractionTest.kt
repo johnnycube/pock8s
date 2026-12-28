@@ -27,6 +27,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -570,5 +571,30 @@ class RowInteractionTest {
         state = state.copy(totalRows = state.totalRows + 1)
         waitForIdle()
         onNodeWithText("2 deployments hidden by filters").assertExists()
+    }
+
+    /** The demo cluster applies no manifests: the item is there, disabled, and says why; a tap does nothing. */
+    @Test
+    fun applyHereOnTheDemoClusterIsDisabledWithItsReason() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { ResourceListScreen(ListFixtures.demoNamespaceSheet(), onIntent = { intents += it }) } }
+        val item = onNode(hasText("Apply YAML here"))
+        item.assertIsNotEnabled().assert(hasText("The demo cluster does not apply manifests."))
+        item.performClick()
+        assertTrue(intents.none { it is ListIntent.ApplyHere })
+    }
+
+    /** The sign of the list's own action has no room for the reason, so a screen reader hears it before a tap. */
+    @Test
+    fun applyOfTheListSaysOnTheDemoClusterWhyItOpensNothing() {
+        val said = mapOf(
+            ListFixtures.demoNamespaces() to "Apply YAML. The demo cluster does not apply manifests",
+            ListFixtures.ready() to "Apply YAML",
+        )
+        said.forEach { (state, words) ->
+            uiTest(compactLight) {
+                setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = {}) } }
+                onNodeWithTag(APPLY_YAML_TAG).assertContentDescriptionEquals(words)
+            }
+        }
     }
 }

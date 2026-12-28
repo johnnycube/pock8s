@@ -26,6 +26,8 @@ data class HomeState(
     val now: Instant = Instant.DISTANT_PAST,
     /** The user asked for the checks that run: a pull or Refresh. Not Home that opened, and not one row, which says it itself. */
     val asked: Boolean = false,
+    /** The user asked for the demo cluster and it could not be added. */
+    val demoFailed: Boolean = false,
 ) {
     val refreshing: Boolean get() = clusters.values.any { it.checking }
 
@@ -70,6 +72,9 @@ sealed interface HomeIntent {
     data class Check(val cluster: ClusterId) : HomeIntent
 
     data class ShowAll(val expanded: Boolean) : HomeIntent
+
+    /** Without a cluster: adds the demo cluster and opens it. */
+    data object TryDemo : HomeIntent
 
     /** Home left the screen, or the app went to the background: the checks still running stop. */
     data object Left : HomeIntent

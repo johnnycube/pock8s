@@ -389,9 +389,10 @@ class DetailViewModel(
 
     /**
      * The Prometheus charts of a node, a pod or a workload, read only while the overview is on screen, as the usage.
-     * The feed reads nothing while the cluster's opt-in is off.
+     * The feed reads nothing while the cluster's opt-in is off. The demo cluster has no Prometheus and no setting for one, so there
+     * is no section and no warning that asks to set one up.
      */
-    private val prometheus: Flow<PrometheusState?> = if (prometheusFeed == null) {
+    private val prometheus: Flow<PrometheusState?> = if (prometheusFeed == null || args.cluster.isDemo) {
         flowOf(null)
     } else {
         combine(tab, objectStates.map { state -> detailOf(state)?.let(UsageCapacities::targetOf) }.distinctUntilChanged()) { tab, target ->

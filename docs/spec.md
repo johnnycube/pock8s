@@ -339,6 +339,16 @@ How Home reads the clusters:
 - **Persistence.** Per cluster the last answer's time, version (at most 64 code points, cut where the port reads it), node counts, failed and warning counts and whether it was partial (`cluster_summary`, schema v2). Object names and reasons stay in memory, so the feed is empty after a restart until a cluster answers; a remembered count says so.
 - **Pinned objects** are not built; they come after 1.0. How they will work: a star in the object's detail, at most 20, stored with the navigation favourites (a user's own choice, like a favourite namespace). Home reads each pinned object with one GET when its cluster is asked, never by a watch.
 
+### The demo cluster on the screens
+
+The demo cluster is a made-up cluster inside the app, for a user who has none at hand.
+
+- **Only on request.** Nothing adds it but a tap on **Try the demo cluster**: on Home without a cluster, below the button that adds one; on the empty Clusters screen; and at the end of the first step of adding a cluster, with a sentence on what it is. The button is there only while the demo is not, so there is one demo at most, and a tap that could not store it says so under the button. After the tap the app shows the demo's Deployments in the namespace `shop`.
+- **Always said in words.** The word Demo stands beside the cluster's code or name in the dock, the breadcrumb, the rail, the pickers, the palette, on Home, in the list of clusters, in its settings and in the question before its removal; a screen reader hears "Demo cluster" where it hears "Cluster" for any other. Above every screen of the demo stands "Demo: a made-up cluster. Nothing is sent.", which is read once on the way to the screen and never announced. The line stays while the keyboard is open, because on a phone the keyboard covers the dock. A window as low as a phone held sideways takes the line for the screen: there the word stands in the dock alone, and while the keyboard is open neither is in view.
+- **A write is a write.** The confirmation, the write window and their words are those of a real production cluster, and no step of a write knows that it is the demo.
+- **What it does not have.** Its settings show no name to change, no server, no identity and no charts, its row in the list of clusters shows no server address and no trust mark, and an object's detail has no Prometheus section. It applies no manifests: Apply YAML here is disabled with "The demo cluster does not apply manifests.", and Apply YAML of a list, in its description and after a tap, and `apply` in the palette say the same.
+- **Removal.** Removing it takes its row away; what was changed on it stays until the app's process ends; the text says that it may still be there when the demo is added again. When it was the only cluster, the empty Home follows, else the list of clusters.
+
 ### Open from another app
 
 Another app can ask pock8s to open one of the user's clusters by

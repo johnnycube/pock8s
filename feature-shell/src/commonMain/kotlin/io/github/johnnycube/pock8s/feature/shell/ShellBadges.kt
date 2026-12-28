@@ -25,6 +25,7 @@ internal object ShellBadges {
             readOnly = behindWindow && windowLeft == null,
             insecure = config.insecure,
             writeWindowLeft = windowLeft?.takeIf { behindWindow },
+            demo = config.id.isDemo,
         )
     }
 

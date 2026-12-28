@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.feature.clusters
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.guard.SecuritySettingChange
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.DetectionStatus
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -33,6 +35,7 @@ import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsInte
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ConfirmationState
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsNotice
+import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -400,5 +403,38 @@ class ClusterSettingsViewModelTest {
         assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
         viewModel.onIntent(ClusterSettingsIntent.EditName("attic 3", edit = 3))
         assertNull(viewModel.state.value.notice, "it was about the name before")
+    }
+
+    private fun demoTest(vararg others: ClusterConfig, block: suspend TestScope.(ClustersHarness, ClusterSettingsViewModel) -> Unit) =
+        runTest(UnconfinedTestDispatcher()) {
+            val harness = ClustersHarness(root = Route.Clusters)
+            (others.toList() + ClustersHarness.DEMO).forEach(harness::seed)
+            harness.navigator.drill(Route.ClusterSettings(ClusterId.DEMO))
+            val viewModel = harness.settings(backgroundScope, ClusterId.DEMO)
+            backgroundScope.launch { viewModel.state.collect {} }
+            block(harness, viewModel)
+        }
+
+    @Test
+    fun `the demo has no charts to set`() = demoTest { _, viewModel ->
+        assertEquals(true, viewModel.state.value.cluster?.demo)
+        assertNull(viewModel.state.value.charts)
+        assertNotNull(viewModel.state.value.confirmation, "how its writes are confirmed can be tried")
+    }
+
+    @Test
+    fun `removing the demo as the only cluster leads to the empty Home`() = demoTest { harness, viewModel ->
+        viewModel.onIntent(ClusterSettingsIntent.AskRemove)
+        viewModel.onIntent(ClusterSettingsIntent.ConfirmRemove)
+        assertTrue(harness.clusters.clusters.value.isEmpty())
+        assertEquals(DrillStack(Route.Home), harness.navigator.stack.value)
+    }
+
+    @Test
+    fun `removing the demo beside another cluster leads to the list`() = demoTest(lab) { harness, viewModel ->
+        viewModel.onIntent(ClusterSettingsIntent.AskRemove)
+        viewModel.onIntent(ClusterSettingsIntent.ConfirmRemove)
+        assertEquals(setOf(lab.id), harness.clusters.clusters.value.keys)
+        assertEquals(DrillStack(Route.Clusters), harness.navigator.stack.value)
     }
 }

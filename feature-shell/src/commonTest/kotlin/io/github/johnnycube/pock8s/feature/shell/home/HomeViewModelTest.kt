@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.testing.Observed
 import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.LAB
 import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.PROD
 import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.STAGING
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -360,5 +361,68 @@ class HomeViewModelTest {
         runCurrent()
         assertTrue(viewModel.state.value.refreshing)
         assertTrue(viewModel.state.value.asked)
+    }
+
+    private fun emptyHome(block: suspend TestScope.(HomeHarness, HomeViewModel) -> Unit) = runTest(StandardTestDispatcher()) {
+        val empty = HomeHarness(clusters = emptyList())
+        val viewModel = empty.viewModel(backgroundScope)
+        backgroundScope.launch { viewModel.state.collect {} }
+        runCurrent()
+        block(empty, viewModel)
+    }
+
+    @Test
+    fun `the demo is added and opened on the tap and never before it`() = emptyHome { empty, viewModel ->
+        viewModel.onIntent(HomeIntent.Opened)
+        viewModel.onIntent(HomeIntent.Refresh)
+        advanceTimeBy(1.minutes)
+        assertTrue(empty.repository.clusters.value.isEmpty(), "Home that opens adds nothing")
+
+        viewModel.onIntent(HomeIntent.TryDemo)
+        runCurrent()
+        assertEquals(setOf(ClusterId.DEMO), empty.repository.clusters.value.keys)
+        assertEquals(ClusterId.DEMO, empty.navigation.selection.value.active)
+        assertEquals(GroupKind.DEPLOYMENT, empty.navigation.state(ClusterId.DEMO).value.kind)
+        assertFalse(viewModel.state.value.demoFailed)
+    }
+
+    @Test
+    fun `a second tap while the demo is stored starts nothing`() = emptyHome { empty, viewModel ->
+        var saves = 0
+        val stored = CompletableDeferred<Unit>()
+        empty.beforeSave = {
+            saves++
+            stored.await()
+        }
+        repeat(2) {
+            viewModel.onIntent(HomeIntent.TryDemo)
+            runCurrent()
+        }
+        stored.complete(Unit)
+        runCurrent()
+        assertEquals(1, saves)
+        assertEquals(setOf(ClusterId.DEMO), empty.repository.clusters.value.keys)
+    }
+
+    @Test
+    fun `a demo that could not be stored is said until the next try or until Home is left`() = emptyHome { empty, viewModel ->
+        empty.beforeSave = { error("disk full") }
+        viewModel.onIntent(HomeIntent.TryDemo)
+        runCurrent()
+        assertTrue(viewModel.state.value.demoFailed)
+        assertNull(empty.navigation.selection.value.active)
+
+        viewModel.onIntent(HomeIntent.Left)
+        runCurrent()
+        assertFalse(viewModel.state.value.demoFailed)
+
+        viewModel.onIntent(HomeIntent.TryDemo)
+        runCurrent()
+        assertTrue(viewModel.state.value.demoFailed)
+        empty.beforeSave = {}
+        viewModel.onIntent(HomeIntent.TryDemo)
+        runCurrent()
+        assertFalse(viewModel.state.value.demoFailed)
+        assertEquals(ClusterId.DEMO, empty.navigation.selection.value.active)
     }
 }

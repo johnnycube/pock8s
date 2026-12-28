@@ -39,6 +39,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.add_activity_addin
 import io.github.johnnycube.pock8s.feature.clusters.resources.add_activity_importing
 import io.github.johnnycube.pock8s.feature.clusters.resources.add_activity_reading
 import io.github.johnnycube.pock8s.feature.clusters.resources.add_body
+import io.github.johnnycube.pock8s.feature.clusters.resources.add_demo_body
+import io.github.johnnycube.pock8s.feature.clusters.resources.add_demo_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.add_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.done_check_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.done_check_server_body
@@ -89,6 +91,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.source_paste
 import io.github.johnnycube.pock8s.feature.clusters.resources.source_paste_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.source_qr
 import io.github.johnnycube.pock8s.feature.clusters.resources.source_qr_body
+import io.github.johnnycube.pock8s.ui.context.TryDemo
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
@@ -165,7 +168,7 @@ fun AddClusterScreen(state: AddClusterState, onIntent: (AddClusterIntent) -> Uni
         said = state.review?.takeIf { state.step == AddStep.REVIEW }?.let { reviewSummary(it) },
     ) {
         when (state.step) {
-            AddStep.CHOOSE -> ChooseSource(state.busy, onIntent)
+            AddStep.CHOOSE -> ChooseSource(state, onIntent)
             AddStep.PASTE -> PasteStep(state.paste, state.typed, state.busy, onIntent)
             AddStep.MANUAL -> ManualStep(state.manual, state.typed, state.manualErrors, state.busy, onIntent)
             AddStep.REVIEW -> state.review?.let {
@@ -190,7 +193,7 @@ private fun Notice(notice: AddNotice, onIntent: (AddClusterIntent) -> Unit) {
 }
 
 @Composable
-private fun ChooseSource(busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+private fun ChooseSource(state: AddClusterState, onIntent: (AddClusterIntent) -> Unit) {
     Text(stringResource(Res.string.add_body), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
     val sources = listOf(
         Source(SourceKind.FILE, Pock8sIcons.Namespace, Res.string.source_file, Res.string.source_file_body),
@@ -204,10 +207,20 @@ private fun ChooseSource(busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
             row.forEach { source ->
                 SourceCard(
                     source,
-                    enabled = !busy,
+                    enabled = !state.busy,
                     Modifier.weight(1f),
                 ) { onIntent(AddClusterIntent.Choose(source.kind)) }
             }
+        }
+    }
+    if (state.demoOffered) {
+        Section(stringResource(Res.string.add_demo_title)) {
+            Text(
+                stringResource(Res.string.add_demo_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Pock8sTheme.colors.textMuted,
+            )
+            TryDemo(state.demoFailed, { onIntent(AddClusterIntent.TryDemo) }, enabled = !state.busy)
         }
     }
 }

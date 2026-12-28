@@ -45,6 +45,9 @@
     <string name="shell_activity_none">Nothing is running. Logs, terminals and port-forwards will show here.</string>
     <string name="shell_activity">Activity</string>
 
+    <!-- Above every screen of the demo cluster. -->
+    <string name="shell_demo_band">Demo: a made-up cluster. Nothing is sent.</string>
+
     <!-- Another app's request to open a cluster (spec, "Open from another app"). The app is never named: pock8s does not
          know for sure which app sent it. -->
     <string name="open_cluster_question_title">Open this cluster?</string>

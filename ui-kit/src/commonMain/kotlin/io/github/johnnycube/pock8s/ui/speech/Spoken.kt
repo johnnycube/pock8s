@@ -200,7 +200,8 @@ fun <T> keptWhileRead(tag: String, words: T, subject: Any? = null): T {
 /** Whether a full stop ends this text; the last of several dots, as in "Back-off...", is none. */
 private fun String.endsWithFullStop(): Boolean = endsWith(".") && !endsWith("..")
 
-private fun String.withoutFullStop(): String = if (endsWithFullStop()) dropLast(1) else this
+/** A sentence at the end of a control's description, without the full stop that a screen reader says itself ([spokenInRow]). */
+fun String.withoutFullStop(): String = if (endsWithFullStop()) dropLast(1) else this
 
 /** [parts] one after the other, each with one full stop, whether it came with one or not. */
 fun sentences(parts: List<String>): String = parts.filter { it.isNotBlank() }.joinToString(" ") { it.trimEnd('.', ' ') + "." }

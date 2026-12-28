@@ -1,9 +1,12 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.palette.Destination
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -68,5 +71,28 @@ class ApplyEntryTest {
 
         run()
         assertEquals(3, harness.navigator.stack.value.routes.size, "this cluster's screen is kept")
+    }
+
+    /** The demo cluster applies no manifests: the row says so, and running it changes nothing. */
+    @Test
+    fun applyOnTheDemoClusterSaysThatItIsNotThere() = runTest(UnconfinedTestDispatcher()) {
+        val harness = PaletteHarness()
+        val demo = Fixtures.cluster(id = ClusterId.DEMO.value, name = "demo", code = "DEMO", defaultNamespace = "shop")
+        harness.repository.save(demo)
+        harness.sessions.session(demo.id).discovery.ready(Fixtures.catalog)
+        harness.navigation.selection.value = ClusterSelection(active = demo.id)
+        val viewModel = harness.viewModel(backgroundScope)
+        val effects = mutableListOf<PaletteEffect>()
+        backgroundScope.launch { viewModel.state.collect {} }
+        backgroundScope.launch { viewModel.effects.collect { effects += it } }
+        val before = harness.navigator.stack.value
+
+        viewModel.onIntent(PaletteIntent.Type("apply"))
+        val row = viewModel.state.value.rows.first() as PaletteRow.Command
+        assertEquals(Preview.NotAvailable("apply", Unavailable.NOT_IN_DEMO), row.preview)
+        viewModel.onIntent(PaletteIntent.Run(row))
+
+        assertEquals(before, harness.navigator.stack.value)
+        assertTrue(effects.isEmpty(), "the palette stays open with the reason")
     }
 }

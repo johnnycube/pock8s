@@ -394,12 +394,16 @@ class ResourceListViewModel(
                     )
                 }
             }
-            ListIntent.ApplyYaml -> navigator.drill(Route.Apply(args.cluster, (args.scope as? NamespaceScope.Named)?.name))
+            ListIntent.ApplyYaml -> if (args.cluster.isDemo) {
+                ui.update { it.copy(message = ListMessage.NoApplyInDemo) }
+            } else {
+                navigator.drill(Route.Apply(args.cluster, (args.scope as? NamespaceScope.Named)?.name))
+            }
             is ListIntent.ApplyHere -> {
                 val sheet = ui.value.sheet
                 ui.update { it.copy(sheet = null) }
                 if (sheet != null && sheet.row.key == intent.key &&
-                    sheet.applyHere
+                    sheet.applyHereEnabled
                 ) {
                     navigator.drill(Route.Apply(args.cluster, sheet.row.ref.name))
                 }
@@ -631,6 +635,7 @@ class ResourceListViewModel(
                     ),
                     logs = logs,
                     checking = true,
+                    demo = args.cluster.isDemo,
                 ),
             )
         }

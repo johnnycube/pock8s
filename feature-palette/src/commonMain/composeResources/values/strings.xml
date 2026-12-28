@@ -44,6 +44,8 @@
     <string name="palette_needs_selection">%1$s needs an object</string>
     <string name="palette_needs_selection_body">Open an object first, then run it again.</string>
     <string name="palette_no_logs">%1$s needs a pod or a workload</string>
+    <string name="palette_not_in_demo">%1$s does not run on the demo cluster</string>
+    <string name="palette_not_in_demo_body">The demo cluster does not apply manifests.</string>
     <string name="palette_denied">No permission for %1$s</string>
     <string name="palette_restricted">restricted</string>
     <string name="palette_restricted_body">Restricted: no permission to list this kind here. Its list asks the cluster again and names what is missing.</string>

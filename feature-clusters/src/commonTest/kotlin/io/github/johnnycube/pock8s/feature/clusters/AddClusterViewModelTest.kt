@@ -2,7 +2,9 @@ package io.github.johnnycube.pock8s.feature.clusters
 
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -605,5 +607,50 @@ class AddClusterViewModelTest {
         assertFalse(viewModel.state.value.paste.tooLarge)
         viewModel.onIntent(AddClusterIntent.SubmitPaste)
         assertEquals(AddStep.REVIEW, viewModel.state.value.step)
+    }
+
+    @Test
+    fun `the demo is offered while it is not there and added and opened on the tap alone`() = addTest { harness, viewModel ->
+        assertTrue(viewModel.state.value.demoOffered)
+        assertTrue(harness.clusters.clusters.value.isEmpty(), "the screen that opens adds nothing")
+
+        viewModel.onIntent(AddClusterIntent.TryDemo)
+        assertEquals(setOf(ClusterId.DEMO), harness.clusters.clusters.value.keys)
+        assertEquals(ClusterId.DEMO, harness.navigation.selection.value.active)
+        assertEquals(GroupKind.DEPLOYMENT, harness.navigation.state(ClusterId.DEMO).value.kind)
+        assertFalse(viewModel.state.value.demoOffered, "there is one demo cluster")
+    }
+
+    @Test
+    fun `beside real clusters the demo is offered too and not while the clusters cannot be read`() {
+        addTest(ClustersHarness().apply { seed(Fixtures.cluster()) }) { _, viewModel -> assertTrue(viewModel.state.value.demoOffered) }
+        addTest(ClustersHarness().apply { seed(ClustersHarness.DEMO) }) { _, viewModel -> assertFalse(viewModel.state.value.demoOffered) }
+        addTest(ClustersHarness().apply { clustersUnreadable = true }) { _, viewModel -> assertFalse(viewModel.state.value.demoOffered) }
+    }
+
+    @Test
+    fun `a second tap while the demo is stored starts nothing`() = addTest { harness, viewModel ->
+        var saves = 0
+        val stored = CompletableDeferred<Unit>()
+        harness.beforeSave = {
+            saves++
+            stored.await()
+        }
+        repeat(2) { viewModel.onIntent(AddClusterIntent.TryDemo) }
+        stored.complete(Unit)
+        assertEquals(1, saves)
+    }
+
+    @Test
+    fun `a demo that could not be stored is said and can be tried again`() = addTest { harness, viewModel ->
+        harness.beforeSave = { error("disk full") }
+        viewModel.onIntent(AddClusterIntent.TryDemo)
+        assertTrue(viewModel.state.value.demoFailed && viewModel.state.value.demoOffered)
+        assertNull(harness.navigation.selection.value.active)
+
+        harness.beforeSave = {}
+        viewModel.onIntent(AddClusterIntent.TryDemo)
+        assertFalse(viewModel.state.value.demoFailed)
+        assertEquals(ClusterId.DEMO, harness.navigation.selection.value.active)
     }
 }

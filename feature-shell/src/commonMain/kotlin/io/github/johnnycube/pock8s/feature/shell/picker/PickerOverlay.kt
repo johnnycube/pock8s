@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,7 +98,9 @@ import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import io.github.johnnycube.pock8s.ui.context.DemoMark
 import io.github.johnnycube.pock8s.ui.context.countdown
+import io.github.johnnycube.pock8s.ui.context.demoWord
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
@@ -594,6 +597,7 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
             // "Not selected" after every other row would say nothing new.
             .semantics { if (row.selected) selected = true }
             .rowWords(
+                demoWord().takeIf { row.cluster?.demo == true },
                 row.cluster?.code,
                 label,
                 row.cluster?.let { environmentName(it.environment) },
@@ -637,12 +641,15 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                 if (allNamespaces) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.text)
                 } else {
-                    UntrustedText(
-                        label,
-                        style = Pock8sTheme.type.mono,
-                        color = if (row.restricted) colors.textMuted else colors.text,
-                        maxLines = lines,
-                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        UntrustedText(
+                            label,
+                            style = Pock8sTheme.type.mono,
+                            color = if (row.restricted) colors.textMuted else colors.text,
+                            maxLines = lines,
+                        )
+                        if (row.cluster?.demo == true) DemoMark()
+                    }
                 }
                 // The word beside the square, whose pattern not everybody can tell; the square then says nothing itself.
                 row.cluster?.let {

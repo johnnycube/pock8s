@@ -47,6 +47,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_question
 import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_question_title
 import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_stay
 import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.context.DemoMark
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -171,6 +172,7 @@ private fun ClusterCard(choice: OpenClusterChoice, modifier: Modifier = Modifier
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 EnvironmentTag(choice.badge.environment, ownStop = false)
                 UntrustedText(choice.badge.code, style = Pock8sTheme.type.monoSmall)
+                if (choice.badge.demo) DemoMark()
             }
             UntrustedText(choice.badge.name, style = MaterialTheme.typography.titleMedium, maxLines = Int.MAX_VALUE)
             UntrustedText(

@@ -48,6 +48,7 @@ import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialIntent
 import io.github.johnnycube.pock8s.feature.clusters.credential.ClusterCredentialState
 import io.github.johnnycube.pock8s.feature.clusters.credential.ConfirmIdentityState
+import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListIntent
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListState
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginIntent
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginState
@@ -95,7 +96,8 @@ object ClustersSamples {
         }
     }
 
-    fun addChoose(): AddClusterState = AddClusterState()
+    /** As a new user finds it: the demo cluster is not there. */
+    fun addChoose(): AddClusterState = add {}
 
     fun addPaste(): AddClusterState = add {
         onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
@@ -383,6 +385,33 @@ object ClustersSamples {
                 viewModel.onIntent(ClusterCredentialIntent.SubmitPaste)
             }
         }
+    }
+
+    /** The settings of the demo cluster, alone in the app. */
+    fun demoSettings(confirmRemove: Boolean = false): ClusterSettingsState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(ClustersHarness.DEMO)
+        return drive { scope ->
+            val viewModel = harness.settings(scope, ClusterId.DEMO)
+            viewModel.state to { if (confirmRemove) viewModel.onIntent(ClusterSettingsIntent.AskRemove) }
+        }
+    }
+
+    /** No cluster yet; [demoFailed] after a tap on the demo that could not be stored. */
+    fun emptyList(demoFailed: Boolean = false): ClusterListState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.beforeSave = { error("disk full") }
+        return drive { scope ->
+            val viewModel = harness.list(scope)
+            viewModel.state to { if (demoFailed) viewModel.onIntent(ClusterListIntent.TryDemo) }
+        }
+    }
+
+    fun listWithDemo(): ClusterListState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(ClustersHarness.DEMO)
+        harness.seed(oidcCluster)
+        return drive { scope -> harness.list(scope).state to {} }
     }
 
     fun list(): ClusterListState {

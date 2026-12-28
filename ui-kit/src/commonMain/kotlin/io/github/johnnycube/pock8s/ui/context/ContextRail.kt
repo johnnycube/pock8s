@@ -168,6 +168,7 @@ private fun RailCluster(cluster: ClusterBadge, active: Boolean, onClick: () -> U
                     maxLines = if (largeFont() && cluster.name.any { !it.isLetterOrDigit() }) 2 else 1,
                     autoSize = railAutoSize(name),
                 )
+                if (cluster.demo) DemoMark(Modifier.padding(top = 2.dp), autoSize = railAutoSize(name))
             }
             // As high as the text beside it, which gives the tile its height.
             Box(Modifier.matchParentSize()) {

@@ -37,6 +37,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_events
 import io.github.johnnycube.pock8s.feature.resources.generated.action_logs
 import io.github.johnnycube.pock8s.feature.resources.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
+import io.github.johnnycube.pock8s.feature.resources.generated.apply_not_in_demo
 import io.github.johnnycube.pock8s.feature.resources.generated.details
 import io.github.johnnycube.pock8s.feature.resources.generated.details_hint
 import io.github.johnnycube.pock8s.feature.resources.generated.logs_missing_permission
@@ -53,6 +54,7 @@ import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.speech.sentences
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
+import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.text.NAME_LINES
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -133,7 +135,11 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             SheetItem(Res.string.action_yaml) { onIntent(ListIntent.Read(key, ReadAction.YAML)) }
             SheetItem(Res.string.action_events) { onIntent(ListIntent.Read(key, ReadAction.EVENTS)) }
             // Opens the apply screen in this namespace; the apply itself goes through its own review.
-            if (sheet.applyHere) SheetItem(Res.string.action_apply_here) { onIntent(ListIntent.ApplyHere(key)) }
+            if (sheet.applyHereEnabled) {
+                SheetItem(Res.string.action_apply_here) { onIntent(ListIntent.ApplyHere(key)) }
+            } else if (sheet.applyHere) {
+                UnavailableItem(Res.string.action_apply_here, Res.string.apply_not_in_demo)
+            }
             SheetItem(Res.string.action_copy_name) {
                 // The shell says of a refused copy that it was; the sheet closes either way.
                 onIntent(if (copy(ref.name)) ListIntent.NameCopied else ListIntent.DismissActions)
@@ -142,7 +148,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             // Otherwise the item keeps its place, disabled, and says why (nothing is hidden silently).
             val command = sheet.kubectl
             if (command == null) {
-                UnsafeCommandItem()
+                UnavailableItem(Res.string.action_copy_kubectl, Res.string.action_copy_kubectl_unsafe)
             } else {
                 SheetItem(Res.string.action_copy_kubectl) {
                     copy(command)
@@ -178,10 +184,10 @@ private fun SheetItem(label: StringResource, onClick: () -> Unit) {
     )
 }
 
-/** "Copy kubectl command" for an object whose name or namespace cannot go into a shell as it is. */
+/** An item that keeps its place, disabled, with the [reason] under its name: a command that is unsafe to paste, Apply in the demo. */
 @Composable
-private fun UnsafeCommandItem() {
-    val reason = stringResource(Res.string.action_copy_kubectl_unsafe)
+private fun UnavailableItem(label: StringResource, reason: StringResource) {
+    val why = stringResource(reason)
     Column(
         Modifier
             .fillMaxWidth()
@@ -191,11 +197,11 @@ private fun UnsafeCommandItem() {
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Text(
-            stringResource(Res.string.action_copy_kubectl),
+            stringResource(label),
             style = MaterialTheme.typography.bodyLarge,
             color = Pock8sTheme.colors.textMuted,
         )
-        Text(reason, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+        Text(why, Modifier.spokenInRow(why), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
     }
 }
 

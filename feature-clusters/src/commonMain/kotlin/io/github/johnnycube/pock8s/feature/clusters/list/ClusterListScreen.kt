@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.clusters.list
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +35,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.list_empty
 import io.github.johnnycube.pock8s.feature.clusters.resources.list_not_pinned
 import io.github.johnnycube.pock8s.feature.clusters.resources.list_pinned
 import io.github.johnnycube.pock8s.feature.clusters.resources.list_title
+import io.github.johnnycube.pock8s.ui.context.DemoMark
+import io.github.johnnycube.pock8s.ui.context.TryDemo
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.environment.environmentName
@@ -52,7 +55,7 @@ object ListTags {
     fun row(code: String): String = "clusters-row-$code"
 }
 
-/** The configured clusters with their trust at a glance. A row opens the cluster's settings. */
+/** The configured clusters with their trust at a glance; the demo cluster has no server to trust. A row opens the cluster's settings. */
 @Composable
 fun ClusterListScreen(state: ClusterListState, onIntent: (ClusterListIntent) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     ClusterPage(stringResource(Res.string.list_title), onBack = onBack, modifier = modifier) {
@@ -70,6 +73,7 @@ fun ClusterListScreen(state: ClusterListState, onIntent: (ClusterListIntent) -> 
             onClick = { onIntent(ClusterListIntent.Add) },
             modifier = Modifier.testTag(ListTags.ADD),
         )
+        if (state.loaded && state.clusters.isEmpty()) TryDemo(state.demoFailed, { onIntent(ClusterListIntent.TryDemo) })
     }
 }
 
@@ -90,7 +94,10 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
         )
     }
     val name = @Composable {
-        UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium, maxLines = lines)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            UntrustedText(cluster.name, style = MaterialTheme.typography.titleMedium, maxLines = lines)
+            if (cluster.demo) DemoMark()
+        }
     }
     val environment = @Composable {
         Text(environmentName(cluster.environment), style = MaterialTheme.typography.labelMedium, color = colors.text)
@@ -116,11 +123,11 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
                 if (!stacked) name()
                 if (!large) {
                     if (!wide) environment()
-                    server()
+                    if (!cluster.demo) server()
                 }
             }
             if (wide) EnvironmentTag(cluster.environment, ownStop = false)
-            if (!stacked) ConnectionMark(cluster, wide)
+            if (!stacked && !cluster.demo) ConnectionMark(cluster, wide)
             Icon(
                 Pock8sIcons.ChevronRight,
                 contentDescription = null,
@@ -133,10 +140,10 @@ private fun ClusterLine(cluster: ClusterSummary, onClick: () -> Unit) {
             name()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 environment()
-                ConnectionMark(cluster, wide)
+                if (!cluster.demo) ConnectionMark(cluster, wide)
             }
         }
-        if (large) server()
+        if (large && !cluster.demo) server()
     }
 }
 

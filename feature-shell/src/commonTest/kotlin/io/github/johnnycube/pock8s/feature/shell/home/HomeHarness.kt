@@ -4,13 +4,16 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.SummaryPolicy
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSummaryStore
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSummaryPort
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenDemoCluster
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
@@ -29,11 +32,23 @@ class HomeHarness(clusters: List<ClusterConfig> = listOf(ShellHarness.PROD.copy(
     val sessions = FakeClusterSessions()
     val store = FakeClusterSummaryStore()
     val now = MutableStateFlow(time.now())
+    val navigation = FakeNavigationStateStore()
+
+    /** Runs before a cluster is stored: a phone whose storage takes its time, or that has none left. */
+    var beforeSave: suspend () -> Unit = {}
+    private val storedClusters = object : ClusterRepository by repository {
+        override suspend fun save(config: ClusterConfig) {
+            beforeSave()
+            repository.save(config)
+        }
+    }
 
     val useCases = HomeUseCases(
         observeClusters = ObserveClusters(repository),
         observeLastKnown = ObserveLastKnownSummaries(store, repository),
         observeLiveClusters = ObserveLiveClusters(sessions),
+        addDemoCluster = AddDemoCluster(storedClusters, { ShellHarness.DEMO.copy(addedAt = it) }, time),
+        openDemoCluster = OpenDemoCluster(repository, navigation),
         refresh = RefreshClusterSummaries(sessions, repository, FakeNavigationStateStore(), store, time, time, SummaryPolicy.Default),
         timeSource = time,
     )
