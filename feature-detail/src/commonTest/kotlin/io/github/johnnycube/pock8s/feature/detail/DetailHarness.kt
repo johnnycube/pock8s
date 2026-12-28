@@ -110,9 +110,12 @@ class RecordingNavigator(root: Route = Route.Home) : Navigator {
 }
 
 /** One cluster with discovery ready and the detail use cases wired to fakes. */
-class DetailHarness(val time: TestTime = TestTime()) {
+class DetailHarness(
+    val time: TestTime = TestTime(),
+    /** Those of another rig, where a test has the detail and the editor on one cluster. */
+    val sessions: FakeClusterSessions = FakeClusterSessions(),
+) {
     val cluster: ClusterId = ClusterId("lab")
-    val sessions: FakeClusterSessions = FakeClusterSessions()
     val session = sessions.session(cluster).also { it.discovery.ready(Fixtures.catalog) }
     val store: FakeNavigationStateStore = FakeNavigationStateStore()
     val navigator: RecordingNavigator = RecordingNavigator()

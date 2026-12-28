@@ -116,6 +116,23 @@ class YamlViewerState(
         return true
     }
 
+    private var document: YamlDocument? = null
+
+    /** Shows [next]: when it is a newer text of the object, the folds closed in the one before stay closed. */
+    internal fun show(next: YamlDocument) {
+        val before = document
+        document = next
+        if (before != null && before !== next) collapsed = next.foldsFrom(before, collapsed)
+    }
+
+    /** A newer text may have fewer matches: the current one is then the last of them, and the view stays where it is. */
+    internal fun keepWithin(count: Int) {
+        val last = (count - 1).coerceAtLeast(0)
+        if (current <= last) return
+        if (jumpedTo == query to current) jumpedTo = query to last
+        current = last
+    }
+
     /** A query typed: its first hit is the current one, and the view jumps to it, also when the same text is typed again. */
     fun search(text: String) {
         query = text
@@ -166,7 +183,8 @@ fun YamlViewer(
         color = Pock8sTheme.colors.text,
         background = Pock8sTheme.colors.escapeBackground,
     )
-    val matches = remember(document, state.query) { document.search(state.query) }
+    remember(document, state) { state.show(document) }
+    val matches = remember(document, state.query) { document.search(state.query).also { state.keepWithin(it.size) } }
     val visible = remember(document, state.collapsed) { document.visibleLines(state.collapsed) }
     val currentLine = matches.getOrNull(state.current)?.line
     val gutterDigits = document.lineCount.toString().length

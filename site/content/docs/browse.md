@@ -342,6 +342,9 @@ The YAML tab shows the object with syntax highlighting, line numbers and folding
 previous match, collapse or expand everything, and copy the YAML. On a phone held sideways all of this stands in one row. The YAML is copied as sensitive and taken off the
 clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 
+The text follows the object while the tab is open: after a save, an action or a change by someone else it is read
+again, at most every 5 seconds. Your search, the closed folds and the line number you scrolled to stay.
+
 **Edit YAML** stands at the top of the tab and opens the [YAML editor](../edit/), as on the overview. It follows the
 same rules there: without `update` on the object it has a lock, with the permission it needs beside it, or under it on
 a narrow phone or with large text (the overview has **Copy check** for it), and a kind whose API offers no `update`

@@ -1,5 +1,8 @@
 package io.github.johnnycube.pock8s.feature.detail
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_LIST_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_SEARCH_TAG
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
@@ -129,6 +133,34 @@ class DetailRestorationTest {
         waitForIdle()
 
         assertEquals(match, firstShownLine())
+    }
+
+    /** The object changed while its YAML is read: the place, the search and the closed folds stay, and the view does not jump. */
+    @Test
+    fun aNewerTextKeepsThePlaceTheSearchAndTheFolds() = uiTest(mediumLight) {
+        val text = YamlSamples.large(2_000)
+        var state by mutableStateOf(DetailFixtures.deploymentYaml(text))
+        setContent { Themed(mediumLight) { DetailFixtures.Screen(state, ScreenshotSize.MEDIUM) } }
+        onNodeWithTag(yamlLineTag(2)).performClick()
+        onNodeWithTag(YAML_SEARCH_TAG).performTextInput("name: host-")
+        onNodeWithContentDescription("Previous match").performClick()
+        waitForIdle()
+        onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(900)
+        waitForIdle()
+        val scrolled = firstShownLine()
+
+        // One line more in the closed fold, and the last match gone.
+        val newer = text.replace("  name: huge", "  name: huge\n  resourceVersion: \"2\"")
+        val last = newer.lastIndexOf("- name: host-")
+        state = DetailFixtures.deploymentYaml(newer.replaceRange(last, last + 6, "- nom"))
+        waitForIdle()
+
+        assertEquals(scrolled, firstShownLine())
+        val matches = YamlDocument.parse(newer).search("name: host-").size - 1
+        onNodeWithText("$matches of $matches").assertExists()
+        onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(0)
+        assertEquals(0, onAllNodesWithTag(yamlLineTag(3)).fetchSemanticsNodes().size, "metadata stays folded")
+        assertEquals(0, onAllNodesWithTag(yamlLineTag(4)).fetchSemanticsNodes().size, "with its new line")
     }
 
     /** The first YAML line on screen, by its tag. */

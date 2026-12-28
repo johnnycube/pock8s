@@ -44,7 +44,11 @@ one. "Known problems" is near the end, "Install and verify" is last.
 
 ## New since 0.9.0
 
-Nothing yet.
+### Fixes
+
+- **The YAML tab after a change.** After a save in **Edit YAML**, an action or a change by someone else, the YAML tab of
+  the detail kept the old text and `resourceVersion` until you closed the detail and opened it again. It now shows the
+  new text. The editor was not affected: it always read the object anew.
 
 ## Known problems
 

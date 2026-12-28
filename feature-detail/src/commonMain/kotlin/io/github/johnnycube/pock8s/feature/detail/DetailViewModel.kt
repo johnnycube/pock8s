@@ -87,6 +87,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -96,6 +97,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -104,6 +106,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
@@ -144,7 +147,8 @@ fun interface DetailAccess {
  *
  * Events and YAML load the first time their tab opens, so a detail pane that follows the list selection on a tablet
  * does not open a watch and fetch a YAML for every row the user passes. The YAML is highlighted and folded on
- * [computation]. The selected tab lives in [savedState], so it survives process death as well as rotation.
+ * [computation], and read again while its tab is open and the watch says that the object changed ([keepYamlCurrent]).
+ * The selected tab lives in [savedState], so it survives process death as well as rotation.
  *
  * A field's description is read from the cluster's schema when the user asks for it and not before: opening a detail
  * downloads no schema. The open description is saved as its path and asked again after process death.
@@ -194,6 +198,12 @@ class DetailViewModel(
     private val prompt = FailurePrompt(navigator)
     private val eventsWanted = MutableStateFlow(false)
     private val yaml = MutableStateFlow<YamlTabState>(YamlTabState.NotLoaded)
+
+    /**
+     * The object's versions the YAML on the tab stands for: its own, and the one the detail had when it was asked for,
+     * which it is at least as new as. Null while no YAML is shown.
+     */
+    private val yamlVersions = MutableStateFlow<Set<String>?>(null)
     private val actions = MutableStateFlow(
         DetailActions(drill = drillWordOf(null), logs = logsAction(), shell = shellAction(), forwarding = portForwardAction()),
     )
@@ -413,7 +423,10 @@ class DetailViewModel(
         val field: FieldSheet?,
     )
 
-    private val extras: Flow<Extras> = combine(events, yaml, shownActions, message, field, ::Extras)
+    /** The YAML, kept current only while the state is collected: a detail behind the editor or another screen reads nothing. */
+    private val currentYaml: Flow<YamlTabState> = merge(yaml, flow { keepYamlCurrent() })
+
+    private val extras: Flow<Extras> = combine(events, currentYaml, shownActions, message, field, ::Extras)
 
     private val revealState: Flow<RevealModel> = reveal?.state ?: flowOf(RevealModel())
 
@@ -652,11 +665,57 @@ class DetailViewModel(
 
     private fun loadYaml() {
         yamlJob?.cancel()
+        yamlVersions.value = null
         yaml.value = YamlTabState.Loading
         yamlJob = viewModelScope.launch {
-            yaml.value = when (val outcome = getObjectYaml(args.cluster, ref)) {
-                is Outcome.Failure -> YamlTabState.Failed(outcome.failure)
-                is Outcome.Success -> YamlTabState.Ready(withContext(computation) { YamlDocument.parse(outcome.value) }, outcome.value)
+            val known = latest.value?.resourceVersion
+            when (val outcome = getObjectYaml(args.cluster, ref)) {
+                is Outcome.Failure -> yaml.value = YamlTabState.Failed(outcome.failure)
+                is Outcome.Success -> showYaml(outcome.value, known)
+            }
+        }
+    }
+
+    private suspend fun showYaml(text: String, known: String?) {
+        val document = withContext(computation) { YamlDocument.parse(text) }
+        yaml.value = YamlTabState.Ready(document, text)
+        yamlVersions.value = setOfNotNull(document.resourceVersion, known)
+    }
+
+    /**
+     * Reads the YAML again when the watch has a version of the object that the shown text does not stand for: after a
+     * save, an action or anyone else's change. Only while the YAML tab is open and the object is there; a change behind
+     * another tab is read when the tab opens. The first change is read at once, further ones at most every
+     * [YAML_REFRESH_INTERVAL], and the last one always.
+     */
+    private suspend fun keepYamlCurrent(): Nothing {
+        val watched = objectStates.map { (it as? ObjectState.Ready)?.detail?.resourceVersion }.distinctUntilChanged()
+        val due = combine(tab, yamlVersions, watched) { tab, shown, version ->
+            version?.takeIf { tab == DetailTab.YAML && shown != null && it !in shown }
+        }
+        while (true) {
+            refreshYaml(due.filterNotNull().first())
+            delay(YAML_REFRESH_INTERVAL)
+        }
+    }
+
+    /** The text on the tab stays until the new one is there, so the reader keeps the place. */
+    private suspend fun refreshYaml(version: String) {
+        when (val outcome = getObjectYaml(args.cluster, ref)) {
+            is Outcome.Success -> showYaml(outcome.value, version)
+            is Outcome.Failure -> {
+                val failure = outcome.failure
+                when {
+                    // Deleted since: the watch says so, over the last text.
+                    failure is KubeFailure.NotFound -> yamlVersions.update { it?.plus(version) }
+                    // The detail tells a lost connection itself; the next round tries again.
+                    failure.passes() -> Unit
+                    // Nothing a repeat would change: said with its Retry, rather than an old text shown as the object's.
+                    else -> {
+                        yamlVersions.value = null
+                        yaml.value = YamlTabState.Failed(failure)
+                    }
+                }
             }
         }
     }
@@ -902,6 +961,9 @@ class DetailViewModel(
         const val BEFORE_ANY_CHANGE = -1L
         const val MAX_OWNER_DEPTH = 4
         val OWNER_TIMEOUT = 3.seconds
+
+        /** Between two reads of the YAML of an object that keeps changing, such as a Lease or a rollout's status. */
+        val YAML_REFRESH_INTERVAL = 5.seconds
     }
 }
 
@@ -933,3 +995,14 @@ internal object Conditions {
         }
     }
 }
+
+/** Whether the same read may work a little later: the connection, the lock, a busy or a broken server, a renewed sign-in. */
+private fun KubeFailure.passes(): Boolean = when (this) {
+    is KubeFailure.Unreachable, KubeFailure.Timeout, KubeFailure.SessionClosed, KubeFailure.VaultLocked,
+    is KubeFailure.TooManyRequests, KubeFailure.SignInRenewed,
+    -> true
+    is KubeFailure.Server -> code >= SERVER_ERROR
+    else -> false
+}
+
+private const val SERVER_ERROR = 500

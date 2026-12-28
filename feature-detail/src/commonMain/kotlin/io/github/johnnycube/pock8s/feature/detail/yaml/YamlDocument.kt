@@ -21,6 +21,16 @@ class YamlDocument internal constructor(
 ) {
     val lineCount: Int get() = lines.size
 
+    /** `metadata.resourceVersion` as the text has it: the version of the object it shows. Null when it has none. */
+    val resourceVersion: String? by lazy {
+        val metadata = lines.indexOfFirst { it.text.trimEnd() == "metadata:" }
+        val fields = if (metadata < 0) IntRange.EMPTY else metadata + 1..foldEnds[metadata]
+        val indent = fields.firstOrNull()?.let { lines[it].indent }
+        fields.firstOrNull { lines[it].indent == indent && lines[it].text.trimStart().startsWith(VERSION_KEY) }
+            ?.let { lines[it].text.substringAfter(VERSION_KEY).trim().trim('"', '\'') }
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     fun foldEnd(line: Int): Int? = foldEnds[line].takeIf { it >= 0 }
 
     fun isFoldable(line: Int): Boolean = foldEnds[line] >= 0
@@ -47,6 +57,35 @@ class YamlDocument internal constructor(
     /** Every fold start, for "collapse all". */
     fun foldStarts(): Set<Int> = foldEnds.indices.filterTo(HashSet()) { foldEnds[it] >= 0 }
 
+    /**
+     * The folds of this text that were closed as [collapsed] in [old], an earlier text of the same object. A fold is
+     * found again by its line and the lines it is nested in, so lines added above it do not close another in its place.
+     */
+    fun foldsFrom(old: YamlDocument, collapsed: Set<Int>): Set<Int> {
+        if (collapsed.isEmpty()) return collapsed
+        val closed = HashSet<String>()
+        old.forEachFold { line, place -> if (line in collapsed) closed += place }
+        val found = HashSet<Int>()
+        forEachFold { line, place -> if (place in closed) found += line }
+        return found
+    }
+
+    /** Each fold start in order with its place: the text of the folds around it and its own, numbered among equals. */
+    private fun forEachFold(visit: (line: Int, place: String) -> Unit) {
+        val around = ArrayList<Pair<Int, String>>()
+        val seen = HashMap<String, Int>()
+        for (line in lines.indices) {
+            if (foldEnds[line] < 0) continue
+            while (around.isNotEmpty() && around.last().first < line) around.removeAt(around.lastIndex)
+            val place = around.lastOrNull()?.second.orEmpty() + "\n" + lines[line].text.trim()
+            val count = seen.getOrElse(place) { 0 }
+            seen[place] = count + 1
+            val numbered = "$place\t$count"
+            around += foldEnds[line] to numbered
+            visit(line, numbered)
+        }
+    }
+
     /** Lines containing [query], ignoring case. Every occurrence on a line counts once per line, in line order. */
     fun search(query: String): List<YamlMatch> {
         if (query.isEmpty()) return emptyList()
@@ -62,6 +101,8 @@ class YamlDocument internal constructor(
     }
 
     companion object {
+        private const val VERSION_KEY = "resourceVersion:"
+
         fun parse(text: String): YamlDocument {
             val raw = text.removeSuffix("\n").split('\n').map { it.removeSuffix("\r") }
             val lines = YamlHighlighter.highlight(raw)

@@ -74,6 +74,29 @@ class YamlDocumentTest {
     }
 
     @Test
+    fun theVersionIsTheObjectsOwn() {
+        fun version(text: String) = YamlDocument.parse(text).resourceVersion
+        val nested = "metadata:\n  labels:\n    resourceVersion: \"1\"\n  resourceVersion: \"7\"\nspec:\n  resourceVersion: \"2\""
+        assertEquals("7", version(nested))
+        assertEquals("7", version("metadata:\n  resourceVersion: 7"))
+        assertNull(version("data:\n  resourceVersion: \"2\""))
+        assertNull(version("metadata:\nspec:\n  resourceVersion: \"2\""))
+        assertNull(document.resourceVersion)
+    }
+
+    /** Lines added above and beside closed folds: each stays closed at its new line, and no other closes in its place. */
+    @Test
+    fun closedFoldsAreFoundAgainInANewerText() {
+        val old = YamlDocument.parse("metadata:\n  labels:\n    a: b\nspec:\n  ports:\n  - name: x\n    port: 1\n  - name: x\n    port: 2")
+        val new = YamlDocument.parse(
+            "metadata:\n  annotations:\n    n: m\n  labels:\n    a: b\nspec:\n  ports:\n  - name: x\n    port: 1\n  - name: x\n    port: 3",
+        )
+        assertEquals(setOf(3, 9), new.foldsFrom(old, setOf(1, 7)))
+        assertEquals(new.foldStarts() - 1, new.foldsFrom(old, old.foldStarts()))
+        assertEquals(emptySet(), new.foldsFrom(old, emptySet()))
+    }
+
+    @Test
     fun searchFindsEveryOccurrenceIgnoringCase() {
         val image = lineOf("image: \"registry.example.com/api:1.4.2\" # pinned")
         val hits = document.search("API").filter { it.line == image }
