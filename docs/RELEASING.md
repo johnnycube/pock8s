@@ -12,15 +12,16 @@ Gradle checks its files against the sums in `gradle/verification-metadata.xml`. 
 Central first. Releases up to 0.4.0 built it from `../kube-kmp`, at the tag named in `.github/kube-kmp-ref` of their commit: up to
 0.1.4 the tag of the same name, for 0.1.5 `v0.2.0`, for 0.2.0 `v0.3.1`, for 0.3.0 `v0.4.0` and for 0.4.0 `v0.5.0`.
 
-Google Play gets the bundle from 1.0.0 on, signed with an upload key of its own ("The upload key", "Publish on Google Play").
-Google builds the APKs from it and signs them with a key that Google generates; the release key below is never uploaded to Google. F-Droid
-is to follow later, without a date, and then carries the same signature as the GitHub releases, through reproducible builds
+Google Play gets the bundle from 1.0.0 on, signed with an upload key of its own ("The upload key", "Publish on Google Play"). Google builds
+the APKs from it and signs them with keys that Google generates ("The keys of Google Play"); the release key below is never uploaded to
+Google. F-Droid is to follow later, without a date, and then carries the same signature as the GitHub releases, through reproducible builds
 (`docs/ROADMAP.md`, "Distribution and signing"). `docs/fdroid/` holds the draft of the app's file for fdroiddata,
 `fastlane/metadata/android/en-US` the listing for the stores.
 
 A fork signs with keys of its own and has to change the application id, the certificate in `ReleaseSigning` (`RELEASE_CERTIFICATE` in
-`build-logic`), `tools/sign-release.py`, the application id in `scripts/lib/play.sh`, `verify-release.yml`, `SECURITY.md`, the website and
-this document, the repository in `tools/sign-release.py`, the keys in `.github/allowed_signers`, and the name.
+`build-logic`), `tools/sign-release.py`, the certificates of Google Play in `tools/check-release.py` and of the upload key in
+`tools/sign-bundle.py`, the application id in `scripts/lib/play.sh`, `verify-release.yml`, `SECURITY.md`, the website with its
+`assetlinks.json` and this document, the repository in `tools/sign-release.py`, the keys in `.github/allowed_signers`, and the name.
 
 ## The release key
 
@@ -125,8 +126,9 @@ the password from a file only:
 | `POCK8S_PLAY_UPLOAD_KEYSTORE_PASSWORD` | The password itself, as an environment variable, only where a file is impossible. Never with `-P`: a command line stays in the process list and the shell history |
 | `POCK8S_PLAY_UPLOAD_KEY_ALIAS` | The alias; `pock8s-upload` without this setting |
 
-Once Google Play has registered the upload key, write its certificate's SHA-256 into `UPLOAD_SIGNER_SHA256` in `tools/sign-bundle.py`. Until
-then the tool shows the fingerprint of the key it was given and asks for a typed yes before it signs.
+Google Play has registered this key. The SHA-256 of its certificate stands in `UPLOAD_SIGNER_SHA256` in `tools/sign-bundle.py` and in no
+other place, since nobody can meet it on a phone; the tool signs with no other key. After a reset of the key in the Play Console the new one
+goes there. While the constant is empty, the tool shows the fingerprint of the key it was given and asks for a typed yes before it signs.
 
 `./gradlew :app-android:playBundle`, the trial before the tag, builds the bundle and, beside it, the unsigned release APK for the checks.
 It runs the checks of `releaseApk`, and `verifyBundleIsRelease`: every dex file, native library, asset, baseline profile and root file of
@@ -144,6 +146,27 @@ files it wrote until then stay under `.gradle/configuration-cache`, encrypted, a
 **Backup, loss.** Keep a backup as for the release key, but losing this key harms no installation: the owner of the account asks Google in
 the Play Console to reset it, and uploads go on with a new one. The same after a leak. Whoever has it also needs the Play account to upload
 anything, or the service account, so these are what to guard.
+
+## The keys of Google Play
+
+Google generated the app signing keys of pock8s and keeps them. The Play Console shows two certificates for them (**App integrity**, app
+signing), read on 29 December 2026. An install from Google Play carries these, and never the release key's:
+
+| App signing certificate | SHA-256 |
+| --- | --- |
+| The classical one | `C4:D7:0B:AB:A3:11:50:F8:91:62:96:85:A2:DF:E7:3C:61:7E:DE:61:1F:0B:1D:DE:68:17:83:3B:1F:E5:7F:43` |
+| The post-quantum one, which the Console calls "PQC" | `B6:7F:93:DC:BA:32:04:97:45:E6:C4:D4:CB:A0:F8:6B:80:A3:B9:57:77:2C:3D:ED:ED:C7:AA:FD:24:5D:80:12` |
+
+The second belongs to a key with a signature that a quantum computer is not expected to forge. Android 17 knows a signature of an APK by
+both keys at once (APK Signature Scheme v3.2). By its source it then takes the post-quantum certificate as the app's own, and the classical
+one as an earlier one of the same app. Older versions of Android read the classical signature alone. So either can be the one that a phone
+goes by, and every place that says who signs an install from Google Play has to name both. Whether Google signs pock8s with both already,
+and which of them Android asks `assetlinks.json` for, has not been seen on a device.
+
+They stand in `PLAY_SIGNERS_SHA256` in `tools/check-release.py`, which asks for them in `SECURITY.md`, this document, the website's install
+page and its `assetlinks.json`. Without them there, the login link does not open an app from Google Play. If the Console shows another one
+some day, it goes into all of these in one commit, before the next tag, and the website is deployed. An app that checks who signed pock8s, as
+poctos does, needs it too.
 
 ## Settings on GitHub
 
@@ -486,19 +509,17 @@ stage `publish` names the file, waits for a typed yes that Google Play took it, 
   phone ("Verify").
 - **Automatic protection is off,** at every release. It changes the code, and then no Play build can be compared.
 - **App signing:** Google generates the key. Never choose to provide a key of your own; the release key stays here. The Console shows the
-  SHA-256 of its certificates, up to three. They go into `PLAY_SIGNERS_SHA256` in `tools/check-release.py` and, in the same commit, into
-  `SECURITY.md`, this document, the website's install page and its `assetlinks.json`, without which the login link does not open an app
-  from Google Play. The check of a release refuses them in those places while the tool does not know them, and asks for them there once
-  it does.
+  SHA-256 of its certificates, up to three. For pock8s it is two, and "The keys of Google Play" says where they stand. Look before each
+  release whether they are still the same.
 
 To see what Google makes of a bundle before anything is public on GitHub, run `scripts/release.sh publish v1.0.0 --only play`, install it
 from the internal test, and then run `scripts/release.sh publish v1.0.0`.
 
 #### Upload with a service account
 
-**No bundle has gone to Google this way yet,** only the listing of the sibling app poctos, with the same fastlane and service account. The
-options for a bundle were read in fastlane 2.243.0, and the script was tried with a program in fastlane's place. Whether Google takes a draft
-on the internal track for an app in the state this one is in is open.
+**No bundle has gone to Google this way yet,** only the listings of pock8s and of the sibling app poctos, with the same fastlane and service
+account. The options for a bundle were read in fastlane 2.243.0, and the script was tried with a program in fastlane's place. Whether Google
+takes a draft on the internal track for an app in the state this one is in is open.
 
 If OpenBao has the entry of a service account, the stage `publish` sends the bundle with `fastlane supply`, together with the listing of
 the tag: the texts and pictures of `fastlane/metadata/android` and the changelog named by the version code. All of it is one edit, which
@@ -560,6 +581,9 @@ If you upload it to a test, its version code is used up, and GitHub's bundle of 
 before the tag, rename the changelog to it, and change it under "Versions" and in `docs/fdroid/`. Then go on from step 2 of "Release
 steps".
 
+This was done once, for 1.0.0: a bundle with code 11 went to the internal test on 28 December 2026, by hand. It was the first bundle of the
+app that Google Play got, and the Console has shown the certificates of "The keys of Google Play" since. 1.0.0 took code 12.
+
 ### Verify a Play build
 
 Google builds the APKs from the bundle and signs them, so they are never the APK of GitHub byte for byte. The code, the native libraries and
@@ -575,7 +599,9 @@ tools/compare-apks.py --content "<the downloaded>/pock8s-1.0.0.apk" <the univers
 apksigner verify --print-certs <the universal APK of Google>
 ```
 
-The certificate must be one that the Console shows as app signing key.
+Every signer's certificate SHA-256 must be one of the two under "The keys of Google Play"; apksigner prints them in lower case without colons.
+Only the apksigner of build tools 37 or newer knows the signature by both keys; an older one shows the classical certificate alone. A source
+stamp, if apksigner names one, is Google's mark of where the APK came from and no signature of the app.
 
 **On a phone** an installation from Google Play is several APKs: the base, one with the libraries of its processor, one with the pictures of its
 screen, and one with texts of its language. Compare all of them together:
@@ -819,8 +845,8 @@ if the tag was pushed, a new version. A store may miss a version.
 
 0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes came with 0.9.0). 0.4.0 has
 `versionCode` 9 and 0.9.0 has 10. The build carried 10 from the preparation of 0.4.1 already, but no APK with it was
-published before 0.9.0. 1.0.0 is prepared with 11, the code of the bundle that goes to Google Play's internal test before the tag. That
-upload uses 11 up, so 1.0.0 is tagged with 12 ("Try a bundle before the tag").
+published before 0.9.0. 11 was the code of a trial: a bundle of 1.0.0 before its tag, which went to Google Play's internal test on
+28 December 2026 and used the code up ("Try a bundle before the tag"). 1.0.0 has 12. The next release has 13.
 
 ## CI
 

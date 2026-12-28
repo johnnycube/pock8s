@@ -53,7 +53,7 @@ Each release is one signed APK on GitHub Releases, which [Obtainium](../install/
 same version goes to Google Play too; it appears there once Google has approved it. F-Droid is to follow later, without
 a date, with the same signature as on GitHub, the project's own.
 
-The version on Google Play is signed with a different key: the project's release key is not handed to Google. Android
+The version on Google Play is signed with different keys, Google's: the project's release key is not handed to Google. Android
 does not let an app signed with one key update an app signed with another, so an install from Google Play and an install
 from GitHub or F-Droid cannot update each other. Moving from one to the other means uninstalling pock8s, which deletes
 its vault and your clusters. Until there is an export and import, which is planned after 1.0, you add your clusters again. Credentials will be in the export only if you choose so, and

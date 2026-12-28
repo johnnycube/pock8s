@@ -63,18 +63,18 @@ relay and any sync backend.
 | Channel | When | Signed with |
 | --- | --- | --- |
 | GitHub Releases, followed by Obtainium | Every release | pock8s's release key (`docs/RELEASING.md`) |
-| Google Play | From 1.0.0 | A key of its own: Play App Signing with an app signing key that Google generates, and a separate upload key |
+| Google Play | From 1.0.0 | Keys of its own: Play App Signing with app signing keys that Google generated, and a separate upload key (`docs/RELEASING.md`, "The keys of Google Play") |
 | F-Droid | Later, without a date | The same release key. With a reproducible build (`docs/RELEASING.md`, "Reproduce a release") F-Droid can build the app from source and ship the APK that carries the same signature |
 
 GitHub Releases with Obtainium are the first-class channel. From 1.0.0 the same version also goes to Google Play, from the same tag and
 the same build. A release on GitHub does not wait for Google's review, so a version can be on GitHub before it is on Google Play. F-Droid
 is to join later, without a date, with the signature of the releases on GitHub.
 
-Google Play gets a signing key of its own; the release key is never handed to
+Google Play has signing keys of its own; the release key is never handed to
 Google, and the upload key is used for uploads to Play and for nothing else. The package name is the same as on the
 other channels, without a suffix. So there are no updates across Play and the other channels.
 
-What follows from the two keys:
+What follows from the different keys:
 
 - An install from Play and an install from GitHub, Obtainium or F-Droid (once it exists) cannot update each other. Android refuses an
   update that is signed with another certificate.
@@ -83,10 +83,12 @@ What follows from the two keys:
   the export only if the user chooses so, and client certificate keys held by the Keystore cannot be exported: those certificates are
   imported again.
 - The app link of the OIDC login verifies only for certificates that `assetlinks.json` lists. It lists the
-  release certificate. The Play app signing certificate is added when Google has generated it; until then the link does not
-  open an install from Google Play. The upload key's certificate does not belong there; no installed app carries it.
-- `SECURITY.md`, the install page of the website and `docs/RELEASING.md` say which channel is signed with which key. They
-  name the fingerprint of the release certificate, and those of Google Play as soon as they are known.
+  release certificate and both app signing certificates of Google Play, the classical and the post-quantum one, so it is made for an
+  install from either place. The upload key's certificate does not belong there; no installed app carries it.
+- `SECURITY.md`, the install page of the website and `docs/RELEASING.md` say which channel is signed with which key, and
+  name the fingerprints of the release certificate and of Google Play's two.
+- An app that checks who signed pock8s has to know Google Play's certificates too. poctos 1.1.0 knows the release certificate alone, so its
+  "Open in pock8s" does not accept a pock8s from Google Play. A later release of poctos is to name all three.
 - Play takes an app bundle, and Google builds and signs the APKs from it. The check that two independent builds
   give identical APKs is about the APK on GitHub and, later, on F-Droid.
 

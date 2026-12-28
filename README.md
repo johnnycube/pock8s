@@ -148,7 +148,8 @@ check its signature before installing it; the certificate fingerprint is in [SEC
 follow the releases and install updates; each release has exactly one APK.
 
 **Google Play.** From 1.0.0 the same version goes to Google Play as well. It appears there once Google has approved it,
-which can be later than the release on GitHub. Google signs that build with a key of its own.
+which can be later than the release on GitHub. Google signs that build with keys of its own; SECURITY.md names their
+certificates too.
 
 The two are signed with different keys, so Android does not let one update the other. To change from one to the other,
 uninstall pock8s first. That deletes its vault and your clusters, and there is no export yet.

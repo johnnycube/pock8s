@@ -66,7 +66,7 @@ android {
         applicationId = "io.github.johnnycube.pock8s"
         minSdk = libs.versions.android.min.sdk.get().toInt()
         targetSdk = libs.versions.android.target.sdk.get().toInt()
-        versionCode = 11
+        versionCode = 12
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -49,9 +49,9 @@ release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 check, need, run, sha256, Stop = release.check, release.need, release.run, release.sha256, release.Stop
 
-# The SHA-256 of the upload certificate, with colons. Empty until Google Play has registered it: then this asks. It is written down here
+# The SHA-256 of the upload certificate, with colons, as Google Play registered it. While it is empty, this asks. It is written down here
 # only so that no other key signs a bundle by mistake. No installed app carries it.
-UPLOAD_SIGNER_SHA256 = ""
+UPLOAD_SIGNER_SHA256 = "2F:FD:92:51:AD:37:E2:08:41:01:96:D0:84:C5:9B:3D:95:77:79:D3:B1:07:94:91:02:B4:B9:9E:FF:38:48:E7"
 # The least length of an RSA key that Google Play takes, as in ReleaseSigning.kt.
 RSA_BITS = 2048
 BUNDLETOOL = "github:google/bundletool"

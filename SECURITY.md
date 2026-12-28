@@ -85,9 +85,18 @@ gh attestation verify pock8s-<version>.cdx.json --repo johnnycube/pock8s \
 
 Without `--source-ref` it would also accept a file that the workflow made on some branch.
 
-An install from Google Play is signed by Google, with an app signing key that Google generates for pock8s, not with the release key. So
-it shows another certificate, and it cannot update an install from GitHub or be updated by one. Google builds it from the bundle of the
-same workflow run, which is signed for the upload with the upload key; no installed app carries that one.
+An install from Google Play is signed by Google, with app signing keys that Google generated for pock8s and keeps, not with the release key.
+So it shows another certificate, and it cannot update an install from GitHub or be updated by one. Google shows two app signing
+certificates for pock8s. The first is the classical one, the second belongs to a post-quantum key, which Google calls "PQC":
+
+```
+C4:D7:0B:AB:A3:11:50:F8:91:62:96:85:A2:DF:E7:3C:61:7E:DE:61:1F:0B:1D:DE:68:17:83:3B:1F:E5:7F:43
+B6:7F:93:DC:BA:32:04:97:45:E6:C4:D4:CB:A0:F8:6B:80:A3:B9:57:77:2C:3D:ED:ED:C7:AA:FD:24:5D:80:12
+```
+
+Which of the two you see, or both, depends on how Google signed the APK, on the version of Android and on the tool. An install that says it
+is from Google Play and shows neither is not from this project. Google builds the app from the bundle of the same workflow run. That
+bundle is signed for the upload with the upload key, which goes no further than Google: no installed app carries it.
 [docs/RELEASING.md](docs/RELEASING.md), "Verify a Play build", says how to compare the code of a Play install with the APK on GitHub.
 
 ## Scope

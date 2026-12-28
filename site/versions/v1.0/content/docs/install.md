@@ -1,6 +1,6 @@
 ---
 title: Install and verify
-description: Install pock8s on Android 11 or newer from GitHub Releases, with Obtainium or from Google Play, and check the signing certificate of the APK from GitHub first.
+description: Install pock8s on Android 11 or newer from GitHub Releases, with Obtainium or from Google Play, and check the signing certificate of each.
 weight: 1
 ---
 
@@ -39,8 +39,9 @@ Each release has exactly one APK, so Obtainium needs no filter. Releases are nev
 From 1.0.0 the same version goes to Google Play, built from the same tag as the APK on GitHub. It appears there once
 Google has approved it, which can be later than the release on GitHub.
 
-Google builds the APKs for your phone from the project's bundle and signs them with a key that Google generates. The
-project's release key is never given to Google.
+Google builds the APKs for your phone from the project's bundle and signs them with keys that Google generated for
+pock8s. The project's release key is never given to Google. To check such an install, see [Verify an install from
+Google Play](#verify-an-install-from-google-play).
 
 ## Changing between GitHub and Google Play
 
@@ -52,7 +53,8 @@ there is no export yet: you add your clusters again.
 
 ## Verify the APK
 
-This is for the APK from GitHub. An app from Google Play does not carry this fingerprint, because Google signs it.
+This is for the APK from GitHub, which the project signs with its release key. An app from Google Play does not carry
+this fingerprint, because Google signs it: see [below](#verify-an-install-from-google-play).
 
 Check the signature before you install. Every APK on GitHub is signed with the same key. The SHA-256 fingerprint
 of its certificate is:
@@ -82,6 +84,44 @@ To check that the download is complete, compare it with the checksum file:
 ```
 sha256sum -c pock8s-{{< version >}}.apk.sha256
 ```
+
+## Verify an install from Google Play
+
+Google signs these installs. It shows two app signing certificates for pock8s, and their SHA-256 fingerprints are, as
+`apksigner` prints them:
+
+```
+c4d70baba31150f891629685a2dfe73c617ede611f0b1dde6817833b1fe57f43
+b67f93dcba32049745e6c4d4cba0f86b80a3b957772c3dededc7aafd245d8012
+```
+
+With colons, as some tools print them:
+
+```
+C4:D7:0B:AB:A3:11:50:F8:91:62:96:85:A2:DF:E7:3C:61:7E:DE:61:1F:0B:1D:DE:68:17:83:3B:1F:E5:7F:43
+B6:7F:93:DC:BA:32:04:97:45:E6:C4:D4:CB:A0:F8:6B:80:A3:B9:57:77:2C:3D:ED:ED:C7:AA:FD:24:5D:80:12
+```
+
+The first is the classical certificate. The second belongs to a post-quantum key, which Google calls "PQC": its signature
+is made to hold against quantum computers too, and Android 17 is the first version that can read it. Your install may show
+one of them or both.
+
+Google Play has no APK to download, so you check the app after the install, on a computer with `adb` and `apksigner`, and
+with USB debugging allowed on the phone:
+
+```
+adb shell pm path io.github.johnnycube.pock8s | sed 's/^package://' | tr -d '\r' |
+  while read -r apk; do adb pull "$apk" . < /dev/null; done
+apksigner verify --print-certs base.apk
+```
+
+Each signer's `certificate SHA-256 digest:` must be one of these two; build tools older than 37 know the first only. A
+line that begins with `Source Stamp Signer` does not count: it is Google's mark of where the file came from.
+
+If it shows the fingerprint under [Verify the APK](#verify-the-apk) instead, your install is the one from GitHub. If it
+shows any other, the app is not from this project: uninstall it.
+
+The project signs only what it uploads to Google with a third key, the upload key. No installed app carries that one.
 
 ## After the install
 

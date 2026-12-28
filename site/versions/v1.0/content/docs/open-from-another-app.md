@@ -8,6 +8,10 @@ Another app on your phone can ask pock8s to open one of your clusters by the add
 poctos, the Talos app of the same developer, does this with **Open in pock8s**; any app can use the same way in. Only
 the address crosses: no credential, no kubeconfig, and pock8s never answers the app that asked.
 
+poctos checks who signed pock8s before it asks. poctos 1.1.0 knows only the certificate of the APK from GitHub, so its
+**Open in pock8s** does not accept a pock8s installed from Google Play until poctos has a release that names Google Play's
+[certificates](../install/#verify-an-install-from-google-play) too.
+
 ## What happens
 
 pock8s comes to the front as when you tap its icon, behind its lock. After you unlock it, it looks for your clusters
@@ -63,4 +67,5 @@ the request waits until you are back in pock8s, within the time under [Limits](#
 Start an activity of the package `io.github.johnnycube.pock8s` with the action
 `io.github.johnnycube.pock8s.action.OPEN_CLUSTER` and a string array extra `io.github.johnnycube.pock8s.extra.SERVERS`
 of at most eight addresses, each `https://` followed by a host and an optional port, at most 255 characters. pock8s reads nothing else of the intent
-and sets no result. It cannot be started from a web page.
+and sets no result. It cannot be started from a web page. If your app checks who signed pock8s first, accept the
+certificate of the APK from GitHub and both of Google Play; the [install page](../install/#verify-the-apk) has all three.
