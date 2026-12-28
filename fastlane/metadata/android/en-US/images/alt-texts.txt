@@ -1,0 +1,13 @@
+featureGraphic.png: The pock8s logo beside the words Kubernetes in your pocket, every CRD, logs, secure by default.
+phoneScreenshots/1.png: The pods of the demo's shop with restarts, age, CPU and memory. The first one is in CrashLoopBackOff.
+phoneScreenshots/2.png: The Deployments of the demo cluster in all namespaces: api with one of two pods ready, the other three ready.
+phoneScreenshots/3.png: A Deployment: CPU and memory against its requests, metadata, and the condition that says it is not available.
+phoneScreenshots/4.png: The log of a container, followed live, with a filter, Wrap, Time, Previous and Copy.
+phoneScreenshots/5.png: The confirmation before a Deployment is scaled from 2 to 3: it names cluster, namespace and object, and asks for a hold.
+phoneScreenshots/6.png: A shell in a container of the demo cluster, with a row of keys such as Esc, Tab and Ctrl. It answers a few made-up commands.
+phoneScreenshots/7.png: The history of a Helm release with three revisions, each to open or to compare with the one before.
+phoneScreenshots/8.png: The failing pod in the dark theme: its CPU and memory, its owners, and the condition that names the container that is not ready.
+tenInchScreenshots/1.png: On a tablet: the list of pods beside the failing one, with its usage, owners and metadata.
+tenInchScreenshots/2.png: On a tablet: the log of a container, one entry per line, followed live.
+tenInchScreenshots/3.png: On a tablet: the confirmation before a Deployment is scaled from 3 to 5, beside its usage, metadata and conditions.
+tenInchScreenshots/4.png: On a tablet: the diff of two revisions of a Helm release, with the lines that the newer one adds.

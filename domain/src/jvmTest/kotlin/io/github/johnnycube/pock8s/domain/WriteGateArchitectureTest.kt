@@ -2174,6 +2174,9 @@ class WriteGateArchitectureTest {
             "app-android/build.gradle.kts: onlyIf(\"kube-kmp comes from Maven Central, not from -Pkubekmp.local\") { !fromCheckout }",
             // The packs' fixtures and goldens, read by the app's contract tests: an input of its test tasks, no source.
             "app-android/build.gradle.kts: val packFiles = rootProject.layout.projectDirectory.dir(\"descriptors/packs\")",
+            // The store listing, read by StorePicturesTest and StoreListingTest: an input of the two test tasks, no source.
+            "app-android/build.gradle.kts: val storePictures = rootProject.layout.projectDirectory.dir(\"fastlane/metadata/android/en-US/images\")",
+            "domain/build.gradle.kts: inputs.dir(rootProject.layout.projectDirectory.dir(\"fastlane/metadata\"))",
             // The app's verification tasks (manifest, licences, SBOM, minified build, signing) run with check, assemble and
             // releaseApk.
             "app-android/build.gradle.kts: .configureEach { dependsOn(verify) }",

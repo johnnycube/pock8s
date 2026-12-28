@@ -299,6 +299,8 @@ import kotlin.time.TimeSource
  */
 @DependencyGraph(AppScope::class)
 interface AppGraph {
+    /** The app's one clock, which the screens tell their ages by. */
+    val clock: Clock
     val actionGuard: ActionGuard
     val writeWindow: WriteWindow
 

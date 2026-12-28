@@ -476,6 +476,20 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// The pictures of the store listing, which StorePicturesTest compares with what it draws. POCK8S_RECORD_STORE_PICTURES=1 writes
+// them again (branding/README.md, "Screenshots of a store listing").
+val storePictures = rootProject.layout.projectDirectory.dir("fastlane/metadata/android/en-US/images")
+tasks.withType<Test>().configureEach {
+    inputs.dir(storePictures).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("storePictures")
+    val record = System.getenv("POCK8S_RECORD_STORE_PICTURES") ?: ""
+    environment("POCK8S_RECORD_STORE_PICTURES", record)
+    inputs.property("POCK8S_RECORD_STORE_PICTURES", record)
+    if (record.isNotBlank()) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
+}
+
 dependencies {
     implementation(project(":domain"))
     // The descriptor engine and its built-in packs; only the app depends on it, data-kube reads their YAML.
@@ -527,6 +541,8 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(project(":domain-testing"))
+    // StorePicturesTest runs the whole app on a database without SQLCipher, which a JVM does not have.
+    testImplementation(libs.sqldelight.driver.android)
     testImplementation(kotlin("test"))
     // LiveHelmScreensTest reads `helm list -o json` and `helm history -o json`.
     testImplementation(libs.kotlinx.serialization.json)

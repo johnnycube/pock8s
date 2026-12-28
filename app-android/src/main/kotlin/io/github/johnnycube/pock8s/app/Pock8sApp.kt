@@ -255,7 +255,7 @@ internal fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, s
     when (route) {
         is Route.ResourceList -> {
             val list = viewModel(key = "list:$route") {
-                graph.resourceListUseCases.viewModel(ResourceListArgs.of(route, label), shell.navigator)
+                graph.resourceListUseCases.viewModel(ResourceListArgs.of(route, label), shell.navigator, clock = graph.clock)
             }
             val ownsPane = state.stack.top == route
             val overlay = state.hasOverlay
@@ -267,7 +267,7 @@ internal fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, s
         is Route.Detail -> {
             val detail = viewModel(key = "detail:$route") {
                 val args = DetailArgs.of(route, label)
-                graph.detailUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
+                graph.detailUseCases.viewModel(args, shell.navigator, createSavedStateHandle(), clock = graph.clock)
             }
             val routes = state.stack.routes
             val besideList = LocalLayoutClass.current.showsListAndDetail && routes.getOrNull(routes.lastIndex - 1) is Route.ResourceList
@@ -285,13 +285,13 @@ internal fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, s
         )
         is Route.HelmReleases -> HelmListRoute(
             viewModel(key = "helm-releases:$route") {
-                graph.helmUseCases.listViewModel(HelmListArgs.of(route, label), shell.navigator)
+                graph.helmUseCases.listViewModel(HelmListArgs.of(route, label), shell.navigator, graph.clock)
             },
         )
         is Route.HelmRelease -> HelmReleaseRoute(
             viewModel(key = "helm-release:$route") {
                 val args = HelmReleaseArgs.of(route, label)
-                graph.helmUseCases.releaseViewModel(args, shell.navigator, createSavedStateHandle())
+                graph.helmUseCases.releaseViewModel(args, shell.navigator, createSavedStateHandle(), graph.clock)
             },
         )
         is Route.Logs -> {
@@ -366,7 +366,7 @@ internal fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, s
             route.section,
         )
         Route.Home -> HomeRoute(
-            viewModel { graph.homeUseCases.viewModel(createSavedStateHandle()) },
+            viewModel { graph.homeUseCases.viewModel(createSavedStateHandle(), graph.clock) },
             state.clusters,
             state.ready,
             shell::onIntent,
@@ -400,7 +400,7 @@ private fun PaneDetail(
     val pane = "pane:$route"
     PaneScope(routes, list.toString(), pane, onClose) { close ->
         val detail = viewModel(key = pane) {
-            graph.detailUseCases.viewModel(DetailArgs.of(route, label), shell.navigator, createSavedStateHandle())
+            graph.detailUseCases.viewModel(DetailArgs.of(route, label), shell.navigator, createSavedStateHandle(), clock = graph.clock)
         }
         FieldDescriptionBack(detail, overlay)
         DetailRoute(viewModel = detail, onClose = close)

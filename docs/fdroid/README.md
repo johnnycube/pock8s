@@ -51,18 +51,9 @@ F-Droid's scanner refuses some files that the app does not need, so `rm` takes t
 F-Droid's limits are 80 characters for the short description, 4000 for the full one and 500 for a changelog. Each release needs a
 `changelogs/<versionCode>.txt`.
 
-The phone pictures are copies of the screenshot tests' `compact-light.png`; copy them again when those change:
-
-| Picture | From |
-| --- | --- |
-| 1 | `feature-logs/screenshots/logs-workload` |
-| 2 | `feature-detail/screenshots/detail-yaml` |
-| 3 | `feature-detail/screenshots/detail-events-pod` |
-| 4 | `feature-helm/screenshots/helm-history` |
-| 5 | `feature-terminal/screenshots/terminal-confirm` |
-| 6 | `feature-clusters/screenshots/trust-first-use` |
+The pictures, 8 of a phone and 4 of a tablet, are drawn by `StorePicturesTest` from the demo cluster (`branding/README.md`, "Screenshots of
+a store listing"). Their sizes, 1080 x 1920 and 2560 x 1440, are ones that Google Play takes too. `StoreListingTest` checks the sizes, the
+number and the length of the texts.
 
 `images/icon.png` and `images/featureGraphic.png` are made as `branding/README.md`, "Regenerate", says, without metadata, which
 fdroiddata's checks refuse.
-
-Google Play asks for more than F-Droid: pictures whose long side is at most twice the short one (these are 400 x 860).

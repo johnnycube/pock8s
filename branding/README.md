@@ -127,3 +127,17 @@ magick -size 1024x500 radial-gradient:'#292929'-'#191919' \
 with such data.
 
 The logo is part of this repository and shares its licence (Apache 2.0).
+
+## Screenshots of a store listing
+
+`fastlane/metadata/android/en-US/images/phoneScreenshots` (1080 x 1920) and `tenInchScreenshots` (2560 x 1440) show the app
+itself on its demo cluster, which is made up. A phone cannot take them, because pock8s blocks screenshots, so `StorePicturesTest`
+runs the whole app at a fixed time and draws them. Every test run compares what it draws with the pictures there and leaves one that
+differs in `app-android/build/store-pictures`. After an intended change, record them:
+
+```
+POCK8S_RECORD_STORE_PICTURES=1 ./gradlew :app-android:testDebugUnitTest --tests '*StorePicturesTest'
+```
+
+Look at each picture before it is committed. `images/alt-texts.txt` beside them has one description per picture, of at most
+140 characters.

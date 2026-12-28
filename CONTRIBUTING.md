@@ -123,6 +123,9 @@ text as a node in a UI test, as `DescriptorSemanticsTest` does for a status word
 A sample holds only characters the bundled fonts have, or that the terminal draws itself (`CellDrawing`): any other is drawn in a
 system font, and the golden fails on another machine.
 
+The pictures of the store listing are compared too: `StorePicturesTest` runs the app on the demo cluster, so a change of a screen they
+show needs them recorded again ([branding/README.md](branding/README.md), "Screenshots of a store listing").
+
 ### On an emulator
 
 A release build refuses a Keystore that is software only, as an emulator's is. A debug build accepts it and says so on the lock

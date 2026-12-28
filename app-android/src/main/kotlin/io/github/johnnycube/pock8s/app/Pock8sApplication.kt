@@ -18,13 +18,13 @@ import io.github.johnnycube.pock8s.app.security.SecureWindowPolicy
 import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
 import kotlinx.coroutines.flow.StateFlow
 
-class Pock8sApplication :
+open class Pock8sApplication :
     Application(),
     LoginLinkReceiver,
     OpenClusterReceiver,
     QrScanHost {
-    /** The compile-time checked dependency graph of the app. */
-    val graph: AppGraph by lazy { createGraphFactory<AppGraph.Factory>().create(this) }
+    /** The compile-time checked dependency graph of the app. A test of the whole app hands in its own. */
+    open val graph: AppGraph by lazy { createGraphFactory<AppGraph.Factory>().create(this) }
 
     /** The forwards' tie to the platform, which the forwards' service asks about the screen and the clusters' codes. */
     lateinit var forwardHost: PortForwardHost

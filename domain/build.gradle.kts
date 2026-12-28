@@ -40,7 +40,13 @@ dependencies {
 }
 
 val jvmTestTask = tasks.named<Test>("jvmTest")
-jvmTestTask.configure { filter { excludeTestsMatching("*.CapabilityFenceTest") } }
+jvmTestTask.configure {
+    filter { excludeTestsMatching("*.CapabilityFenceTest") }
+    // What StoreListingTest reads.
+    inputs.dir(rootProject.layout.projectDirectory.dir("fastlane/metadata"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("storeListing")
+}
 
 val capabilityFence by tasks.registering(Test::class) {
     description = "Compiles forged write capabilities and checks that the compiler refuses them."
