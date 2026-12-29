@@ -153,7 +153,8 @@ The maintainer also checked the app on a tablet.
   YAML, Apply, the terminal and a lost cluster were heard with TalkBack on an emulator.
 - The demo cluster is newer than the walk and was not part of it. What a screen reader is told there is checked by tests.
 - No check is recorded with TalkBack on a tablet, with a hardware keyboard on a device or in freeform windows.
-- Which build of the app was on the phone is not recorded. No check of the release build on a device is recorded.
+- Which build of the app was on the phone is not recorded. Of the release build one check on a device is recorded: with
+  1.0.1 on a tablet, nothing lies under the taskbar.
 
 ## This website
 

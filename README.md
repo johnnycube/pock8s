@@ -35,19 +35,23 @@ pock8s is an unofficial app. It is not affiliated with or endorsed by the Kubern
   </picture>
 </p>
 
-## Status: 1.0.1
+## Status: 1.0.2
 
-1.0.1 is the twelfth release and the latest. It keeps the last rows of lists, YAML texts and logs clear of the keyboard
-and of a tablet's floating taskbar. 1.0.0 brought a demo cluster inside the app, to look around without a cluster of your
+1.0.2 is the thirteenth release and the latest. On a tablet the command palette, the pickers and the questions before a
+change end above the keyboard. A shell takes your keys without a tap, and the soft keyboard comes up with it. On a phone
+held sideways the filter of a log and its newest line stay in sight above the keyboard, and a request of another app to
+open a cluster always shows. 1.0.1 kept the last rows of lists, YAML texts and logs clear of the keyboard and of a
+tablet's floating taskbar. 1.0.0 brought a demo cluster inside the app, to look around without a cluster of your
 own, and was the first version for Google Play (see "Install"). pock8s changes a cluster inside a write window: with
 standard actions, which you confirm by holding a button or, for the riskiest, by typing the name after a dry run; with
 YAML editing and applying a manifest, both with a dry run and a diff; and with a shell in a container and port-forward,
-which outside production you can let start without the window. What changed is in `docs/releases/`; the notes of 1.0.1
+which outside production you can let start without the window. What changed is in `docs/releases/`; the notes of 1.0.2
 and 1.0.0 name the known problems.
 
 The app was checked on an Android emulator, the demo cluster too. The maintainer has walked through it on a phone, with
 TalkBack, Voice Access, large font sizes, split screen and rotation, and found nothing to fix, and has also checked it
-on a tablet. Which build was on the phone is not recorded, and no check of the release build on a device is recorded.
+on a tablet. Which build was on the phone is not recorded. Of the release build one check on a device is recorded:
+with 1.0.1 on a tablet, nothing lies under the taskbar.
 The demo cluster is newer than that walk and was not part of it.
 
 What it does:

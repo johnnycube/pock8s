@@ -47,14 +47,17 @@ pod and the container, never cut short. **Actions** at its end holds **Copy scre
 and **Scroll down a page** when there is somewhere to go, the text size, **Disconnect** and **Close**. Under the strip
 is the terminal, and under that the key row.
 
-- **Type** by tapping the terminal, or with **Show keyboard** under **Actions**: the keyboard comes up and types into the shell. Autocorrect is off, and the
+- **Type** as soon as the shell runs: the soft keyboard comes up with it, and again when a picker, the command palette or a question
+  over it closes. With a hardware keyboard it stays away. When you have hidden it, tap the terminal or use **Show keyboard** under
+  **Actions**. It types into the shell. Autocorrect is off, and the
   keyboard is asked not to learn from what you type, to show no suggestions and to show keys only, as for a visible
   password, since a command can hold a password or a token. It is a request, and the keyboard decides
   ([what that asks](../edit/#the-editor)). With keys only, many keyboards leave out their microphone and their
   clipboard chip; use **Actions > Paste** to paste. A keyboard that still suggests words while you type may garble a
   line: in one check of an earlier build, `echo s11ok` reached the shell as `echechos11ok`. pock8s now keeps the line
   itself, so that a word is not sent twice, but this is not yet checked with such a keyboard on a device: look at what the
-  shell echoes before you press Enter, above all on a production cluster. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys.
+  shell echoes before you press Enter, above all on a production cluster. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys,
+  and types into the shell as soon as it runs, without a tap.
 - **The key row** has two pages. The first has `ESC`, `TAB`, `CTRL`, `ALT` and the arrows; `…` turns to the second,
   with `|`, `/`, `-`, `~`, `HOME`, `END`, `PGUP` and `PGDN`. `CTRL` and `ALT` stay on both pages. With
   [large rows and keys](../settings/#rows-and-keys) every key is at least 48 dp in both directions, and the keys take a
@@ -84,7 +87,9 @@ again when you hide the keyboard.
 
 ## With a screen reader
 
-A double tap on the terminal opens the keyboard, and each line in view can be read by itself; the one with the cursor says
+When the shell opens, the screen reader is on the title, such as "Shell in api-1/api", and no keyboard comes up by itself. A double
+tap on the terminal opens it. The keys of a hardware keyboard go to the shell from the first one on; only Tab goes to the next
+control until you have typed. Each line in view can be read by itself; the one with the cursor says
 so. New output is announced once it stands still, after the word "Output": up to four lines, and of more the last four
 with how many there were. Output that keeps coming is said to be still coming, once. A program that fills the screen, such
 as `vi`, is not read out; read its screen line by line. The line you are on keeps its text while new output arrives. What

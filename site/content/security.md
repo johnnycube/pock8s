@@ -140,7 +140,8 @@ providers you configure. The demo cluster answers inside the app. Release builds
   three: a classical and a post-quantum one for Android 17 and newer, and one that Android 16 and older see. [The install
   page](/docs/install/#verify-an-install-from-google-play) names the certificates of all three. The key that signs the
   upload to Google is another one, and no installed app carries it. To 1.0.0 Google also added code of its own, for a
-  licence check. The setting that does this was switched off before 1.0.1.
+  licence check. The setting that does this was switched off before 1.0.1, and Google's build of 1.0.1 has the same
+  code as the APK on GitHub.
 - Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
 - The app exports three components: its launcher activity; the activity behind the pock8s link, which takes only the
   address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing; and the entry through which [another

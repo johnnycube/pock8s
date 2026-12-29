@@ -474,19 +474,19 @@ too: the last commit of `main` must be yours.
 
 #### A new version in the place of a tag
 
-A tag that led to no release stays where it is, and the next patch version takes its place, for example 1.0.1 with code 13 for 1.0.0. Delete the
-draft if there is one. In one signed commit on `main`, beside the repair:
+A tag that led to no release stays where it is, and the next patch version takes its place, for example, with made-up
+numbers, 2.0.1 with code 41 for 2.0.0. Delete the draft if there is one. In one signed commit on `main`, beside the repair:
 
-- `git mv docs/releases/v1.0.0.md docs/releases/v1.0.1.md`, and change the version in it. 1.0.0 was never public, so its notes are those of
-  1.0.1, and a sentence says that there is no 1.0.0.
-- `git mv` the changelog for the stores to `13.txt`, and raise both numbers in `app-android/build.gradle.kts`.
-- `site/shared/versions.py cut 1.0.1`, which changes the version the website shows and leaves the guide as it is. Without it the home page
-  still links the notes of 1.0.0, and `site/check-offline.sh` fails.
+- `git mv docs/releases/v2.0.0.md docs/releases/v2.0.1.md`, and change the version in it. 2.0.0 was never public, so its notes are those of
+  2.0.1, and a sentence says that there is no 2.0.0.
+- `git mv` the changelog for the stores to `41.txt`, and raise both numbers in `app-android/build.gradle.kts`.
+- `site/shared/versions.py cut 2.0.1`, which changes the version the website shows and leaves the guide as it is. Without it the home page
+  still links the notes of 2.0.0, and `site/check-offline.sh` fails.
 - The other places that step 2 of "Release steps" names, and those that say in which version something came: `docs/ROADMAP.md` and
-  `site/content/docs/roadmap.md` with its copy in `site/versions/v1.0`.
+  `site/content/docs/roadmap.md` with its copy in `site/versions/v2.0`.
 
-Then go on from step 2, with the push. The website goes on naming 1.0.0 until the new tag is pushed: its workflow deploys nothing older than the newest
-tag, so there is no way back for the time between. A bundle of 1.0.0 that Google Play already has is not moved to production: it has another
+Then go on from step 2, with the push. The website goes on naming 2.0.0 until the new tag is pushed: its workflow deploys nothing older than the newest
+tag, so there is no way back for the time between. A bundle of 2.0.0 that Google Play already has is not moved to production: it has another
 version than anything on GitHub. If it was sent there with `--production`, stop it in the Play Console if that still goes; the next version
 takes its place.
 
@@ -516,7 +516,7 @@ stage `publish` names the file, waits for a typed yes that Google Play took it, 
 - **The track** of an upload by hand is the internal test. The same bundle is moved to production when "Verify a Play build" is done and the
   app was tried on a phone ("Verify"). 1.0.0 did not go this way, but as a draft on production, through the service account.
 - **Automatic protection is off,** at every release. It changes the code, and then no Play build can be compared. Turning it off counts for
-  bundles that are uploaded afterwards. "Verify a Play build" says how to see it in an APK. It was on for 1.0.0.
+  bundles that are uploaded afterwards. "Verify a Play build" says how to see it in an APK. It was on for 1.0.0 and off for 1.0.1.
 - **App signing:** Google generates the key. Never choose to provide a key of your own; the release key stays here. The Console shows the
   SHA-256 of its certificates, up to three. It showed two for pock8s, and Google's APK has a third: "The keys of Google Play" says where
   they stand. Look before each release whether they are still the same, and at the APK after each upload ("Verify a Play build").
@@ -526,8 +526,9 @@ from the internal test, and then run `scripts/release.sh publish v1.0.0`.
 
 #### Upload with a service account
 
-**1.0.0 went to Google this way,** on 29 December 2026, as a draft on the track `production`. Google takes a draft on a track also from an app
-that never had a reviewed release. It takes a full release on production only once the app has had one ("Straight to production").
+**1.0.0 went to Google this way,** on 29 December 2026, as a draft on the track `production`. 1.0.1 followed on the same day as a full
+release, with `--production`. Google takes a draft on a track also from an app that never had a reviewed release. It takes a full
+release on production only once the app has had one ("Straight to production").
 
 If OpenBao has the entry of a service account, the stage `publish` sends the bundle with `fastlane supply`, together with the listing of
 the tag: the texts and pictures of `fastlane/metadata/android` and the changelog named by the version code. All of it is one edit, which
@@ -560,7 +561,7 @@ The script asks for a typed yes; on anything else nothing is published. Then the
 
 - **Not for the first release of an app.** While an app never had a reviewed release, Google refuses a full one: "Only releases with status
   draft may be created on draft app." The first release goes with `--track production` and without `--production`. It is a draft there, and you
-  send it on in the Play Console. `--production` works from the second release on.
+  send it on in the Play Console. `--production` works from the second release on; 1.0.1 was the first that went this way.
 - **It can still wait for you.** With managed publishing on in the Play Console, a reviewed release waits for a click under Publishing overview.
   After Google rejected a change, Google may take new ones only unsent: fastlane then hands them over that way without failing, and you send
   them to review there. So look at that page after the upload.
@@ -648,7 +649,7 @@ dexdump <the universal APK of Google> | grep 'Class descriptor.*com/pairip'
 
 No line is right. If there are some, turn the protection off in the Play Console. That changes no bundle that is there already: the next
 one, with the next version code, is built without it. Google's build of 1.0.0 has these classes, so its code cannot be compared with the APK
-on GitHub.
+on GitHub. Its build of 1.0.1 has none, and the comparison found the same dex files, native libraries and assets.
 
 **On a phone** an installation from Google Play is several APKs: the base, one with the libraries of its processor, one with the pictures of its
 screen, and one with texts of its language. Compare all of them together:
@@ -893,7 +894,7 @@ if the tag was pushed, a new version. A store may miss a version.
 0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes came with 0.9.0). 0.4.0 has
 `versionCode` 9 and 0.9.0 has 10. The build carried 10 from the preparation of 0.4.1 already, but no APK with it was
 published before 0.9.0. 11 was the code of a trial: a bundle of 1.0.0 before its tag, which went to Google Play's internal test on
-28 December 2026 and used the code up ("Try a bundle before the tag"). 1.0.0 has 12, 1.0.1 has 13. The next release has 14.
+28 December 2026 and used the code up ("Try a bundle before the tag"). 1.0.0 has 12, 1.0.1 has 13, 1.0.2 has 14. The next release has 15.
 
 ## CI
 

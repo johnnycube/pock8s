@@ -101,7 +101,7 @@ of them is not from this project. Google builds the app from the bundle of the s
 bundle is signed for the upload with the upload key, which goes no further than Google: no installed app carries it.
 [docs/RELEASING.md](docs/RELEASING.md), "Verify a Play build", says how to compare the code of a Play install with the APK on GitHub.
 That does not work for 1.0.0: Google added code of its own to that build, for a licence check. The setting in the Play Console that does
-this was switched off before 1.0.1.
+this was switched off before 1.0.1, and Google's build of 1.0.1 has the same code, native libraries and assets as the APK on GitHub.
 
 ## Scope
 

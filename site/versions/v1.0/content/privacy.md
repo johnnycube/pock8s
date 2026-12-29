@@ -104,7 +104,8 @@ Some tools also list a permission of pock8s's own, `DYNAMIC_RECEIVER_NOT_EXPORTE
 anything; it keeps other apps from sending messages to parts of pock8s that are not meant for them.
 
 The 1.0.0 from Google Play also has the permission `com.android.vending.CHECK_LICENSE`. Google added it to its build, with
-code of its own for a licence check. The project switched that off in the Play Console before 1.0.1.
+code of its own for a licence check. The project switched that off in the Play Console, and the 1.0.1
+from Google Play has neither.
 
 ## Downloads
 

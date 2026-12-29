@@ -41,8 +41,8 @@ Google has approved it, which can be later than the release on GitHub.
 
 Google builds the APKs for your phone from the project's bundle and signs them with keys that Google generated for
 pock8s. The project's release key is never given to Google. To 1.0.0 Google also added code of its own, for a licence
-check; the setting that does this was switched off before 1.0.1. To check such an install, see [Verify an install from
-Google Play](#verify-an-install-from-google-play).
+check. Its build of 1.0.1 was checked and has none. To check such an install, see [Verify an install from Google
+Play](#verify-an-install-from-google-play).
 
 ## Changing between GitHub and Google Play
 
