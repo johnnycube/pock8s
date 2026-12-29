@@ -8,7 +8,7 @@ import kotlin.test.Test
 
 class HelmListEndTest {
     @Test
-    fun theLastReleaseScrollsClearOfAFloatingTaskbar() = assertRoomForTheTaskbar(hasTestTag(HELM_LIST_TAG)) {
+    fun theLastReleaseScrollsClearOfAFloatingTaskbar() = assertRoomForTheTaskbar(hasTestTag(HELM_LIST_TAG), inside = 12.dp) {
         HelmListScreen(HelmScreens.list(), onIntent = {})
     }
 

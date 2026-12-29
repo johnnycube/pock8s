@@ -31,7 +31,7 @@ facts:
   - term: Talks to
     value: Only the clusters and identity providers you configure
   - term: Get it from
-    value: GitHub Releases or Obtainium, and Google Play once Google has approved the version
+    value: GitHub Releases, Obtainium or Google Play
   - term: Licence
     value: Apache License 2.0
 

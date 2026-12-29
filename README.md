@@ -35,14 +35,15 @@ pock8s is an unofficial app. It is not affiliated with or endorsed by the Kubern
   </picture>
 </p>
 
-## Status: 1.0.0
+## Status: 1.0.1
 
-1.0.0 is the eleventh release and the latest. It adds a demo cluster inside the app, to look around without a cluster of
-your own, and it is the first version for Google Play (see "Install"). It changes a cluster inside a write window: with
+1.0.1 is the twelfth release and the latest. It keeps the last rows of lists, YAML texts and logs clear of the keyboard
+and of a tablet's floating taskbar. 1.0.0 brought a demo cluster inside the app, to look around without a cluster of your
+own, and was the first version for Google Play (see "Install"). pock8s changes a cluster inside a write window: with
 standard actions, which you confirm by holding a button or, for the riskiest, by typing the name after a dry run; with
 YAML editing and applying a manifest, both with a dry run and a diff; and with a shell in a container and port-forward,
-which outside production you can let start without the window. What changed is in `docs/releases/`; the notes of 1.0.0
-name the known problems.
+which outside production you can let start without the window. What changed is in `docs/releases/`; the notes of 1.0.1
+and 1.0.0 name the known problems.
 
 The app was checked on an Android emulator, the demo cluster too. The maintainer has walked through it on a phone, with
 TalkBack, Voice Access, large font sizes, split screen and rotation, and found nothing to fix, and has also checked it

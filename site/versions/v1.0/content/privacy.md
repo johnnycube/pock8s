@@ -103,6 +103,9 @@ how long, is under [This website](#this-website).
 Some tools also list a permission of pock8s's own, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. It gives pock8s no access to
 anything; it keeps other apps from sending messages to parts of pock8s that are not meant for them.
 
+The 1.0.0 from Google Play also has the permission `com.android.vending.CHECK_LICENSE`. Google added it to its build, with
+code of its own for a licence check. The project switched that off in the Play Console before 1.0.1.
+
 ## Downloads
 
 The APKs are hosted on GitHub Releases. When you download a release, or when Obtainium checks for updates, GitHub

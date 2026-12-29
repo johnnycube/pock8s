@@ -52,9 +52,9 @@ computer that is taken over during a release still means a signing key that is t
 The bundle for Google Play is GitHub's build too, signed with another key, the upload key. If the maintainer has set up a service account
 of Google's, the script uploads with it. That account is in the same secret store and never on GitHub, and it is on the maintainer's
 computer only during the upload, in memory. With it somebody could change the texts and pictures of the listing and the releases on
-testing tracks, or whatever else it was given in the Play Console. They could not bring a changed app to anybody without the upload key as
-well, and in no case an update for the installs from GitHub, which need the release key. The upload runs fastlane and its libraries,
-pinned by checksum, after both signing keys are gone ([docs/RELEASING.md](docs/RELEASING.md), "The keys come from OpenBao" and "Upload
+testing tracks and, if it has the right that `--production` needs, on production. They could not bring a changed app to anybody without the
+upload key as well, and in no case an update for the installs from GitHub, which need the release key. The upload runs fastlane and its
+libraries, pinned by checksum, after both signing keys are gone ([docs/RELEASING.md](docs/RELEASING.md), "The keys come from OpenBao" and "Upload
 with a service account").
 
 This is so after 0.4.0. Older releases have no SBOM and no attestation, not all of them were built by the
@@ -100,6 +100,8 @@ Which of the three you see depends on the version of Android and on the tool. An
 of them is not from this project. Google builds the app from the bundle of the same workflow run. That
 bundle is signed for the upload with the upload key, which goes no further than Google: no installed app carries it.
 [docs/RELEASING.md](docs/RELEASING.md), "Verify a Play build", says how to compare the code of a Play install with the APK on GitHub.
+That does not work for 1.0.0: Google added code of its own to that build, for a licence check. The setting in the Play Console that does
+this was switched off before 1.0.1.
 
 ## Scope
 

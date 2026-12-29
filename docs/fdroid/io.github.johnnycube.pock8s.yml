@@ -1,6 +1,6 @@
 # Draft of pock8s's file for fdroiddata (metadata/io.github.johnnycube.pock8s.yml), after F-Droid's Build Metadata
 # Reference. Nothing in this repository reads it, and it has not been sent. README.md beside it says what must be true first.
-# Before the merge request: drop these comments and put the full commit hash of the tag v1.0.0 into commit.
+# Before the merge request: drop these comments and put the full commit hash of the tag v1.0.1 into commit.
 #
 # F-Droid builds from this repository alone. The libraries, kube-kmp among them, come from Maven Central and Google's Maven
 # repository, and Gradle checks each file against gradle/verification-metadata.xml.
@@ -20,9 +20,9 @@ Repo: https://github.com/johnnycube/pock8s.git
 Binaries: https://github.com/johnnycube/pock8s/releases/download/v%v/pock8s-%v.apk
 
 Builds:
-  - versionName: 1.0.0
-    versionCode: 12
-    commit: FULL-HASH-OF-THE-COMMIT-OF-TAG-v1.0.0
+  - versionName: 1.0.1
+    versionCode: 13
+    commit: FULL-HASH-OF-THE-COMMIT-OF-TAG-v1.0.1
     subdir: app-android
     sudo:
       - apt-get update
@@ -43,5 +43,5 @@ AllowedAPKSigningKeys: eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d53
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 1.0.0
-CurrentVersionCode: 12
+CurrentVersion: 1.0.1
+CurrentVersionCode: 13

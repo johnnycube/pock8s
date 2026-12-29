@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.assertRoomForTheTaskbar
 import io.github.johnnycube.pock8s.ui.testing.endOf
+import io.github.johnnycube.pock8s.ui.testing.forEveryCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -54,7 +55,7 @@ class LogEndTest {
     /** The keyboard opens for the filter: the newest lines lay under it until the next one came. */
     @Test
     fun aLogThatFollowsStaysAtItsEndWhileTheKeyboardOpensAndCloses() =
-        listOf(Triple(1280, 800, 48.dp), Triple(400, 860, 8.dp)).forEach { (width, height, room) ->
+        forEveryCase(Triple(1280, 800, 48.dp), Triple(400, 860, 8.dp)) { (width, height, room) ->
             var keyboard by mutableStateOf(0.dp)
             val state = LogsFixtures.lines(rows)
             ScreenshotMatrix.renderWindow(width, height, content = {
@@ -76,7 +77,7 @@ class LogEndTest {
      * that slides away uncovers the log before it is gone, so the log has its height again before it has its room.
      */
     @Test
-    fun aLogThatFollowsHasItsRoomAgainWhenTheKeyboardHasSlidAway() = listOf(false, true).forEach { writes ->
+    fun aLogThatFollowsHasItsRoomAgainWhenTheKeyboardHasSlidAway() = forEveryCase(false, true, name = { "writes: $it" }) { writes ->
         var keyboard by mutableStateOf(0.dp)
         val state = LogsFixtures.lines(rows)
         ScreenshotMatrix.renderWindow(1280, 800, content = {

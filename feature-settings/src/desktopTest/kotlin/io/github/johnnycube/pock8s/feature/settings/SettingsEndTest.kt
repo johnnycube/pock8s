@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.UserDescriptors
 import io.github.johnnycube.pock8s.feature.settings.descriptors.DescriptorsSamples
@@ -16,15 +17,16 @@ import kotlin.test.Test
 
 /** The end of each page of the settings scrolls clear of a tablet's floating taskbar. */
 class SettingsEndTest {
-    private fun assertRoom(page: @Composable () -> Unit) = assertRoomForTheTaskbar(hasScrollAction(), margin = 32.dp, page)
+    private fun assertRoom(inside: Dp = 0.dp, page: @Composable () -> Unit) =
+        assertRoomForTheTaskbar(hasScrollAction(), margin = 32.dp, inside, page)
 
     @Test
-    fun theSettings() = assertRoom { SettingsScreen(SettingsState(), onIntent = {}) }
+    fun theSettings() = assertRoom(inside = 16.dp) { SettingsScreen(SettingsState(), onIntent = {}) }
 
     @Test
     fun theDescriptors() {
         val files = List(3) { DescriptorsSamples.files }.flatten()
-        assertRoom { DescriptorsScreen(DescriptorsState(UserDescriptors.Listed(files)), onIntent = {}, onImport = {}) }
+        assertRoom(inside = 16.dp) { DescriptorsScreen(DescriptorsState(UserDescriptors.Listed(files)), onIntent = {}, onImport = {}) }
     }
 
     @Test

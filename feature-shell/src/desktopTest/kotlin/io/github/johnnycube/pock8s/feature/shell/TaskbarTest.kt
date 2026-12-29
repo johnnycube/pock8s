@@ -31,7 +31,7 @@ class TaskbarTest {
             val badge = ShellBadges.cluster(ShellHarness.LAB).copy(id = ClusterId("lab-$number"), code = "L$number")
             ClusterRow(badge, "https://lab-$number.example.com:6443", active = false)
         }
-        assertRoomForTheTaskbar(hasTestTag(HomeTags.LIST), margin = 16.dp) { HomeScreen(clusters, true, onIntent = {}) }
+        assertRoomForTheTaskbar(hasTestTag(HomeTags.LIST), margin = 16.dp, inside = 1.dp) { HomeScreen(clusters, true, onIntent = {}) }
     }
 
     private fun prompt(choices: Int) = ShellSamples.home.copy(

@@ -366,16 +366,16 @@ folder undo what loading them from OpenBao is for: once a release was signed wit
    GitHub:** it holds an APK that no phone installs, and the next step makes it public.
 
 6. **Sign, try and publish** on your own computer: `scripts/release.sh v1.0.0`, the comparison and the phone, then
-   `scripts/release.sh publish v1.0.0`. See below. Do it soon after the tag: the tag also deploys the website, which then names a
-   version that is not there yet.
+   `scripts/release.sh publish v1.0.0`, with `--production` if Google Play is to show it to everybody. See below. Do it soon after
+   the tag: the tag also deploys the website, which then names a version that is not there yet.
 
 7. **Check the published release:** download the APK and run the commands of "Verify" below.
 
 8. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v1.0.0` ("Reproduce a release").
 
-9. **On Google Play:** the bundle is there as a draft on a testing track. Send it to the testers, check it ("Verify a Play build"), and
-   move it to production in the Play Console. After `--production` there is no draft: it goes to everybody once Google has reviewed it,
-   so check it while the review runs, and look under Publishing overview whether it waits for you.
+9. **On Google Play:** after `--production` the bundle goes to everybody once Google has reviewed it. So check it while the review runs
+   ("Verify a Play build"), and look under Publishing overview whether it waits for you. Without `--production` it is there as a draft on
+   a testing track: send it to the testers, check it, and move it to production in the Play Console.
 
 0.9.0 went this way on GitHub alone. 1.0.0 is the first release with a bundle, and no trial of the workflow without a version is
 possible: it refuses a prerelease tag and a branch. What can be tried before is the bundle ("Try a bundle before the tag"). What to do if it
@@ -513,8 +513,8 @@ nobody but you vouches for an upload key, and Google Play asks for no more.
 Console the app is created and its forms are filled first (the privacy policy, the content rating, the data safety form, the audience). The
 stage `publish` names the file, waits for a typed yes that Google Play took it, and only then makes the release on GitHub public.
 
-- **The track** is the internal test. The same bundle is moved to production when "Verify a Play build" is done and the app was tried on a
-  phone ("Verify").
+- **The track** of an upload by hand is the internal test. The same bundle is moved to production when "Verify a Play build" is done and the
+  app was tried on a phone ("Verify"). 1.0.0 did not go this way, but as a draft on production, through the service account.
 - **Automatic protection is off,** at every release. It changes the code, and then no Play build can be compared. Turning it off counts for
   bundles that are uploaded afterwards. "Verify a Play build" says how to see it in an APK. It was on for 1.0.0.
 - **App signing:** Google generates the key. Never choose to provide a key of your own; the release key stays here. The Console shows the
@@ -619,9 +619,10 @@ app that Google Play got, and the Console has shown the certificates of "The key
 
 ### Verify a Play build
 
-Google builds the APKs from the bundle and signs them, so they are never the APK of GitHub byte for byte. The code, the native libraries and
-the assets are the same files, and they can be compared; the manifest and the resources cannot, as they have another form. Compare
-with `tools/compare-apks.py --content`, which fails on a file that is changed, extra or missing in those three, and says what it did not compare.
+Google builds the APKs from the bundle and signs them, so they are never the APK of GitHub byte for byte. As long as automatic
+protection is off, the code, the native libraries and the assets are the same files, and they can be compared; the manifest and the resources
+cannot, as they have another form. Compare with `tools/compare-apks.py --content`, which fails on a file that is changed, extra or missing in
+those three, and says what it did not compare.
 
 Before the release is public there is no APK to download: then take the signed one in `build/signing/v1.0.0`.
 
@@ -892,7 +893,7 @@ if the tag was pushed, a new version. A store may miss a version.
 0.4.1 was never tagged (a check on an emulator found faults in its build, and its fixes came with 0.9.0). 0.4.0 has
 `versionCode` 9 and 0.9.0 has 10. The build carried 10 from the preparation of 0.4.1 already, but no APK with it was
 published before 0.9.0. 11 was the code of a trial: a bundle of 1.0.0 before its tag, which went to Google Play's internal test on
-28 December 2026 and used the code up ("Try a bundle before the tag"). 1.0.0 has 12. The next release has 13.
+28 December 2026 and used the code up ("Try a bundle before the tag"). 1.0.0 has 12, 1.0.1 has 13. The next release has 14.
 
 ## CI
 

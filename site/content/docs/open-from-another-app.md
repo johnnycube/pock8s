@@ -8,9 +8,9 @@ Another app on your phone can ask pock8s to open one of your clusters by the add
 poctos, the Talos app of the same developer, does this with **Open in pock8s**; any app can use the same way in. Only
 the address crosses: no credential, no kubeconfig, and pock8s never answers the app that asked.
 
-poctos checks who signed pock8s before it asks. poctos 1.1.0 knows only the certificate of the APK from GitHub, so its
-**Open in pock8s** does not accept a pock8s installed from Google Play until poctos has a release that names Google Play's
-[certificates](../install/#verify-an-install-from-google-play) too.
+poctos checks who signed pock8s before it asks. From 1.1.2 on it accepts a pock8s from GitHub and one from Google Play, whose
+[certificates](../install/#verify-an-install-from-google-play) differ. poctos 1.1.1 accepts the one from Google Play only on
+Android 17 and newer, and 1.1.0 accepts only the APK from GitHub.
 
 ## What happens
 

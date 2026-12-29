@@ -39,9 +39,10 @@ fun DesktopComposeUiTest.endOf(list: SemanticsMatcher): ListEnd {
 /**
  * The last row of [list] can be scrolled clear of a tablet's floating taskbar: an expanded window has [ListEndRoom] below it, in
  * place of the list's own [margin] and not on top of it. A medium window and a phone have no such bar and keep the margin.
+ * [inside] is the space that the last row itself has below what it shows, in every window.
  */
 @OptIn(ExperimentalTestApi::class)
-fun assertRoomForTheTaskbar(list: SemanticsMatcher, margin: Dp = 0.dp, content: @Composable () -> Unit) {
+fun assertRoomForTheTaskbar(list: SemanticsMatcher, margin: Dp = 0.dp, inside: Dp = 0.dp, content: @Composable () -> Unit) {
     val rooms = listOf(LayoutClass.COMPACT to 400, LayoutClass.MEDIUM to 700, LayoutClass.EXPANDED to 1280).associate { (layout, width) ->
         var shown: LayoutClass? = null
         var room = 0.dp
@@ -52,11 +53,24 @@ fun assertRoomForTheTaskbar(list: SemanticsMatcher, margin: Dp = 0.dp, content: 
         assertEquals(layout, shown)
         layout to room
     }
-    val expanded = rooms.getValue(LayoutClass.EXPANDED)
-    assertTrue(expanded >= ListEndRoom, "$expanded below the last row of an expanded window")
+    assertEquals(ListEndRoom + inside, rooms.getValue(LayoutClass.EXPANDED), "below the last row of an expanded window")
     for (layout in listOf(LayoutClass.COMPACT, LayoutClass.MEDIUM)) {
-        assertEquals(ListEndRoom - margin, expanded - rooms.getValue(layout), "more room in an expanded window than in a $layout one")
+        assertEquals(margin + inside, rooms.getValue(layout), "a $layout window keeps the list's own margin")
     }
+}
+
+/** Runs [check] for every case, and only then fails, with each case that failed under its [name]. */
+fun <T> forEveryCase(vararg cases: T, name: (T) -> String = { "$it" }, check: (T) -> Unit) {
+    val failed = cases.mapNotNull { case ->
+        try {
+            check(case)
+            null
+        } catch (failure: AssertionError) {
+            AssertionError("${name(case)}: ${failure.message}", failure)
+        }
+    }
+    if (failed.isEmpty()) return
+    throw AssertionError(failed.joinToString("\n") { it.message.orEmpty() }).apply { failed.forEach(::addSuppressed) }
 }
 
 private const val STEP = 300f

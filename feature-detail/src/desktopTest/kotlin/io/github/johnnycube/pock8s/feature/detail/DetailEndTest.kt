@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.assertRoomForTheTaskbar
 import io.github.johnnycube.pock8s.ui.testing.endOf
+import io.github.johnnycube.pock8s.ui.testing.forEveryCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -67,12 +68,13 @@ class DetailEndTest {
      * ends above the activity panel, and is not raised by the panel's height once more.
      */
     @Test
-    fun everyTabBesideAListEndsAboveTheKeyboardOfItsFilter() = mapOf(
+    fun everyTabBesideAListEndsAboveTheKeyboardOfItsFilter() = forEveryCase(
         DetailFixtures.deploymentOverview() to 12.dp,
         manyContainers() to 16.dp,
         manyEvents() to 8.dp,
         DetailFixtures.deploymentYaml() to 0.dp,
-    ).forEach { (state, margin) ->
+        name = { (state, _) -> "${state.tab}" },
+    ) { (state, margin) ->
         ScreenshotMatrix.renderWindow(1280, 800, content = {
             Row {
                 Spacer(Modifier.width(700.dp))
@@ -90,7 +92,7 @@ class DetailEndTest {
 
     /** With the keyboard open for the search the last lines lay under it, however far one scrolled. */
     @Test
-    fun theLastLineOfTheYamlScrollsAboveTheKeyboard() = listOf(1280 to 800, 400 to 860).forEach { (width, height) ->
+    fun theLastLineOfTheYamlScrollsAboveTheKeyboard() = forEveryCase(1280 to 800, 400 to 860) { (width, height) ->
         ScreenshotMatrix.renderWindow(width, height, content = {
             YamlViewer(document, onCopy = {}, keyboard = WindowInsets(bottom = 400.dp))
         }) {

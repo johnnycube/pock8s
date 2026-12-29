@@ -26,4 +26,4 @@ is released to Google Play too, and there two procedures could drift apart. pock
 - A release depends on a server. `--local` signs with a keystore from a medium when it cannot be reached.
 - The login to OpenBao becomes what has to be guarded: its token lies in a file and can fetch the key until it expires or is revoked.
 - A change of the scripts or of `tools/sign-*.py` is made in both repositories.
-- `scripts/fastlane` pins about a hundred gems that nothing here runs yet. They are there so that the two folders stay equal.
+- `scripts/fastlane` pins about a hundred gems, which the upload to Google Play runs. The folder is the same in both repositories.

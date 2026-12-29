@@ -89,7 +89,7 @@ What follows from the different keys:
 - `SECURITY.md`, the install page of the website and `docs/RELEASING.md` say which channel is signed with which key, and
   name the fingerprints of the release certificate and of Google Play's three.
 - An app that checks who signed pock8s has to know Google Play's certificates too. poctos 1.1.0 knows the release certificate alone, so its
-  "Open in pock8s" does not accept a pock8s from Google Play. A later release of poctos is to name all four.
+  "Open in pock8s" does not accept a pock8s from Google Play. 1.1.1 also knows the two for Android 17 and newer, and 1.1.2 all four.
 - Play takes an app bundle, and Google builds and signs the APKs from it. The check that two independent builds
   give identical APKs is about the APK on GitHub and, later, on F-Droid.
 
