@@ -132,6 +132,7 @@ import io.github.johnnycube.pock8s.ui.input.FilePickFailure
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
 import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.speech.spokenInRow
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -194,7 +195,7 @@ fun DescriptorsScreen(state: DescriptorsState, onIntent: (DescriptorsIntent) -> 
             Column(
                 Modifier.widthIn(
                     max = Dimensions.ProseMaxWidth,
-                ).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+                ).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = listEndRoom(least = 32.dp)),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 when (val prompt = state.prompt) {

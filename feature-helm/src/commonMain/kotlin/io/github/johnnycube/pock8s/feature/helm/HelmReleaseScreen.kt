@@ -171,6 +171,7 @@ import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -245,7 +246,8 @@ fun HelmReleaseScreen(
         ActivityBar(loading, stringResource(Res.string.release_loading, state.revision ?: 0, state.release), shown = shown)
         HorizontalDivider(color = Pock8sTheme.colors.line)
         val content = Modifier.fillMaxSize()
-        LazyColumn(content, contentPadding = PaddingValues(horizontal = horizontal, vertical = 12.dp)) {
+        val padding = PaddingValues(start = horizontal, top = 12.dp, end = horizontal, bottom = listEndRoom(least = 12.dp))
+        LazyColumn(content, contentPadding = padding) {
             when (state.tab) {
                 HelmTab.HISTORY -> history(state, onIntent)
                 HelmTab.DIFF -> diff(state, sideways, onIntent)

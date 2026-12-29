@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -376,7 +377,7 @@ class ApplyRouteTest {
         override fun edit(line: Int) = Unit
 
         @Composable
-        override fun Content(modifier: Modifier) = Unit
+        override fun Content(modifier: Modifier, end: Dp) = Unit
 
         class Factory : YamlEditorFactory {
             override fun create(text: String, onChange: () -> Unit): YamlEditor = DraftEditor(text, onChange)

@@ -31,6 +31,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.licences_title
 import io.github.johnnycube.pock8s.feature.settings.generated.licences_unavailable
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -55,7 +56,7 @@ fun LicenceTextScreen(state: LicenceTextState, onIntent: (LicenceTextIntent) -> 
             Column(
                 Modifier.widthIn(
                     max = Dimensions.ProseMaxWidth,
-                ).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp)
+                ).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = listEndRoom(least = 32.dp))
                     .testTag(LicencesTags.TEXT),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

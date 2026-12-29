@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -477,7 +479,7 @@ class SectionYamlEditor(
     }
 
     @Composable
-    override fun Content(modifier: Modifier) {
+    override fun Content(modifier: Modifier, end: Dp) {
         val styles = tokenStyles()
         val colors = Pock8sTheme.colors
         val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.text, background = colors.escapeBackground)
@@ -564,7 +566,11 @@ class SectionYamlEditor(
                     }
                 }
             }
-            LazyColumn(Modifier.fillMaxSize().then(below).testTag(EDITOR_LIST_TAG), state = listState) {
+            LazyColumn(
+                Modifier.fillMaxSize().then(below).testTag(EDITOR_LIST_TAG),
+                state = listState,
+                contentPadding = PaddingValues(bottom = end),
+            ) {
                 fun row(line: Int, shown: Int) {
                     // Above its line, which may wrap past the window's height; revealing the line shows the notice.
                     if (tooLong == line) {

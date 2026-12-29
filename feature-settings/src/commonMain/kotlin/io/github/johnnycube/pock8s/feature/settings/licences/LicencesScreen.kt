@@ -45,6 +45,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.retry
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.rowWords
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -89,7 +90,7 @@ fun LicencesScreen(state: LicencesState, onIntent: (LicencesIntent) -> Unit, mod
             Column(
                 Modifier.widthIn(
                     max = Dimensions.ProseMaxWidth,
-                ).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp),
+                ).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = listEndRoom(least = 32.dp)),
             ) {
                 Text(
                     stringResource(Res.string.licences_intro),

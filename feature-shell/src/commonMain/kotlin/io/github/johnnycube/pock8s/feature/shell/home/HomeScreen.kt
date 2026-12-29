@@ -167,6 +167,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.layout.pullByTouchOnly
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
@@ -248,7 +249,7 @@ fun HomeScreen(
         LazyColumn(
             Modifier.fillMaxSize().pullByTouchOnly().testTag(HomeTags.LIST),
             state = listState,
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(bottom = listEndRoom(least = 16.dp)),
         ) {
             attention(clusters, home, wide, onIntent, onHomeIntent, refresh)
             item(key = "title") { TitleRow(onIntent) }

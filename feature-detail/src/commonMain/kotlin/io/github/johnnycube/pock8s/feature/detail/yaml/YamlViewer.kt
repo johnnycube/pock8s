@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,8 +79,10 @@ import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.denseRow
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.yaml.render
@@ -177,6 +182,7 @@ fun YamlViewer(
     state: YamlViewerState = rememberYamlViewerState(),
     /** One more button, before the search in the one row of a low window and in a row of its own elsewhere. */
     lead: (@Composable () -> Unit)? = null,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val styles = tokenStyles()
     val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(
@@ -255,7 +261,11 @@ fun YamlViewer(
         }
         HorizontalDivider(color = Pock8sTheme.colors.line)
         val lineStyle = Pock8sTheme.type.monoSmall
-        LazyColumn(Modifier.fillMaxSize().testTag(YAML_LIST_TAG), state = state.listState) {
+        LazyColumn(
+            Modifier.fillMaxSize().aboveKeyboard(keyboard).testTag(YAML_LIST_TAG),
+            state = state.listState,
+            contentPadding = PaddingValues(bottom = listEndRoom(keyboard = keyboard)),
+        ) {
             items(count = visible.size, key = { visible[it] }, contentType = { "line" }) { position ->
                 val line = visible[position]
                 val foldEnd = document.foldEnd(line)

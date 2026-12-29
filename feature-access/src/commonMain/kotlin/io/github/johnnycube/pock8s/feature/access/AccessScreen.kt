@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.access
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,6 +70,7 @@ import io.github.johnnycube.pock8s.ui.failure.failureAdvice
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.stateBeside
@@ -217,7 +219,11 @@ private fun Header(
 
 @Composable
 private fun Rules(state: AccessScreenState, listState: LazyListState, table: Boolean, horizontal: Dp) {
-    LazyColumn(Modifier.fillMaxSize().testTag(ACCESS_LIST_TAG), state = listState) {
+    LazyColumn(
+        Modifier.fillMaxSize().testTag(ACCESS_LIST_TAG),
+        state = listState,
+        contentPadding = PaddingValues(bottom = listEndRoom()),
+    ) {
         item(key = "identity", contentType = "identity") { Identity(state, horizontal) }
         if (state.incomplete) item(key = "incomplete", contentType = "incomplete") { Incomplete(state.evaluationError, horizontal) }
         if (table && state.rows.isNotEmpty()) stickyHeader(key = "columns", contentType = "columns") { TableHeader(horizontal) }

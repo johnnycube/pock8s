@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,6 +40,7 @@ import io.github.johnnycube.pock8s.feature.logs.generated.sources_following
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
@@ -113,7 +116,12 @@ private fun ChipCondition(condition: SourceCondition, word: String) {
 
 /** The source list beside the log on expanded windows. */
 @Composable
-internal fun SourcePane(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, modifier: Modifier) {
+internal fun SourcePane(
+    state: LogsScreenState,
+    onIntent: (LogsIntent) -> Unit,
+    modifier: Modifier,
+    keyboard: WindowInsets = WindowInsets.ime,
+) {
     Column(modifier) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -124,7 +132,7 @@ internal fun SourcePane(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, 
             Following(state)
         }
         HorizontalDivider(color = Pock8sTheme.colors.line)
-        SourceList(state, onIntent)
+        SourceList(state, onIntent, end = listEndRoom(keyboard = keyboard))
     }
 }
 
@@ -158,9 +166,10 @@ private fun Following(state: LogsScreenState) {
     )
 }
 
+/** [end] is the room below the last source: none in the sheet, which keeps clear of the bottom itself. */
 @Composable
-private fun SourceList(state: LogsScreenState, onIntent: (LogsIntent) -> Unit) {
-    LazyColumn(Modifier.fillMaxWidth().testTag(SOURCE_LIST_TAG)) {
+private fun SourceList(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, end: Dp = 0.dp) {
+    LazyColumn(Modifier.fillMaxWidth().testTag(SOURCE_LIST_TAG), contentPadding = PaddingValues(bottom = end)) {
         items(state.sources, key = { it.source.label }) { item -> SourceRow(item, onIntent) }
     }
 }

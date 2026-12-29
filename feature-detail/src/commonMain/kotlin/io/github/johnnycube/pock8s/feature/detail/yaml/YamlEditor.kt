@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.yaml.MaskedTokens
 
 /**
@@ -100,8 +102,9 @@ interface YamlEditor {
     /** Opens [line] (0-based, in [text]'s lines) for editing, brings it into view and puts the cursor on it. */
     fun edit(line: Int)
 
+    /** [end] is the room below the last line, where nothing stands under the editor. */
     @Composable
-    fun Content(modifier: Modifier)
+    fun Content(modifier: Modifier, end: Dp = 0.dp)
 }
 
 /**

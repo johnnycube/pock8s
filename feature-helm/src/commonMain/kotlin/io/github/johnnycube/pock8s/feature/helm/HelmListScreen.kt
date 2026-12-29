@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.helm
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,7 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.speech.AnnounceOn
 import io.github.johnnycube.pock8s.ui.speech.keptWhileRead
@@ -188,7 +190,11 @@ private fun Header(state: HelmListState, where: String, horizontal: Dp, onIntent
 @Composable
 private fun Releases(state: HelmListState, listState: LazyListState, wide: Boolean, horizontal: Dp, onIntent: (HelmListIntent) -> Unit) {
     val muted = Pock8sTheme.colors.textMuted
-    LazyColumn(Modifier.fillMaxSize().testTag(HELM_LIST_TAG), state = listState) {
+    LazyColumn(
+        Modifier.fillMaxSize().testTag(HELM_LIST_TAG),
+        state = listState,
+        contentPadding = PaddingValues(bottom = listEndRoom()),
+    ) {
         item(key = "labels") {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp),

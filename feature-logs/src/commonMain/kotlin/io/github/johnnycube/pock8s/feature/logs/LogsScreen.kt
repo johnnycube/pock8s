@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -121,6 +123,7 @@ import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.speech.Announcer
@@ -169,6 +172,7 @@ fun LogsScreen(
     listState: LazyListState = rememberLazyListState(),
     /** For log lines: a line carries a token or a password more often than it should, so lines are copied as sensitive. */
     onCopySensitive: (String) -> Unit = {},
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val layout = LocalLayoutClass.current
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
@@ -195,9 +199,10 @@ fun LogsScreen(
                 // On the hairline under the header, taking no height. Placeholder lines carry the description themselves.
                 ActivityBar(activity != null, if (skeleton) null else description, shown = shown)
                 HorizontalDivider(color = Pock8sTheme.colors.line)
-                Row(Modifier.fillMaxSize()) {
+                // Not the toolbar, which holds the field that is typed in.
+                Row(Modifier.fillMaxSize().aboveKeyboard(keyboard)) {
                     if (pane) {
-                        SourcePane(state, onIntent, Modifier.width(SourcePaneWidth).fillMaxHeight())
+                        SourcePane(state, onIntent, Modifier.width(SourcePaneWidth).fillMaxHeight(), keyboard)
                         VerticalDivider(color = Pock8sTheme.colors.line)
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -205,7 +210,17 @@ fun LogsScreen(
                         if (state.content == LogsContent.LOADING) {
                             if (skeleton) LogsSkeleton(state.multiSource, horizontal, description.orEmpty())
                         } else {
-                            Body(state, onIntent, wrap, listState, horizontal, onCopy, clearFilter = { setFilter("") }, pane = pane)
+                            Body(
+                                state,
+                                onIntent,
+                                wrap,
+                                listState,
+                                horizontal,
+                                onCopy,
+                                clearFilter = { setFilter("") },
+                                pane = pane,
+                                keyboard = keyboard,
+                            )
                         }
                     }
                 }
@@ -508,9 +523,10 @@ private fun Body(
     onCopy: (String) -> Unit,
     clearFilter: () -> Unit,
     pane: Boolean,
+    keyboard: WindowInsets,
 ) {
     when (state.content) {
-        LogsContent.LINES -> LogList(state, onIntent, wrap, listState, horizontal)
+        LogsContent.LINES -> LogList(state, onIntent, wrap, listState, horizontal, keyboard)
         // Each empty log says why it is empty and what helps, in the empty state poctos's logs share.
         LogsContent.FILTERED_EMPTY -> Empty(Pock8sIcons.Search, Res.string.filtered_empty_title, Res.string.filtered_empty) {
             OutlinedButton(onClick = clearFilter) { Text(stringResource(Res.string.filter_clear)) }

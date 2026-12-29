@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -138,6 +141,8 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalPaneWish
 import io.github.johnnycube.pock8s.ui.layout.PaneSplit
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
@@ -229,6 +234,7 @@ fun ResourceListScreen(
     detailPane: DetailPane? = null,
     previous: ResourceListState? = null,
     clock: (() -> Instant)? = null,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) = CompositionLocalProvider(LocalListClock provides clock) {
     val layout = LocalLayoutClass.current
     val paneAvailable = detailPane != null && layout != LayoutClass.COMPACT
@@ -267,6 +273,7 @@ fun ResourceListScreen(
                         headerPlace = header,
                         modifier = Modifier.testTag(LIST_PANE_TAG).endsAbove(room),
                         previous = previous,
+                        keyboard = keyboard,
                     )
                 }
                 if (arrangement.pane) {
@@ -381,6 +388,7 @@ private fun ListPane(
     headerPlace: HeaderPlace,
     modifier: Modifier,
     previous: ResourceListState?,
+    keyboard: WindowInsets,
 ) {
     val activity = state.activity
     // Rows of the replaced list are reused only while this one has nothing of its own, and only when it had rows.
@@ -418,7 +426,8 @@ private fun ListPane(
     }
     ShowHeaderFor(state.kindLabel, state.scope, headerPlace)
     HeaderOverList(header, headerPlace, modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        // Not the header, which holds the field that is typed in.
+        Column(Modifier.fillMaxSize().aboveKeyboard(keyboard)) {
             // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
             val describedBelow = syncingEmpty && held == null && (stale != null || shown)
             ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
@@ -433,7 +442,8 @@ private fun ListPane(
                 failure != null -> Failure(state, failure, retry, resolve, retrying = held != null)
                 stale != null -> StaleRows(stale, presentation, description.orEmpty())
                 else -> when (content) {
-                    ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState, old = unreachable != null)
+                    ListContent.Rows ->
+                        Rows(state, onIntent, presentation, selection, callbacks, listState, old = unreachable != null, keyboard = keyboard)
                     ListContent.Syncing -> if (shown) {
                         ListSkeleton(
                             table = presentation is Presentation.Table,
@@ -711,6 +721,7 @@ internal fun Rows(
     tag: String = LIST_TAG,
     /** The last known rows of a cluster that does not answer: in muted ink as on Home, and as usable as before. */
     old: Boolean = false,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val currentIntent by rememberUpdatedState(onIntent)
     // Only a table's row draws them. A phone's row that stayed as it was is not composed again when they change.
@@ -747,6 +758,7 @@ internal fun Rows(
                             currentIntent(ListIntent.HoldOrder(false))
                         }
                     },
+                contentPadding = PaddingValues(bottom = listEndRoom(keyboard = keyboard)),
             ) {
                 state.usage?.takeIf(::hasUsageNote)?.let { usage ->
                     item(key = "usage-note", contentType = "counter") { usageNoteText(usage, state.now)?.let { UsageNote(it) } }

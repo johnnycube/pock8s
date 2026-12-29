@@ -178,7 +178,8 @@ fun Overlay(
             OverlayPlacement.DIALOG ->
                 Modifier
                     .align(Alignment.TopCenter)
-                    .clearOfEdges(WindowInsetsSides.Horizontal)
+                    // Of the bottom only a panel feels it that would reach that far.
+                    .clearOfEdges(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                     .padding(top = maxHeight * 0.12f)
                     .widthIn(max = Dimensions.PaletteDialogWidth)
                     .fillMaxWidth()

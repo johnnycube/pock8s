@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -222,8 +224,10 @@ import io.github.johnnycube.pock8s.ui.keys.focusBackAfter
 import io.github.johnnycube.pock8s.ui.keys.screenTitle
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.denseRow
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
@@ -317,6 +321,7 @@ fun DetailScreen(
     onCopySensitive: (String) -> Boolean = { false },
     /** A Secret's value, copied exactly or not at all; false when nothing was copied. */
     onCopySecret: (String) -> Boolean = { false },
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     // Esc closes an open description before the shell takes it for Back. Keys arrive here while the focus is inside the
     // detail, which it is after a row was described; the platform's back gesture is the app's to route. Esc also hides
@@ -338,7 +343,7 @@ fun DetailScreen(
     Box(modifier.fillMaxSize().testTag(DETAIL_TAG).then(closesField)) {
         SheetRegion(Modifier.endsAbove(room)) {
             CompositionLocalProvider(LocalFieldOrigin provides origin) {
-                DetailContent(state, onIntent, onCopy, onCopySensitive, onCopySecret, onBack, onClose, view)
+                DetailContent(state, onIntent, onCopy, onCopySensitive, onCopySecret, onBack, onClose, view, keyboard)
             }
         }
         state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
@@ -380,6 +385,7 @@ private fun DetailContent(
     onBack: (() -> Unit)?,
     onClose: (() -> Unit)?,
     view: DetailViewState,
+    keyboard: WindowInsets,
 ) {
     val layout = LocalLayoutClass.current
     val activity = state.activity
@@ -402,7 +408,8 @@ private fun DetailContent(
         DetailActivity.LOADING_YAML -> state.overview != null && yamlHold.heldWhile(yamlLoading) == null
         else -> false
     }
-    Column(Modifier.fillMaxSize()) {
+    // Beside a list the keyboard that its filter opens lies over this pane too.
+    Column(Modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         Header(state, onBack, onClose)
         if (state.tabs.size > 1) {
             PrimaryScrollableTabRow(
@@ -435,9 +442,10 @@ private fun DetailContent(
                 overview == null && (held != null || state.phase != DetailPhase.Loading) ->
                     Unavailable(state, held ?: state.phase, onCopy, retry, resolve, retrying = held != null)
                 overview == null -> if (shown) OverviewSkeleton(layout, description.orEmpty())
-                state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, onCopySecret, view)
-                state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, state.actions.shell, onIntent)
-                state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
+                state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, onCopySecret, view, keyboard)
+                state.tab == DetailTab.CONTAINERS ->
+                    ContainersTab(state.containers, state.actions.logs, state.actions.shell, onIntent, keyboard)
+                state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty(), keyboard)
                 state.tab == DetailTab.YAML -> YamlTab(
                     state.yaml,
                     yamlHold,
@@ -448,6 +456,7 @@ private fun DetailContent(
                     description.orEmpty(),
                     // The overview's own model of Edit YAML, absent where the kind offers no update.
                     edit = state.actions.writes.firstOrNull { it.action == null },
+                    keyboard = keyboard,
                 )
             }
         }
@@ -631,6 +640,7 @@ private fun Overview(
     onCopy: (String) -> Boolean,
     onCopySecret: (String) -> Boolean,
     view: DetailViewState,
+    keyboard: WindowInsets,
 ) {
     var labelsOpen by rememberSaveable { mutableStateOf(true) }
     var annotationsOpen by rememberSaveable { mutableStateOf(false) }
@@ -740,7 +750,7 @@ private fun Overview(
             withBar = !barAtAnnotations,
         )
     }
-    val padding = PaddingValues(horizontal = horizontal, vertical = 12.dp)
+    val padding = PaddingValues(start = horizontal, top = 12.dp, end = horizontal, bottom = listEndRoom(least = 12.dp, keyboard))
 
     // Wide containers (a full-screen detail on an expanded window) put the field trees beside the summary instead of
     // stretching one phone-width column across the screen. A phone held sideways is as wide, but too low for two of them.
@@ -1455,13 +1465,18 @@ private fun ContainersTab(
     logs: LogsActionModel?,
     shell: ShellActionModel?,
     onIntent: (DetailIntent) -> Unit,
+    keyboard: WindowInsets,
 ) {
     if (containers.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp)) { Muted(stringResource(Res.string.no_containers)) }
         return
     }
     val keys = remember(containers) { lazyKeys("container", containers.map { it.kind.name + ":" + it.name }) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listEndRoom(least = 16.dp, keyboard)),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         itemsIndexed(containers, key = { index, _ -> keys[index] }) { _, container ->
             val openLogs = stringResource(Res.string.container_logs, container.name)
             val opens = logs?.enabled == true
@@ -1527,7 +1542,7 @@ private fun ContainersTab(
 }
 
 @Composable
-private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, description: String) {
+private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, description: String, keyboard: WindowInsets) {
     val groups = when (state) {
         EventsTabState.Loading -> return if (shown) EventsTabSkeleton(description) else Unit
         is EventsTabState.Forbidden -> return Box(Modifier.fillMaxSize().padding(24.dp)) {
@@ -1559,7 +1574,10 @@ private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, descr
             Box(Modifier.padding(24.dp)) { Muted(stringResource(Res.string.events_empty)) }
         } else {
             val keys = remember(groups) { lazyKeys("event", groups.map { it.type.name + ":" + it.reason }) }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = listEndRoom(least = 8.dp, keyboard)),
+            ) {
                 itemsIndexed(groups, key = { index, _ -> keys[index] }) { index, group ->
                     val tag = eventGroupTag(keys[index])
                     EventGroupRow(group, now, keptWhileRead(tag, now, subject = group), Modifier.testTag(tag))
@@ -1627,6 +1645,7 @@ private fun YamlTab(
     shown: Boolean,
     description: String,
     edit: WriteActionModel?,
+    keyboard: WindowInsets,
 ) {
     val loading = state == YamlTabState.NotLoaded || state == YamlTabState.Loading
     val failed = retryHold.heldWhile(loading) ?: state as? YamlTabState.Failed
@@ -1651,6 +1670,7 @@ private fun YamlTab(
                 },
                 state = view,
                 lead = edit.takeIf { beside }?.let { { YamlEditButton(it, onIntent) } },
+                keyboard = keyboard,
             )
         }
     }

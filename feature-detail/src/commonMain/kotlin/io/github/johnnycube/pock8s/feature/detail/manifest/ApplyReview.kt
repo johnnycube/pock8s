@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -129,6 +131,7 @@ import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.speech.spokenAs
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -166,6 +169,7 @@ internal fun Work(
     reviewBar: Boolean = true,
     /** Drawn before the Review button, in its row. */
     besideReview: (@Composable RowScope.() -> Unit)? = null,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     Box(modifier) {
         when (val step = state.step) {
@@ -223,7 +227,9 @@ internal fun Work(
                         }
                     }
                     val review = { if (state.canReview) onIntent(ApplyIntent.Review) }
-                    editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review.takeIf { !checking }))
+                    // Without an object there is no Review button, and the text goes down to the end of the screen.
+                    val end = if (state.selected == null) listEndRoom(keyboard = keyboard) else 0.dp
+                    editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review.takeIf { !checking }), end)
                     if (reviewBar) ReviewBar(state, onIntent, besideReview)
                 }
             }

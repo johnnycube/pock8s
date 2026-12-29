@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ConflictReason
@@ -309,7 +310,7 @@ class TextEditor(initial: String, private val onChange: () -> Unit) : YamlEditor
     }
 
     @Composable
-    override fun Content(modifier: Modifier) = Unit
+    override fun Content(modifier: Modifier, end: Dp) = Unit
 
     companion object {
         /** Makes [TextEditor]s and keeps the last one. */

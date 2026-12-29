@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -35,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,6 +108,7 @@ import io.github.johnnycube.pock8s.ui.keys.QuietFocus
 import io.github.johnnycube.pock8s.ui.keys.quietFocus
 import io.github.johnnycube.pock8s.ui.keys.requestFocusIfThere
 import io.github.johnnycube.pock8s.ui.layout.denseRow
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.scaledLikeText
@@ -154,7 +158,14 @@ private val NO_TIME = " ".repeat(13)
  * scrolled on from it stays where they are.
  */
 @Composable
-internal fun LogList(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, wrap: Boolean, listState: LazyListState, horizontal: Dp) {
+internal fun LogList(
+    state: LogsScreenState,
+    onIntent: (LogsIntent) -> Unit,
+    wrap: Boolean,
+    listState: LazyListState,
+    horizontal: Dp,
+    keyboard: WindowInsets = WindowInsets.ime,
+) {
     // Set at once on the user's scroll, before the ViewModel's state comes back, so a batch in between does not pull
     // the list back to the end under the user's finger.
     var pausedHere by remember { mutableStateOf(false) }
@@ -205,8 +216,12 @@ internal fun LogList(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, wra
         if (kept != null && listState.shows(kept.key)) listState.requestScrollToItem(0)
         onDispose {}
     }
-    LaunchedEffect(following, state.rows.lastOrNull()?.key, end) {
-        if (following) listState.scrollToItem(end)
+    val room = listEndRoom(least = 8.dp, keyboard)
+    LaunchedEffect(following, state.rows.lastOrNull()?.key, end, room) {
+        if (!following) return@LaunchedEffect
+        // Again when the height changes: a list keeps its first line then, and the keyboard would cover the newest ones. And when
+        // the room does: it comes back only once the keyboard is gone, and by then the height has stopped changing.
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { listState.scrollToItem(end) }
     }
     val highlight = remember(state.filter) {
         state.filter.trim().takeIf { it.isNotEmpty() }?.let { Regex(Regex.escape(it), RegexOption.IGNORE_CASE) }
@@ -309,7 +324,7 @@ internal fun LogList(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, wra
                             is LogRow.Marker -> MarkerRow(row, state, wrap, horizontal, rowModifier)
                         }
                     }
-                    item(key = END_KEY) { Spacer(Modifier.height(8.dp)) }
+                    item(key = END_KEY) { Spacer(Modifier.height(room)) }
                 }
             }
         }

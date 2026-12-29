@@ -246,6 +246,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
+import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
 import io.github.johnnycube.pock8s.ui.overlay.LocalSystemBack
@@ -266,6 +267,7 @@ import org.jetbrains.compose.resources.stringResource
 internal const val APPLY_TARGET_TAG = "apply-target"
 internal const val APPLY_NAMESPACE_TAG = "apply-namespace"
 internal const val APPLY_OBJECT_TAG = "apply-object"
+internal const val APPLY_LIST_TAG = "apply-list"
 internal const val APPLY_CURRENT_TAG = "apply-current"
 internal const val APPLY_SEALED_TAG = "apply-sealed"
 internal const val APPLY_SEALED_HEADER_TAG = "apply-sealed-header"
@@ -383,7 +385,7 @@ fun ApplyScreen(
                     else -> when (layout) {
                         Layout.COMPACT -> Compact(state, editor, onIntent, onCopySecret, typing, low)
                         Layout.MEDIUM -> Medium(state, editor, onIntent, onCopySecret, keyboardOpen(keyboard))
-                        Layout.EXPANDED -> Expanded(state, editor, onIntent, onCopySecret)
+                        Layout.EXPANDED -> Expanded(state, editor, onIntent, onCopySecret, keyboard)
                     }
                 }
             }
@@ -748,7 +750,18 @@ private fun Medium(
 }
 
 @Composable
-private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
+private fun Expanded(
+    state: ApplyState,
+    editor: YamlEditor?,
+    onIntent: (ApplyIntent) -> Unit,
+    onCopySecret: (String) -> Boolean,
+    keyboard: WindowInsets,
+) {
+    val current = state.selected?.let { state.objects.getOrNull(it) }
+    // Below the last entry of the list's pane, whichever of its three parts stands last there.
+    val room = listEndRoom(keyboard = keyboard)
+    val sealed = state.step == ApplyStep.Objects && !current?.sealedValues.isNullOrEmpty()
+    val problems = hasProblems(state, current)
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(LIST_PANE_WIDTH).fillMaxHeight()) {
             NamespaceButton(state, onIntent, Modifier.fillMaxWidth())
@@ -759,14 +772,14 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(16.dp, 8.dp).semantics { heading() },
                 )
-                ObjectList(state, onIntent, Modifier.weight(1f, fill = false))
-                HorizontalDivider(color = Pock8sTheme.colors.line)
+                val last = !problems && !sealed
+                ObjectList(state, onIntent, Modifier.weight(1f, fill = false), end = room.takeIf { last })
+                if (!last) HorizontalDivider(color = Pock8sTheme.colors.line)
             }
-            val current = state.selected?.let { state.objects.getOrNull(it) }
-            Problems(state, current, onIntent, Modifier.weight(1f, fill = false), named = true)
+            Problems(state, current, onIntent, Modifier.weight(1f, fill = false), named = true, end = if (sealed) 0.dp else room)
             if (state.step == ApplyStep.Objects) {
                 // The list's pane holds no editor: the panel may take what the pane has left.
-                SealedValuesPanel(state, current, onIntent, onCopySecret, room = null, modifier = Modifier.weight(1f, fill = false))
+                SealedValuesPanel(state, current, onIntent, onCopySecret, room = null, Modifier.weight(1f, fill = false), end = room)
             }
         }
         Box(Modifier.fillMaxHeight().width(1.dp).background(Pock8sTheme.colors.line))
@@ -774,7 +787,7 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
             ReadingBar(state, onIntent)
             // The list stays in view during the review, so the user sees what comes next.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Work(state, editor, onIntent, Modifier.widthIn(max = EDITOR_MAX_WIDTH).fillMaxSize())
+                Work(state, editor, onIntent, Modifier.widthIn(max = EDITOR_MAX_WIDTH).fillMaxSize(), keyboard = keyboard)
             }
         }
     }
@@ -918,6 +931,8 @@ private fun SealedValuesPanel(
     modifier: Modifier = Modifier,
     keyboardOpen: Boolean = false,
     phone: Boolean = false,
+    /** The room below the last line, where nothing stands under the panel. */
+    end: Dp = 0.dp,
 ) {
     val rows = current?.sealedValues.orEmpty()
     if (rows.isEmpty()) return
@@ -983,7 +998,7 @@ private fun SealedValuesPanel(
         }
         Column(
             Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll)
-                .padding(start = 16.dp, end = 16.dp, bottom = SEALED_BOTTOM_PADDING),
+                .padding(start = 16.dp, end = 16.dp, bottom = maxOf(SEALED_BOTTOM_PADDING, end)),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (reveal.phase != RevealPhase.Closed || reveal.notice != null) {
@@ -1158,12 +1173,17 @@ private fun ObjectSheet(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modi
     }
 }
 
+/**
+ * [end] is the room below the last object, where nothing stands under the list. The line that closes the list off is then its
+ * last entry, above that room.
+ */
 @Composable
-private fun ObjectList(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxWidth()) {
+private fun ObjectList(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier, end: Dp? = null) {
+    LazyColumn(modifier.fillMaxWidth().testTag(APPLY_LIST_TAG), contentPadding = PaddingValues(bottom = end ?: 0.dp)) {
         items(state.objects.size, key = { state.objects[it].index }) { position ->
             ObjectRow(state, position, onIntent)
         }
+        if (end != null) item(key = "end") { HorizontalDivider(color = Pock8sTheme.colors.line) }
     }
 }
 
@@ -1338,12 +1358,14 @@ private fun Problems(
     modifier: Modifier = Modifier,
     /** Say whose problems these are: where the object is not named right above them (medium and expanded). */
     named: Boolean = false,
+    /** The room below the last problem, where nothing stands under them. */
+    end: Dp = 0.dp,
 ) {
-    if (state.reading != Reading.CURRENT && state.unplaced.isEmpty()) return
-    val problems = if (state.reading == Reading.CURRENT) state.textProblems.ifEmpty { current?.problems.orEmpty() } else emptyList()
-    if (problems.isEmpty() && state.unplaced.isEmpty() && !state.serverFieldsFound) return
+    if (!hasProblems(state, current)) return
+    val problems = problemsOf(state, current)
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = maxOf(6.dp, end)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         // First, so the one button stays in view however many fields it removes.
@@ -1380,6 +1402,15 @@ private fun Problems(
         }
     }
 }
+
+/** Those of the text, or of the object on screen where the text has none; none while the text is read again. */
+private fun problemsOf(state: ApplyState, current: ManifestObject?): List<ManifestProblem> =
+    if (state.reading == Reading.CURRENT) state.textProblems.ifEmpty { current?.problems.orEmpty() } else emptyList()
+
+/** Whether [Problems] has anything to show. */
+private fun hasProblems(state: ApplyState, current: ManifestObject?): Boolean =
+    state.unplaced.isNotEmpty() ||
+        (state.reading == Reading.CURRENT && (state.serverFieldsFound || problemsOf(state, current).isNotEmpty()))
 
 @Composable
 private fun problemPlace(problem: ManifestProblem): String? = problem.line?.let { line ->
