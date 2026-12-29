@@ -2,7 +2,9 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -354,6 +356,7 @@ object ListFixtures {
         withPane: Boolean = true,
         previous: ResourceListState? = null,
         onIntent: (ListIntent) -> Unit = {},
+        keyboard: WindowInsets = WindowInsets.ime,
     ) {
         ResourceListScreen(
             state = state,
@@ -361,6 +364,7 @@ object ListFixtures {
             selection = if (withPane) state.rows.firstOrNull()?.ref else null,
             detailPane = if (withPane) stubDetail else null,
             previous = previous,
+            keyboard = keyboard,
         )
     }
 }

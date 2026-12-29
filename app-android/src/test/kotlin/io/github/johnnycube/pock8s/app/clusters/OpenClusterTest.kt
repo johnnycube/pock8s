@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.app.clusters
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.app.ActivityManager.AppTask
+import android.app.ActivityManager.RecentTaskInfo
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
@@ -19,6 +22,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAppTask
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -182,6 +186,29 @@ class OpenClusterTest {
             ),
             context.received,
         )
+    }
+
+    /**
+     * Regression: only the launcher's intent finds a task that the launcher started. For any other, Android put a second
+     * MainActivity over the one that had taken the request, and its question stayed underneath.
+     */
+    @Test
+    fun `a task of the app comes to the front as it is, whatever started it`() {
+        fun task(of: Class<*>, action: String?): AppTask = ShadowAppTask.newInstance().also { task ->
+            shadowOf(task).setTaskInfo(RecentTaskInfo().apply { baseIntent = Intent(action).setComponent(ComponentName(context, of)) })
+        }
+        for (action in listOf(null, Intent.ACTION_MAIN)) {
+            val own = task(OpenClusterActivity::class.java, ACTION)
+            val app = task(MainActivity::class.java, action)
+            shadowOf(context.getSystemService(ActivityManager::class.java)).setAppTasks(listOf(own, app))
+            context.received.clear()
+            val activity = open(request("https://k8s.example:6443"))
+            assertTrue(shadowOf(app).hasMovedToFront(), "$action")
+            assertFalse(shadowOf(own).hasMovedToFront(), "not the entry's own task")
+            assertNull(shadowOf(activity).nextStartedActivity, "no second MainActivity")
+            assertTrue(activity.isFinishing)
+            assertEquals(1, context.received.size)
+        }
     }
 
     @Test

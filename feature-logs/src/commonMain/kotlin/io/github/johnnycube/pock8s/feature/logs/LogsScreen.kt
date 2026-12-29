@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.logs
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,12 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -36,7 +37,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -119,12 +122,13 @@ import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.LineField
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
-import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
+import io.github.johnnycube.pock8s.ui.layout.typingInLittleHeight
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.speech.Announcer
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
@@ -190,12 +194,14 @@ fun LogsScreen(
     val skeleton = shown && state.content == LogsContent.LOADING
     val announcer = rememberAnnouncer()
     BannerSpeech(state, announcer)
+    var inFilter by remember { mutableStateOf(false) }
+    val typing = inFilter && typingInLittleHeight(keyboard)
     Box(modifier.fillMaxSize()) {
         SheetRegion {
             Column(Modifier.fillMaxSize()) {
-                Header(state, horizontal)
-                Toolbar(state, onIntent, filter, setFilter, wrap, layout, horizontal, onCopySensitive)
-                if (state.multiSource && !pane) SourceChips(state, onIntent, horizontal)
+                if (!typing) Header(state, horizontal)
+                Toolbar(state, onIntent, filter, setFilter, { inFilter = it }, wrap, layout, typing, horizontal, onCopySensitive)
+                if (state.multiSource && !pane && !typing) SourceChips(state, onIntent, horizontal)
                 // On the hairline under the header, taking no height. Placeholder lines carry the description themselves.
                 ActivityBar(activity != null, if (skeleton) null else description, shown = shown)
                 HorizontalDivider(color = Pock8sTheme.colors.line)
@@ -206,7 +212,7 @@ fun LogsScreen(
                         VerticalDivider(color = Pock8sTheme.colors.line)
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        Banners(state, onIntent, pane, horizontal)
+                        if (!typing) Banners(state, onIntent, pane, horizontal)
                         if (state.content == LogsContent.LOADING) {
                             if (skeleton) LogsSkeleton(state.multiSource, horizontal, description.orEmpty())
                         } else {
@@ -283,14 +289,21 @@ private fun Header(state: LogsScreenState, horizontal: Dp) {
 /** From this font scale on, the log's target stands on its own line under the title. */
 private const val TARGET_OWN_LINE_FONT_SCALE = 1.5f
 
+/**
+ * The filter over the toggles on a phone, beside them elsewhere. [tight], above the keyboard of a phone held sideways: beside
+ * them there too, in a row that scrolls where large text needs more than the width, and the field without its glyph. One tree in
+ * both, so the filter keeps its focus, and with it the keyboard, when that opens.
+ */
 @Composable
 private fun Toolbar(
     state: LogsScreenState,
     onIntent: (LogsIntent) -> Unit,
     filter: String,
     setFilter: (String) -> Unit,
+    onFilterFocus: (Boolean) -> Unit,
     wrap: Boolean,
     layout: LayoutClass,
+    tight: Boolean,
     horizontal: Dp,
     onCopy: (String) -> Unit,
 ) {
@@ -323,12 +336,15 @@ private fun Toolbar(
             enabled = state.lineRows > 0,
         ) { Text(stringResource(Res.string.copy_visible), Modifier.spokenAs(copyDescription)) }
     }
+    val toggled = rememberScrollState()
     if (layout == LayoutClass.COMPACT) {
-        Column(Modifier.fillMaxWidth().keepsReach().padding(horizontal = horizontal)) {
-            FilterField(filter, setFilter, Modifier.fillMaxWidth())
+        FlowRow(Modifier.fillMaxWidth().keepsReach().padding(horizontal = horizontal), itemVerticalAlignment = Alignment.CenterVertically) {
+            // A fixed width, which the weight stretches: FlowRow would else ask the field how wide it would like to be.
+            val room = if (tight) Modifier.weight(1f).width(FilterLeast) else Modifier.fillMaxWidth()
+            FilterField(filter, setFilter, onFilterFocus, room, tight)
             // Wraps instead of scrolling sideways: at large text Previous and Copy were cut at the edge.
             FlowRow(
-                Modifier.fillMaxWidth(),
+                if (tight) Modifier.leaves(FilterLeast).horizontalScroll(toggled) else Modifier.fillMaxWidth(),
                 // Closer than elsewhere, so the five stand on one line of a phone 400 dp wide.
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
@@ -340,10 +356,21 @@ private fun Toolbar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterField(filter, setFilter, Modifier.weight(1f).widthIn(max = 520.dp))
+            FilterField(filter, setFilter, onFilterFocus, Modifier.weight(1f).widthIn(max = 520.dp), tight)
             toggles()
         }
     }
+}
+
+/** What the filter keeps beside the toggles, about ten letters. */
+private val FilterLeast = 140.dp
+
+/** At most what [least] and a gap leave of the width; the gap stands before it. */
+private fun Modifier.leaves(least: Dp): Modifier = layout { measurable, constraints ->
+    val gap = 8.dp.roundToPx()
+    val most = (constraints.maxWidth - least.roundToPx() - gap).coerceAtLeast(0)
+    val inside = measurable.measure(constraints.copy(minWidth = 0, maxWidth = most))
+    layout(inside.width + gap, inside.height) { inside.placeRelative(gap, 0) }
 }
 
 /**
@@ -351,23 +378,31 @@ private fun Toolbar(
  * no learning ([PrivateKeyboard]), as the editor's search is. The box carries the toolbar's weight for the field.
  */
 @Composable
-private fun FilterField(filter: String, setFilter: (String) -> Unit, modifier: Modifier) {
-    Box(modifier) {
-        PrivateKeyboard { FilterTextField(filter, setFilter) }
+private fun FilterField(
+    filter: String,
+    setFilter: (String) -> Unit,
+    onFocus: (Boolean) -> Unit,
+    modifier: Modifier,
+    tight: Boolean,
+) {
+    Box(modifier.onFocusChanged { onFocus(it.hasFocus) }) {
+        PrivateKeyboard { FilterTextField(filter, setFilter, tight) }
     }
 }
 
 @Composable
-private fun FilterTextField(filter: String, setFilter: (String) -> Unit) {
-    val hint = stringResource(Res.string.filter_placeholder)
-    OutlinedTextField(
+private fun FilterTextField(filter: String, setFilter: (String) -> Unit, tight: Boolean) {
+    LineField(
         value = filter,
         onValueChange = setFilter,
+        name = stringResource(Res.string.filter_placeholder),
         modifier = Modifier.fillMaxWidth().testTag(LOG_FILTER_TAG),
-        singleLine = true,
-        placeholder = { Text(hint) },
-        suffix = fieldName(hint, filter),
-        leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp.scaledLikeText())) },
+        tight = tight,
+        leadingIcon = if (tight) {
+            null
+        } else {
+            { Icon(Pock8sIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp.scaledLikeText())) }
+        },
         trailingIcon = if (filter.isNotEmpty()) {
             {
                 val clear = stringResource(Res.string.filter_clear)

@@ -518,7 +518,7 @@ class ShellViewModel(
         return (listOfNotNull(current) + picked + defaults).distinctBy { it.kind }.take(MAX_RAIL_KINDS)
     }
 
-    /** Breadcrumb segments above the list root: `deploy/api`, `pod/api-7d9f8-x2k4q`. */
+    /** Breadcrumb segments above the list root: `deploy/api`, `pod/api-7d9f8-x2k4q`. No `else`: a new route names its own. */
     private fun crumbsOf(stack: DrillStack): List<Crumb> = stack.above.map { route ->
         when (route) {
             is Route.Detail -> Crumb("${ShellBadges.kind(route.ref.kind, null).shortName}/${route.ref.name}")
@@ -536,7 +536,15 @@ class ShellViewModel(
             is Route.ClusterLogin -> Crumb("login")
             is Route.ConfirmIdentity -> Crumb("confirm")
             is Route.ClusterCredential -> Crumb("credential")
-            else -> Crumb(route.toString())
+            Route.Home -> Crumb("home")
+            Route.Clusters -> Crumb("clusters")
+            Route.ImportCluster -> Crumb("add cluster")
+            Route.Settings -> Crumb("settings")
+            Route.Licences -> Crumb("licences")
+            is Route.LicenceText -> Crumb(route.entry)
+            Route.Descriptors -> Crumb("descriptors")
+            Route.Lock -> Crumb("lock")
+            Route.Activity -> Crumb("activity")
         }
     }
 

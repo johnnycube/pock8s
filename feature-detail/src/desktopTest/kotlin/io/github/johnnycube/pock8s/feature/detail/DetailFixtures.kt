@@ -1,5 +1,7 @@
 package io.github.johnnycube.pock8s.feature.detail
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -433,6 +435,7 @@ object DetailFixtures {
         size: ScreenshotSize,
         onCopy: (String) -> Boolean = { true },
         onCopySensitive: (String) -> Boolean = { true },
+        keyboard: WindowInsets = WindowInsets.ime,
         onIntent: (DetailIntent) -> Unit = {},
     ) {
         // Phones show the detail full screen with back; tablets show it in the list's pane with close.
@@ -444,6 +447,7 @@ object DetailFixtures {
             onBack = if (compact) ({}) else null,
             onClose = if (compact) null else ({}),
             onCopySensitive = onCopySensitive,
+            keyboard = keyboard,
         )
     }
 }

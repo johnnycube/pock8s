@@ -4,7 +4,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -380,6 +384,34 @@ class TerminalAccessibilityTest {
         state = TerminalFixtures.confirm()
         readerSettles()
         assertEquals("Open shell in ledger-0", asked.on)
+    }
+
+    /** The hidden field takes no focus of its own accord, which a reader would follow; who typed goes on typing after a question. */
+    @Test
+    fun aRunningShellTakesTheFocusOfAReaderOnlyBackAfterAQuestion() = ScreenshotMatrix.render(
+        ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+        content = {
+            val modes = LocalInputModeManager.current
+            remember { modes.requestInputMode(InputMode.Touch) }
+            asked.ProvideScreen { TerminalScreen(state, frame, onIntent = {}) }
+        },
+    ) {
+        asked.attach(this)
+        fun question() {
+            state = TerminalFixtures.running().copy(paste = PendingPaste("echo one\necho two\n"))
+            readerSettles()
+            state = TerminalFixtures.running()
+            readerSettles()
+        }
+        val input = onNodeWithTag(TERMINAL_INPUT_TAG)
+        readerSettles()
+        input.assertIsNotFocused()
+        question()
+        input.assertIsNotFocused()
+        onNodeWithTag(TERMINAL_SURFACE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        input.assertIsFocused()
+        question()
+        input.assertIsFocused()
     }
 
     /** The control the reader was on goes with the shell, and it went to whatever came next, the palette's button. */

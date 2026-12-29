@@ -108,6 +108,7 @@ import io.github.johnnycube.pock8s.ui.guard.ObscuredTouchGuard
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.rememberFocusRule
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
@@ -177,6 +178,7 @@ fun TerminalScreen(
 ) {
     val running = state.phase == TerminalPhase.Running
     val input = remember { TerminalInputLink() }
+    val reader = rememberFocusRule().reader
     // One for each run of a shell: what the last one printed is no news in the next.
     val speech = remember(running) { OutputSpeech() }
     val announcer = rememberAnnouncer()
@@ -244,12 +246,14 @@ fun TerminalScreen(
                             TerminalPhase.Planning -> "planning"
                             is TerminalPhase.Confirm -> "confirm"
                             is TerminalPhase.NeedsWindow -> "needs window"
+                            // A reader goes back to the screen's title, and the terminal leaves the focus there ([TerminalSurface]).
+                            TerminalPhase.Connecting, TerminalPhase.Running -> "shell".takeIf { reader }
                             else -> null
                         },
                     )
                     // Apart from the steps above: a session that was open when the screen came has none before its end.
                     FocusOnStep(if (state.phase.ended) "ended" else "open")
-                    TerminalSurface(frame, state.fontSize, typed, Modifier.fillMaxSize(), acceptsInput = running, input = input)
+                    TerminalSurface(frame, state.fontSize, typed, Modifier.fillMaxSize(), running, state.asks, input)
                     if (frame.scrolledBack > 0) {
                         TextAction(
                             onClick = { onIntent(TerminalIntent.ScrollToBottom) },

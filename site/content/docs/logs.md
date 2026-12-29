@@ -60,6 +60,9 @@ container never started, the log is empty.
 
 Very long lines are cut; the line sheet says where.
 
+On a phone held sideways the on-screen keyboard leaves little height. While you type in the filter, the title, the sources and the
+notes make room for the filter, the switches beside it and the newest line. With large text the switches scroll sideways.
+
 ## One line
 
 Tap a line (lines are easier to hit with [large rows](../settings/#rows-and-keys)) to open it in a sheet with its source, its time in UTC and the full text. A line that is JSON is also

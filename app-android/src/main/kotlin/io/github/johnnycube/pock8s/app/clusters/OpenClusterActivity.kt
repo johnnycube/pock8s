@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.app.clusters
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -14,9 +15,9 @@ import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
  *
  * It reads one thing, the string array [EXTRA_SERVERS] of an [ACTION_OPEN_CLUSTER] intent ([OpenClusterIntents]), hands
  * it to the application, which keeps it in memory for the shell to match after the unlock, and brings pock8s to the
- * front as its icon does. Then it finishes. It is the same path for every intent, a valid one, a hostile one and none:
- * it sets no result, shows nothing, logs nothing, and never reads the caller (`getReferrer`), so the caller cannot tell
- * whether pock8s knows a cluster or is locked.
+ * front as it was, or starts it as its icon does. Then it finishes. It is the same path for every intent, a valid one, a
+ * hostile one and none: it sets no result, shows nothing, logs nothing, and never reads the caller (`getReferrer`), so the
+ * caller cannot tell whether pock8s knows a cluster or is locked.
  */
 class OpenClusterActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,10 +29,24 @@ class OpenClusterActivity : Activity() {
         // Nothing of the caller's intent stays: Activity.startActivity reads extras of the activity's own intent (autofill's
         // restore keys), and a Parcel made not to unparcel would throw there, outside the catch above.
         intent = Intent()
-        // The launcher's own intent: Android brings the task to the front as it is, with a login's tab or the scanner still
-        // on top, and starts the app when it does not run. CLEAR_TOP would let any app close the browser tab of a login.
-        startActivity(Intent.makeMainActivity(ComponentName(this, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // The app's task as it is, with a login's tab or the scanner still on top. Only without one the launcher's own intent
+        // starts the app: for a task that began with any other intent Android puts a second MainActivity on top of the first,
+        // which had taken the request and showed its question underneath. CLEAR_TOP would let any app close the browser tab of
+        // a login.
+        val start = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+        if (!bringToFront(start)) startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
+    }
+
+    /** The task that began with [start]'s activity. False when there is none, also none of a process that is gone. */
+    private fun bringToFront(start: Intent): Boolean = try {
+        val activities = getSystemService(ActivityManager::class.java)
+        val task = activities.appTasks.firstOrNull { it.taskInfo?.baseIntent?.component == start.component }
+        task?.moveToFront()
+        task != null
+    } catch (_: IllegalArgumentException) {
+        // The task went between the two calls.
+        false
     }
 
     companion object {

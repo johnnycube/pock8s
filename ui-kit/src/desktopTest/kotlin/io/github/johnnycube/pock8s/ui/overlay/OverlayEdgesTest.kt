@@ -88,4 +88,15 @@ class OverlayEdgesTest {
         assertEquals(172.dp, content(keyboard = 240.dp, placement = placement, dock = 68.dp).bottom)
         assertEquals(392.dp, content(keyboard = 0.dp, placement = placement).bottom)
     }
+
+    /** They hang from the top: a long one ends on the keyboard, a short one stays as it is. */
+    @Test
+    fun aDialogAndAPopoverEndAboveTheKeyboard() {
+        for (placement in listOf(OverlayPlacement.DIALOG, OverlayPlacement.POPOVER)) {
+            assertEquals(172.dp, content(keyboard = 240.dp, tall = true, placement = placement).bottom, "$placement")
+            assertEquals(content(keyboard = 0.dp, placement = placement), content(keyboard = 240.dp, placement = placement), "$placement")
+            // Of a screen above the dock, which the keyboard covers first.
+            assertEquals(172.dp, content(keyboard = 240.dp, below = 88.dp, tall = true, placement = placement).bottom, "$placement")
+        }
+    }
 }

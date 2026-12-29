@@ -229,6 +229,7 @@ import io.github.johnnycube.pock8s.ui.layout.denseRow
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
+import io.github.johnnycube.pock8s.ui.layout.typingInLittleHeight
 import io.github.johnnycube.pock8s.ui.list.lazyKeys
 import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
 import io.github.johnnycube.pock8s.ui.metrics.UsageSection
@@ -408,10 +409,12 @@ private fun DetailContent(
         DetailActivity.LOADING_YAML -> state.overview != null && yamlHold.heldWhile(yamlLoading) == null
         else -> false
     }
+    // The search of the YAML has little height above the keyboard of a phone held sideways: the name and the tabs come back after.
+    val searching = state.tab == DetailTab.YAML && view.yaml.searching && typingInLittleHeight(keyboard)
     // Beside a list the keyboard that its filter opens lies over this pane too.
     Column(Modifier.fillMaxSize().aboveKeyboard(keyboard)) {
-        Header(state, onBack, onClose)
-        if (state.tabs.size > 1) {
+        if (!searching) Header(state, onBack, onClose)
+        if (state.tabs.size > 1 && !searching) {
             PrimaryScrollableTabRow(
                 selectedTabIndex = state.tabs.indexOf(state.tab).coerceAtLeast(0),
                 modifier = Modifier.keepsReach(),
@@ -1662,7 +1665,7 @@ private fun YamlTab(
         state is YamlTabState.Ready -> Column(Modifier.fillMaxSize()) {
             // In a low window the button stands beside the search; a denied one keeps its row, as its reason needs the width.
             val beside = edit != null && edit.missing == null && lowWindow()
-            if (edit != null && !beside) YamlEditRow(edit, onIntent)
+            if (edit != null && !beside && !(view.searching && typingInLittleHeight(keyboard))) YamlEditRow(edit, onIntent)
             YamlViewer(
                 document = state.document,
                 onCopy = {

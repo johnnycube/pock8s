@@ -10,8 +10,12 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,8 +25,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.SidewaysKeyboard
+import io.github.johnnycube.pock8s.ui.testing.forEveryCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -123,6 +130,48 @@ class LowWindowListTest {
         onNodeWithTag(APPLY_YAML_TAG).requestFocus()
         waitForIdle()
         onNodeWithTag(APPLY_YAML_TAG).assertIsFocused().assertIsDisplayed()
+    }
+
+    /** The title and the chips left the rows no room above the keyboard. */
+    @Test
+    fun theFilterAndARowAreInSightWhileTheUserTypes() = forEveryCase(1f, 1.5f, 2f, name = { "font scale $it" }) { scale ->
+        val list = ListFixtures.manyByName()
+        val phone = SidewaysKeyboard()
+        phone.render(scale, { ListFixtures.Screen(list, withPane = false, keyboard = it) }) {
+            with(phone) {
+                val filter = onNodeWithTag(FILTER_FIELD_TAG)
+                typesIn(filter)
+                filter.assertIsFocused()
+                val field = assertInSight("the filter", filter)
+                val rows = onNodeWithTag(LIST_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(rows.top >= field.bottom && rows.bottom <= SidewaysKeyboard.KEYBOARD, "the rows: $rows")
+                // 56 dp are left, a row at the normal size. One of large text has four lines, 112 dp at 1.5 and 149 at 2: its name
+                // is seen whole.
+                val first = list.rows.first()
+                val row = rowTag(first.key)
+                if (scale == 1f) assertInSight("the first row", onNodeWithTag(row))
+                assertInSight("its name", onNode(hasText(first.ref.name) and hasAnyAncestor(hasTestTag(row)), useUnmergedTree = true))
+                closes()
+                filter.assertIsFocused()
+                onNodeWithTag(APPLY_YAML_TAG).assertIsDisplayed()
+            }
+        }
+    }
+
+    /** The keyboard of the palette or of a picker takes nothing away. */
+    @Test
+    fun aKeyboardForAnotherFieldLeavesTheHeader() {
+        val phone = SidewaysKeyboard()
+        phone.render(content = { ListFixtures.Screen(ListFixtures.manyByName(), withPane = false, keyboard = it) }) {
+            with(phone) {
+                onNodeWithTag(APPLY_YAML_TAG).requestFocus()
+                opens()
+                onNodeWithTag(FILTER_FIELD_TAG).assertIsNotFocused().assertIsDisplayed()
+                onNodeWithText("pods").assertIsDisplayed()
+                onNodeWithTag(APPLY_YAML_TAG).assertIsDisplayed()
+                onNode(hasText("Failing", substring = true) and hasClickAction()).assertIsDisplayed()
+            }
+        }
     }
 
     @Test

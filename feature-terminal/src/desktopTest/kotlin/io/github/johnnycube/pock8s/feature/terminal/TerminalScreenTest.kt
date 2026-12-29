@@ -180,6 +180,17 @@ class TerminalScreenTest {
     }
 
     @Test
+    fun theKeysAreTheShellsAsSoonAsItRunsAndAfterTheQuestionOfAPaste() = terminalTest { session ->
+        waitForIdle()
+        assertEquals(TERMINAL_INPUT_TAG, focusedTag())
+        runOnUiThread { session.viewModel.onIntent(TerminalIntent.Paste("echo one\necho two\n")) }
+        onNodeWithTag(PASTE_SEND_TAG).requestFocus().performKeyInput { pressKey(Key.Enter) }
+        untilScreen(session.viewModel) { it.contains("\ntwo\n") }
+        waitForIdle()
+        assertEquals(TERMINAL_INPUT_TAG, focusedTag())
+    }
+
+    @Test
     fun ctrlShiftTabLeavesTheTerminalForActionsAndTheShellGetsNothing() = terminalTest { session ->
         val before = session.process.input
         leaveBy(shift = true)

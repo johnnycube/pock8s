@@ -103,7 +103,7 @@ internal class TerminalInput(val send: (TerminalIntent) -> Unit) : TerminalInput
         return true
     }
 
-    fun onHardwareKey(event: ComposeKeyEvent): Boolean {
+    override fun onHardwareKey(event: ComposeKeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
         val intent = hardwareKey(event) ?: when (val typed = character(event.nativeKeyEvent)) {
             null -> return false

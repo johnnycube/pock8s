@@ -112,7 +112,8 @@ val LocalSystemBack = staticCompositionLocalOf<@Composable (() -> Unit) -> Unit>
  *
  * [bottomInset] keeps an anchored sheet above the dock; [popoverOffset] places a popover under the breadcrumb. A sheet stands
  * on the [keyboard], the platform's by default, and not a dock's height above it; it ends below the status bar, and what is
- * in it stays clear of the camera's cutout and the gesture bar ([clearOfEdges]).
+ * in it stays clear of the camera's cutout and the gesture bar ([clearOfEdges]). A popover and a dialog keep their place
+ * and end above the keyboard, so what is in them scrolls to its end.
  */
 @Composable
 fun Overlay(
@@ -191,46 +192,51 @@ fun Overlay(
             OverlayPlacement.ANCHORED_SHEET -> Modifier.clearOfEdges(WindowInsetsSides.Bottom)
             OverlayPlacement.POPOVER, OverlayPlacement.DIALOG -> Modifier
         }
-        Surface(
-            shape = shape,
-            color = colors.raised,
-            contentColor = colors.text,
-            border = BorderStroke(1.dp, colors.line),
-            shadowElevation = 12.dp,
-            modifier = modifier
-                .then(panel)
-                .heightIn(max = maxPanelHeight)
-                .onKeyEvent { event ->
-                    val esc = event.key == Key.Escape && event.type == KeyEventType.KeyDown
-                    if (esc) onDismiss()
-                    esc
-                }
-                .overlayFocus(focus)
-                .stepsBack { covered != null && cover?.covers(covered) == true }
-                .semantics {
-                    this[SheetPanel] = Unit
-                    paneTitle = title
-                    isTraversalGroup = true
-                    traversalIndex = OVERLAY_FIRST
-                },
-        ) {
-            Column(inside) {
-                Box(Modifier.quietFocus(focus.start))
-                if (showTitle) {
-                    Row(
-                        Modifier.fillMaxWidth().keepsReach().padding(start = 20.dp, end = 4.dp, top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f).semantics { heading() }.then(focus.title.modifier).focusable(),
-                        )
-                        IconAction(Pock8sIcons.Close, stringResource(Res.string.overlay_close), onDismiss, tint = colors.textMuted)
+        // The room a popover or a dialog may take. Around the panel and not on it: aboveKeyboard measures from where it ends,
+        // and a panel that shrank would move that. A sheet stands on the keyboard and pads itself.
+        val room = if (placement.growsUpward) Modifier else Modifier.aboveKeyboard(keyboard)
+        Box(Modifier.fillMaxSize().then(room)) {
+            Surface(
+                shape = shape,
+                color = colors.raised,
+                contentColor = colors.text,
+                border = BorderStroke(1.dp, colors.line),
+                shadowElevation = 12.dp,
+                modifier = modifier
+                    .then(panel)
+                    .heightIn(max = maxPanelHeight)
+                    .onKeyEvent { event ->
+                        val esc = event.key == Key.Escape && event.type == KeyEventType.KeyDown
+                        if (esc) onDismiss()
+                        esc
                     }
+                    .overlayFocus(focus)
+                    .stepsBack { covered != null && cover?.covers(covered) == true }
+                    .semantics {
+                        this[SheetPanel] = Unit
+                        paneTitle = title
+                        isTraversalGroup = true
+                        traversalIndex = OVERLAY_FIRST
+                    },
+            ) {
+                Column(inside) {
+                    Box(Modifier.quietFocus(focus.start))
+                    if (showTitle) {
+                        Row(
+                            Modifier.fillMaxWidth().keepsReach().padding(start = 20.dp, end = 4.dp, top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).semantics { heading() }.then(focus.title.modifier).focusable(),
+                            )
+                            IconAction(Pock8sIcons.Close, stringResource(Res.string.overlay_close), onDismiss, tint = colors.textMuted)
+                        }
+                    }
+                    CompositionLocalProvider(LocalOverlayFocus provides focus) { content() }
+                    Box(Modifier.quietFocus(focus.end))
                 }
-                CompositionLocalProvider(LocalOverlayFocus provides focus) { content() }
-                Box(Modifier.quietFocus(focus.end))
             }
         }
         // Here and not above: the panel is composed with the box's constraints, after the effects outside it.

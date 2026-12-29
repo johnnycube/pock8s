@@ -86,7 +86,8 @@
         <!-- Open a cluster by its API server's address, for any app on the device (spec, "Open from another app"; poctos
              sends it). An explicit action and DEFAULT, no data and no BROWSABLE, so no web page can send it; no permission,
              so it can do no more than the launcher: bring pock8s to the front behind its lock. It reads one string array,
-             keeps it in memory for the shell, starts MainActivity as the launcher does, sets no result and finishes. -->
+             keeps it in memory for the shell, brings the app's task to the front as it is, or starts MainActivity as the
+             launcher does when there is none, sets no result and finishes. -->
         <activity
             android:name=".app.clusters.OpenClusterActivity"
             android:exported="true"

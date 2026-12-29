@@ -140,6 +140,8 @@ class RowInteractionTest {
         onNodeWithTag(FILTER_PROBLEM_TAG, useUnmergedTree = true)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             .assertTextContains("The value “-web” must start and end with a letter or digit", substring = true)
+        val said = onNodeWithTag(FILTER_FIELD_TAG).fetchSemanticsNode().config[SemanticsProperties.Error]
+        assertTrue("The value “-web” must start and end with a letter or digit" in said, said)
     }
 
     @Test

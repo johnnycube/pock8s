@@ -1,16 +1,21 @@
 package io.github.johnnycube.pock8s.feature.logs
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.testing.LargeRows
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.forEveryCase
 import kotlin.test.Test
 
 /** Every state of the log viewer at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
@@ -39,6 +44,22 @@ class LogsScreenshotTest {
 
     @Test
     fun filtered() = capture("logs-filtered", LogsFixtures.filtered())
+
+    /** While the filter is typed on a phone held sideways: the title and the sources come back with the height. */
+    @Test
+    fun keyboardOnAPhoneHeldSideways() = forEveryCase(1f, 2f) { scale ->
+        ScreenshotMatrix.captureWindow(
+            "logs-sideways-keyboard",
+            if (scale == 1f) "sideways" else "sideways-large-font",
+            width = 923,
+            height = 359,
+            fontScale = scale,
+            interact = {
+                onNodeWithTag(LOG_FILTER_TAG).requestFocus()
+                waitForIdle()
+            },
+        ) { LogsScreen(LogsFixtures.filtered(), onIntent = {}, keyboard = WindowInsets(bottom = 254.dp)) }
+    }
 
     @Test
     fun paused() = capture("logs-paused", LogsFixtures.paused())

@@ -40,6 +40,11 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -197,6 +202,37 @@ class ShellViewModelTest {
 
         viewModel.onIntent(ShellIntent.Back)
         assertEquals(DrillStack(payments), viewModel.state.value.stack)
+    }
+
+    /** One of each route; its serializer says whether one is missing here. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @Test
+    fun `no crumb is a route's class`() = shellTest { viewModel ->
+        val pod = ObjectRef(GroupKind.POD, "default", "api-1")
+        val routes = listOf(
+            Route.Home, Route.Clusters, Route.ImportCluster, Route.Settings, Route.Licences, Route.LicenceText("slf4j"),
+            Route.Descriptors, Route.Lock, Route.Activity, list(GroupKind.POD, NamespaceScope.All), Route.Detail(lab, pod),
+            Route.Logs(lab, LogTarget.Pod(pod)), Route.Terminal(lab, pod, "api"), Route.PortForward(lab, pod), Route.Edit(lab, pod),
+            Route.Apply(lab, "default"), Route.HelmReleases(lab, NamespaceScope.All), Route.HelmRelease(lab, "default", "shop"),
+            Route.ClusterSettings(lab), Route.ServerTrust(lab), Route.ClusterLogin(lab), Route.ConfirmIdentity(lab),
+            Route.ClusterCredential(lab), Route.Access(lab, "default"),
+        )
+        val names = routes.map { Json.encodeToJsonElement(Route.serializer(), it).jsonObject.getValue("type").jsonPrimitive.content }
+        assertEquals(Route.serializer().descriptor.getElementDescriptor(1).elementNames.toSet(), names.toSet(), "every route")
+
+        val classes = routes.map { it::class.simpleName }
+        for (route in routes) {
+            viewModel.navigator.navigate(list(GroupKind.POD, NamespaceScope.All))
+            viewModel.navigator.drill(Route.Licences)
+            viewModel.navigator.drill(route)
+            for (label in viewModel.state.value.bar.crumbs.map { it.label }) {
+                assertTrue(label.isNotBlank() && '(' !in label && classes.none { it!! in label }, "$route: $label")
+            }
+        }
+        viewModel.navigator.navigate(list(GroupKind.POD, NamespaceScope.All))
+        viewModel.navigator.drill(Route.Licences)
+        viewModel.navigator.drill(Route.LicenceText("slf4j"))
+        assertEquals(listOf("licences", "slf4j"), viewModel.state.value.bar.crumbs.map { it.label })
     }
 
     @Test

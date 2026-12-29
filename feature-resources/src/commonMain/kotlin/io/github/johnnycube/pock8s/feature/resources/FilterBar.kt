@@ -19,12 +19,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -54,10 +54,11 @@ import io.github.johnnycube.pock8s.feature.resources.generated.filter_warnings
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.LineField
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
-import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.input.rememberFieldText
 import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -78,28 +79,35 @@ private const val PROBLEM_MAX_LINES = 4
  * The label filter has a line of its own above the row, because a selector of several requirements is read whole
  * rather than scrolled to: it wraps after its commas and is removed by a tap anywhere on it. A selector the field
  * refused is named under the field, announced as it appears.
+ *
+ * [fieldOnly]: above the keyboard of a phone held sideways the chips give their place to the rows, and the field is tight.
+ * [onFocus] says whether the user is in the field.
  */
 @Composable
-internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modifier: Modifier = Modifier) {
+internal fun FilterBar(
+    filter: FilterModel,
+    onIntent: (ListIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    onFocus: (Boolean) -> Unit = {},
+    fieldOnly: Boolean = false,
+) {
     val draft = rememberFieldText(filter.draft, filter.typed) { text, edit -> onIntent(ListIntent.FilterChanged(text, edit)) }
-    val hint = stringResource(Res.string.filter_placeholder)
+    val problem = filter.selectorProblem?.let { selectorProblemText(it) }
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         // Names and label selectors: technical text the keyboard is asked not to suggest from or learn, on a keyboard of
         // keys (PrivateKeyboard).
         PrivateKeyboard(keysOnly = true) {
-            OutlinedTextField(
-                value = draft.value,
-                onValueChange = draft::change,
-                modifier = Modifier.fillMaxWidth().testTag(FILTER_FIELD_TAG),
-                singleLine = true,
-                placeholder = { Text(hint) },
-                suffix = fieldName(hint, draft.text),
-                isError = filter.selectorProblem != null,
+            LineField(
+                draft,
+                name = stringResource(Res.string.filter_placeholder),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) }.testTag(FILTER_FIELD_TAG),
+                tight = fieldOnly,
+                problem = problem?.let { UntrustedString.of(it).visibleText },
                 supportingText = when {
-                    filter.selectorProblem != null -> {
+                    problem != null -> {
                         {
                             UntrustedText(
-                                selectorProblemText(filter.selectorProblem),
+                                problem,
                                 modifier = Modifier.testTag(FILTER_PROBLEM_TAG).semantics { liveRegion = LiveRegionMode.Polite },
                                 maxLines = PROBLEM_MAX_LINES,
                             )
@@ -115,6 +123,7 @@ internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modi
                 textStyle = MaterialTheme.typography.bodyMedium,
             )
         }
+        if (fieldOnly) return@Column
         filter.labelFilter?.let { selector -> LabelFilterChip(selector) { onIntent(ListIntent.RemoveLabelFilter) } }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

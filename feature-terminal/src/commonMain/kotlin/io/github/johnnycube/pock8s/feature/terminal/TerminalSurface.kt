@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +89,11 @@ import io.github.johnnycube.pock8s.terminal.TerminalColor
 import io.github.johnnycube.pock8s.terminal.TerminalKey
 import io.github.johnnycube.pock8s.terminal.TerminalPalette
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.keys.TakesLooseKeys
+import io.github.johnnycube.pock8s.ui.keys.rememberFocusRule
 import io.github.johnnycube.pock8s.ui.keys.requestFocusIfThere
+import io.github.johnnycube.pock8s.ui.overlay.focusReturnsHere
+import io.github.johnnycube.pock8s.ui.overlay.rememberSteppedBack
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -162,6 +167,15 @@ internal class TerminalColors(val foreground: Color, val background: Color, val 
  * hears of it. A tap
  * brings up the keyboard, which types into a hidden field; a drag scrolls the scrollback and a pinch scales the font.
  *
+ * The hidden field takes the focus by itself as soon as the shell runs, once nothing lies over it and no question of the
+ * terminal's own [asks]: the control that opened the shell is gone then, and with the focus nowhere the first key of a
+ * hardware keyboard went to the first control of the window, on a tablet the rail. On Android the soft keyboard comes with
+ * the focus.
+ *
+ * Not with a screen reader, which would follow the focus from the screen's title to a field that shows nothing, under a keyboard
+ * nobody asked for. There the keys of a hardware keyboard come from the title ([TakesLooseKeys]), and the first of them brings
+ * the focus along. Only after a question the field has the focus again, if it had it before or a keyboard answered.
+ *
  * For a screen reader the surface says what it is, opens the keyboard and scrolls; the lines in view are nodes inside it
  * ([SpokenRows]). With a keyboard, Tab and Esc are the program's: Ctrl+Shift+Tab and Ctrl+Tab leave the terminal
  * ([leavesTerminal]), and a ring inside the surface's edge shows that the keys go there.
@@ -173,6 +187,7 @@ internal fun TerminalSurface(
     onIntent: (TerminalIntent) -> Unit,
     modifier: Modifier = Modifier,
     acceptsInput: Boolean = true,
+    asks: Boolean = false,
     input: TerminalInputLink = remember { TerminalInputLink() },
 ) {
     val measurer = rememberTextMeasurer(cacheSize = TEXT_CACHE)
@@ -203,6 +218,25 @@ internal fun TerminalSurface(
             withTimeoutOrNull(MENU_CLOSES) { snapshotFlow { window.isWindowFocused }.first { it } }
             showKeyboard()
         }
+    }
+
+    val steppedBack = rememberSteppedBack()
+    val rule by rememberUpdatedState(rememberFocusRule())
+    val question = remember { Question() }
+    LaunchedEffect(acceptsInput, asks, window) {
+        if (!acceptsInput || asks) {
+            question.open = acceptsInput
+            question.whileTyping = acceptsInput && typing
+            return@LaunchedEffect
+        }
+        val answered = question.open && (question.whileTyping || !rule.inTouch)
+        question.open = false
+        snapshotFlow { window.isWindowFocused && !steppedBack() }.first { it }
+        if (!rule.reader || answered) focus.requestFocusIfThere()
+    }
+    TakesLooseKeys(acceptsInput && !asks) { event ->
+        // Tab goes on to the first control, as from every title.
+        event.key != Key.Tab && input.hardwareKey(event).also { if (it) focus.requestFocusIfThere() }
     }
 
     // Said again when a shell runs: what an ended one was shown in is not the size of the next.
@@ -272,6 +306,14 @@ internal fun TerminalSurface(
     }
 }
 
+/** A question of the terminal's own over a shell that runs. No state of Compose: nothing is drawn from it. */
+private class Question {
+    var open = false
+
+    /** The keys went to the shell when it came. */
+    var whileTyping = false
+}
+
 /**
  * The platform's way to type into the terminal: the node that takes the focus, opens the soft keyboard and turns what the
  * soft keyboard and a hardware keyboard send into [TerminalIntent]s. A field that is emptied while it is typed into is the
@@ -294,6 +336,9 @@ fun interface TerminalInputListener {
      * the latched Ctrl or Alt. What the keyboard side remembers of the line is no longer what the shell has.
      */
     fun lineChanged()
+
+    /** A key of a hardware keyboard, pressed while the input had no focus. False if it is none for the shell. */
+    fun onHardwareKey(event: KeyEvent): Boolean = false
 }
 
 /** Connects the screen with the surface and the [TerminalKeyboard] shown now, if any. */
@@ -311,6 +356,8 @@ class TerminalInputLink {
     fun lineChanged() {
         listener?.lineChanged()
     }
+
+    internal fun hardwareKey(event: KeyEvent): Boolean = listener?.onHardwareKey(event) ?: false
 }
 
 val LocalTerminalKeyboard = staticCompositionLocalOf<TerminalKeyboard> { FieldKeyboard }
@@ -336,6 +383,7 @@ private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Uni
                 .onFocusChanged { onFocus(it.hasFocus) }
                 .size(1.dp)
                 .alpha(0f)
+                .focusReturnsHere()
                 .focusRequester(focus)
                 .semantics { contentDescription = description }
                 .testTag(TERMINAL_INPUT_TAG),
@@ -347,7 +395,7 @@ private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Uni
  * A hidden text field. Every edit is turned into keys against the field's text just before it ([edits]); once no word is
  * held open the field goes back to [SENTINEL], so it never fills up and a Backspace on an empty prompt still reaches the
  * shell. For platforms whose keyboard keeps no copy of the text: one that does would send a word it remembers again. The
- * field keeps no line, so it needs nothing from the link.
+ * field keeps no line, so of the link it needs only the keys. A letter that comes this way is typed by the event that follows it.
  */
 private object FieldKeyboard : TerminalKeyboard {
     @Composable
@@ -369,6 +417,16 @@ private object FieldKeyboard : TerminalKeyboard {
                     }
                 }
             }
+        }
+        DisposableEffect(link) {
+            val listener = object : TerminalInputListener {
+                override fun lineChanged() = Unit
+
+                override fun onHardwareKey(event: KeyEvent): Boolean =
+                    hardwareKey(event)?.let(latest) != null || (event.type == KeyEventType.KeyDown && event.utf16CodePoint in TYPED)
+            }
+            link.listener = listener
+            onDispose { if (link.listener === listener) link.listener = null }
         }
         BasicTextField(
             state = state,
@@ -615,6 +673,9 @@ private fun Modifier.insideTheEdge(cell: Cell): Modifier = layout { measurable, 
 }
 
 private const val FEW_ROWS = 4
+
+/** What a key can type: no control character, and not what a key without a character reports. */
+private val TYPED = 0x20..0xFFFE
 
 private const val SENTINEL = "  "
 

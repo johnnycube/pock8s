@@ -20,7 +20,7 @@ but not watched, such as the metrics of pods and nodes: their list says **This k
 - **Phones** show two-line rows: a status glyph, the name, the main value such as the ready count, and below the
   status reason, restarts and age. With large text the name wraps, so that you can read all of it. A phone held
   sideways shows the same rows; where the header would leave little room for them, it scrolls away with the list and
-  comes back at the top.
+  comes back at the top. While you type in the filter there, the title and the chips make room for the rows.
 - **Tablets** show a table. Tap a column header to sort by it. The columns follow the width: the wide ones, which
   `kubectl get -o wide` adds, stand there while there is room, and a window too narrow for the main columns, such as a
   small foldable's, shows the phone's rows. While no object is open, a list that needs it also takes the room of the
@@ -341,7 +341,7 @@ The rest of the detail is the same in each of these cases.
 ## YAML viewer
 
 The YAML tab shows the object with syntax highlighting, line numbers and folding. You can search with next and
-previous match, collapse or expand everything, and copy the YAML. On a phone held sideways all of this stands in one row. The YAML is copied as sensitive and taken off the
+previous match, collapse or expand everything, and copy the YAML. On a phone held sideways all of this stands in one row, and while you search only the search does, above the text. The YAML is copied as sensitive and taken off the
 clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 
 The text follows the object while the tab is open: after a save, an action or a change by someone else it is read

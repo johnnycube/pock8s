@@ -22,14 +22,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.feature.detail.edit.EDIT_TARGET_TAG
 import io.github.johnnycube.pock8s.feature.detail.edit.EditCluster
 import io.github.johnnycube.pock8s.feature.detail.edit.EditFixtures
@@ -45,6 +51,8 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.editorLineTag
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.testing.SidewaysKeyboard
+import io.github.johnnycube.pock8s.ui.testing.forEveryCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -97,6 +105,53 @@ class LowWindowDetailTest {
         onNodeWithTag(YAML_EDIT_TAG).assertIsDisplayed()
         onNodeWithTag(YAML_SEARCH_TAG).assertIsDisplayed()
         onNodeWithText("Copy").assertIsDisplayed()
+    }
+
+    /** The name, the tabs and the buttons left the text no room above the keyboard. */
+    @Test
+    fun aSearchInTheYamlShowsLinesAboveTheKeyboard() = forEveryCase(1f, 1.5f, 2f, name = { "font scale $it" }) { scale ->
+        val phone = SidewaysKeyboard()
+        phone.render(scale, { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), ScreenshotSize.COMPACT, keyboard = it) }) {
+            with(phone) {
+                val search = onNodeWithTag(YAML_SEARCH_TAG)
+                typesIn(search)
+                search.assertIsFocused()
+                search.performTextInput("image")
+                waitForIdle()
+                assertInSight("the search", search)
+                assertInSight("the next match", onNodeWithContentDescription("Next match"))
+                val text = onNodeWithTag(YAML_LIST_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(text.bottom - text.top >= 18.dp * scale && text.bottom <= SidewaysKeyboard.KEYBOARD, "the text: $text")
+                closes()
+                search.assertIsFocused()
+                onNodeWithText("Copy").assertIsDisplayed()
+            }
+        }
+    }
+
+    /** The keyboard of the palette, or of the list's filter beside it, takes nothing away. */
+    @Test
+    fun aKeyboardForAnotherFieldLeavesTheNameTheTabsAndTheButtons() {
+        // Edit YAML stands beside the search, and in a row of its own where the user may not.
+        val states = mapOf(
+            "editable" to DetailFixtures.deploymentYaml(),
+            "not editable" to DetailFixtures.deploymentYamlAs(AccessRoles.namespaceViewer),
+        )
+        forEveryCase(*states.keys.toTypedArray()) { case ->
+            val state = states.getValue(case)
+            val phone = SidewaysKeyboard()
+            phone.render(content = { DetailFixtures.Screen(state, ScreenshotSize.COMPACT, keyboard = it) }) {
+                with(phone) {
+                    onNodeWithText("Copy").requestFocus()
+                    opens()
+                    onNodeWithTag(YAML_SEARCH_TAG).assertIsNotFocused().assertExists()
+                    onNodeWithText(state.ref.label).assertIsDisplayed()
+                    onNodeWithText("Overview").assertIsDisplayed()
+                    onNodeWithTag(YAML_EDIT_TAG).assertExists()
+                    onNodeWithText("Copy").assertExists()
+                }
+            }
+        }
     }
 
     @Test

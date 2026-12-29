@@ -13,17 +13,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.SidewaysKeyboard
 import io.github.johnnycube.pock8s.ui.testing.assertRoomForTheTaskbar
 import io.github.johnnycube.pock8s.ui.testing.endOf
 import io.github.johnnycube.pock8s.ui.testing.forEveryCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The newest lines of a log can be reached, whatever the system draws over the window's bottom, and a log that follows shows them. */
 @OptIn(ExperimentalTestApi::class)
@@ -118,6 +124,54 @@ class LogEndTest {
         }
         assertEquals(48.dp, room(keyboard = 0))
         assertEquals(0.dp, room(keyboard = 400), "no room for a taskbar that the keyboard covers")
+    }
+
+    /** The title, the target and the sources gave the filter no room, and the toggles and every line lay under the keyboard. */
+    @Test
+    fun aPhoneHeldSidewaysShowsTheFilterTheTogglesAndTheNewestLineAboveTheKeyboard() {
+        // Of a line that wraps, only the end is certain to be seen.
+        fun LogsScreenState.endsInAShortLine() = copy(rows = rows.dropLastWhile { it !is LogRow.Line || it.line.text.length > 40 })
+        for (state in listOf(LogsFixtures.lines(rows), LogsFixtures.single()).map { it.endsInAShortLine() }) {
+            forEveryCase(1f, 1.3f, 1.5f, 2f, name = { "sources: ${state.sources.size}, font scale $it" }) { scale ->
+                val phone = SidewaysKeyboard()
+                phone.render(scale, { LogsScreen(state, onIntent = {}, keyboard = it) }) {
+                    with(phone) {
+                        onNodeWithText("Logs").assertIsDisplayed()
+                        val filter = onNodeWithTag(LOG_FILTER_TAG)
+                        typesIn(filter)
+                        filter.assertIsFocused()
+                        val field = assertInSight("the filter", filter)
+                        assertTrue(field.right - field.left >= 140.dp, "room for what is typed: $field")
+                        assertInSight("Follow", onNodeWithTag(FOLLOW_CHIP_TAG))
+                        for (toggle in listOf("Wrap", "Time", "Previous", "Copy")) {
+                            val bounds = onNodeWithText(toggle).getUnclippedBoundsInRoot()
+                            assertTrue(bounds.top >= 52.dp && bounds.bottom <= 157.dp, "$toggle: $bounds")
+                        }
+                        val line = assertInSight("the newest line", onNodeWithTag(logRowTag(state.rows.last().key)))
+                        assertTrue(line.top >= field.bottom, "$line below $field")
+                        closes()
+                        filter.assertIsFocused()
+                        onNodeWithText("Logs").assertIsDisplayed()
+                    }
+                }
+            }
+        }
+    }
+
+    /** The keyboard of the palette or of a picker takes nothing away. */
+    @Test
+    fun aKeyboardForAnotherFieldLeavesTheTitleAndTheSourcesOnAPhoneHeldSideways() {
+        val state = LogsFixtures.lines(rows)
+        val phone = SidewaysKeyboard()
+        phone.render(content = { LogsScreen(state, onIntent = {}, keyboard = it) }) {
+            with(phone) {
+                onNodeWithTag(FOLLOW_CHIP_TAG).requestFocus()
+                opens()
+                onNodeWithTag(LOG_FILTER_TAG).assertIsNotFocused().assertIsDisplayed()
+                onNodeWithText("Logs").assertIsDisplayed()
+                onNodeWithTag(SOURCES_BUTTON_TAG).assertIsDisplayed()
+            }
+        }
     }
 
     /** Who reads older lines keeps them when the keyboard opens. */

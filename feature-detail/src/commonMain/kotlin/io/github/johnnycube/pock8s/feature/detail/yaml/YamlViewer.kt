@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -77,13 +77,14 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_search
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.LineField
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
-import io.github.johnnycube.pock8s.ui.input.fieldName
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.denseRow
 import io.github.johnnycube.pock8s.ui.layout.keepsReach
 import io.github.johnnycube.pock8s.ui.layout.listEndRoom
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
+import io.github.johnnycube.pock8s.ui.layout.typingInLittleHeight
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.yaml.render
 import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
@@ -109,6 +110,10 @@ class YamlViewerState(
     var collapsed: Set<Int> by mutableStateOf(collapsed)
     var query: String by mutableStateOf(query)
     var current: Int by mutableIntStateOf(current)
+
+    /** The user is in the search. */
+    var searching: Boolean by mutableStateOf(false)
+        internal set
 
     /**
      * Whether the view should jump to the current hit, once: a new query or a step does, a return to the tab does not.
@@ -208,20 +213,19 @@ fun YamlViewer(
         }
     }
 
+    val tight = state.searching && typingInLittleHeight(keyboard)
     Column(modifier.fillMaxSize()) {
-        YamlToolbar(end = false, lead = lead, search = {
+        YamlToolbar(end = false, lead = lead, searchOnly = tight, search = {
             // The search takes the object's own words, a Secret's keys among them: no suggestions and no learning, as the
             // editor's search (PrivateKeyboard).
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).onFocusChanged { state.searching = it.hasFocus }) {
                 PrivateKeyboard {
-                    val hint = stringResource(Res.string.yaml_search)
-                    OutlinedTextField(
+                    LineField(
                         value = state.query,
                         onValueChange = state::search,
+                        name = stringResource(Res.string.yaml_search),
                         modifier = Modifier.fillMaxWidth().testTag(YAML_SEARCH_TAG),
-                        singleLine = true,
-                        placeholder = { Text(hint) },
-                        suffix = fieldName(hint, state.query),
+                        tight = tight,
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { state.step(1, matches.size) }),
                         textStyle = MaterialTheme.typography.bodyMedium,
@@ -291,13 +295,15 @@ fun YamlViewer(
  * The [search] of a YAML text and its [actions]: two rows, or one in a low window, where two and the screen's own header left
  * no line of the text in view on a phone held sideways. The actions go on to one more row where they do not fit, as at twice
  * the font size on 320 dp. One tree in both, so the search keeps its focus when the phone is turned. [end] puts the actions at
- * the end; [actions] is told whether all is one row.
+ * the end; [actions] is told whether all is one row. [searchOnly]: above the keyboard of a phone held sideways the actions give
+ * their place to the text, until the keyboard closes.
  */
 @Composable
 internal fun YamlToolbar(
     end: Boolean,
     search: @Composable RowScope.() -> Unit,
     lead: (@Composable () -> Unit)? = null,
+    searchOnly: Boolean = false,
     actions: @Composable FlowRowScope.(oneRow: Boolean) -> Unit,
 ) {
     val oneRow = lowWindow()
@@ -306,16 +312,18 @@ internal fun YamlToolbar(
         horizontalArrangement = if (end) Arrangement.End else Arrangement.Start,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (lead != null) Box(if (oneRow) Modifier.padding(start = 4.dp) else Modifier.fillMaxWidth().padding(start = 4.dp)) { lead() }
+        if (lead != null && !searchOnly) {
+            Box(if (oneRow) Modifier.padding(start = 4.dp) else Modifier.fillMaxWidth().padding(start = 4.dp)) { lead() }
+        }
         Row(
             // A fixed width, which the weight stretches: FlowRow would else ask the text field how wide it would like to be, and
             // on Android the field asks to be measured again after each such question, without end.
             (if (oneRow) Modifier.weight(1f).width(SEARCH_LEAST) else Modifier.fillMaxWidth())
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = if (searchOnly) 0.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = search,
         )
-        actions(oneRow)
+        if (!searchOnly) actions(oneRow)
     }
 }
 

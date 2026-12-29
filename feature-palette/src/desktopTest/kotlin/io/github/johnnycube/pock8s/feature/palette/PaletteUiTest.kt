@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.palette
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -27,9 +29,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -89,6 +93,23 @@ class PaletteUiTest {
             }) { block(harness, viewModel) }
         } finally {
             scope.cancel()
+        }
+    }
+
+    /** A tablet's keyboard takes half of the window: the suggestions scroll to the last one above it, over the key hints. */
+    @Test
+    fun `the last suggestion and the key hints stand above the keyboard of a tablet`() {
+        val rows = (1..40).map { PaletteRow.Choice("choice-$it", PaletteEdit("choice-$it", 0)) }
+        ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = {
+            PaletteScreen(PaletteState(rows = rows, kindsKnown = true), onIntent = {}, keyboard = WindowInsets(bottom = 412.dp))
+        }) {
+            val top = onRoot().getUnclippedBoundsInRoot().bottom - 412.dp
+            onNodeWithTag(PaletteTags.LIST).performScrollToIndex(rows.lastIndex + 1)
+            waitForIdle()
+            val hints = onNodeWithText("complete").getUnclippedBoundsInRoot()
+            val last = onNodeWithTag(PaletteTags.row(rows.last())).getUnclippedBoundsInRoot()
+            assertTrue(hints.bottom <= top, "the hints end at ${hints.bottom}, the keyboard begins at $top")
+            assertTrue(last.bottom <= hints.top, "the last suggestion ends at ${last.bottom}, the hints begin at ${hints.top}")
         }
     }
 

@@ -143,6 +143,7 @@ import io.github.johnnycube.pock8s.ui.layout.LocalPaneWish
 import io.github.johnnycube.pock8s.ui.layout.PaneSplit
 import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.listEndRoom
+import io.github.johnnycube.pock8s.ui.layout.typingInLittleHeight
 import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
 import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
 import io.github.johnnycube.pock8s.ui.overlay.StaysInReach
@@ -410,11 +411,15 @@ private fun ListPane(
     val unreachable = (heldBar ?: state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }
     val resolve = { onIntent(ListIntent.Resolve) }
     val held = retryHold.heldWhile(syncingEmpty)
+    var inFilter by remember { mutableStateOf(false) }
+    val typing = inFilter && typingInLittleHeight(keyboard)
     val header = @Composable {
         Column {
-            ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
-            FilterBar(state.filter, onIntent)
-            DescriptorStrip(state.comfort)
+            if (!typing) {
+                ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
+            }
+            FilterBar(state.filter, onIntent, onFocus = { inFilter = it }, fieldOnly = typing)
+            if (!typing) DescriptorStrip(state.comfort)
             state.refreshEvery?.let { every -> PolledNote(every, onRefresh = { onIntent(ListIntent.Refresh) }) }
             unreachable?.let { phase ->
                 UnreachableBar(phase, state.now, retrying = heldBar != null) {

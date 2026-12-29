@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,18 @@ fun Modifier.aboveKeyboard(keyboard: WindowInsets = WindowInsets.ime): Modifier 
 /** Whether the [keyboard] is open: it covers part of the window. */
 @Composable
 fun keyboardOpen(keyboard: WindowInsets = WindowInsets.ime): Boolean = keyboard.getBottom(LocalDensity.current) > 0
+
+/**
+ * The [keyboard] is open in a window so low ([lowWindow]) that it leaves a few lines: while the user types in a field of the
+ * screen, what only names the screen gives its place to them.
+ */
+@Composable
+fun typingInLittleHeight(keyboard: WindowInsets = WindowInsets.ime): Boolean {
+    val density = LocalDensity.current
+    // Derived, so that a keyboard sliding in does not compose the screen again in each frame.
+    val open by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+    return lowWindow() && open
+}
 
 /**
  * Runs [show] for a field that has the focus: at once, and again each time the software keyboard has opened over it, but not

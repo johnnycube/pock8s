@@ -90,8 +90,10 @@ import io.github.johnnycube.pock8s.ui.context.ContextBreadcrumb
 import io.github.johnnycube.pock8s.ui.context.ContextDock
 import io.github.johnnycube.pock8s.ui.context.ContextRail
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.keys.LocalLooseKeys
 import io.github.johnnycube.pock8s.ui.keys.LocalPaneTitles
 import io.github.johnnycube.pock8s.ui.keys.LocalReaderPlace
+import io.github.johnnycube.pock8s.ui.keys.LooseKeys
 import io.github.johnnycube.pock8s.ui.keys.PANE_FIRST
 import io.github.johnnycube.pock8s.ui.keys.PaneTitle
 import io.github.johnnycube.pock8s.ui.keys.PaneTitles
@@ -146,7 +148,8 @@ object ShellTags {
  * Above every screen of the demo cluster a band says that it is the demo ([DemoBand]).
  *
  * The k9s keys work while no text field holds focus and no sheet is open: `:` and Ctrl or Cmd with K open the palette, `/`
- * opens it for a filter, Esc goes back, `0` selects all namespaces.
+ * opens it for a filter, Esc goes back, `0` selects all namespaces. A screen that is typed into, the terminal, has them first
+ * while no control has the focus ([LooseKeys]).
  *
  * A sheet of a screen closes off the other pane, the dock, the rail and the breadcrumb, a sheet of the shell every pane too
  * ([SheetCover]). Beside a sheet of a screen touch and a screen reader still reach the bars above the dock, so a countdown can
@@ -169,6 +172,8 @@ fun ShellScreen(
     val reader = LocalReaderPlace.current
     val scope = rememberCoroutineScope()
     val titles = remember { PaneTitles() }
+    val start = remember { QuietFocus() }
+    val looseKeys = remember { LooseKeys() }
     val focusAfter =
         remember(scope, reader) { FocusAfterOverlay(scope, reader, toTitle = { titles.request(reader) }, toShell = focus::take) }
     val cover = LocalSheetCover.current ?: remember { SheetCover() }
@@ -192,6 +197,7 @@ fun ShellScreen(
         LocalFocusAfterOverlay provides focusAfter,
         LocalSheetCover provides cover,
         LocalConnectionSpeech provides connections,
+        LocalLooseKeys provides looseKeys,
         LocalCopyRefused provides copyRefused,
     ) {
         Box(
@@ -212,6 +218,9 @@ fun ShellScreen(
                 // it itself, and where that did not happen the screen behind it stays all the same. A question in the screen
                 // itself, as the terminal's, closes nothing off but these keys: only Esc works, and leaves the screen.
                 .onKeyEvent { event ->
+                    val onNoControl = focus.open || titles.active || start.active
+                    val open = !state.hasOverlay && !cover.any && !cover.asks
+                    if (onNoControl && open && looseKeys.offer(event)) return@onKeyEvent true
                     val intent = KeyPress.of(event)?.let(ShellKeys::intentFor)
                     val free = when {
                         state.hasOverlay -> intent == ShellIntent.Back
@@ -234,7 +243,7 @@ fun ShellScreen(
                         if (demoBand) DemoBand()
                         NoticeBar(state.notice, onIntent, Modifier.readBeforePanes())
                         OpenedByRequestBar(state.openedByRequest, onIntent, Modifier.readBeforePanes())
-                        PaneArea(state, layoutClass, titles, { focusInside }, routeContent, Modifier.weight(1f).then(aboveWrites))
+                        PaneArea(state, layoutClass, titles, start, { focusInside }, routeContent, Modifier.weight(1f).then(aboveWrites))
                         LeftWritesBar(writes, state.holdsInput, keyboard, onIntent)
                         ActivityPanel(state.bar.activityCount, onIntent)
                     }
@@ -251,6 +260,7 @@ fun ShellScreen(
                         state,
                         layoutClass,
                         titles,
+                        start,
                         { focusInside },
                         routeContent,
                         Modifier.weight(1f).then(beside).then(if (demoBand) Modifier else top).then(aboveWrites),
@@ -332,6 +342,7 @@ private fun PaneArea(
     state: ShellState,
     layoutClass: LayoutClass,
     titles: PaneTitles,
+    start: QuietFocus,
     focusInShell: () -> Boolean,
     routeContent: @Composable (Route) -> Unit,
     modifier: Modifier,
@@ -360,7 +371,6 @@ private fun PaneArea(
     val secondaryHandoff = remember { PaneHandoff() }
     val secondaryTitles = remember { PaneTitles() }
     val wish = remember { PaneWish() }
-    val start = remember { QuietFocus() }
     var focusInPane by remember { mutableStateOf(false) }
     FocusOnArrival(panes, state.stack.top, wayBack, start, titles, secondaryTitles, focusInPane = { focusInPane }, focusInShell)
     val pane: @Composable (Route, PaneHandoff, PaneTitles, Int, Modifier) -> Unit = { route, handoff, paneTitles, rank, place ->
