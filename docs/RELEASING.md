@@ -234,6 +234,9 @@ git pull --ff-only --verify-signatures && git -c gpg.minTrustLevel=fully verify-
 scripts/release.sh publish v1.0.0      # Google Play, then GitHub
 ```
 
+On Google Play the bundle is then a draft on the internal test. `publish` with `--production` sends it to everybody instead ("Straight to
+production").
+
 Keep the `&&`: the script runs beside the keys and cannot vouch for itself, so the commit it comes from is checked first ("Sign and
 publish"). With `--tag` it also makes and pushes the tag, after it showed the commit and got a typed yes. `--help` lists all options.
 
@@ -369,7 +372,8 @@ folder undo what loading them from OpenBao is for: once a release was signed wit
 8. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v1.0.0` ("Reproduce a release").
 
 9. **On Google Play:** the bundle is there as a draft on a testing track. Send it to the testers, check it ("Verify a Play build"), and
-   move it to production in the Play Console.
+   move it to production in the Play Console. After `--production` there is no draft: it goes to everybody once Google has reviewed it,
+   so check it while the review runs, and look under Publishing overview whether it waits for you.
 
 0.9.0 went this way on GitHub alone. 1.0.0 is the first release with a bundle, and no trial of the workflow without a version is
 possible: it refuses a prerelease tag and a branch. What can be tried before is the bundle ("Try a bundle before the tag"). What to do if it
@@ -461,7 +465,8 @@ too: the last commit of `main` must be yours.
 | It has a fault itself | Mend it on `main`. The script of a later commit of `main` signs an older tag too |
 | `release.yml` has a fault itself | The tag is used up, as the workflow comes from it. Mend it on `main` and release a new version, see below |
 | The code has a fault | Delete the draft and release a new version, see below; a tag is never moved |
-| Google refuses the upload, or fastlane fails | Nothing is public on GitHub yet. Read what it says and look in the Play Console: all of an upload is taken, or nothing. If the bundle is not there, run `scripts/release.sh publish v1.0.0` again. If it is, or to upload it yourself, add `--by-hand` |
+| Google refuses the upload, or fastlane fails | Nothing is public on GitHub yet. Read what it says and look in the Play Console: all of an upload is taken, or nothing. If the bundle is not there, run `scripts/release.sh publish v1.0.0` again, with `--production` if it had that. If it is, or to upload it yourself, add `--by-hand` and leave out `--production` |
+| A version that was sent with `--production` has a fault | Look in the Play Console, under Publishing overview and on the track production, whether it can still be stopped. Then release a new version, see below |
 | `tools/sign-bundle.py` says that the workflow run keeps its files no longer | The release has been public for more than 30 days, or its run was deleted. That version does not go to Google Play any more; the next one does |
 | GitHub cannot build | Wait. An APK of a local Gradle build is not published in its place |
 
@@ -480,7 +485,8 @@ draft if there is one. In one signed commit on `main`, beside the repair:
 
 Then go on from step 2, with the push. The website goes on naming 1.0.0 until the new tag is pushed: its workflow deploys nothing older than the newest
 tag, so there is no way back for the time between. A bundle of 1.0.0 that Google Play already has is not moved to production: it has another
-version than anything on GitHub.
+version than anything on GitHub. If it was sent there with `--production`, stop it in the Play Console if that still goes; the next version
+takes its place.
 
 ### Publish on Google Play
 
@@ -519,15 +525,16 @@ from the internal test, and then run `scripts/release.sh publish v1.0.0`.
 
 **No bundle has gone to Google this way yet,** only the listings of pock8s and of the sibling app poctos, with the same fastlane and service
 account. The options for a bundle were read in fastlane 2.243.0, and the script was tried with a program in fastlane's place. Whether Google
-takes a draft on the internal track for an app in the state this one is in is open.
+takes a draft on the internal track for an app in the state this one is in is open, and so is whether it takes a full release on
+production.
 
 If OpenBao has the entry of a service account, the stage `publish` sends the bundle with `fastlane supply`, together with the listing of
 the tag: the texts and pictures of `fastlane/metadata/android` and the changelog named by the version code. All of it is one edit, which
 Google takes as a whole or not at all.
 
 - The bundle arrives **as a draft** on the track `internal`, or the one that `--track` names. You send it on in the Play Console. For
-  `--track production` the script asks for a typed yes, and that too is a draft.
-- A changed listing is no part of that draft: Google reviews it and may show it before the version is out.
+  `--track production` the script asks for a typed yes, and that too is a draft. Only `--production` sends no draft, see below.
+- A changed listing is no part of a draft: Google reviews it and may show it before the version is out.
 - fastlane and every gem have their version and checksum in `scripts/fastlane/Gemfile.lock`, and the Ruby in `mise.lock` beside it. Run
   `mise trust scripts/fastlane` once. The gems go into `build/fastlane`.
 - Both signing keys are gone from memory before fastlane is started, and the service account is fetched after its gems are
@@ -536,9 +543,31 @@ Google takes as a whole or not at all.
 
 To set it up: create a service account in a Google Cloud project with the Google Play Android Developer API turned on, with no role in
 that project. Invite its address in the Play Console, for this app alone, with the rights to see the app, to release to testing tracks and
-to change the store listing. Leave out the right to release to production unless `--track production` is wanted. An account that
-serves another app too gets these rights for each app by itself. Make a JSON key, store it
+to change the store listing. Leave out the right to release to production unless `--track production` or `--production` is wanted. An
+account that serves another app too gets these rights for each app by itself. Make a JSON key, store it
 as the field `json` of the entry, and delete the downloaded file. To take the rights away, remove the account in the Play Console.
+
+#### Straight to production
+
+```
+scripts/release.sh publish v1.0.0 --production
+```
+
+The bundle goes to the track `production` as a full release, together with the listing and the notes. Google reviews it, and after the review
+shows it to everybody. Nobody has to click in the Play Console, and there is no step on a testing track in which Google's build could be tried.
+The script asks for a typed yes; on anything else nothing is published. Then the release on GitHub becomes public, without waiting for the review.
+
+- **It can still wait for you.** With managed publishing on in the Play Console, a reviewed release waits for a click under Publishing overview.
+  After Google rejected a change, Google may take new ones only unsent: fastlane then hands them over that way without failing, and you send
+  them to review there. So look at that page after the upload.
+- **What else waits goes along.** The upload sends every change that waits in the Play Console to review, and one that is in review
+  already starts again together with it.
+- **It is for everybody at once.** fastlane sends the release with the status `completed` and no share of users; a share is only for a rollout
+  in steps, which the script does not offer.
+- **It needs the service account,** with the right to release to production, and goes with neither `--track`, `--by-hand`, `--local`,
+  `--listing` nor `--only github`.
+- **A bundle that was uploaded before stays where it is.** The script says so, sends nothing to Google Play, and goes on with GitHub. In the Play
+  Console the release on the testing track has **Promote release** for that.
 
 #### Send the listing alone
 
@@ -553,8 +582,8 @@ scripts/release.sh publish v1.0.0 --listing
 It makes the same checks of the checkout and the tag as a release, needs the service account and no signing key, and sends the texts and
 pictures of `fastlane/metadata/android` in one edit, which Google takes as a whole or not at all. No bundle goes with it, no release and no
 track is changed, and the notes of the version stay as they are, since they belong to its release. Google takes it only while a bundle of
-the tag is on the track that `--track` names, `internal` without it. A listing is no draft: Google reviews it, and may show it to everybody
-once it did. The same step sends to review whatever else waits in the Play Console under
+the tag is on the track that `--track` names, `internal` without it; after `--production` that is `--track production`. A listing is no
+draft: Google reviews it, and may show it to everybody once it did. The same step sends to review whatever else waits in the Play Console under
 Publishing overview.
 
 #### What the Play Console says after an upload
@@ -592,7 +621,8 @@ with `tools/compare-apks.py --content`, which fails on a file that is changed, e
 
 Before the release is public there is no APK to download: then take the signed one in `build/signing/v1.0.0`.
 
-**The maintainer, after the upload:** download the signed universal APK that the Console offers for the bundle, then
+**The maintainer, after the upload,** and after `--production` while Google still reviews it: download the signed universal APK that the
+Console offers for the bundle, then
 
 ```
 tools/compare-apks.py --content "<the downloaded>/pock8s-1.0.0.apk" <the universal APK of Google>
