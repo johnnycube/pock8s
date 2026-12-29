@@ -83,12 +83,13 @@ What follows from the different keys:
   the export only if the user chooses so, and client certificate keys held by the Keystore cannot be exported: those certificates are
   imported again.
 - The app link of the OIDC login verifies only for certificates that `assetlinks.json` lists. It lists the
-  release certificate and both app signing certificates of Google Play, the classical and the post-quantum one, so it is made for an
-  install from either place. The upload key's certificate does not belong there; no installed app carries it.
+  release certificate and the three app signing certificates of Google Play: the classical and the post-quantum one for Android 17 and
+  newer, and the one that Android 16 and older see. So it is made for an install from either place. The upload key's
+  certificate does not belong there; no installed app carries it.
 - `SECURITY.md`, the install page of the website and `docs/RELEASING.md` say which channel is signed with which key, and
-  name the fingerprints of the release certificate and of Google Play's two.
+  name the fingerprints of the release certificate and of Google Play's three.
 - An app that checks who signed pock8s has to know Google Play's certificates too. poctos 1.1.0 knows the release certificate alone, so its
-  "Open in pock8s" does not accept a pock8s from Google Play. A later release of poctos is to name all three.
+  "Open in pock8s" does not accept a pock8s from Google Play. A later release of poctos is to name all four.
 - Play takes an app bundle, and Google builds and signs the APKs from it. The check that two independent builds
   give identical APKs is about the APK on GitHub and, later, on F-Droid.
 

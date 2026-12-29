@@ -68,4 +68,5 @@ Start an activity of the package `io.github.johnnycube.pock8s` with the action
 `io.github.johnnycube.pock8s.action.OPEN_CLUSTER` and a string array extra `io.github.johnnycube.pock8s.extra.SERVERS`
 of at most eight addresses, each `https://` followed by a host and an optional port, at most 255 characters. pock8s reads nothing else of the intent
 and sets no result. It cannot be started from a web page. If your app checks who signed pock8s first, accept the
-certificate of the APK from GitHub and both of Google Play; the [install page](../install/#verify-the-apk) has all three.
+certificate of the APK from GitHub and the three of Google Play; the [install page](../install/#verify-the-apk) has all
+four.

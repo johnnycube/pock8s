@@ -1,1 +1,1 @@
-Kubernetes admin app: browse, logs, YAML and shell; writes need a write window
+Kubernetes on your phone: browse, logs, YAML and a shell, with guarded writes

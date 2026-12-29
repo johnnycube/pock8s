@@ -87,12 +87,13 @@ sha256sum -c pock8s-{{< version >}}.apk.sha256
 
 ## Verify an install from Google Play
 
-Google signs these installs. It shows two app signing certificates for pock8s, and their SHA-256 fingerprints are, as
+Google signs these installs. It has three app signing certificates for pock8s, and their SHA-256 fingerprints are, as
 `apksigner` prints them:
 
 ```
 c4d70baba31150f891629685a2dfe73c617ede611f0b1dde6817833b1fe57f43
 b67f93dcba32049745e6c4d4cba0f86b80a3b957772c3dededc7aafd245d8012
+3e25cd34b066ff148fb89516dddae1c01153f9bd6b9135d5485b11fe89c5f343
 ```
 
 With colons, as some tools print them:
@@ -100,11 +101,13 @@ With colons, as some tools print them:
 ```
 C4:D7:0B:AB:A3:11:50:F8:91:62:96:85:A2:DF:E7:3C:61:7E:DE:61:1F:0B:1D:DE:68:17:83:3B:1F:E5:7F:43
 B6:7F:93:DC:BA:32:04:97:45:E6:C4:D4:CB:A0:F8:6B:80:A3:B9:57:77:2C:3D:ED:ED:C7:AA:FD:24:5D:80:12
+3E:25:CD:34:B0:66:FF:14:8F:B8:95:16:DD:DA:E1:C0:11:53:F9:BD:6B:91:35:D5:48:5B:11:FE:89:C5:F3:43
 ```
 
-The first is the classical certificate. The second belongs to a post-quantum key, which Google calls "PQC": its signature
-is made to hold against quantum computers too, and Android 17 is the first version that can read it. Your install may show
-one of them or both.
+The first two are for Android 17 and newer. The first of them is a classical certificate. The second belongs to a
+post-quantum key, which Google calls "PQC": its signature is made to hold against quantum computers too, and Android 17 is
+the first version that can read it. The third is the one that Android 16 and older see. `apksigner` may show one of them
+or all three.
 
 Google Play has no APK to download, so you check the app after the install, on a computer with `adb` and `apksigner`, and
 with USB debugging allowed on the phone:
@@ -115,13 +118,13 @@ adb shell pm path io.github.johnnycube.pock8s | sed 's/^package://' | tr -d '\r'
 apksigner verify --print-certs base.apk
 ```
 
-Each signer's `certificate SHA-256 digest:` must be one of these two; build tools older than 37 know the first only. A
-line that begins with `Source Stamp Signer` does not count: it is Google's mark of where the file came from.
+Each signer's `certificate SHA-256 digest:` must be one of these three; build tools older than 37 show the third
+only. A line that begins with `Source Stamp Signer` does not count: it is Google's mark of where the file came from.
 
 If it shows the fingerprint under [Verify the APK](#verify-the-apk) instead, your install is the one from GitHub. If it
 shows any other, the app is not from this project: uninstall it.
 
-The project signs only what it uploads to Google with a third key, the upload key. No installed app carries that one.
+The project signs only what it uploads to Google with a key of its own, the upload key. No installed app carries that one.
 
 ## After the install
 

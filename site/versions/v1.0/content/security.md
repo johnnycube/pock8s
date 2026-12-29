@@ -136,10 +136,10 @@ providers you configure. The demo cluster answers inside the app. Release builds
   computer. The signing key is not on GitHub. Every APK on GitHub is signed with the same key; [check its
   fingerprint](/docs/install/#verify-the-apk) before you install.
 - The version for Google Play comes from the bundle of the same workflow run. Google builds its APKs from it and signs
-  them with keys that Google generated for pock8s; the project's release key is never given to Google. Google shows two
-  certificates for them, a classical and a post-quantum one, and [the install
-  page](/docs/install/#verify-an-install-from-google-play) names both. The key that signs the upload to Google is a third
-  one, and no installed app carries it.
+  them with keys that Google generated for pock8s; the project's release key is never given to Google. It uses
+  three: a classical and a post-quantum one for Android 17 and newer, and one that Android 16 and older see. [The install
+  page](/docs/install/#verify-an-install-from-google-play) names the certificates of all three. The key that signs the
+  upload to Google is another one, and no installed app carries it.
 - Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
 - The app exports three components: its launcher activity; the activity behind the pock8s link, which takes only the
   address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing; and the entry through which [another
