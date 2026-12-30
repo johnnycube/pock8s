@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -176,6 +177,8 @@ internal class TerminalColors(val foreground: Color, val background: Color, val 
  * nobody asked for. There the keys of a hardware keyboard come from the title ([TakesLooseKeys]), and the first of them brings
  * the focus along. Only after a question the field has the focus again, if it had it before or a keyboard answered.
  *
+ * While a question [asks] the field takes no focus, from a tap neither: the keys are the question's.
+ *
  * For a screen reader the surface says what it is, opens the keyboard and scrolls; the lines in view are nodes inside it
  * ([SpokenRows]). With a keyboard, Tab and Esc are the program's: Ctrl+Shift+Tab and Ctrl+Tab leave the terminal
  * ([leavesTerminal]), and a ring inside the surface's edge shows that the keys go there.
@@ -199,14 +202,16 @@ internal fun TerminalSurface(
     val keyboard = LocalSoftwareKeyboardController.current
     val latestFont by rememberUpdatedState(fontSize)
     val latestIntent by rememberUpdatedState(onIntent)
+    val latestAsks by rememberUpdatedState(asks)
     var area by remember { mutableStateOf(Size.Zero) }
     var typing by remember { mutableStateOf(false) }
     val ring = acceptsInput && typing && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val description = stringResource(Res.string.surface_description, frame.columns, frame.rows)
     val showKeyboard = {
-        focus.requestFocusIfThere()
-        keyboard?.show()
-        Unit
+        if (!latestAsks) {
+            focus.requestFocusIfThere()
+            keyboard?.show()
+        }
     }
     val latestShow by rememberUpdatedState(showKeyboard)
     val keyboardLabel = stringResource(Res.string.surface_click)
@@ -268,7 +273,7 @@ internal fun TerminalSurface(
             .semantics {
                 contentDescription = description
                 isTraversalGroup = true
-                if (acceptsInput) {
+                if (acceptsInput && !asks) {
                     onClick(keyboardLabel) {
                         showKeyboard()
                         true
@@ -302,7 +307,10 @@ internal fun TerminalSurface(
             Canvas(Modifier.fillMaxSize()) { drawFrame(frame, measurer, base, cell, colors) }
             SpokenRows(frame, cell, Modifier.fillMaxSize())
         }
-        if (acceptsInput) HiddenInput(focus, onIntent, input, onFocus = { typing = it })
+        if (acceptsInput) {
+            // What has the focus as the question comes keeps it until the question takes it, or it would go to the window's first control.
+            HiddenInput(focus, onIntent, input, takesFocus = { typing || !latestAsks }, onFocus = { typing = it })
+        }
     }
 }
 
@@ -370,7 +378,13 @@ val LocalTerminalKeyboard = staticCompositionLocalOf<TerminalKeyboard> { FieldKe
  * character it takes the paste path.
  */
 @Composable
-private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit, link: TerminalInputLink, onFocus: (Boolean) -> Unit) {
+private fun HiddenInput(
+    focus: FocusRequester,
+    onIntent: (TerminalIntent) -> Unit,
+    link: TerminalInputLink,
+    takesFocus: () -> Boolean,
+    onFocus: (Boolean) -> Unit,
+) {
     val focusManager = LocalFocusManager.current
     val description = stringResource(Res.string.input_description)
     PrivateKeyboard(keysOnly = true) {
@@ -381,6 +395,7 @@ private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Uni
                 // Before the keyboard's own handler, which has every other key.
                 .onPreviewKeyEvent { event -> leavesTerminal(event)?.let(focusManager::moveFocus) != null }
                 .onFocusChanged { onFocus(it.hasFocus) }
+                .focusProperties { if (!takesFocus()) canFocus = false }
                 .size(1.dp)
                 .alpha(0f)
                 .focusReturnsHere()

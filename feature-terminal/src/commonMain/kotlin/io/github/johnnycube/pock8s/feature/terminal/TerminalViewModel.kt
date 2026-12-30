@@ -188,6 +188,8 @@ class TerminalViewModel(
     }
 
     fun onIntent(intent: TerminalIntent) {
+        // While a paste is asked about nothing else reaches the shell, from wherever it comes and before the screen shows the question.
+        if (mutableState.value.paste != null && intent.reachesShell && intent != TerminalIntent.SendPaste) return
         when (intent) {
             is TerminalIntent.Confirm -> {
                 val phase = mutableState.value.phase as? TerminalPhase.Confirm ?: return

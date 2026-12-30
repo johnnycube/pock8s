@@ -2,6 +2,8 @@ package io.github.johnnycube.pock8s.feature.terminal
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -28,6 +31,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -37,17 +41,26 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.testing.FakeShell
+import io.github.johnnycube.pock8s.terminal.TerminalKey
+import io.github.johnnycube.pock8s.ui.overlay.Overlay
+import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.overlay.ProvideSheetCover
+import io.github.johnnycube.pock8s.ui.overlay.SheetRegion
+import io.github.johnnycube.pock8s.ui.testing.BackTester
 import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.johnnycube.pock8s.ui.testing.TestReader
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.testing.readerSettles
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +68,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -71,7 +87,11 @@ class TerminalScreenTest {
         val process get() = harness.port().opened.last()
     }
 
-    private fun terminalTest(block: DesktopComposeUiTest.(Running) -> Unit) = runDesktopComposeUiTest(
+    /** [around] is what the app has around the screen. */
+    private fun terminalTest(
+        around: @Composable (@Composable () -> Unit) -> Unit = { it() },
+        block: DesktopComposeUiTest.(Running) -> Unit,
+    ) = runDesktopComposeUiTest(
         width = variant.size.width,
         height = variant.size.height,
         testTimeout = ScreenshotMatrix.TEST_TIMEOUT,
@@ -82,7 +102,7 @@ class TerminalScreenTest {
         // Every test types through the field inside the keyboard privacy, as the app wraps it.
         val privacy = MarkingKeyboardPrivacy()
         try {
-            setContent { Themed(variant) { privacy.Provide { TerminalRoute(viewModel) } } }
+            setContent { Themed(variant) { privacy.Provide { around { TerminalRoute(viewModel) } } } }
             waitUntil(timeoutMillis = TIMEOUT) { harness.shells.isNotEmpty() && screen(viewModel).startsWith("$") }
             block(Running(harness, viewModel, privacy))
         } finally {
@@ -188,6 +208,134 @@ class TerminalScreenTest {
         untilScreen(session.viewModel) { it.contains("\ntwo\n") }
         waitForIdle()
         assertEquals(TERMINAL_INPUT_TAG, focusedTag())
+    }
+
+    /** Enter at the question ran the line that stood in the shell under it. */
+    @Test
+    fun nothingTypedReachesTheShellUnderTheQuestionOfAPaste() = terminalTest { session ->
+        type("echo under")
+        untilScreen(session.viewModel) { it.endsWith("$ echo under") }
+        val before = session.process.input
+        runOnUiThread {
+            session.viewModel.onIntent(TerminalIntent.Paste("echo one\necho two\n"))
+            // Before the question is on the screen.
+            session.viewModel.onIntent(TerminalIntent.Key(TerminalKey.Enter))
+        }
+        waitForIdle()
+        assertNotEquals(TERMINAL_INPUT_TAG, focusedTag())
+        onRoot().performKeyInput { listOf(Key.X, Key.Enter, Key.DirectionUp).forEach { pressKey(it) } }
+        // What a soft keyboard commits and an accessibility service puts in ask nobody for the focus.
+        val input = onNodeWithTag(TERMINAL_INPUT_TAG)
+        listOf("typed", "\n", "all at once\nin two lines").forEach { text ->
+            input.performSemanticsAction(SemanticsActions.InsertTextAtCursor) { it(AnnotatedString(text)) }
+        }
+        onNodeWithTag(TERMINAL_SURFACE_TAG).performClick()
+        waitForIdle()
+        assertNotEquals(TERMINAL_INPUT_TAG, focusedTag(), "a tap beside the question")
+        onNodeWithTag(keyTag("ESC")).assertIsNotEnabled()
+        onNodeWithTag(ACTIONS_TAG).performClick()
+        onNodeWithTag(COPY_TAG).assertExists()
+        onNodeWithTag(PASTE_TAG).assertDoesNotExist()
+        onNodeWithTag(FONT_LARGER_TAG).performClick()
+        waitForIdle()
+        assertEquals(before, session.process.input)
+        assertEquals("echo one\necho two\n", session.viewModel.state.value.paste?.text)
+
+        // Tab goes round in the question, and Enter presses its button.
+        val stops = List(3) {
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            waitForIdle()
+            focusedTag()
+        }
+        assertEquals(listOf(null, PASTE_SEND_TAG, null), stops)
+        onNodeWithText("Keep it out").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertNull(session.viewModel.state.value.paste)
+        assertEquals(before, session.process.input)
+        assertEquals(TERMINAL_INPUT_TAG, focusedTag())
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        untilScreen(session.viewModel) { it.contains("\nunder\n") }
+    }
+
+    /** Back left the terminal, which ends the shell. */
+    @Test
+    fun escAndBackKeepAPasteOut() {
+        val back = BackTester()
+        terminalTest(around = { back.Provide(it) }) { session ->
+            val before = session.process.input
+            listOf("Esc" to { onRoot().performKeyInput { pressKey(Key.Escape) } }, "Back" to { assertTrue(runOnUiThread { back.press() }) })
+                .forEach { (name, press) ->
+                    runOnUiThread { session.viewModel.onIntent(TerminalIntent.Paste("echo one\necho two\n")) }
+                    waitForIdle()
+                    press()
+                    waitForIdle()
+                    assertNull(session.viewModel.state.value.paste, name)
+                    assertEquals(before, session.process.input, name)
+                    assertEquals(TERMINAL_INPUT_TAG, focusedTag(), name)
+                }
+            assertFalse(runOnUiThread { back.press() }, "without the question Back is the screen's")
+            press(Key.Escape)
+            waitUntil(timeoutMillis = TIMEOUT) { session.shell.keys == listOf("ESC") }
+        }
+    }
+
+    @Test
+    fun aScreenReaderComesToTheQuestionOfAPaste() {
+        val reader = TestReader()
+        terminalTest(around = { reader.ProvideScreen(it) }) { session ->
+            reader.attach(this)
+            readerSettles()
+            reader.goTo(ACTIONS_TAG)
+            runOnUiThread { session.viewModel.onIntent(TerminalIntent.Paste("echo one\necho two\n")) }
+            readerSettles()
+            assertEquals("Paste several lines?", reader.on)
+        }
+    }
+
+    /** What puts text into the terminal's input, as a keyboard's connection that outlives the focus would. */
+    private fun DesktopComposeUiTest.lateKeyboard(): (String) -> Unit {
+        val insert = onNodeWithTag(TERMINAL_INPUT_TAG).fetchSemanticsNode().config[SemanticsActions.InsertTextAtCursor].action!!
+        return { text ->
+            runOnUiThread { insert(AnnotatedString(text)) }
+            waitForIdle()
+        }
+    }
+
+    @Test
+    fun whatAKeyboardStillSendsUnderTheActionsMenuIsDropped() = terminalTest { session ->
+        val type = lateKeyboard()
+        onNodeWithTag(ACTIONS_TAG).performClick()
+        onNodeWithTag(COPY_TAG).assertExists()
+        type("under")
+        onNodeWithTag(COPY_TAG).performClick()
+        onNodeWithTag(COPY_TAG).assertDoesNotExist()
+        type("after")
+        untilScreen(session.viewModel) { it.endsWith("after") }
+        assertEquals("$ after", screen(session.viewModel))
+    }
+
+    @Test
+    fun whatAKeyboardStillSendsUnderASheetIsDropped() {
+        var open by mutableStateOf(false)
+        terminalTest(
+            around = { screen ->
+                ProvideSheetCover {
+                    SheetRegion { screen() }
+                    if (open) Overlay("A sheet", OverlayPlacement.BOTTOM_SHEET, onDismiss = { open = false }) { Text("Over the shell") }
+                }
+            },
+        ) { session ->
+            val type = lateKeyboard()
+            open = true
+            onNodeWithText("Over the shell").assertIsDisplayed()
+            type("under")
+            open = false
+            waitForIdle()
+            type("after")
+            untilScreen(session.viewModel) { it.endsWith("after") }
+            assertEquals("$ after", screen(session.viewModel))
+        }
     }
 
     @Test

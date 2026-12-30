@@ -7,8 +7,11 @@ import android.os.Build
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
@@ -40,6 +44,7 @@ import io.github.johnnycube.pock8s.feature.shell.PaletteRequest
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.feature.shell.ShellTags
+import io.github.johnnycube.pock8s.feature.terminal.PendingPaste
 import io.github.johnnycube.pock8s.feature.terminal.TerminalFrame
 import io.github.johnnycube.pock8s.feature.terminal.TerminalIdentity
 import io.github.johnnycube.pock8s.feature.terminal.TerminalIntent
@@ -61,6 +66,8 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * The keys of a hardware keyboard in the app's shell once a shell runs in a pod: they are the pod's. With the focus nowhere,
@@ -90,7 +97,13 @@ class TerminalFocusTest {
         ShellState(ready = true, stack = DrillStack(Route.Home, listOf(Route.Terminal(ClusterId("lab"), pod, "api")))),
     )
     private val typed = StringBuilder()
+
+    /** Every key and text the terminal was handed. */
+    private val reached = mutableListOf<TerminalIntent>()
     private val asked = mutableListOf<ShellIntent>()
+
+    /** How often the terminal was left, which ends its shell. */
+    private var left = 0
 
     private fun settle() {
         compose.waitForIdle()
@@ -117,6 +130,7 @@ class TerminalFocusTest {
                 ProvideKeyboardPrivacy {
                     ProvideScreenReader {
                         AdaptiveLayout(Modifier.fillMaxSize()) {
+                            BackHandler { left++ }
                             ShellHost(
                                 state = shell,
                                 onIntent = { if (it !is ShellIntent.ShellOnScreen) asked += it },
@@ -126,7 +140,11 @@ class TerminalFocusTest {
                                     TerminalScreen(
                                         terminal,
                                         TerminalFrame.blank(80, 24),
-                                        onIntent = { if (it is TerminalIntent.Type) typed.append(it.text) },
+                                        onIntent = {
+                                            if (it is TerminalIntent.Type) typed.append(it.text)
+                                            if (it is TerminalIntent.Type || it is TerminalIntent.Key) reached += it
+                                            if (it == TerminalIntent.CancelPaste) terminal = terminal.copy(paste = null)
+                                        },
                                     )
                                 },
                             )
@@ -158,6 +176,157 @@ class TerminalFocusTest {
         press(KeyEvent.KEYCODE_L)
         assertEquals("ls l", typed.toString())
         assertEquals(emptyList(), asked)
+    }
+
+    /** The connection of the soft keyboard, which may hold it for longer than the terminal has the focus. */
+    private fun connection(): InputConnection? {
+        val attributes = EditorInfo()
+        return compose.runOnUiThread { compose.activity.window.decorView.findFocus()?.onCreateInputConnection(attributes) }
+    }
+
+    /** While [open] stands over a running shell neither keyboard reaches it; after [close] both do. */
+    private fun theKeyboardsStayOutOfTheShellUnder(open: () -> Unit, close: () -> Unit) {
+        openShell()
+        val soft = assertNotNull(connection(), "the terminal is typed into")
+        compose.runOnUiThread { soft.setComposingText("l", 1) }
+        settle()
+        assertEquals("l", typed.toString())
+        reached.clear()
+
+        compose.runOnUiThread { open() }
+        settle()
+        compose.onNodeWithTag(INPUT, useUnmergedTree = true).assertIsNotFocused()
+        press(KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP)
+        compose.runOnUiThread {
+            soft.setComposingText("ls", 1)
+            soft.commitText("ls", 1)
+            soft.commitText("\n", 1)
+            soft.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        }
+        settle()
+        assertEquals(emptyList(), reached)
+        assertEquals(emptyList(), asked)
+
+        compose.runOnUiThread { close() }
+        settle()
+        compose.onNodeWithTag(INPUT).assertIsFocused()
+        press(KeyEvent.KEYCODE_S)
+        val again = assertNotNull(connection(), "the terminal is typed into again")
+        compose.runOnUiThread { again.commitText("h", 1) }
+        settle()
+        assertEquals(listOf<TerminalIntent>(TerminalIntent.Type("s"), TerminalIntent.Type("h")), reached)
+    }
+
+    private fun theKeyboardsStayOutUnderThePaste() = theKeyboardsStayOutOfTheShellUnder(
+        open = { terminal = terminal.copy(paste = PendingPaste("echo one\necho two\n")) },
+        close = { terminal = terminal.copy(paste = null) },
+    )
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `nothing typed reaches the shell under the question of a paste on a tablet`() = theKeyboardsStayOutUnderThePaste()
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `nothing typed reaches the shell under the question of a paste on a phone`() = theKeyboardsStayOutUnderThePaste()
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `nothing typed reaches the shell under the palette`() = theKeyboardsStayOutOfTheShellUnder(
+        open = { shell = shell.copy(palette = PaletteRequest(1)) },
+        close = { shell = shell.copy(palette = null) },
+    )
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `nothing typed reaches the shell under another app's question`() = theKeyboardsStayOutOfTheShellUnder(
+        open = { shell = shell.copy(openCluster = OpenClusterPrompt.NotFound(listOf("https://10.0.2.2:6443"))) },
+        close = { shell = shell.copy(openCluster = null) },
+    )
+
+    /** With a keyboard the question of a paste is answered as every other: Tab goes round in it, Enter presses. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `the question of a paste is answered by keys`() {
+        inTouchMode(false)
+        openShell()
+        reached.clear()
+        terminal = terminal.copy(paste = PendingPaste("echo one\necho two\n"))
+        settle()
+        repeat(3) { press(KeyEvent.KEYCODE_TAB) }
+        compose.onNodeWithText("Keep it out").assertIsFocused()
+        // Elsewhere a shortcut of the app.
+        press(KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_ENTER)
+        assertNull(terminal.paste)
+        assertEquals(emptyList(), reached)
+        assertEquals(emptyList(), asked)
+        compose.onNodeWithTag(INPUT).assertIsFocused()
+        press(KeyEvent.KEYCODE_L)
+        assertEquals(listOf<TerminalIntent>(TerminalIntent.Type("l")), reached)
+    }
+
+    /** Esc and Back mean "Keep it out", also with the focus beside the question; before, they left the terminal. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `esc and back keep a paste out and the shell stays`() {
+        inTouchMode(false)
+        openShell()
+        reached.clear()
+        val answers = listOf(
+            { press(KeyEvent.KEYCODE_ESCAPE) },
+            {
+                compose.onNodeWithTag(ACTIONS).requestFocus().assertIsFocused()
+                press(KeyEvent.KEYCODE_ESCAPE)
+            },
+            { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() } },
+        )
+        answers.forEachIndexed { index, answer ->
+            terminal = terminal.copy(paste = PendingPaste("echo one\necho two\n"))
+            settle()
+            answer()
+            settle()
+            assertNull(terminal.paste, "answer $index")
+            assertEquals(0, left, "answer $index")
+        }
+        assertEquals(emptyList(), reached)
+        assertEquals(emptyList(), asked)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(1, left, "without the question Back leaves")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `with a screen reader no key reaches the shell under the question of a paste`() {
+        withAReader()
+        openShell()
+        terminal = terminal.copy(paste = PendingPaste("echo one\necho two\n"))
+        settle()
+        press(KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_ENTER)
+        assertEquals(emptyList(), reached)
+        press(KeyEvent.KEYCODE_ESCAPE)
+        assertNull(terminal.paste)
+        assertEquals(0, left)
+        press(KeyEvent.KEYCODE_L)
+        assertEquals(listOf<TerminalIntent>(TerminalIntent.Type("l")), reached)
+    }
+
+    /** The palette over the question: once it is closed, the keys are the question's again. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `the question of a paste has the keys again after the palette`() {
+        inTouchMode(false)
+        openShell()
+        reached.clear()
+        terminal = terminal.copy(paste = PendingPaste("echo one\necho two\n"))
+        settle()
+        shell = shell.copy(palette = PaletteRequest(1))
+        settle()
+        compose.onNodeWithTag(PaletteTags.INPUT).assertIsFocused()
+        shell = shell.copy(palette = null)
+        settle()
+        press(KeyEvent.KEYCODE_TAB)
+        compose.onNodeWithText("Keep it out").assertIsFocused()
+        assertEquals(emptyList(), reached)
     }
 
     private fun withAReader() = shadowOf(readers).run {

@@ -216,7 +216,7 @@ fun ShellScreen(
                 .focusable()
                 // While a sheet is open no key opens anything behind it. Esc closes a sheet of the shell; one of a screen takes
                 // it itself, and where that did not happen the screen behind it stays all the same. A question in the screen
-                // itself, as the terminal's, closes nothing off but these keys: only Esc works, and leaves the screen.
+                // itself, as the terminal's, closes nothing off but these keys: only Esc works, for the question or to leave the screen.
                 .onKeyEvent { event ->
                     val onNoControl = focus.open || titles.active || start.active
                     val open = !state.hasOverlay && !cover.any && !cover.asks

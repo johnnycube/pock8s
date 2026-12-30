@@ -113,7 +113,9 @@ import io.github.johnnycube.pock8s.ui.layout.aboveKeyboard
 import io.github.johnnycube.pock8s.ui.layout.keyboardOpen
 import io.github.johnnycube.pock8s.ui.layout.lowWindow
 import io.github.johnnycube.pock8s.ui.overlay.FocusOnStep
+import io.github.johnnycube.pock8s.ui.overlay.ScreenQuestion
 import io.github.johnnycube.pock8s.ui.overlay.rememberSteppedBack
+import io.github.johnnycube.pock8s.ui.overlay.sheetTitle
 import io.github.johnnycube.pock8s.ui.overlay.stepTitle
 import io.github.johnnycube.pock8s.ui.speech.AnnouncerHost
 import io.github.johnnycube.pock8s.ui.speech.rememberAnnouncer
@@ -188,24 +190,27 @@ fun TerminalScreen(
         onIntent(intent)
         if (intent.reachesShell) input.lineChanged()
     }
+    // Kept here: the keyboard may close when the menu opens, and its button then moves from the key row to the strip.
+    var menuOpen by remember { mutableStateOf(false) }
+    // The menu is a window of its own over the output, as a sheet is.
+    val steppedBack = rememberSteppedBack()
+    val covered = remember(steppedBack) { { menuOpen || steppedBack() } }
     // A latched Ctrl or Alt makes another key of what the keyboard typed.
     val latched = state.ctrl || state.alt
     val typed: (TerminalIntent) -> Unit = { intent ->
-        if (intent.reachesShell) speech.typed()
-        onIntent(intent)
-        if (latched && intent.reachesShell) input.lineChanged()
+        // The focus goes to what opened over the terminal a frame later, and an input connection may outlive it: what comes
+        // here meanwhile was not meant for the shell. The terminal's own question is the ViewModel's to guard.
+        val lost = intent.reachesShell && covered()
+        if (!lost) {
+            if (intent.reachesShell) speech.typed()
+            onIntent(intent)
+        }
+        if (lost || (latched && intent.reachesShell)) input.lineChanged()
     }
     val low = lowWindow()
     val tight = low && keyboardOpen(keyboard)
     val asks = low && state.asks
-    // Kept here: the keyboard may close when the menu opens, and its button then moves from the key row to the strip.
-    var menuOpen by remember { mutableStateOf(false) }
-    if (running) {
-        // The menu is a window of its own over the output, as a sheet is.
-        val steppedBack = rememberSteppedBack()
-        val covered = remember(steppedBack) { { menuOpen || steppedBack() } }
-        OutputAnnouncements(frame, covered, speech, announcer)
-    }
+    if (running) OutputAnnouncements(frame, covered, speech, announcer)
     val actions = @Composable {
         ActionsMenu(
             state,
@@ -229,7 +234,7 @@ fun TerminalScreen(
             // same reason they stay where they are under a question, which on a phone held sideways needs their height.
             keys = {
                 if (!state.phase.ended) {
-                    KeyRow(state, beside, Modifier.onlyRoom(asks), enabled = running && !asks, end = if (tight) actions else null)
+                    KeyRow(state, beside, Modifier.onlyRoom(asks), enabled = running && !state.asks, end = if (tight) actions else null)
                 }
             },
             card = { Overlay(state, beside, keyboard) },
@@ -395,7 +400,7 @@ private fun ActionsMenu(
         DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }) {
             val close = { onOpen(false) }
             MenuItem(stringResource(Res.string.copy_screen), COPY_TAG, close, onCopy)
-            if (running) {
+            if (running && !state.asks) {
                 MenuItem(stringResource(Res.string.keyboard_show), KEYBOARD_TAG, close, onShowKeyboard)
                 // One line goes to the shell with this tap; only a paste with line breaks asks first.
                 ObscuredTouchGuard(reasonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
@@ -531,46 +536,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                 }
             }
         }
-        state.paste != null -> Card(card, scroll) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(Res.string.paste_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    pluralStringResource(Res.plurals.paste_body, state.paste.lines, state.paste.lines),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                // What would run, control characters shown as marks; only the start of a long text, and it says so.
-                if (state.paste.cut) {
-                    Text(
-                        stringResource(Res.string.paste_preview_cut, PendingPaste.PREVIEW_LINES, state.paste.lines),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.testTag(PASTE_PREVIEW_CUT_TAG),
-                    )
-                }
-                Surface(color = Pock8sTheme.colors.surface, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
-                    UntrustedText(
-                        state.paste.preview,
-                        modifier = Modifier.padding(8.dp).testTag(PASTE_PREVIEW_TAG),
-                        style = Pock8sTheme.type.monoSmall,
-                        maxLength = PASTE_PREVIEW_CHARACTERS,
-                        maxLines = PASTE_PREVIEW_ROWS,
-                        overflow = TextOverflow.Ellipsis,
-                        allowLineBreaks = true,
-                    )
-                }
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextAction(onClick = { onIntent(TerminalIntent.CancelPaste) }) { Text(stringResource(Res.string.paste_cancel)) }
-                    ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
-                        OutlinedButton(onClick = { onIntent(TerminalIntent.SendPaste) }, modifier = Modifier.testTag(PASTE_SEND_TAG)) {
-                            Text(stringResource(Res.string.paste_send))
-                        }
-                    }
-                }
-            }
-        }
+        state.paste != null -> Card(card, scroll) { PasteQuestion(state.paste, onIntent) }
         state.clipboardRefused -> Card(card, scroll) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -579,6 +545,52 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 TextAction(onClick = { onIntent(TerminalIntent.DismissClipboardNotice) }) { Text(stringResource(Res.string.dismiss)) }
+            }
+        }
+    }
+}
+
+/** Asked before several lines go to the shell: what the keyboard types meanwhile is the question's ([ScreenQuestion]). */
+@Composable
+private fun PasteQuestion(
+    paste: PendingPaste,
+    onIntent: (TerminalIntent) -> Unit,
+) = ScreenQuestion(onDismiss = { onIntent(TerminalIntent.CancelPaste) }) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(Res.string.paste_title), Modifier.sheetTitle(), style = MaterialTheme.typography.titleMedium)
+        Text(
+            pluralStringResource(Res.plurals.paste_body, paste.lines, paste.lines),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        // What would run, control characters shown as marks; only the start of a long text, and it says so.
+        if (paste.cut) {
+            Text(
+                stringResource(Res.string.paste_preview_cut, PendingPaste.PREVIEW_LINES, paste.lines),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(PASTE_PREVIEW_CUT_TAG),
+            )
+        }
+        Surface(color = Pock8sTheme.colors.surface, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+            UntrustedText(
+                paste.preview,
+                modifier = Modifier.padding(8.dp).testTag(PASTE_PREVIEW_TAG),
+                style = Pock8sTheme.type.monoSmall,
+                maxLength = PASTE_PREVIEW_CHARACTERS,
+                maxLines = PASTE_PREVIEW_ROWS,
+                overflow = TextOverflow.Ellipsis,
+                allowLineBreaks = true,
+            )
+        }
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextAction(onClick = { onIntent(TerminalIntent.CancelPaste) }) { Text(stringResource(Res.string.paste_cancel)) }
+            ObscuredTouchGuard(horizontalAlignment = Alignment.End) {
+                OutlinedButton(onClick = { onIntent(TerminalIntent.SendPaste) }, modifier = Modifier.testTag(PASTE_SEND_TAG)) {
+                    Text(stringResource(Res.string.paste_send))
+                }
             }
         }
     }

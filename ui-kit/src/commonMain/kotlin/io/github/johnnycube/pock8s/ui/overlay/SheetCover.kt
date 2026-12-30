@@ -49,7 +49,7 @@ class SheetCover {
 
     private var questions by mutableIntStateOf(0)
 
-    /** A question before a write is open, in a sheet or in a screen of its own ([HoldsKeys]). */
+    /** A question before a write or a paste is open, in a sheet or in a screen of its own ([HoldsKeys]). */
     val asks: Boolean get() = questions > 0
 
     internal fun asked() {

@@ -205,11 +205,7 @@ fun Overlay(
                 modifier = modifier
                     .then(panel)
                     .heightIn(max = maxPanelHeight)
-                    .onKeyEvent { event ->
-                        val esc = event.key == Key.Escape && event.type == KeyEventType.KeyDown
-                        if (esc) onDismiss()
-                        esc
-                    }
+                    .escDismisses(onDismiss)
                     .overlayFocus(focus)
                     .stepsBack { covered != null && cover?.covers(covered) == true }
                     .semantics {
@@ -242,6 +238,13 @@ fun Overlay(
         // Here and not above: the panel is composed with the box's constraints, after the effects outside it.
         ComesInto(focus)
     }
+}
+
+/** Esc with the focus in what this is on, before the shell sees it. */
+internal fun Modifier.escDismisses(onDismiss: () -> Unit): Modifier = onKeyEvent { event ->
+    val esc = event.key == Key.Escape && event.type == KeyEventType.KeyDown
+    if (esc) onDismiss()
+    esc
 }
 
 /** Before the panes, which a screen reader goes through in their own order ([PANE_FIRST]). */

@@ -64,7 +64,8 @@ is the terminal, and under that the key row.
   second line instead of scrolling.
 - **Leave the terminal with a hardware keyboard**: Tab and Esc go to the program in the shell. Ctrl+Shift+Tab goes back to
   **Actions**, and Ctrl+Tab on to the next control: **Back to the prompt** while you look back, else the key row. While
-  the keys go to the program, the terminal has a ring inside its edge.
+  the keys go to the program, the terminal has a ring inside its edge. While pock8s asks about a paste, Esc is not
+  the program's: it keeps the paste out.
 - **Ctrl and Alt** hold for the next key and then let go: tap `CTRL`, then `c` on the keyboard, to send Ctrl-C. Tap
   them again to let go without a key.
 - **Text size**: pinch the terminal, or use **Smaller text** and **Larger text** under **Actions**. The terminal takes as many columns and rows as fit and
@@ -107,9 +108,10 @@ found nothing to fix; which of these cases came up is not recorded.
   screen reader's Paste or dictation, goes the same way when it holds a line break or a control character. Control
   characters are removed first, so a paste cannot press keys of its own. When the text has more than one line, pock8s
   shows how many and the first six lines, with control characters as visible marks, and asks before it sends it,
-  because a shell may run each line as a command. A longer text says **First 6 of 9 lines** (for nine) above the
-  preview; **Paste** sends all of it. Programs that ask for it get the text marked as a paste, so they do
-  not run it line by line either.
+  because a shell may run each line as a command. While it asks, nothing you type reaches
+  the shell. **Keep it out**, Esc and Back drop the text, and the shell stays open. A longer text says **First 6 of 9
+  lines** (for nine) above the preview; **Paste** sends all of it. Programs that ask for it get the text marked as a
+  paste, so they do not run it line by line either.
 
 A program in the container cannot write to your clipboard: pock8s refuses it and says so once. It cannot set a title,
 open a link or draw anything outside the terminal.
